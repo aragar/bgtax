@@ -1,10 +1,11 @@
 """Invented statements that follow the layout of the real ones."""
+import re
 from decimal import Decimal as D
 
 import pytest
 
 from bgtax.readers import ibkr, p2p
-from bgtax.readers.pdf import UnreadableStatement, text_of
+from bgtax.readers.pdf import UnreadableStatement, number, text_of
 
 TRADES = """Trade Confirmation Report
 January 1, 2026 - December 31, 2026
@@ -251,18 +252,48 @@ def test_older_layouts():
 def test_a_space_between_thousands_is_read_in_full_or_refused():
     cash = "Period 1 Jan 2026 - 31 Dec 2026\nValue, EUR\nTotal Earned Interest 1 234.00\nClosing Balance 12 000.50\nIE000TEST012\n"
     r = p2p.revolut_flexible_cash(cash, 2026, "f")
-    assert r.income[0].amount == 1234 and "12 000.50 EUR" in r.questions[0].text
+    assert r.income[0].amount == 1234 and "12,000.50 EUR" in r.questions[0].text
     long = IUVO.replace("Interest income 100.00", "Interest income 1 100.00").replace("Total 111.00", "Total 1 111.00")
     assert sum(i.amount for i in p2p.iuvo(long, 2026, "i").income) == 1106
     for shown in ("1\u00a0234.00", "1\t234.00", "1,234.00", "1 234.00EUR", "1 234.00€"):
         assert p2p.revolut_flexible_cash(cash.replace("1 234.00", shown), 2026, "f").income[0].amount == 1234
-    for shown in ("1 234.00*", "1 234. 00", "1 234.00 56.00", "1\n234.00", "1 \n 234.00", "1\r\n234.00", "1\n\n234.00", "1.234,00", "1 234.00-"):
+    for shown in ("1 234.00*", "1 234. 00", "1.234 567.00", "1,234.0 0", "1,234.5 2,414.4", "1,234.500 2,414.450", "1 234.50.", "1 234 56.00", "1\n234.00", "1 \n 234.00", "1\r\n234.00", "1\n\n234.00", "1.234,00", "1 234.00-"):
         with pytest.raises(UnreadableStatement):
             p2p.revolut_flexible_cash(cash.replace("1 234.00", shown), 2026, "f")
     for text, read in ((cash.replace("Value, EUR", ""), p2p.revolut_flexible_cash), (cash.replace("1 234", "1 23"), p2p.revolut_flexible_cash), (IUVO.replace("income 100.00", "income 1 00.00"), p2p.iuvo),
                        (IUVO.replace("Interest income 100.00", "Interest income ?"), p2p.iuvo)):
         with pytest.raises(UnreadableStatement):
             read(text, 2026, "f")
+
+
+@pytest.mark.parametrize("shown", ["1,234.5000 2,414.4500", "1 234.5000 2 414.4500", "1,234.50 2,414.45", "1 234.50 2 414.45 3 000.00", "1,234.5000\t2,414.4500",
+                                   "1,234.5000 EUR 2,414.4500 BGN", "1,234.50€ 2,414.45", "1,234.5000\n2 pages", "1,234.50 \n2 pages",
+                                   "1,234.50 -2,414.45", "1,234.50 31 Dec 2026", "1,234.50 2", "1,234.50 .", "1,234.50000000 2,414.45000000"])
+def test_the_total_in_two_currencies_side_by_side(shown):
+    """The first column is in the currency of the statement."""
+    text = f"Period 1 Jan 2026 - 31 Dec 2026\nValue, EUR\nTotal Earned Interest {shown}\nClosing Balance {shown}\nIE000TEST012\n"
+    r = p2p.revolut_flexible_cash(text, 2026, "f")
+    assert r.income[0].amount == D("1234.50") and number(r.questions[0].text.split("worth ")[1].split(" EUR")[0]) == D("1234.50")
+
+
+@pytest.mark.parametrize("unclear", ["12.5 24.4", "1,234.567 2,414.450", "1,234.50*", "1\n234.00"])
+def test_a_line_that_cannot_be_read_is_never_replaced_by_another(unclear):
+    good = "Period 1 Jan 2026 - 31 Dec 2026\nValue, EUR\nAbout Total Earned Interest and Closing Balance\nTotal Earned Interest 5.00\nClosing Balance 5.00\n"
+    assert p2p.revolut_flexible_cash(good, 2026, "f").income[0].amount == 5
+    for label in ("Total Earned Interest", "Closing Balance"):
+        for text in (good.replace(f"{label} 5.00", f"{label} {unclear}\n{label} 5.00"), good + f"{label} {unclear}\n", good.replace(f"{label} 5.00", f"{label} {unclear}")):
+            with pytest.raises(UnreadableStatement):
+                p2p.revolut_flexible_cash(text, 2026, "f")
+    for label in ("Late fees", "Total"):
+        with pytest.raises(UnreadableStatement):
+            p2p.iuvo(IUVO.replace(f"\n{label} ", f"\n{label} {unclear} EUR\n{label} ", 1), 2026, "i")
+
+
+def test_iuvo_with_the_amounts_in_two_currencies():
+    both = re.sub(r"(-?[\d.]+) EUR$", r"\1 EUR 9.99 BGN", IUVO, flags=re.M)
+    assert both != IUVO and p2p.iuvo(both, 2026, "i").income == p2p.iuvo(IUVO, 2026, "i").income
+    with pytest.raises(UnreadableStatement):       # the first column has no currency, so it could be the other one
+        p2p.iuvo(re.sub(r"(-?[\d.]+) EUR$", r"9.99 \1 EUR", IUVO, flags=re.M), 2026, "i")
 
 
 @pytest.mark.parametrize("content", [b"plain text", b"", b"{\\rtf1 text}", b"\xd0\xcf\x11\xe0old", b"%PDF-1.4\nbroken"])

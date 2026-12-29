@@ -9,8 +9,30 @@ NUM = r"(-?[\d,]+(?:\.\d+)?)"
 EUROS = r"(-?\d[\d, ]*(?:\.[\d,]+)?)"      # alone on its line, so a space can only stand between thousands
 
 
-# All the figures that follow, so that `number` sees "1 234.00" in full and refuses what it can't read. Never a part of an amount.
-LONG = r"((?>-?\d[\d.,]*(?:[^\S\n]+\d[\d.,]*)*))(?=€|[A-Z]{3}\b|\s|$)(?!(?<!\.\d\d)\s*[\d.,])"
+# One amount in full, so that `number` sees "1 234.00" and refuses what it can't read. Never a part of an amount.
+# With 2 or more decimals (not 3, which can be thousands) the amount is complete, and what follows is something else, such as the
+# same total in another currency. Otherwise no figure may follow, because it could belong to the amount.
+_COMPLETE = "|".join(rf"(?<=\.\d{{{n}}})" for n in (2, 4, 5, 6, 7, 8))
+LONG = rf"((?>-?(?:\d[\d,]*[^\S\n]+)*\d[\d.,]*))(?=€|[A-Z]{{3}}\b|\s|$)(?:(?!\s*[\d.,])|{_COMPLETE})"
+
+
+def amounts(label, text, after=""):
+    """Every amount printed after a label. If one of them can't be read, the statement is refused, so no other line can take its place."""
+    found = []
+    for start in re.finditer(rf"{label}(?=-?\d)", text, re.M):
+        m = re.compile(LONG + after).match(text, start.end())
+        if not m:
+            line = text[start.start():].split("\n")[0]
+            raise UnreadableStatement(f"The amount in {line!r} is not in a form the app can read")
+        found.append(number(m[1]))
+    return found
+
+
+def amount(label, text, name, after=""):
+    values = set(amounts(label, text, after))
+    if len(values) != 1:
+        raise UnreadableStatement(f"Expected one value for {name}, found {len(values)}")
+    return values.pop()
 
 
 def year_check(year, found, name):
@@ -26,15 +48,15 @@ def iuvo(text, year, source):
     if not cur:
         raise UnreadableStatement(f"{source}: no readable line for Interest income")
     cur = cur[2]
-    get = lambda label: one(rf"^{label}\s+{LONG} {cur}", text, label)
+    get = lambda label: amount(rf"^{label}\s+", text, label, rf" {cur}\b")
     # An older statement can lack a kind of income. The printed total shows if that is really zero.
     maybe = lambda label: get(label) if re.search(rf"^{label}\s", text, re.M) else Decimal(0)
     r = Records()
     interest = get("Interest income") + maybe("Interest income iuvoSAVE")
     late, rewards = maybe("Late fees"), maybe("Campaign rewards")
     gains, losses = get("Secondary market gains"), abs(get("Secondary market losses"))
-    total = re.search(rf"^Total\s+{LONG} {cur}", text, re.M)       # the first one. A second total is for expenses
-    if not total or interest + late + rewards + gains != number(total[1]):
+    total = amounts(r"^Total\s+", text, rf" {cur}\b")       # the first one. A second total is for expenses
+    if not total or interest + late + rewards + gains != total[0]:
         raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
     r.income += [Income("iuvo", "603", interest, cur, source), Income("iuvo", "late_fee", late, cur, source),
                  Income("iuvo", "606", rewards, cur, source)]
@@ -161,17 +183,17 @@ def revolut_flexible_cash(text, year, source):
     if not cur:
         raise UnreadableStatement(f"{source} doesn't show its currency")
     cur = cur[1]
-    earned = one(rf"Total Earned Interest {LONG}", text, "Total Earned Interest")
+    earned = amount("Total Earned Interest ", text, "Total Earned Interest")
     isin = re.search(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b", text)
     r = Records()
     r.income.append(Income("Revolut Flexible Cash", "fund", earned, cur, source, isin=isin.group() if isin else ""))
     if period[1] != "1 Jan":
         r.questions.append(Question("account start", f"The statement starts on {period[1]} {year}. Confirm that you opened the account that day. "
                                     "If it is older, get the statement from 1 January.", source))
-    left = re.search(rf"Closing Balance {LONG}", text)
+    left = amounts("Closing Balance ", text)
     if not left:
         r.questions.append(Question("fund units", "The statement shows no closing balance. Check if you held fund units on 31 December.", source))
-    elif number(left[1]):
-        r.questions.append(Question("fund units", f"You held fund units worth {left[1]} {cur} on 31 December{f' ({isin.group()})' if isin else ''}. Units of a foreign "
+    elif left[0]:
+        r.questions.append(Question("fund units", f"You held fund units worth {left[0]:,} {cur} on 31 December{f' ({isin.group()})' if isin else ''}. Units of a foreign "
                                     "fund belong in Appendix 8, part I. The app doesn't list them yet, so add them by hand.", source))
     return r
