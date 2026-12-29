@@ -1,0 +1,276 @@
+"""Rules that must hold for every return. hypothesis makes up the returns, all of them invented.
+
+A quick set runs with the other tests. A larger one: python -m pytest tests/test_random_returns.py --hypothesis-profile=long
+The quick set is always the same for one version of hypothesis. The larger one makes up new returns each time, and --hypothesis-seed=1 (or another
+number) repeats a run: the same number gives the same returns.
+hypothesis cuts a failing return down to the smallest one that still fails and prints it. Turn that into a normal test
+with a figure worked out by hand, and file an issue if a figure is wrong.
+
+What the returns leave out, because the rule doesn't hold there or the app only asks:
+- Sales without a purchase on file. The app counts them with a price of zero and asks.
+- Splits that leave a fraction. It is paid in cash and takes its part of the price with it.
+- Two purchases of one share on one day from before the year. Their order in the file decides which one is the oldest.
+- An ordinary purchase later on the day on which one sale closed a position and opened a short one. The app gets that wrong (issue 99).
+- What needs its own tests with a figure: which purchases the shares that are left come from (the choice shares_left), a purchase that closes a short sale from last year, a written option that expires, trades
+  without the broker's code for opening and closing, several brokers, a new ticker or ISIN after a split, trades around New Year,
+  a salary, income without a date, foreign tax on interest, and purchases from statements of earlier years.
+The rules compare a return with itself or with sums of what went in. They can't tell if a rate from the law is right.
+"""
+from dataclasses import replace
+from datetime import date, timedelta
+from decimal import Decimal as D
+
+from hypothesis import assume, given
+from hypothesis import strategies as st
+
+from bgtax.engine import Engine, load_rules
+from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Split, Trade
+from bgtax.rates import Rates
+
+RULES, FIRST = load_rules(2026), date(2026, 1, 5)
+RATES = Rates([dict(date=str(date(2025, 12, 28) + timedelta(days=n)), base="EUR", quote=currency, units="1", rate=str(D(low + n % 37) / 100))
+               for currency, low in (("USD", 100), ("PLN", 400)) for n in range(370)] +
+              [dict(date=f"{year}-01-02", base="EUR", quote=currency, units="1", rate=rate) for year in (2020, 2021) for currency, rate in (("USD", "1.20"), ("PLN", "4.40"))])
+CURRENCIES = st.sampled_from(["EUR", "USD", "PLN", "BGN"])
+CHOICES = st.fixed_dictionaries({name: st.sampled_from(sorted(c["options"])) for name, c in RULES["choices"].items()})
+PRICE = st.integers(1, 5000).map(lambda n: D(n) / 100)
+COUNT = st.integers(1, 20).map(lambda n: D(2 * n))      # even, so that a trade can be cut in half
+MARKETS = {"XETA": "exempt", "XETB": "taxable", None: "doubtful"}
+
+
+def role(held, quantity):
+    """What the broker prints: whether a trade opens a position, closes one, or both."""
+    if held * quantity >= 0:
+        return "open"
+    return "close" if abs(quantity) <= abs(held) else "both"
+
+
+@st.composite
+def security(draw, n):
+    """The purchases, trades, splits and dividends of one security, and how many are held at the end (below zero: sold short)."""
+    symbol, isin, currency = f"T{n}", f"US0000TEST0{n}", draw(CURRENCIES)
+    kind, venue = draw(st.sampled_from([("stock", "NYSE"), ("stock", "IBIS"), ("option", "CBOE")]))
+    lots = [Lot(symbol, date(2020 + i, 1, 2), q, q * draw(PRICE), draw(CURRENCIES), "old", isin=isin) for i, q in enumerate(draw(st.lists(COUNT, max_size=2)))]
+    held, day, trades, splits, dividends, crossed = sum((x.quantity for x in lots), D(0)), FIRST, [], [], [], None
+    for seq in range(draw(st.integers(2, 7))):
+        # Several things can happen on one day, but a split comes after the close.
+        day += timedelta(days=draw(st.sampled_from([1, 7, 30] if splits and splits[-1].day == day else [0, 0, 1, 7, 30])))
+        what = draw(st.sampled_from(["buy", "buy", "sell", "sell", "end", "split", "dividend", "dividend"]))
+        if what in ("buy", "sell") or what == "end" and held:
+            q = -held if what == "end" else draw(COUNT) * (1 if what == "buy" else -1)        # "end": back to none, owned or short
+            if q < 0 and role(held, q) == "both":
+                crossed = day
+            if q > 0 and role(held, q) == "open" and crossed == day:
+                day += timedelta(days=1)        # the last limit above
+            trades.append(Trade("Interactive Brokers", symbol, kind, day, day + timedelta(days=2), venue, q, -q * draw(PRICE), currency, "t", isin, seq, False, "COMMON", role=role(held, q)))
+            held += q
+        elif kind == "stock" and what == "split":
+            new, old = draw(st.sampled_from([(2, 1), (3, 1), (1, 2), (1, 2), (1, 10)]))
+            if held * new % old == 0:
+                before = max(held, D(0))
+                splits.append(Split(day, (isin, symbol), (isin, symbol), D(new), D(old), before, before * new / old, "s"))
+                held = held * new / old
+        elif kind == "stock" and what == "dividend":
+            gross = draw(PRICE)
+            dividends.append(Dividend(symbol, isin, symbol, day, gross, gross * draw(st.sampled_from([0, 2, 15, 30])) / 100, currency, "d", draw(st.booleans())))
+    if held > 0 and draw(st.booleans()):        # an option that expires or a share that is delisted: gone without a payment
+        day += timedelta(days=1)
+        trades.append(Trade("Interactive Brokers", symbol, kind, day, day, "", -held, D(0), currency, "t", isin, 99, kind == "option", "COMMON", kind == "stock", "close"))
+        held = D(0)
+    holdings = [Holding(symbol, isin, symbol, held, currency, "h")] if held else []          # the statement on 31 December
+    return dict(trades=trades, lots=lots, splits=splits, dividends=dividends, holdings=holdings), held
+
+
+@st.composite
+def returns(draw):
+    parts = [draw(security(n)) for n in range(draw(st.integers(1, 3)))]
+    records = {name: [x for p, _ in parts for x in p[name]] for name in ("trades", "lots", "splits", "dividends", "holdings")}
+    days = st.integers(0, 340).map(lambda n: FIRST + timedelta(days=n))
+    records["income"] = draw(st.lists(st.builds(Income, st.sampled_from(["P1", "P2"]), st.sampled_from(["603", "606", "late_fee", "accrued", "fund"]), PRICE, CURRENCIES,
+                                                st.just("p"), days, st.just("IE000TEST001")), max_size=4))
+    records["gains"] = draw(st.lists(st.builds(Gain, st.just("P1"), PRICE, PRICE, CURRENCIES, st.just("p")), max_size=2))
+    segment = draw(st.sampled_from(sorted(MARKETS, key=str)))
+    answers = {(t.isin, "IBIS"): segment for t in records["trades"] if segment}
+    return records, answers, draw(CHOICES), [held for _, held in parts]
+
+
+def draft(records, answers, choices):
+    return Engine(RULES, RATES, answers, None, "cautious", choices)._run(Records(**{k: list(v) for k, v in records.items()}))
+
+
+def money(choices):
+    return Engine(RULES, RATES, None, None, "cautious", choices).money
+
+
+def paid_on(trade, choices):
+    return trade.traded if choices["rate_date"] == "trade" else trade.settled
+
+
+def carried(r):
+    """The purchases that are left, as next year's documents."""
+    return [Lot(x["symbol"], x["acquired"], x["quantity"], x["cost"], x["currency"], "old", x["deductible"], x["deductible_currency"], x["isin"]) for x in r.purchases_left]
+
+
+def taxes(r):
+    return [r.totals["tax"], r.totals["dividend_tax_due"], *([r.if_exempt["tax"]] if r.if_exempt else [])]
+
+
+def close(a, b, limit):
+    assert len(a) == len(b) and all(abs(x - y) <= D(limit) for x, y in zip(a, b)), f"{a} is not {b}"
+
+
+@given(returns(), st.randoms(use_true_random=False))
+def test_the_order_of_the_records_does_not_matter(made, chance):
+    records, answers, choices, _ = made
+    mixed = {k: chance.sample(v, len(v)) for k, v in records.items()}
+    close(taxes(draft(mixed, answers, choices)), taxes(draft(records, answers, choices)), 0)
+
+
+@given(returns())
+def test_a_trade_or_a_dividend_in_two_halves_is_taxed_the_same(made):
+    records, answers, choices, _ = made
+    halves = records | dict(trades=[replace(t, quantity=t.quantity / 2, amount=t.amount / 2, seq=2 * t.seq + i) for t in records["trades"] for i in (0, 1)],
+                            dividends=[replace(d, gross=d.gross / 2, tax=d.tax / 2) for d in records["dividends"] for _ in (0, 1)])
+    # A sum that ends in exactly half a cent can be rounded the other way.
+    close(taxes(draft(halves, answers, choices)), taxes(draft(records, answers, choices)), "0.02")
+
+
+@given(returns())
+def test_ten_times_the_money_is_ten_times_the_tax(made):
+    records, answers, choices, _ = made
+    many = lambda x, *names: replace(x, **{n: getattr(x, n) * 10 for n in names})
+    fields = dict(trades=["amount"], lots=["cost"], dividends=["gross", "tax"], income=["amount"], gains=["gains", "losses"], splits=[], holdings=[])
+    ten = {k: [many(x, *fields[k]) for x in v] for k, v in records.items()}
+    # Each sum is rounded to cents before the tax is taken, so the smaller return can be a few cents off, times ten: up to 10 cents
+    # for the income tax and 11 for each company that paid a dividend.
+    # The amount to pay is left out on purpose: the discount for paying early has a highest amount.
+    small, large = draft(records, answers, choices), draft(ten, answers, choices)
+    assert abs(large.totals["tax"] - 10 * small.totals["tax"]) <= D("0.10")
+    assert abs(large.totals["dividend_tax_due"] - 10 * small.totals["dividend_tax_due"]) <= D("0.11") * len(small.dividends)
+
+
+@given(returns())
+def test_shares_bought_less_shares_sold_are_the_shares_left(made):
+    records, answers, choices, held = made
+    r = draft(records, answers, choices)
+    owned = sum(h for h in held if h > 0)
+    assert sum(x["quantity"] for x in r.purchases_left) == sum(h["quantity"] for h in r.holdings) == owned
+    # Each short sale that is still open has its question. No question says that the documents don't fit together.
+    asked = [q.text for q in r.questions if q.topic in ("short sale", "missing purchase", "holding") and "closed what you owned and opened a short position" not in q.text]
+    assert bool(asked) == any(h < 0 for h in held) and all("was still open on 31 December" in x for x in asked)
+
+
+@given(returns())
+def test_every_price_paid_is_deducted_once(made):
+    """In a sale, against a liquidation share, or later: what the shares that are left may still deduct."""
+    records, answers, choices, _ = made
+    r, euro = draft(records, answers, choices), money(choices)
+    spent = sum(euro(x.cost, x.currency, x.acquired) for x in records["lots"]) + sum(euro(-t.amount, t.currency, paid_on(t, choices)) for t in records["trades"] if t.quantity > 0)
+    deducted = sum(s.cost for s in r.sales) + sum(r.liquidation_cost.values()) + sum(x["deductible"] for x in r.purchases_left)
+    assert abs(spent - deducted) <= D("0.01")
+
+
+@given(returns())
+def test_everything_received_is_counted_once(made):
+    records, answers, choices, _ = made
+    r, euro = draft(records, answers, choices), money(choices)
+    sold = sum(euro(t.amount, t.currency, paid_on(t, choices)) for t in records["trades"] if t.quantity < 0)
+    assert abs(sum(s.proceeds for s in r.sales) - sold) <= D("0.01")
+    # Where each kind of income goes. "" is left out, as chosen.
+    place = {"603": "603", "606": "606", "late_fee": choices["late_fees"], "accrued": "603" if choices["accrued_interest"] == "include" else "", "fund": choices["fund_income"]}
+    want = {"603": D(0), "606": D(0), "8141": D(0), "": D(0)}
+    for i in records["income"]:
+        want[place[i.code]] += euro(i.amount, i.currency, i.on)
+    year_end = lambda name: sum(euro(getattr(g, name), g.currency, date(2026, 12, 31)) for g in records["gains"])
+    if choices["p2p_gains"] == "606":
+        want["606"] += year_end("gains")
+    else:
+        assert abs(sum(g["gains"] for g in r.platform_gains) - year_end("gains")) + abs(sum(g["losses"] for g in r.platform_gains) - year_end("losses")) <= D("0.01")
+    assert abs(r.totals["603"] - want["603"]) <= D("0.005") and abs(r.totals["606"] - want["606"]) <= D("0.005")
+    for name, other in (("gross", want["8141"]), ("tax", D(0))):
+        total = other + sum(euro(getattr(d, name), d.currency, d.paid) for d in records["dividends"])
+        assert abs(sum(d["gross" if name == "gross" else "foreign_tax"] for d in r.dividends) - total) <= D("0.005") * len(r.dividends)
+
+
+@given(returns())
+def test_gains_and_losses_are_those_of_the_taxed_sales(made):
+    """10% is taken off what is left after the losses, and 10% tax off all income together."""
+    records, answers, choices, _ = made
+    r = draft(records, answers, choices)
+    kinds = {t.symbol: (t.kind, t.currency) for t in records["trades"]}
+    for s in r.sales:
+        kind, currency = kinds[s.symbol]
+        if s.venue == "IBIS":
+            assert s.status == MARKETS[answers.get((s.isin, s.venue))]
+        elif s.venue:       # an expired option and a delisted share have none. New York in euro is a market the app doesn't know.
+            assert s.status == ("taxable" if kind == "option" or currency == "USD" else "doubtful")
+    gone = {t.symbol for t in records["trades"] if t.expired and choices["expired_option"] == "no_loss" or t.delisted and choices["delisted"] == "no_loss"}
+    assert {s.symbol for s in r.sales if s.status == "not counted"} == gone
+    assert bool(r.if_exempt) == any(s.status == "doubtful" for s in r.sales)
+    for totals, counted in ((r.totals, ("taxable", "doubtful")), (r.if_exempt, ("taxable",))):
+        if totals:
+            net = sum(s.result for s in r.sales if s.status in counted) + sum(g["gains"] - g["losses"] for g in r.platform_gains)
+            assert abs(totals["taxable_sales"] - max(net, 0) * D("0.9")) <= D("0.02")
+            assert abs(totals["tax"] - (max(net, 0) * D("0.9") + totals["603"] + totals["606"]) / 10) <= D("0.01")
+
+
+@given(returns())
+def test_each_sale_shows_the_prices_it_deducts(made):
+    """Oldest first names the purchases. The average price has no day. Only a short sale names the day it was closed."""
+    records, answers, choices, _ = made
+    r = draft(records, answers, choices | dict(liquidating_payment="dividend"))
+    assert all(abs(sum(m["base"] for m in s.matches) - s.cost) <= D("0.01") for s in r.sales)
+    day = "traded" if choices["rate_date"] == "trade" else "settled"
+    sold = {closing: {(t.symbol, getattr(t, day)) for t in records["trades"] if t.quantity < 0 and (t.role == "close") == closing} for closing in (True, False)}
+    assert all((m["day"] is None) == (choices["lots"] == "average") for s in r.sales if (s.symbol, s.day) in sold[True] - sold[False] for m in s.matches)
+
+
+@given(returns())
+def test_a_choice_changes_the_tax_in_the_right_direction(made):
+    records, answers, choices, _ = made
+    total = lambda **other: sum(taxes(draft(records, answers, choices | other))[:2])
+    assert total(shares_left="spread") == total(shares_left="oldest")          # only the list of shares differs
+    assert abs(total(late_fees="603") - total(late_fees="606")) <= D("0.01")   # only the line of the form differs
+    for name, less, more in (("expired_option", "loss", "no_loss"), ("delisted", "loss", "no_loss"), ("accrued_interest", "exclude", "include"), ("fund_income", "8141", "603")):
+        assert total(**{name: less}) <= total(**{name: more}) + D("0.01"), name
+
+
+@given(returns(), st.data())
+def test_a_year_cut_in_two_gives_the_same_gains(made, data):
+    """What is left after the first part starts the second, as with last year's file. Left out: a short sale that is open at
+    the cut, payments counted as a liquidation share (issue 101), and a trade or a split before the purchases that are left were settled (issue 111)."""
+    records, answers, choices, _ = made
+    assume(records["trades"])
+    choices, cut = choices | dict(liquidating_payment="dividend"), data.draw(st.sampled_from(sorted({t.traded for t in records["trades"]})))
+    named = [Holding(f"T{n}", f"US0000TEST0{n}", "", D(1), "EUR", "h") for n in range(3)]           # links each ticker to its ISIN
+    part = lambda lots, inside: dict(lots=lots, holdings=named, trades=[t for t in records["trades"] if inside(t.traded)], splits=[s for s in records["splits"] if inside(s.day)])
+    first = draft(part(records["lots"], lambda day: day <= cut), answers, choices)
+    assume(not [q for q in first.questions if "was still open on 31 December" in q.text])
+    later = [(t.symbol, t.traded) for t in records["trades"]] + [(s.old[1], s.day) for s in records["splits"]]
+    assume(not [x for x in first.purchases_left for symbol, day in later if cut < day < x["acquired"] and symbol == x["symbol"]])
+    second = draft(part(carried(first), lambda day: day > cut), answers, choices)
+    whole = draft(part(records["lots"], lambda day: True), answers, choices)
+    gains = lambda r: sum(s.result for s in r.sales)
+    assert abs(gains(first) + gains(second) - gains(whole)) <= D("0.02")
+    left = lambda r, name: sum(x[name] for x in r.purchases_left)
+    assert left(second, "quantity") == left(whole, "quantity") and abs(left(second, "deductible") - left(whole, "deductible")) <= D("0.02")
+
+
+@given(returns())
+def test_the_tax_on_dividends(made):
+    """5% of what each company paid, less the tax already paid abroad. A liquidation share first deducts the price of the shares."""
+    records, answers, choices, _ = made
+    r, euro = draft(records, answers, choices), money(choices)
+    assert all(t >= 0 for t in taxes(r))
+    code = lambda d: "8142" if d.liquidating and choices["liquidating_payment"] == "liquidation" else "8141"
+    funds = 1 if choices["fund_income"] == "8141" and any(i.code == "fund" for i in records["income"]) else 0
+    assert sorted((d["payer"], d["code"]) for d in r.dividends if d["payer"][0] == "T") == sorted({(d.payer, code(d)) for d in records["dividends"]})
+    assert len([d for d in r.dividends if d["payer"][0] == "P"]) == funds
+    for d in r.dividends:
+        tax = (max(d["gross"] - d["cost"], 0) * D("0.05")).quantize(D("0.01"), "ROUND_HALF_UP")
+        assert (d["credit"], d["due"]) == (min(tax, d["foreign_tax"]), tax - min(tax, d["foreign_tax"]))
+        assert d["code"] == "8142" or d["cost"] == 0
+        last = max((x.paid for x in records["dividends"] if x.payer == d["payer"] and x.liquidating), default=None)
+        if d["code"] == "8142" and all(t.traded > last for t in records["trades"] if t.symbol == d["payer"]):
+            price = sum(euro(x.cost, x.currency, x.acquired) for x in records["lots"] if x.symbol == d["payer"])
+            assert abs(d["cost"] - min(price, d["gross"])) <= D("0.01")
