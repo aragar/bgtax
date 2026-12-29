@@ -19,7 +19,7 @@ class Trade:
     currency: str
     source: str
     isin: str = ""
-    seq: int = 0
+    seq: int = 0         # its place on the day, in the order of the statement or of the times that it prints
     expired: bool = False   # an option that ended without being used or sold
     sec_type: str = ""   # as printed by the platform, for example COMMON or ETF
     delisted: bool = False  # shares the platform removed without paying for them

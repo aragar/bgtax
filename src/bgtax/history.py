@@ -3,6 +3,7 @@
 Only purchases, sales and splits of shares come from an earlier year. Its income and its sales never enter this year's return.
 """
 import re
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import replace
 from datetime import date, timedelta
@@ -55,6 +56,25 @@ def _once(parts, row, day, questions, accounts=None):
     return out
 
 
+def on_one_day(trades, key):
+    """How to sort the trades of one day: ordinary purchases first, then sales and purchases that close a short position, in their order.
+
+    What was owned at a broker had all been sold when a sale there went short. So an ordinary purchase after that counts right after it, and not before.
+    """
+    place, turned = lambda t: (t.platform, key(t), t.traded), defaultdict(list)
+    for t in sorted(trades, key=lambda t: t.seq):
+        if t.role == "both" or t.role == "open" and t.quantity < 0:
+            turned[place(t)].append(t.seq)
+
+    def order(t):
+        if t.quantity < 0 or t.role in ("close", "both"):
+            return 1, t.seq, 0, 0
+        places = turned.get(place(t), []) if t.role else []
+        before = bisect_left(places, t.seq)
+        return (1, places[before - 1], 1, t.seq) if before else (0, t.seq, 0, 0)
+    return order
+
+
 def _open(trades, lots, splits, key, end, over=None, size=None, at=None):
     """For each security: how many shares these documents leave at `end`, and the trades, lots and splits since it was last sold out.
 
@@ -62,9 +82,9 @@ def _open(trades, lots, splits, key, end, over=None, size=None, at=None):
     `size` is what in_own_shares found, and `at` gets each split with the shares held before it: [split, all, platform -> how many, "" for purchases that you typed in].
     """
     size = in_own_shares(trades, lots, splits, key)[0] if size is None else size
-    first = lambda t: t.quantity > 0 and t.role in ("", "open")
+    order = on_one_day(trades, key)
     events = [((x.acquired, 0, 0), key(x), x) for x in lots if x.acquired < end]
-    events += [((t.traded, 1, not first(t), t.seq), key(t), t) for t in trades if t.traded < end]
+    events += [((t.traded, 1, *order(t)), key(t), t) for t in trades if t.traded < end]
     events += [((s.day, 2), key.ends(s)[1], s) for s in splits if s.day < end]
     state = defaultdict(lambda: dict(held=ZERO, by=Counter(), short=defaultdict(lambda: ZERO), rows=[]))
     for _, security, x in sorted(events, key=lambda e: e[0]):

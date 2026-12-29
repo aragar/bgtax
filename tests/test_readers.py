@@ -1,11 +1,15 @@
 """Invented statements that follow the layout of the real ones."""
 import re
+from dataclasses import replace
+from datetime import date
 from decimal import Decimal as D
 
 import pytest
 
 import samples
-from bgtax.model import Income
+from bgtax.engine import Engine, load_rules
+from bgtax.model import Income, Lot
+from bgtax.rates import Rates
 from bgtax.readers import ibkr, p2p
 from bgtax.readers.pdf import UnreadableStatement, number, text_of
 
@@ -32,6 +36,51 @@ def test_ibkr_trades_must_add_up():
 def test_ibkr_unsupported_type_stops():
     with pytest.raises(UnreadableStatement):
         ibkr.trades(TRADES.replace("\nStocks\nEUR", "\nCFDs\nEUR", 1), 2026, "t")
+
+
+def on_one_day(*rows):
+    lines = [f"X000 TST 2026-03-02{time and f', {time}'} 2026-03-04 {market} {'BUY' if q > 0 else 'SELL'} {q} 1.0000 {amount}.00 0.00 0.00 LMT {code}" for time, q, amount, code in rows for market in ("-", "IBIS")]
+    return ibkr.trades(TRADES.split("X000", 1)[0] + "\n".join(lines) + "\nFinancial Instrument Information" + TRADES.split("Financial Instrument Information", 1)[1], 2026, "t")
+
+
+def test_ibkr_trades_are_in_the_order_of_their_times():
+    """The report lists all purchases of a share before its sales. 10 are sold short for 100 in the morning and bought back for 80, then 5 are bought for 45."""
+    r = on_one_day(("15:30:00", 10, -80, "C"), ("16:10:00", 5, -45, "O"), ("09:30:05", -4, 40, "O"), ("09:30:05", -6, 60, "O"))
+    assert [t.amount for t in sorted(r.trades, key=lambda t: t.seq)] == [40, 60, -80, -45] and len({t.seq for t in r.trades}) == 4
+    out = Engine(load_rules(2026), Rates([]))._run(r)
+    assert out.totals["gains"] == 20 and [(x["quantity"], x["cost"]) for x in out.purchases_left] == [(5, 45)] and not [q for q in out.questions if q.topic in ("short sale", "same day")]
+
+
+@pytest.mark.parametrize("times", [("09:30:05", "09:30:05"), ("", ""), ("09:31", "09:30:05")])
+def test_ibkr_a_purchase_that_closes_comes_after_the_sale_of_the_same_second(times):
+    """10 cost 100. 15 are sold for 150 in two parts, 5 of them short, and these are bought back for 45. 150 - 100 - 45."""
+    r = on_one_day((times[0], 5, -45, "C"), (times[1], -6, 60, "C"), (times[1], -9, 90, "C;O"))
+    r.lots.append(Lot("TST", date(2025, 3, 3), D(10), D(100), "EUR", "old", isin=r.trades[0].isin))
+    out = Engine(load_rules(2026), Rates([]))._run(r)
+    assert out.totals["gains"] == 5 and not out.purchases_left and not [q for q in out.questions if q.topic == "same day" or "not in these documents" in q.text]
+
+
+@pytest.mark.parametrize("time", ["09:30:05", ""])
+@pytest.mark.parametrize("sold, code, owned", [(5, "O", 0), (15, "C;O", 10)])
+def test_ibkr_a_purchase_that_closes_and_opens_in_the_second_of_a_sale(time, sold, code, owned):
+    """5 are sold short for 50, next to the 10 for 100 that are owned. 8 are bought for 72: 5 of them close that, and 3 for 27 are left. 50 - 45."""
+    r = on_one_day((time, 8, -72, "C;O"), (time, -sold, sold * 10, code))
+    r.lots += [Lot("TST", date(2025, 3, 3), D(owned), D(owned * 10), "EUR", "old", isin=r.trades[0].isin)] if owned else []
+    out = Engine(load_rules(2026), Rates([]))._run(r)
+    assert out.totals["gains"] == 5 and [(x["quantity"], x["cost"]) for x in out.purchases_left] == [(3, 27)] and not [q for q in out.questions if "not in these documents" in q.text]
+    ask = ["TST was bought and sold on 2026-03-02, and the report doesn't show which came first. The app assumes it was the sale. Check the order."]
+    assert [q.text for q in out.questions if q.topic == "same day"] == ask
+    later = on_one_day(("09:30:06", 8, -72, "C;O"), ("09:30:05", -sold, sold * 10, code), ("09:30:07", -3, 33, "C"))
+    assert not [q for q in later.questions if q.topic == "same day"]
+
+
+def test_ibkr_shares_that_are_removed_go_after_the_sales_of_that_day():
+    """5 for 50 and 5 for 100. The oldest first: the 5 sold cost 50, and the 5 removed later that day 100."""
+    r, gone = on_one_day(("23:59:59", -5, 100, "C")), ibkr.activity(samples.text("ibkr-activity/05-delisted"), 2026, "a").trades[0]
+    r.trades.append(replace(r.trades[0], amount=D(0), seq=gone.seq, delisted=gone.delisted))
+    r.lots += [Lot("TST", date(year, 3, 3), D(5), D(cost), "EUR", "old", isin=r.trades[0].isin) for year, cost in ((2024, 50), (2025, 100))]
+    out = Engine(load_rules(2026), Rates([]), choices={"lots": "fifo"})._run(r)
+    assert [(s.amount, s.cost) for s in out.sales] == [(100, 50), (0, 100)]
 
 
 def test_ibkr_activity():

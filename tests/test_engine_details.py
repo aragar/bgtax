@@ -92,6 +92,83 @@ def test_the_order_is_only_asked_when_the_day_has_both():
     assert not texts(run(lots=[lot(10, 90)], trades=[trade(10, -80, role="close"), trade(-10, 100, seq=1)]), "same day")
 
 
+SHORT = dict(both=[trade(-15, 150, role="both", seq=1)], two=[trade(-10, 100, role="close", seq=0), trade(-5, 50, role="open", seq=1)])
+
+
+@pytest.mark.parametrize("choices", [{}, {"shares_left": "oldest"}, {"lots": "fifo"}])
+@pytest.mark.parametrize("sale", SHORT)
+def test_new_shares_after_a_short_sale_that_was_closed_on_the_same_day(choices, sale):
+    """10 shares cost 100. 15 are sold for 150: these 10, and 5 more that are bought back for 45. The 5 bought last, for 40, are still there. 150 - 100 - 45."""
+    r = run(choices, lots=[lot(10, 100)], trades=[*SHORT[sale], trade(5, -45, role="close", seq=2), trade(5, -40, role="open", seq=3)])
+    assert r.totals["gains"] == 5 and [(x["quantity"], x["cost"], x["deductible"]) for x in r.purchases_left] == [(5, 40, 40)]
+    assert [t[:12] for t in texts(r, "short sale")] == ["One sale of "] * (sale == "both")
+    assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02. The app assumes the sale came first. Check the order."] * (sale == "two")
+
+
+def test_a_purchase_before_a_sale_that_goes_short_on_the_same_day():
+    """10 for 100 and 5 for 40 are sold, and 5 more that are bought back for 45. The last 2, for 14, are new. 200 - 140 - 45."""
+    day = [trade(5, -40, role="open", seq=1), trade(-20, 200, role="both", seq=2), trade(5, -45, role="close", seq=3), trade(2, -14, role="open", seq=4)]
+    r = run(lots=[lot(10, 100)], trades=day)
+    assert r.totals["gains"] == 15 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(2, 14)] and len(texts(r, "same day")) == 1
+
+
+def test_two_sales_that_go_short_on_one_day():
+    """10 for 100, 5 for 45 and 5 for 40 are sold first: 15 for 150 and then 8 for 88, 3 more than owned. They are bought back for 27. 238 - 185 - 27. Then 2 are bought for 14."""
+    day = [trade(-15, 150, role="both", seq=1), trade(5, -45, role="close", seq=2), trade(5, -40, role="open", seq=3), trade(-8, 88, role="both", seq=4), trade(3, -27, role="close", seq=5)]
+    for trades in ([*day, trade(2, -14, role="open", seq=6)], [trade(2, -14, role="open", seq=6), *day[::-1]]):
+        r = run(lots=[lot(10, 100)], trades=trades)
+        assert r.totals["gains"] == 26 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(2, 14)] and not texts(r, "same day")
+
+
+@pytest.mark.parametrize("other", [dict(symbol="OTH", isin="DE000TEST002"), dict(platform="Other"), dict(day=APRIL)])
+def test_a_short_sale_elsewhere_says_nothing_about_the_order(other):
+    """The sale that goes short is of another share, at another broker or on another day. So the purchase counts first: 5 of 10 that cost 160."""
+    short = trade(-3, 30, **dict(day=MAY) | other, role="open", seq=2, venue="IBIS")
+    r = run(lots=[lot(5, 100)], trades=[short, trade(-5, 200, MAY, "close", 1), trade(5, -60, MAY, "open", 3)])
+    assert [s.cost for s in r.sales if s.venue == "NYSE"] == [80]
+    assert texts(r, "same day") == ["TST was bought and sold on 2026-05-04. The app assumes the purchase came first. Check the order."]
+
+
+def test_an_ordinary_sale_after_a_short_position_was_closed():
+    """5 are sold short for 50 and bought back for 45. Then, as on any other day, both purchases count before the sale of 5 for 60: 10 cost 110. 50 - 45 + 60 - 55."""
+    day = [trade(-5, 50, role="open", seq=1), trade(5, -45, role="close", seq=2), trade(5, -40, role="open", seq=3), trade(-5, 60, role="close", seq=4), trade(5, -70, role="open", seq=5)]
+    for trades, gain in ((day, 10), (day[2:], 5)):
+        r = run(trades=trades)
+        assert r.totals["gains"] == gain and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(2.5, 20), (2.5, 35)]
+        assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02. The app assumes the purchase came first. Check the order."]
+
+
+@pytest.mark.parametrize("seq, cost, first", [(1, 80, "purchase"), (3, 100, "sale")])
+def test_a_short_sale_in_another_account_of_the_same_broker(seq, cost, first):
+    """3 are sold short in one account. The other has 5 for 100, sells 5 for 200 and buys 5 for 60. If the short sale was between these, the app can't tell the accounts apart, and asks."""
+    r = run(lots=[lot(5, 100)], trades=[trade(-3, 30, role="open", seq=seq), trade(-5, 200, role="close", seq=2), trade(5, -60, role="open", seq=4)])
+    assert [s.cost for s in r.sales] == [cost] and sum(x["cost"] for x in r.purchases_left) == 160 - cost
+    assert texts(r, "same day") == [f"TST was bought and sold on 2026-03-02. The app assumes the {first} came first. Check the order."]
+
+
+def test_the_oldest_purchase_of_a_day_that_closed_a_short_position():
+    """2 are sold short for 16. Then come 5 for 35, which close that, 5 for 65 and 5 for 25. The oldest of these, 3 for 21 and 5 for 65, are sold for 48. 16 - 14 + 48 - 86."""
+    day = [trade(-2, 16, role="open", seq=1), trade(5, -35, role="both", seq=2), trade(5, -65, role="open", seq=3), trade(5, -25, role="open", seq=4), trade(-8, 48, role="close", seq=5)]
+    r = run({"lots": "fifo"}, trades=day)
+    assert r.totals["gains"] - r.totals["losses"] == -36 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(5, 25)]
+
+
+def test_a_purchase_without_a_code_after_a_sale_that_goes_short():
+    """It isn't known if it closed the short position or opened a new one. Counted first, its price is deducted either way: 150 - 100 - 45."""
+    r = run(lots=[lot(10, 100)], trades=[trade(-15, 150, role="both", seq=1), trade(5, -45, seq=2)])
+    assert r.totals["gains"] == 5 and not r.purchases_left and len(texts(r, "same day")) == 1
+
+
+def test_which_came_first_is_asked_when_two_brokers_have_the_day():
+    """10 are sold short in March. 15 bought for 1200 close that and leave 5 that cost 400."""
+    before, bought = trade(-10, 1000, role="open"), trade(15, -1200, MAY, "both", 5)
+    r = run(trades=[before, bought, trade(-5, 450, MAY, "close", 6)])
+    assert r.totals["gains"] == 250 and not texts(r, "same day")
+    for seq, first in ((4, "sale"), (6, "purchase")):
+        r = run(lots=[lot(5, 300)], trades=[before, bought, trade(-5, 450, MAY, seq=seq, platform="Revolut")])
+        assert texts(r, "same day") == [f"TST was bought and sold on 2026-05-04. The app assumes the {first} came first. Check the order."]
+
+
 # Splits
 
 def split(day=APRIL, new_for=2, old_for=1, before=10, after=20, old=(ISIN, "TST"), new=(ISIN, "TST")):

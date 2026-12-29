@@ -10,7 +10,6 @@ What the returns leave out, because the rule doesn't hold there or the app only 
 - Sales without a purchase on file. The app counts them with a price of zero and asks.
 - Splits that leave a fraction. It is paid in cash and takes its part of the price with it.
 - Two purchases of one share on one day from before the year. Their order in the file decides which one is the oldest.
-- An ordinary purchase later on the day on which one sale closed a position and opened a short one. The app gets that wrong (issue 99).
 - What needs its own tests with a figure: which purchases the shares that are left come from (the choice shares_left), a purchase that closes a short sale from last year, a written option that expires, trades
   without the broker's code for opening and closing, several brokers, a new ticker or ISIN after a split, trades around New Year,
   a salary, income without a date, foreign tax on interest, and purchases from statements of earlier years.
@@ -51,17 +50,13 @@ def security(draw, n):
     symbol, isin, currency = f"T{n}", f"US0000TEST0{n}", draw(CURRENCIES)
     kind, venue = draw(st.sampled_from([("stock", "NYSE"), ("stock", "IBIS"), ("option", "CBOE")]))
     lots = [Lot(symbol, date(2020 + i, 1, 2), q, q * draw(PRICE), draw(CURRENCIES), "old", isin=isin) for i, q in enumerate(draw(st.lists(COUNT, max_size=2)))]
-    held, day, trades, splits, dividends, crossed = sum((x.quantity for x in lots), D(0)), FIRST, [], [], [], None
+    held, day, trades, splits, dividends = sum((x.quantity for x in lots), D(0)), FIRST, [], [], []
     for seq in range(draw(st.integers(2, 7))):
         # Several things can happen on one day, but a split comes after the close.
         day += timedelta(days=draw(st.sampled_from([1, 7, 30] if splits and splits[-1].day == day else [0, 0, 1, 7, 30])))
         what = draw(st.sampled_from(["buy", "buy", "sell", "sell", "end", "split", "dividend", "dividend"]))
         if what in ("buy", "sell") or what == "end" and held:
             q = -held if what == "end" else draw(COUNT) * (1 if what == "buy" else -1)        # "end": back to none, owned or short
-            if q < 0 and role(held, q) == "both":
-                crossed = day
-            if q > 0 and role(held, q) == "open" and crossed == day:
-                day += timedelta(days=1)        # the last limit above
             trades.append(Trade("Interactive Brokers", symbol, kind, day, day + timedelta(days=2), venue, q, -q * draw(PRICE), currency, "t", isin, seq, False, "COMMON", role=role(held, q)))
             held += q
         elif kind == "stock" and what == "split":

@@ -8,7 +8,7 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
 
 from . import withheld
-from .history import in_cash, in_own_shares, same
+from .history import in_cash, in_own_shares, on_one_day, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
 from .securities import Securities
@@ -217,11 +217,18 @@ class Engine:
         # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs]
         book = defaultdict(list)
         earlier = {id(t) for t in records.earlier}      # they change what is owned, but belong to the returns of their own years
-        both = {(t.symbol, t.traded) for t in records.trades if t.quantity > 0 and t.role != "close"} & \
-               {(t.symbol, t.traded) for t in records.trades if t.quantity < 0 and t.role != "open"}
-        for symbol, day in sorted(both):
-            out.questions.append(Question("same day", f"{symbol} was bought and sold on {day}. "
-                                          "The app assumes the purchase came first. Check the order."))
+        order = on_one_day([*records.earlier, *records.trades], key)
+        days = defaultdict(lambda: ([], []))
+        for t in records.trades:
+            if t.role != ("close" if t.quantity > 0 else "open"):
+                days[t.symbol, t.traded][t.quantity < 0].append(t)
+        for (symbol, day), (bought, sold) in sorted(days.items()):
+            # The order of what one broker printed is known, but an ordinary purchase is counted before an ordinary sale where it can be.
+            at = {id(t): order(t) for t in [*bought, *sold]}
+            guessed = {at[id(b)] < at[id(s)] for b in bought for s in sold if b.platform != s.platform or not at[id(b)][0] or "both" not in (b.role, s.role)}
+            if guessed:
+                out.questions.append(Question("same day", f"{symbol} was bought and sold on {day}. "
+                                              f"The app assumes the {'purchase' if True in guessed else 'sale'} came first. Check the order."))
         grouped, missing = {}, defaultdict(lambda: [ZERO, set(), "", ""])
         short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade]
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
@@ -302,9 +309,7 @@ class Engine:
                     sold.pop(0)
             return left
 
-        # On one day: ordinary purchases first, then sales and purchases that close a short position, in the order of the document.
-        order = lambda t: not (t.quantity > 0 and t.role in ("", "open"))
-        for t in sorted([*records.lots, *records.earlier, *records.trades], key=lambda t: (t.acquired, False, -1) if isinstance(t, Lot) else (t.traded, order(t), t.seq)):
+        for t in sorted([*records.lots, *records.earlier, *records.trades], key=lambda t: (t.acquired, False, -1) if isinstance(t, Lot) else (t.traded, *order(t))):
             split(t.acquired if isinstance(t, Lot) else t.traded)
             liquidate(t.acquired if isinstance(t, Lot) else t.traded)
             lots, stock = book[key(t)], pool[key(t)]

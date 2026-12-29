@@ -11,7 +11,7 @@ PLATFORM = "Interactive Brokers"
 KINDS = {"Stocks": "stock", "Equity and Index Options": "option", "Forex": "forex",
          "Bonds": None, "Futures": None, "CFDs": None, "Funds": None, "Warrants": None, "Structured Products": None,
          "Crypto": None, "Mutual Funds": None, "Treasury Bills": None}
-TRADE = re.compile(rf"^\S+ (?P<sym>.+?) (?P<day>\d{{4}}-\d\d-\d\d)(?:, [\d:]+)? (?:(?P<settle>\d{{4}}-\d\d-\d\d) )?"
+TRADE = re.compile(rf"^\S+ (?P<sym>.+?) (?P<day>\d{{4}}-\d\d-\d\d)(?:, (?P<time>[\d:]+))? (?:(?P<settle>\d{{4}}-\d\d-\d\d) )?"
                    rf"(?P<venue>\S+) (?P<side>BUY|SELL) (?P<qty>{NUM}) {NUM} (?P<amount>{NUM}) ")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
 ISIN = r"[A-Z]{2}[A-Z0-9]{9}\d"
@@ -91,10 +91,16 @@ def trades(text, year, source):
             if m["settle"] is None:
                 r.questions.append(Question("settlement date", f"{m['sym']} on {day} has no settlement date. "
                                             "The trade date is used.", source))
+            # The report lists all purchases of a share before its sales. In the same second, one that closes a position counts last, because its sale was before it.
+            role = _role(line)
+            place = int((m["time"] or "0").replace(":", "").ljust(6, "0")) * 10**6 + n + 500_000 * (qty > 0 and role in ("close", "both"))
             r.trades.append(Trade(PLATFORM, m["sym"], KINDS[kind], day,
                                   date.fromisoformat(m["settle"] or m["day"]), "" if m["venue"] == "--" else m["venue"],
-                                  qty, amount, currency, source, isins.get(m["sym"], ("",))[0], n, bool(re.search(r"\bEp\b", line)),
-                                  isins.get(m["sym"], ("",) * 3)[2], role=_role(line)))
+                                  qty, amount, currency, source, isins.get(m["sym"], ("",))[0], place, bool(re.search(r"\bEp\b", line)),
+                                  isins.get(m["sym"], ("",) * 3)[2], role=role))
+    second = lambda t: (t.traded, t.symbol, t.seq // 10**6)
+    for day, symbol in sorted({x[:2] for x in {second(t) for t in r.trades if t.quantity > 0 and t.role == "both"} & {second(t) for t in r.trades if t.quantity < 0}}):
+        r.questions.append(Question("same day", f"{symbol} was bought and sold on {day}, and the report doesn't show which came first. The app assumes it was the sale. Check the order.", source))
     for cur, amounts in conversions.items():
         r.notes.append(Question("currency_conversion", f"{len(amounts)} conversions between euro and {cur}, {sum(amounts)} {cur} in total.", source))
     for key in orders.keys() | fills.keys():
@@ -425,7 +431,7 @@ def activity(text, year, source):
             if gone and not number(gone.group(5)):
                 symbol, isin, day = gone.group(1) or gone.group(3), gone.group(2), date.fromisoformat(m.group(1))
                 r.trades.append(Trade(PLATFORM, symbol, "stock", day, day, "", number(gone.group(4)), number("0"),
-                                      currency, source, isin, 10**6 + n, sec_type="COMMON", delisted=True))
+                                      currency, source, isin, 10**12 + n, sec_type="COMMON", delisted=True))
                 r.questions.append(Question("delisted", f"{symbol}: {-number(gone.group(4))} shares were removed on {day} without a payment. "
                                             "Are you still in the company's share register on 31 December? If yes, add them to "
                                             "Appendix 8, part I.", source))

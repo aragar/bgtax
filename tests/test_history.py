@@ -495,6 +495,16 @@ def test_short_sales_in_older_documents_next_to_the_saved_file(choices):
     assert r.totals["cost"] == 40 and not asked(r)
 
 
+@pytest.mark.parametrize("choices", [{}, {"shares_left": "oldest"}, {"lots": "fifo"}])
+def test_new_shares_after_a_short_sale_on_one_day_of_an_earlier_year(choices):
+    """10 for 100, then on one day: 15 sold, 5 bought back for 45, and 5 bought for 40. These 5 are left, and they are sold this year."""
+    day = date(2025, 5, 6)
+    old = [Records(trades=[trade(10, -100, date(2025, 2, 6)), trade(-15, 150, day, role="both", seq=1), trade(5, -45, day, role="close", seq=2), trade(5, -40, day, role="open", seq=3)])]
+    for listed in (None, (2026, "saved.csv", [bought(5, 40, day, isin=ISIN)])):
+        r = run(Records(trades=[trade(-5, 80, date(2026, 5, 6))]), old, listed=listed, **choices)
+        assert r.totals["cost"] == 40 and not r.purchases_left and not asked(r) and not asked(r, "missing purchase")
+
+
 @pytest.mark.parametrize("typed, named", [
     ([(10, 300, date(2023, 5, 4))], ""),
     ([(10, 200, date(2023, 5, 4))], "TST of 2023-05-04"),
