@@ -60,8 +60,8 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_pictures.py`, `test_statements.py` |
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
-| `history.py` | what was already owned when the year began, from earlier years | `test_history.py` |
-| `copies.py` | counts what two statements show once, and tells two accounts apart | `test_copies.py` |
+| `history.py` | what was already owned when the year began, from earlier years | `test_history.py`, `test_splits.py` |
+| `copies.py` | counts what two statements show once, and tells two accounts apart | `test_copies.py`, `test_splits.py` |
 | `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_people.py`, `test_whole_return.py` |
 | `withheld.py` | foreign tax that you enter for dividends whose statement shows only what was left | `test_withheld.py` |
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_rates.py`, `test_engine.py` |

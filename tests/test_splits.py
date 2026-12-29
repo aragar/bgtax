@@ -1,0 +1,223 @@
+"""A split of shares that are at two brokers, or whose purchase was typed in. All figures are invented and worked out by hand in the comments."""
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal as D
+from itertools import permutations
+
+import pytest
+
+from bgtax import copies, history
+from bgtax.model import Holding, Lot, Records
+from test_engine_details import APRIL, ISIN, MARCH, MAY, lot, run, split, texts, trade
+
+A, B = (dict(platform=x) for x in "AB")
+JUNE = date(2026, 6, 1)
+
+
+def at(who, before, after, day=APRIL, new_for=2, **other):
+    """The split that these brokers show, for the shares that they hold."""
+    return replace(split(day, new_for, before=before, after=after, **other), platforms=tuple(who), source=f"{who}.pdf")
+
+
+def sold(r):
+    return sum(s.cost for s in r.sales), sum(x["quantity"] for x in r.purchases_left)
+
+
+def both(b=10):
+    return [trade(10, -1000, **A), trade(b, -100 * b, **B)]
+
+
+@pytest.mark.parametrize("shares, found", [(10, [at("A", 10, 20)]), (10, [at("AB", 20, 40)]), (5, [at("AB", 15, 30)]), (10, [at("", 10, 20)])])
+def test_a_split_covers_the_shares_at_every_broker(shares, found):
+    """Each share cost 100, so half of one costs 50 and 10 of them 500."""
+    r = run(trades=[*both(shares), trade(-10, 900, MAY, **B)], splits=found)
+    assert sold(r) == (500, 2 * (10 + shares) - 10)
+
+
+def test_the_app_says_that_it_also_splits_shares_at_another_broker():
+    r = run(trades=both(), splits=[at("A", 10, 20)])
+    assert texts(r, "split") == ["TST, split 2 for 1 on 2026-04-01: A.pdf shows it for 10 shares, but 20 are on file, 10 of them at B. A split covers every share, so the draft splits all of them. "
+                                 "Check that no sale is missing and that nothing is on file twice."]
+    assert not texts(run(trades=both(), splits=[at("AB", 20, 40)]), "split")
+    assert not texts(run(trades=both(), splits=[at("A", 20, 40)]), "split")             # B's shares were moved to A
+    assert not texts(run(trades=[*both(), trade(-10, 900, **B)], splits=[at("A", 10, 20)]), "split")
+    assert not texts(run(trades=both(), splits=[split()]), "split")                     # nobody knows whose shares these are
+    r = run(trades=[*both(), trade(-4, 900, platform="C")], splits=[at("A", 10, 20)])
+    assert "10 shares, but 16 are on file, 10 of them at B. A split" in texts(r, "split")[0]
+
+
+def test_what_is_left_after_a_split_counts_at_the_next_one():
+    """3 new for 2 old: 5 become 7 and cash for half a share. Then 7 become 14. The names can change, and 2 of the 7 typed in were sold before. The 4 at B become 6 and 12."""
+    new, last = ("DE000TEST009", "NEW"), ("DE000TEST010", "LAST")
+    r = run(lots=[lot(7, 70)], trades=[trade(-2, 30, **A), trade(4, -80, **B)], splits=[at("A", 5, 7, new_for=3, old_for=2, new=new), at("A", 7, 14, day=MAY, old=new, new=last)])
+    assert {x["symbol"] for x in r.purchases_left} == {"LAST"} and sold(r)[1] == 26
+    assert ["typed in" in t for t in texts(r, "split")] == [False, False] and "7 shares, but 13 are on file, 6 of them at B. A split" in texts(r, "split")[1]
+
+
+def test_the_purchases_add_up_after_a_fraction_was_paid_in_cash():
+    """3 new for 2 old: 3 shares would be 4.5, but 4 arrive. A third of 4 can't be written down, so one purchase gets the rest."""
+    r = run(lots=[lot(1, 10, date(2020 + n, 1, 2)) for n in range(3)], splits=[at("A", 3, 4, new_for=3, old_for=2)])
+    assert sum(x["quantity"] for x in r.purchases_left) == 4
+
+
+def test_a_fraction_paid_in_cash_at_one_of_two_brokers():
+    """3 new for 2 old. 5 shares at A would be 7.5, but 7 arrive. With 7.5 at B that is 14.5 of 15, which keep 145 of the 150 paid."""
+    r = run(trades=[trade(5, -75, **A), trade(5, -75, **B)], splits=[at("A", 5, 7, new_for=3, old_for=2)])
+    assert [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(D("7.25"), D("72.50"))] * 2
+    r = run(trades=[trade(3, -75, **A)], splits=[at("A", 5, 7, new_for=3, old_for=2)])          # 2 purchases are missing, so nothing is known about the fraction
+    assert [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(D("4.5"), 75)]
+
+
+# Purchases that you typed in
+
+def test_a_typed_purchase_next_to_one_on_file():
+    """20 typed in after the split and 5 bought before it: 20 + 10 = 30 shares for 1500, so 6 cost 300."""
+    r = run(lots=[lot(20, 1000)], trades=[trade(5, -500, **A), trade(-6, 900, MAY, **A)], splits=[at("A", 15, 30)])
+    assert sold(r) == (300, 24)
+    assert texts(r, "split")[0].startswith("TST, split 2 for 1 on 2026-04-01: the purchases that you typed in add up to the number of shares after the split, so the draft doesn't split them again.")
+    r = run(lots=[lot(10, 1000)], trades=[trade(5, -500, **A), trade(-6, 900, MAY, **A)], splits=[at("A", 15, 30)])          # typed in as they were
+    assert sold(r) == (300, 24) and not texts(r, "split")
+
+
+@pytest.mark.parametrize("typed", [10, 20])
+def test_a_typed_purchase_at_the_broker_with_the_split(typed):
+    """10 at A, typed in before or after the split, of which 2 are sold. 5 more at B: 16 + 10 shares."""
+    r = run(lots=[lot(typed, 1000)], trades=[trade(-2, 300, **A), trade(5, -500, **B)], splits=[at("A", 8, 16)])
+    assert sold(r)[1] == 26 and "as the number from before" not in str(texts(r, "split"))
+
+
+def test_a_sale_before_the_split_of_a_purchase_typed_in_after_it():
+    """20 new shares for 1000 were 10 old ones, so the 2 sold in March cost 200."""
+    r = run(lots=[lot(20, 1000)], trades=[trade(-2, 300, **A)], splits=[at("A", 8, 16)])
+    assert sold(r) == (200, 16)
+
+
+@pytest.mark.parametrize("names", [[(ISIN, "TST")] * 3, [(ISIN, "TST"), ("DE000TEST009", "NEW"), ("DE000TEST010", "LAST")]])
+@pytest.mark.parametrize("typed, done", [(10, 0), (20, 1), (60, 2)])
+def test_a_purchase_typed_in_between_two_splits(typed, done, names):
+    """10 shares become 20 and then 60. 6 of the 60 cost a tenth of the 1000."""
+    first, new, last = names
+    r = run(lots=[lot(typed, 1000)], trades=[trade(-6, 900, JUNE, **A, isin=last[0], symbol=last[1])], splits=[at("A", 10, 20, new=new), at("A", 20, 60, day=MAY, new_for=3, old=new, new=last)])
+    assert sold(r) == (100, 54) and len(texts(r, "split")) == done
+
+
+def test_typed_purchases_and_others_moved_to_one_broker():
+    assert not texts(run(lots=[lot(10, 1000)], trades=[trade(10, -1000, **B)], splits=[at("A", 20, 40)]), "split")
+
+
+def test_a_purchase_after_the_first_split_is_not_changed_by_it():
+    """10 bought before and 12 in between, both typed in after both splits: 60 and 36. The brokers count 20 + 12 before the second one."""
+    r = run(lots=[lot(60, 1000), lot(36, 920, date(2026, 4, 15))], splits=[at("A", 10, 20), at("A", 32, 96, day=MAY, new_for=3)])
+    assert [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(60, 1000), (36, 920)] and len(texts(r, "split")) == 2
+    r = run(trades=[trade(10, -1000, **A)], lots=[lot(36, 920, date(2026, 4, 15))], splits=[at("A", 10, 20), at("A", 32, 96, day=MAY, new_for=3)])
+    assert [x["quantity"] for x in r.purchases_left] == [60, 36] and [t[:35] for t in texts(r, "split")] == ["TST, split 3 for 1 on 2026-05-04: t"]
+
+
+def test_typed_purchases_that_fit_no_number_are_a_question():
+    split_of = lambda n, before: texts(run(lots=[lot(n, 1000)], splits=[at("A", before, 2 * before)]), "split")
+    assert "12 are on file. A split covers every share, so the draft splits all of them. It takes the purchases that you typed in as the number from before the split. Check" in split_of(12, 10)[0]
+    assert split_of(12, 15)[0].endswith("shows it for 15 shares, but 12 are on file. The draft takes the purchases that you typed in as the number from before the split. Check them, and if a purchase or a sale is missing.")
+    late = run(lots=[lot(12, 1000, MAY)], splits=[at("A", 10, 20)])
+    assert not texts(late, "split") and late.purchases_left[0]["quantity"] == 12
+
+
+def test_the_list_that_the_app_saved_is_in_the_shares_of_its_day():
+    """20 shares are on the list, 10 of them at another broker. That is also their number at A after the split, but they aren't new shares."""
+    r = run(lots=[lot(20, 2000, deductible=D(2000), deductible_currency="EUR")], trades=[trade(-10, 900, MAY, **A)], splits=[at("A", 10, 20)])
+    assert sold(r) == (500, 30) and "10 shares, but 20 are on file. A split covers every share" in texts(r, "split")[0]
+
+
+def test_a_number_that_does_not_cover_an_earlier_sale_does_not_fit():
+    """As new shares the 16 would have been 8, but 10 were sold before the split. So they are old ones, and 6 for 60 are left."""
+    r = run(lots=[lot(16, 160)], trades=[trade(-10, 300, **A), trade(3, -90, date(2026, 3, 5), **A)], splits=[at("A", 3, 6)])
+    assert sold(r) == (100, 18) and texts(r, "split")
+
+
+def test_shares_sold_at_another_broker_are_not_there_for_the_split():
+    """10 typed in and 5 of them sold at B, so A can't have had 10. A purchase is missing."""
+    r = run(lots=[lot(10, 1000)], trades=[trade(-5, 600, **B)], splits=[at("A", 10, 20)])
+    assert "shows it for 10 shares, but 5 are on file" in texts(r, "split")[0]
+
+
+def test_thirds_of_a_share_before_a_split():
+    """40 and 5 shares for 400 and 100, typed in after a split of 3 for 1, were 15 old ones. 3 sold before it cost 100, and 36 new ones for 400 are left."""
+    r = run(lots=[lot(40, 400), lot(5, 100, date(2020, 1, 3))], trades=[trade(-3, 900, **A)], splits=[at("A", 12, 36, new_for=3)])
+    assert round(sold(r)[0], 9) == 100 and sold(r)[1] == 36 and sum(x["cost"] for x in r.purchases_left) == 400
+
+
+def test_two_securities_with_splits_do_not_mix():
+    other = dict(symbol="OTH", isin="DE000TEST002")
+    r = run(lots=[lot(20, 1000), lot(9, 90, **other)], trades=[trade(-1, 10, symbol="GONE", isin="DE000TEST003")], splits=[at("A", 10, 20), at("A", 9, 27, new_for=3, old=(other["isin"], "OTH"), new=("DE000TEST009", "NEW"))])
+    assert sorted((x["symbol"], x["quantity"]) for x in r.purchases_left) == [("NEW", 27), ("TST", 20)]
+
+
+# The same split in two statements
+
+KEY = history.Securities(Records(trades=[trade(1, -1)]))
+
+
+@pytest.mark.parametrize("order", permutations([at("A", 10, 20), at("B", 5, 10, day=date(2026, 4, 3)), at("C", 12, 24, day=date(2026, 4, 11), old=("", "TST"), new=("", "TST"))]))
+def test_brokers_that_book_a_split_on_different_days(order):
+    (found,), asked = copies.split([("", s) for s in order], KEY)
+    assert (found.day, found.before, found.after, found.platforms, found.new, found.source) == (APRIL, 27, 54, ("A", "B", "C"), (ISIN, "TST"), "A.pdf, B.pdf, C.pdf") and not asked
+
+
+def test_the_isin_comes_from_the_broker_that_prints_it():
+    named = at("B", 5, 10, day=date(2026, 4, 2), new=("DE000TEST009", "NEW"))
+    (found,), _ = copies.split([("", at("A", 10, 20, old=("", "TST"), new=("", "TST"))), ("", named)], KEY)
+    assert (found.day, found.old, found.new) == (APRIL, named.old, named.new)
+
+
+def test_two_brokers_with_the_same_number_of_shares():
+    (found,), _ = copies.split([("", at("A", 10, 20)), ("", at("B", 10, 20))], KEY)
+    assert (found.before, found.after) == (20, 40)
+
+
+def test_the_split_that_another_broker_shows_is_the_one_with_its_ratio_or_the_nearest():
+    joined = lambda *second: [s.before for s in copies.split([("", at("A", 10, 20)), ("", at("A", 20, *second)), ("", at("B", 5, 10, day=date(2026, 4, 9)))], KEY)[0]]
+    assert joined(60, date(2026, 4, 8), 3) == [15, 20] and joined(40, date(2026, 4, 8)) == [10, 25]
+
+
+def test_two_real_splits_stay_two():
+    for second in (at("A", 20, 40, day=date(2026, 4, 3)), at("B", 5, 10, day=date(2026, 4, 12)), at("B", 5, 10, old=("DE000TEST002", "OTH"), new=("DE000TEST002", "OTH")), split(date(2026, 4, 3))):
+        assert len(copies.split([("", at("A", 10, 20)), ("", second)], KEY)[0]) == 2
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0)])
+def test_two_ratios_for_one_split_are_a_question(order):
+    """The later one joins the split with its own ratio."""
+    given = [at("A", 10, 20), at("B", 5, 15, day=date(2026, 4, 2), new_for=3), at("C", 4, 12, day=date(2026, 4, 3), new_for=3)]
+    (found,), asked = copies.split([("", given[n]) for n in order], KEY)
+    assert (found.new_for, found.before, found.after) == (2, 19, 38)
+    assert asked[0].text == "A.pdf shows a split of TST, 2 for 1, on 2026-04-01, but B.pdf shows 3 for 1 on 2026-04-02. The draft uses 2 for 1 for all shares. Check which one is right."
+
+
+def test_a_split_of_an_earlier_year_at_two_brokers():
+    """10 at A and 10 at B for 100 each, split in 2025. 10 sold in 2026 cost 500."""
+    then = lambda t: replace(t, traded=date(2025, 3, 3), settled=date(2025, 3, 3))
+    year = Records(trades=[then(t) for t in both()], splits=[at("A", 10, 20, day=date(2025, 4, 1)), at("B", 10, 20, day=date(2025, 4, 3))], covered=[("A", 2025), ("B", 2025)])
+    merged = history.merge(Records(trades=[trade(-10, 900, **B)]), [year], [], None, 2026, None)
+    r = run(trades=merged.trades, earlier=merged.earlier, splits=merged.splits)
+    assert sold(r) == (500, 30) and len(merged.splits) == 1 and not merged.oversold
+    gone = history.merge(Records(), [replace(year, trades=[*year.trades, then(trade(-40, 900, **A))])], [], None, 2026, None)
+    assert [t.quantity for t in gone.oversold] == [-20]             # sold before the split, so 20 purchases are missing
+    other = history.merge(Records(), [replace(year, splits=[year.splits[0], replace(year.splits[1], new_for=D(3))])], [], None, 2026, None)
+    assert "but B.pdf shows 3 for 1" in next(q.text for q in other.questions if q.topic == "split")
+
+
+def test_purchases_typed_in_after_a_split_of_this_year():
+    """20 typed in are 10 old shares. 2 sold last year leave 8, so no purchase is missing."""
+    past = Records(trades=[replace(trade(-2, 300, **A), traded=date(2025, 3, 3), settled=date(2025, 3, 3))], covered=[("A", 2025)])
+    merged = history.merge(Records(splits=[at("A", 8, 16)], trades=[trade(-4, 900, MAY, **A)]), [past], [("purchases.csv", [lot(20, 1000)], [])], None, 2026, None)
+    r = run(lots=merged.lots, trades=merged.trades, earlier=merged.earlier, splits=merged.splits)
+    assert sold(r) == (200, 12) and not merged.oversold
+    # A reverse split. 4 typed in are 40 old shares. 10 sold last year and 10 this year leave the 20 that became 2.
+    past.trades[0] = replace(past.trades[0], quantity=D(-10))
+    merged = history.merge(Records(splits=[at("A", 20, 2, new_for=1, old_for=10)], trades=[trade(-10, 900, **A)]), [past], [("purchases.csv", [lot(4, 1000)], [])], None, 2026, None)
+    assert not merged.oversold
+
+
+def test_a_third_of_a_share_does_not_make_a_purchase_missing():
+    """10 typed in after a split of 3 for 1 were 3.3333 old shares. All 10 are sold."""
+    r = run(lots=[lot(10, 1000)], trades=[trade(-10, 900, MAY, **A)], splits=[at("A", "3.3333", "9.9999", new_for=3)])
+    assert [round(x, 8) for x in sold(r)] == [1000, 0] and not texts(r, "missing purchase")

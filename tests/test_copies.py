@@ -7,10 +7,11 @@ from itertools import permutations
 import pytest
 
 import samples
-from bgtax import cli, copies
+from bgtax import cli, copies, history
 from bgtax.model import Holding, Question, Records, Split, Trade
 from test_people import account, orders
 
+KEY = history.Securities(Records())
 IUVO = samples.text("iuvo/01-with-iuvosave").split("\n", 1)[1]          # without its first line, which has the number of the account
 RATES = "date,base,quote,units,rate\n" + "".join(f"{day},EUR,USD,1,2\n" for day in ("2025-03-03", "2025-06-02", "2026-03-02", "2026-03-04", "2026-05-02", "2026-06-01", "2026-12-31", "2026-02-04", "2026-08-19"))
 SPLIT = """Corporate Actions
@@ -197,6 +198,12 @@ def test_a_statement_that_begins_earlier_adds_only_the_earlier_years(draft, swap
     assert not topics(r, "missing purchase", "earlier years", "holding", "isin")
 
 
+def test_a_split_of_this_year_tells_two_statements_apart():
+    eee = ("US0000TEST50", "EEE")
+    found = Records(splits=[Split(date(2026, 6, 1), eee, eee, D(2), D(1), D(10), D(20), "a.pdf")])
+    assert copies._same(found, found, 2026) and not copies._same(found, Records(), 2026) and copies._same(found, Records(), 2027)
+
+
 def test_what_only_one_of_two_copies_shows_is_kept(draft):
     """A statement that ends after 31 December has no list of what you owned on that day, so its rows have no ISIN."""
     late = REVOLUT.format(2025, "", BOUGHT + SOLD).replace("31 Dec 2026", "15 Jan 2027")
@@ -307,5 +314,5 @@ def test_two_copies_become_one_with_all_that_either_shows(swap):
 def test_a_split_counts_once_for_each_account(order):
     """Account 1 has a second file that is out of date, and one without a number shows the same as that: 12 + 5."""
     split = lambda had: Split(date(2025, 6, 2), ("US0000TEST01", "AAA"), ("US0000TEST19", "AAA"), D(2), D(1), D(had), D(2 * had), f"{had}.pdf")
-    found, = copies.split([(number, split(had)) for number, had in order])
+    (found,), _ = copies.split([(number, split(had)) for number, had in order], KEY)
     assert (found.before, found.after) == (17, 34)

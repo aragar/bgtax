@@ -13,6 +13,7 @@ from .model import Lot, Question, Records, Split, Trade
 from .rates import MissingRate
 
 ZERO = Decimal(0)
+CLOSE = Decimal("0.001")       # brokers round a part of a share
 TOPIC = "earlier years"
 LIST = re.compile(r"Покупки за (\d{4})\.csv")       # the file that the app saves with every return: what the next year starts with
 
@@ -96,50 +97,117 @@ def _once(parts, row, day, questions, accounts=None):
     return out
 
 
-def _open(trades, lots, splits, key, end, over=None):
+def _open(trades, lots, splits, key, end, over=None, size=None, at=None):
     """For each security: how many shares these documents leave at `end`, and the trades, lots and splits since it was last sold out.
 
     `over` gets each sale of more than was bought: security -> [the sale, with only the missing part as its quantity]. An older purchase is missing there.
+    `size` is what in_own_shares found, and `at` gets each split with the shares held before it: [split, all, platform -> how many, "" for purchases that you typed in].
     """
+    size = in_own_shares(trades, lots, splits, key)[0] if size is None else size
     first = lambda t: t.quantity > 0 and t.role in ("", "open")
     events = [((x.acquired, 0, 0), key(x), x) for x in lots if x.acquired < end]
     events += [((t.traded, 1, not first(t), t.seq), key(t), t) for t in trades if t.traded < end]
     events += [((s.day, 2), key.of(s.new[1], s.new[0]), s) for s in splits if s.day < end]
-    state = defaultdict(lambda: dict(held=ZERO, short=defaultdict(lambda: ZERO), rows=[]))
+    state = defaultdict(lambda: dict(held=ZERO, by=Counter(), short=defaultdict(lambda: ZERO), rows=[]))
     for _, security, x in sorted(events, key=lambda e: e[0]):
         s = state[security]
         if isinstance(x, Split):
             old = key.of(x.old[1], x.old[0])
             if old != security and (was := state.pop(old, None)):
-                s["held"], s["rows"] = s["held"] + was["held"], was["rows"] + s["rows"]
+                s["held"], s["by"], s["rows"] = s["held"] + was["held"], _sum(s["by"], was["by"]), was["rows"] + s["rows"]
                 for platform, q in was["short"].items():
                     s["short"][platform] += q
-            ratio, whole = x.new_for / x.old_for, x.before * x.new_for / x.old_for
-            if not same(s["held"], whole):      # purchases entered by hand can already be in new shares
-                s["held"] *= ratio
-            if same(s["held"], whole):
-                s["held"] = x.after
-            for platform in s["short"]:
-                s["short"][platform] *= ratio
+            if at is not None:
+                at.append((x, s["held"], s["by"].copy()))
+            lost = in_cash(x, s["held"])
+            for found in (s["by"], s["short"]):
+                for platform in found:
+                    found[platform] = found[platform] * x.new_for / x.old_for
+            s["held"] = round(s["held"] * x.new_for / x.old_for - lost, 8)
+            s["by"][x.platforms[0] if x.platforms else ""] -= lost
         elif isinstance(x, Lot):
-            s["held"] += x.quantity
+            s["held"] += size[id(x)]
+            s["by"][""] += size[id(x)]
         elif x.quantity > 0:
             closed = min(x.quantity, s["short"][x.platform]) if x.role in ("close", "both") else ZERO
             s["short"][x.platform] -= closed
-            s["held"] += x.quantity - closed if x.role != "close" else ZERO
+            bought = x.quantity - closed if x.role != "close" else ZERO
+            s["held"] += bought
+            s["by"][x.platform] += bought
         elif x.role == "open":
             s["short"][x.platform] -= x.quantity
         else:
             left = -x.quantity - s["held"]
             s["held"] = max(-left, ZERO)
+            s["by"][x.platform] += x.quantity
             if left > 0 and x.role == "both":
                 s["short"][x.platform] += left
             elif left > 0 and over is not None:
                 over[security].append(replace(x, quantity=-left))
         s["rows"].append(x)
         if same(s["held"], ZERO) and all(same(q, ZERO) for q in s["short"].values()):
-            state[security] = dict(held=ZERO, short=defaultdict(lambda: ZERO), rows=[])         # sold out: what came before no longer matters
+            del state[security]         # sold out: what came before no longer matters
     return {security: (s["held"], s["rows"]) for security, s in state.items()}
+
+
+def _sum(one, two):
+    """Counter + Counter would drop what is below zero: shares sold at another broker than the one where they were bought."""
+    return Counter({k: one[k] + two[k] for k in {*one, *two}})
+
+
+def in_cash(split, held):
+    """The fraction of a new share that a split leaves over. The broker pays it in cash. If fewer shares are on file than the broker counts, a purchase is missing, and this says nothing."""
+    return split.before * split.new_for / split.old_for - split.after if held > split.before - CLOSE else ZERO
+
+
+def in_own_shares(trades, lots, splits, key):
+    """({id of a lot: its number of shares on the day of the purchase}, what to ask about the splits)
+
+    You can have typed in a purchase as the shares that it is today, after a split. The broker prints how many shares it split, and that tells which it is.
+    """
+    size, questions = {id(x): x.quantity for x in lots}, []
+    families = []                       # (securities that became one another, their splits)
+    for s in sorted(splits, key=lambda s: s.day):
+        its = {key.of(symbol, isin) for isin, symbol in (s.old, s.new)}
+        joined = [f for f in families if f[0] & its]
+        families = [f for f in families if f not in joined] + [({*its, *(k for f in joined for k in f[0])}, [*(x for f in joined for x in f[1]), s])]
+    for its, own in families:
+        mine, sales = [x for x in lots if key(x) in its], [t for t in trades if key(t) in its]
+        typed = [x for x in mine if x.deductible is None]         # the app saves its own list in the shares of that day
+
+        def held(done):
+            """The shares held before each split, if the numbers you typed in are those after the first `done` splits."""
+            for x in typed:
+                size[id(x)] = x.quantity
+                for s in own[:done]:
+                    if x.acquired <= s.day:
+                        size[id(x)] = size[id(x)] * s.old_for / s.new_for
+            _open(sales, mine, own, key, date.max, over := defaultdict(list), size, at := [])
+            return at, over
+
+        def fits(at, over):
+            """If the brokers count as many, and no sale had more. All shares can also have been moved to these brokers."""
+            there = lambda s, by: sum(n for p, n in by.items() if p in ("", *s.platforms))
+            return not over and all(owned > s.before - CLOSE and min(abs(n - s.before) for n in (owned, there(s, by))) < CLOSE for s, owned, by in at)
+
+        done = next((n for n in range(len(own) + 1) if fits(*held(n))), None)
+        for n, (s, owned, by) in enumerate(held(done or 0)[0]):
+            say, more, yours = lambda q: f"{round(q, 6).normalize():f}", owned - s.before, any(x.acquired <= s.day for x in typed)
+            unclear = done is None and yours
+            text = f"{s.new[1]}, split {say(s.new_for)} for {say(s.old_for)} on {s.day}: "
+            if n < (done or 0) and yours:
+                text += "the purchases that you typed in add up to the number of shares after the split, so the draft doesn't split them again. If you typed in the number from before it, " \
+                        "some of them are at another broker. Then add the statements that show these purchases instead."
+            elif more >= CLOSE and s.platforms:
+                there = [f"{say(q)} of them at {p}" for p, q in sorted(by.items()) if p and p not in s.platforms and q >= CLOSE]
+                text += f"{s.source} shows it for {say(s.before)} shares, but {say(owned)} are on file{', ' + ' and '.join(there) if there else ''}. A split covers every share, so the draft splits all of them." \
+                        + (" It takes the purchases that you typed in as the number from before the split." if unclear else "") + " Check that no sale is missing and that nothing is on file twice."
+            elif unclear:
+                text += f"{s.source} shows it for {say(s.before)} shares, but {say(owned)} are on file. The draft takes the purchases that you typed in as the number from before the split. Check them, and if a purchase or a sale is missing."
+            else:
+                continue
+            questions.append(Question("split", text, s.source))
+    return size, questions
 
 
 def _days(x):
@@ -271,7 +339,8 @@ def merge(records, parts, entered, listed, year, engine):
     old = [t for found in trades.values() for t in _once(list(found.values()), row, lambda t: t.traded, questions, [account(*k) for k in found])]
     row = lambda x: (key(x), x.acquired, x.quantity, x.cost, x.currency, x.source[len(_file(x.source)):])
     lots = _once(list(lots.values()), row, lambda x: x.acquired, questions)
-    splits = copies.split([(account(n, s.source), s) for n, p in enumerate([records, *parts]) for s in p.splits if not n or s.day < new_year])
+    splits, unsure = copies.split([(account(n, s.source), s) for n, p in enumerate([records, *parts]) for s in p.splits if not n or s.day < new_year], key)
+    questions += unsure
 
     on_file, shows, explained = [*lots, *old, *records.trades], defaultdict(list), set()
     for x in _bought(on_file):
@@ -380,7 +449,7 @@ def merge(records, parts, entered, listed, year, engine):
         lots += new
 
     over = defaultdict(list)
-    needed = _open(old, lots, splits, key, new_year, over)
+    needed = _open(old, lots, splits, key, new_year, over, in_own_shares([*old, *records.trades], lots, splits, key)[0])
     records.oversold += [t for found in over.values() for t in found if not listed or t.traded >= begin]
     keep = {id(x) for _, rows in needed.values() for x in rows}
     records.earlier = [t for t in old if id(t) in keep]

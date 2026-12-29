@@ -7,6 +7,7 @@ from ..model import Dividend, Holding, Income, Question, Records, Split, Trade
 from .pdf import UnreadableStatement, number
 
 NUM = r"-?[\d,]+(?:\.\d+)?"
+PLATFORM = "Interactive Brokers"
 KINDS = {"Stocks": "stock", "Equity and Index Options": "option", "Forex": "forex",
          "Bonds": None, "Futures": None, "CFDs": None, "Funds": None, "Warrants": None, "Structured Products": None,
          "Crypto": None, "Mutual Funds": None, "Treasury Bills": None}
@@ -90,7 +91,7 @@ def trades(text, year, source):
             if m["settle"] is None:
                 r.questions.append(Question("settlement date", f"{m['sym']} on {day} has no settlement date. "
                                             "The trade date is used.", source))
-            r.trades.append(Trade("Interactive Brokers", m["sym"], KINDS[kind], day,
+            r.trades.append(Trade(PLATFORM, m["sym"], KINDS[kind], day,
                                   date.fromisoformat(m["settle"] or m["day"]), "" if m["venue"] == "--" else m["venue"],
                                   qty, amount, currency, source, isins.get(m["sym"], ("",))[0], n, bool(re.search(r"\bEp\b", line)),
                                   isins.get(m["sym"], ("",) * 3)[2], role=_role(line)))
@@ -331,7 +332,7 @@ def _splits(rows, source):
         if not 0 <= before * new_for / old_for - after < 1:
             rest += g["rows"]
             continue
-        found.append((Split(g["day"], (old, old_symbol), (new, symbol), new_for, old_for, before, after, source), after))
+        found.append((Split(g["day"], (old, old_symbol), (new, symbol), new_for, old_for, before, after, source, (PLATFORM,)), after))
     return found, rest
 
 
@@ -390,7 +391,7 @@ def activity(text, year, source):
             r.questions.append(Question("foreign tax", f"{extra} {cur} of tax was withheld on something that the app can't match to a dividend or to interest of this "
                                         "year. It is not credited, so the tax in the draft may be too high.", source))
         if received:
-            r.income.append(Income("Interactive Brokers", "603", received, cur, source, tax=on_interest, taxed=taxed, country="IE" if irish else ""))
+            r.income.append(Income(PLATFORM, "603", received, cur, source, tax=on_interest, taxed=taxed, country="IE" if irish else ""))
         if paid is None:
             r.questions.append(Question("interest", f"The cash report shows interest of {net} {cur}, after taking off any interest you paid for borrowed money. "
                                         "The app could not read the single payments. Interest paid can't be deducted, so if you paid any, the interest "
@@ -423,7 +424,7 @@ def activity(text, year, source):
             gone = re.match(rf"^(\S*?) ?\(({ISIN})\) .*?Delisted ?\((\S+?),.*\) (-{NUM[2:]}) ({NUM}) {NUM} {NUM}", m.group(2), re.I)
             if gone and not number(gone.group(5)):
                 symbol, isin, day = gone.group(1) or gone.group(3), gone.group(2), date.fromisoformat(m.group(1))
-                r.trades.append(Trade("Interactive Brokers", symbol, "stock", day, day, "", number(gone.group(4)), number("0"),
+                r.trades.append(Trade(PLATFORM, symbol, "stock", day, day, "", number(gone.group(4)), number("0"),
                                       currency, source, isin, 10**6 + n, sec_type="COMMON", delisted=True))
                 r.questions.append(Question("delisted", f"{symbol}: {-number(gone.group(4))} shares were removed on {day} without a payment. "
                                             "Are you still in the company's share register on 31 December? If yes, add them to "
@@ -459,5 +460,5 @@ def activity(text, year, source):
             elif kind == "Stocks" and line.split(" ")[0] in names:
                 unread = True
         if not unread:
-            r.lists_owned.append("Interactive Brokers")
+            r.lists_owned.append(PLATFORM)
     return r

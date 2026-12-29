@@ -100,6 +100,7 @@ class Split:
     before: Decimal         # shares taken away
     after: Decimal          # new shares received. A missing fraction of one is paid in cash
     source: str
+    platforms: tuple = ()   # whose shares `before` counts, if that is known. The split itself covers every share, wherever it is
 
 
 @dataclass(frozen=True)

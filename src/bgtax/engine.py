@@ -8,7 +8,7 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
 
 from . import withheld
-from .history import Securities, same
+from .history import Securities, in_cash, in_own_shares, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
 
@@ -243,6 +243,8 @@ class Engine:
                 out.liquidation_cost[k] = out.liquidation_cost.get(k, ZERO) + used
 
         splits = sorted(records.splits, key=lambda s: s.day)
+        size, unsure = in_own_shares([*records.earlier, *records.trades], records.lots, splits, key)
+        out.questions += unsure
 
         def split(until):
             """The shares held at a split change in number. What was paid for them doesn't, and neither do the purchase dates."""
@@ -251,13 +253,13 @@ class Engine:
                 new = key.of(s.new[1], s.new[0])
                 olds = list(dict.fromkeys(key.of(symbol, isin) for isin, symbol in (s.old, s.new)))
                 held = [x for k in olds for x in book.pop(k, [])]
-                quantity, whole = sum((x[1] for x in held), ZERO), s.before * s.new_for / s.old_for
-                # Purchases entered by hand can already be in new shares.
-                ratio = 1 if same(quantity, whole) else s.new_for / s.old_for
-                kept = s.after / whole if held and same(quantity * ratio, whole) else 1      # a fraction paid in cash leaves with its part of the price
+                quantity, ratio = sum((x[1] for x in held), ZERO), s.new_for / s.old_for
+                whole = quantity * s.new_for / s.old_for
+                now = round(whole - in_cash(s, quantity), 8)
+                kept = now / whole if held else 1               # a fraction paid in cash leaves with its part of the price
                 book[new] = sorted(([d, round(q * ratio * kept, 8), unit / ratio, cur, source, left and left / ratio] for d, q, unit, cur, source, left in held), key=lambda x: x[0])
-                if held and same(quantity * ratio, whole):
-                    max(book[new], key=lambda x: x[1])[1] += s.after - sum((x[1] for x in book[new]), ZERO)
+                if held:
+                    max(book[new], key=lambda x: x[1])[1] += now - sum((x[1] for x in book[new]), ZERO)
                 cost, back = sum((pool[k][1] for k in olds), ZERO) * kept, sum((repaid[k] for k in olds), ZERO)
                 for k in olds:
                     pool.pop(k, None), repaid.pop(k, None)
@@ -270,7 +272,7 @@ class Engine:
             """Each purchase loses the same part of its shares, so what is left cost the average price as well."""
             held = sum((x[1] for x in lots), ZERO)
             if held:
-                places = max(4, *(-x[1].as_tuple().exponent for x in lots))
+                places = min(12, max(4, *(-x[1].as_tuple().exponent for x in lots)))            # a third of a share has no last place
                 for lot in lots:
                     lot[1] = (lot[1] * kept / held).quantize(Decimal(1).scaleb(-places), ROUND_DOWN)      # up could leave a row below zero
                 largest = max(lots, key=lambda x: x[1])
@@ -305,10 +307,11 @@ class Engine:
             liquidate(t.acquired if isinstance(t, Lot) else t.traded)
             lots, stock = book[key(t)], pool[key(t)]
             if isinstance(t, Lot):
-                lots.append([t.acquired, t.quantity, t.cost / t.quantity, t.currency, t.source,
-                             None if t.deductible is None else self.money(t.deductible, t.deductible_currency, t.acquired) / t.quantity])
-                stock[0] += t.quantity
-                stock[1] += paid_for(lots[-1], t.quantity)
+                quantity = size[id(t)]
+                lots.append([t.acquired, quantity, t.cost / quantity, t.currency, t.source,
+                             None if t.deductible is None else self.money(t.deductible, t.deductible_currency, t.acquired) / quantity])
+                stock[0] += quantity
+                stock[1] += paid_for(lots[-1], quantity)
                 continue
             day, before = day_of(t), id(t) in earlier
             if t.quantity > 0:

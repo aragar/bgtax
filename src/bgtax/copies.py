@@ -12,6 +12,7 @@ from .readers.pdf import UnreadableStatement
 
 NUMBER = {"ibkr": r"^Account (U\S*\d)$", "iuvo": r"Investor ID:? ([^\s)]*\d[^\s)]*)", "mintos": r"^Investor ID: (\S*\d\S*)", "robocash": r"^Account ID: (\S*\d\S*)",
           "revolut-flexible-cash": r"Account Number (\S*\d\S*)"}
+BOOKED = 10          # brokers can book the same split some days apart
 DATED = ("ibkr", "revolut-securities")            # they list each trade and payment. The others print only totals
 
 
@@ -46,9 +47,10 @@ def _says(x):
     return f"a dividend of {x.gross} {x.currency} from {x.symbol} on {x.paid}" if hasattr(x, "gross") else f"income of {x.amount} {x.currency}"
 
 
-def _same(one, two):
+def _same(one, two, year):
     count = lambda found, name: Counter(map(_row, getattr(found, name)))
-    return all(count(one, name) == count(two, name) for name in ("trades", "dividends", "income", "gains", "splits"))
+    splits = lambda found: Counter((s.day, s.old[1], s.new[1], s.before, s.after) for s in found.splits if s.day.year == year)         # a longer statement also shows older ones
+    return splits(one) == splits(two) and all(count(one, name) == count(two, name) for name in ("trades", "dividends", "income", "gains"))
 
 
 def _owned(found):
@@ -61,7 +63,7 @@ def _merged(one, two):
     isins = {x.symbol: x.isin for x in [*rest.trades, *rest.dividends, *rest.holdings] if x.isin}
     named = lambda rows: [replace(x, isin=x.isin or isins.get(x.symbol, "")) for x in rows]
     more = lambda name: [q for q in getattr(rest, name) if (q.topic, q.text) not in {(x.topic, x.text) for x in getattr(best, name)} and not (q.topic == "holding" and best.lists_owned)]
-    return replace(best, trades=named(best.trades), dividends=named(best.dividends), earlier=[*best.earlier, *rest.earlier], covered=[*best.covered, *rest.covered], names=rest.names | best.names,
+    return replace(best, trades=named(best.trades), dividends=named(best.dividends), earlier=[*best.earlier, *rest.earlier], splits=[*best.splits, *rest.splits], covered=[*best.covered, *rest.covered], names=rest.names | best.names,
                    accounts=best.accounts | rest.accounts, questions=[*best.questions, *more("questions")], notes=[*best.notes, *more("notes")])
 
 
@@ -74,14 +76,14 @@ def once(files, year):
         others = [x for x in kept if x[0] == kind and (kind != "amundi" or text and text == x[2])]      # one Amundi file for each purchase
         for other in sorted(others, key=lambda x: _owned(x[3]) != _owned(found)):          # not every statement lists what was owned
             _, its_name, _, its, number = other
-            if not apart(mine, number) and _same(found, its) and (_owned(found) == _owned(its) or not (found.holdings and its.holdings)):
+            if not apart(mine, number) and _same(found, its, year) and (_owned(found) == _owned(its) or not (found.holdings and its.holdings)):
                 ask("copy", f"{name} and {its_name} show the same trades and income for {year}, so the draft counts them once.")
                 other[3] = _merged(its, found)
                 break
         else:
             for _, its_name, _, its, number in others:
                 if apart(mine, number):
-                    if rows and _same(found, its):
+                    if rows and _same(found, its, year):
                         ask("two accounts", f"{name} and {its_name} show the same trades and income, but not the same account number. The draft counts both. If they are one account, keep only one.")
                     continue
                 its_rows = _money(its)
@@ -99,16 +101,36 @@ def once(files, year):
     return out
 
 
-def split(found):
-    """One split for shares that were in two accounts. found: [(account, Split)]"""
+def split(found, key):
+    """Each split once, with the shares of all accounts that show it, and what to ask. found: [(account, Split)]"""
     groups = defaultdict(lambda: ([], []))
     for mine, s in sorted(found, key=lambda x: (not x[0], -x[1].before)):         # one without a number can be a copy of any other
-        kept, seen = groups[s.day, s.old, s.new, s.new_for / s.old_for]
+        kept, seen = groups[s.platforms, s.day, *(key.of(symbol, isin) for isin, symbol in (s.old, s.new)), s.new_for / s.old_for]
         if not any(mine and mine == number or not apart(mine, number) and (s.before, s.after) == (x.before, x.after) for number, x in seen):
             kept.append(s)
         seen.append((mine, s))
-    return [kept[0] if len(kept) == 1 else replace(kept[0], before=sum(s.before for s in kept), after=sum(s.after for s in kept), source=", ".join(dict.fromkeys(s.source for s in kept)))
-            for kept, _ in groups.values()]
+    out, questions = [], []
+    says = lambda s: f"{s.new_for.normalize():f} for {s.old_for.normalize():f}"
+    for s in sorted((_together(kept) for kept, _ in groups.values()), key=lambda s: (s.day, -s.before, s.platforms)):
+        its = {key.of(symbol, isin) for isin, symbol in (s.old, s.new)}
+        ratio = s.new_for / s.old_for
+        near = [x for x in out if x.platforms and s.platforms and not {*x.platforms} & {*s.platforms} and (s.day - x.day).days <= BOOKED and its & {key.of(symbol, isin) for isin, symbol in (x.old, x.new)}]
+        if not near:
+            out.append(s)
+            continue
+        x = min(near, key=lambda x: (x.new_for / x.old_for != ratio, s.day - x.day))
+        if x.new_for / x.old_for != ratio:
+            questions.append(Question("split", f"{x.source} shows a split of {x.new[1]}, {says(x)}, on {x.day}, but {s.source} shows {says(s)} on {s.day}. "
+                                      f"The draft uses {says(x)} for all shares. Check which one is right.", s.source))
+            s = replace(s, after=s.before * x.new_for / x.old_for)
+        named = next((y for y in (x, s) if y.new[0]), x)         # not every broker prints the ISIN
+        out[out.index(x)] = replace(_together([x, s]), old=named.old, new=named.new, platforms=(*x.platforms, *s.platforms))
+    return out, questions
+
+
+def _together(kept):
+    """The same split of several accounts."""
+    return kept[0] if len(kept) == 1 else replace(kept[0], before=sum(s.before for s in kept), after=sum(s.after for s in kept), source=", ".join(dict.fromkeys(s.source for s in kept)))
 
 
 def entered(typed, records):
