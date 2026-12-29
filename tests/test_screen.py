@@ -2,11 +2,14 @@
 import http.client
 import re
 import threading
+from datetime import date
+from decimal import Decimal as D
 from urllib.parse import urlencode
 
 import pytest
 
-from bgtax import cli, screen
+from bgtax import cli, report, screen
+from bgtax.model import Holding, Lot, Records, Trade
 
 
 @pytest.fixture
@@ -45,6 +48,34 @@ def test_settling_choosing_and_saving(site):
     saved = (folder / "out" / "2027" / "Чернова 2026.html").read_text("utf-8")
     assert "<form" not in saved and "checked &lt;i&gt;" in saved
     assert len(cli.load(folder, folder / "profile.toml").draft().questions) == 0      # kept for the next run
+
+
+def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):
+    ask, folder = site
+    case = cli.load(folder, folder / "profile.toml")
+    day = date(2026, 5, 4)
+    case.records.lots += [Lot("TST", date(2020, 1, 2), D(1000), D(10000), "EUR", "s"), Lot("TST", date(2021, 1, 4), D(3000), D(37500), "EUR", "s")]
+    case.records.trades.append(Trade("P", "TST", "stock", day, day, "NYSE", D(-800), D(9000), "EUR", "s"))
+    case.records.holdings.append(Holding("TST", "", "<i>Test", D(3200), "EUR", "s", country="DE"))
+    result = case.draft()
+    for html in (screen.page(case, result, folder / "out"), report.as_html(result, case.rules)):
+        assert all(x in html for x in ("38,000.00", "39,500.00", "2,400", "&lt;i&gt;Test", "adds up to what you paid"))
+    assert "Recommended. Used now" in screen.page(case, result, folder / "out")
+    folder, _ = case.write(folder / "out")
+    [_, one, two, amundi] = (folder / "Покупки за 2027.csv").read_text("utf-8-sig").splitlines()
+    assert one == "TST,,2020-01-02,800,8000.00,EUR,9500.0000,EUR,s" and two.startswith("TST,,2021-01-04,2400,30000.00,EUR,28500.0000")
+
+
+def test_last_years_file_replaces_older_documents(tmp_path, monkeypatch):
+    """The units subscribed in earlier years are in the file, and the documents of those years may still be in the profile."""
+    lots = [Lot("AMUNDI", date(y, 6, 15), D(5), D(50), "EUR", f"a.pdf, O-{y}") for y in (2024, 2026)]
+    monkeypatch.setitem(cli.READERS, "amundi", lambda *a: Records(lots=list(lots)))
+    monkeypatch.setattr(cli, "text_of", lambda *a, **k: "text")
+    (tmp_path / "profile.toml").write_text('year = 2026\nopening_purchases = "p.csv"\nemployment = {}\n[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n')
+    head = "symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency,source\n"
+    for file, units in ((head + 'AMUNDI,,2024-06-15,5,50,EUR,50.0000,EUR,"a.pdf, O-2024"\n', 10), (head, 10)):
+        (tmp_path / "p.csv").write_text(file)
+        assert [h.quantity for h in cli.load(tmp_path, tmp_path / "profile.toml").records.holdings] == [units]
 
 
 def test_nothing_is_overwritten_unless_asked(site):

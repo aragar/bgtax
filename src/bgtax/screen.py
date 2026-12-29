@@ -74,9 +74,9 @@ def _choices(case, result):
         for key, says in about["options"].items():
             used = key == p["chosen"]
             effect = "Used now" if used else "Same tax" if not p["tax_change"] else f"{p['tax_change']:+} {result.currency} tax"
-            buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says)}<b>{effect}</b>", f"aria-pressed={str(used).lower()}")
+            buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says)}<b>{'Recommended. ' if 'recommended' in about and key == about['cautious'] else ''}{effect}</b>", f"aria-pressed={str(used).lower()}")
         sources = "".join(f"<br><a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in about.get("sources", []))
-        out.append(f"<div class=card><h3>{e(about['title'])}</h3><div class=pick>{buttons}</div>" +
+        out.append(f"<div class=card><h3>{e(about['title'])}</h3><div class=pick>{buttons}</div>" + report.lists(p, about, result.currency) +
                    (f"<details><summary class=soft>What others say</summary><small>{sources[4:]}</small></details>" if sources else "") + "</div>")
     return "".join(out)
 

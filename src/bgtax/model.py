@@ -33,6 +33,9 @@ class Lot:
     cost: Decimal
     currency: str
     source: str
+    deductible: Decimal | None = None      # what later sales may still deduct, when earlier sales make it differ from the cost
+    deductible_currency: str = ""
+    isin: str = ""
 
 
 @dataclass(frozen=True)

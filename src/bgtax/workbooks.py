@@ -3,6 +3,7 @@
 Layout: `<filing year>/` holds the documents of the income year before it. Each table has one row per
 transaction, with a summary next to it whose rows are the rows of the declaration.
 """
+import csv
 import shutil
 from collections import defaultdict
 from datetime import date
@@ -256,7 +257,8 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
     books = {"P2P Обобщение.xlsx": p2p(result), f"Дивиденти {year}.xlsx": dividends(result, records, rates, country_of),
              f"Капиталови Продажби {year}.xlsx": sales(result, rates, names),
              f"Притежавани Акции и Дялове {year}.xlsx": holdings(result, records, rates)}
-    there = [n for n in books if (folder / n).exists()]
+    left = f"Покупки за {year + 1}.csv"      # opening_purchases of the next year
+    there = [n for n in (*books, left) if (folder / n).exists()]
     if there and not replace:
         raise FileExistsError(f"{folder} already has {', '.join(there)}. Use --replace to write them again.")
     folder.mkdir(parents=True, exist_ok=True)
@@ -267,4 +269,8 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
             shutil.copy2(path, target)
     for name, book in books.items():
         book.save(folder / name)
+    with open(folder / left, "w", encoding="utf-8-sig", newline="") as f:
+        rows = csv.DictWriter(f, ["symbol", "isin", "acquired", "quantity", "cost", "currency", "deductible", "deductible_currency", "source"])
+        rows.writeheader()
+        rows.writerows(result.purchases_left)
     return folder

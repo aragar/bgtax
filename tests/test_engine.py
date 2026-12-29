@@ -7,7 +7,7 @@ import pytest
 
 from bgtax import report
 from bgtax.engine import Engine, load_rules
-from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade
+from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade, Split
 from bgtax.rates import MissingRate, Rates
 
 RATES = Rates([dict(date="2026-03-02", base="EUR", quote="USD", units="1", rate="1.25"),
@@ -118,6 +118,77 @@ def test_average_price():
     assert r.sales[0].cost == 50 and [p["name"] for p in r.open_points] == ["lots"]
 
 
+def test_what_was_paid_counts_once_over_several_sales():
+    """At the average price, the costs of all sales and of the shares that are left add up to what was paid."""
+    lots = [lot(1000, 10000), lot(3000, 37500, date(2021, 1, 4))]
+    trades = [sale(-700, 9000, day=date(2026, 3, 2)), sale(1000, -20000, day=date(2026, 4, 6)), sale(-333, 5000, day=date(2026, 5, 4)), sale(-1, 20, day=date(2026, 6, 1))]
+    held = Holding("TST", "DE000TEST001", "Test", D(3966), "EUR", "s.pdf")
+    r = run(choices={"lots": "average", "shares_left": "spread"}, trades=trades, lots=lots, holdings=[held])
+    assert abs(sum(s.cost for s in r.sales) + sum(h["cost_base"] for h in r.holdings) - 67500) <= D("0.02")
+    assert sum(h["quantity"] for h in r.holdings) == 3966 and not [q for q in r.questions if q.topic == "holding"]
+    assert run(choices={"lots": "average", "shares_left": "spread"}, trades=[sale(-4000, 9000)], lots=lots, holdings=[]).sales[0].cost == 47500
+
+
+@pytest.mark.parametrize("bought, sold, left", [(("0.404", "2.5221", "1.8685", "0.0001"), "4.5533", "0.2414"), (("1",) * 5, "4.9997", "0.0003")])
+def test_fractions_never_leave_a_row_below_zero(bought, sold, left):
+    lots = [lot(q, 100, date(2020 + n, 1, 2)) for n, q in enumerate(bought)]
+    r = run(choices={"lots": "average", "shares_left": "spread"}, trades=[sale("-" + sold, 900)], lots=lots, holdings=[Holding("TST", "DE000TEST001", "Test", D(left), "EUR", "s.pdf")])
+    assert all(h["quantity"] > 0 for h in r.holdings) and sum(h["quantity"] for h in r.holdings) == D(left)
+    assert not [q for q in r.questions if q.topic == "holding"]
+
+
+FIRST, LATER = lot(1000, 10000), lot(3000, 37500, date(2021, 1, 4))
+
+
+def owned(n):
+    return [Holding("TST", "DE000TEST001", "Test", D(n), "EUR", "s.pdf")]
+
+
+def test_the_list_of_shares_left_is_a_choice():
+    r = run(choices={"lots": "average"}, trades=[sale(-800, 9000)], lots=[FIRST, LATER], holdings=owned(3200))
+    assert [(h["quantity"], h["cost"]) for h in r.holdings] == [(200, 2000), (3000, 37500)]
+    point = next(p for p in r.open_points if p["name"] == "shares_left")
+    assert (point["chosen"], point["other"], point["tax_change"]) == ("oldest", "spread", 0)
+    [x] = point["lists"]
+    assert [[p["in"][o][:2] for o in ("spread", "oldest")] for p in x["purchases"]] == [[(800, 8000), (200, 2000)], [(2400, 30000), (3000, 37500)]]
+    assert x["total"] == {"spread": 38000, "oldest": 39500}
+    asked = lambda **k: "shares_left" in {p["name"] for p in run(choices=k.pop("choices", {"lots": "average"}), **k).open_points}
+    assert not asked(trades=[sale(-800, 9000)], lots=[FIRST], holdings=owned(200))                        # one purchase
+    assert not asked(trades=[sale(-4000, 9000)], lots=[FIRST, LATER])                                     # nothing left
+    assert not asked(lots=[FIRST, LATER], holdings=owned(4000))                                           # nothing sold
+    assert not asked(choices={"lots": "fifo"}, trades=[sale(-800, 9000)], lots=[FIRST, LATER], holdings=owned(3200))
+
+
+@pytest.mark.parametrize("next_lots", ["average", "fifo"])
+@pytest.mark.parametrize("left", ["spread", "oldest"])
+@pytest.mark.parametrize("lots", ["average", "fifo"])
+def test_nothing_is_deducted_twice_over_two_years(lots, left, next_lots):
+    one = run(year=2025, choices={"lots": lots, "shares_left": left}, trades=[sale(-800, 9000, day=date(2025, 3, 3))], lots=[FIRST, LATER], holdings=owned(3200))
+    file = [Lot(p["symbol"], p["acquired"], p["quantity"], p["cost"], p["currency"], p["source"], p["deductible"], p["deductible_currency"], p["isin"]) for p in one.purchases_left]
+    two = run(choices={"lots": next_lots, "shares_left": left}, trades=[sale(-1200, 9000), sale(-2000, 9000, day=date(2026, 6, 1))], lots=file)
+    assert abs(one.sales[0].cost / D("1.95583") + sum(s.cost for s in two.sales) - 47500) < D("0.01")     # the first year is in leva
+    assert [(h["quantity"], h["cost"]) for h in run(lots=file, holdings=owned(3200)).holdings] == [(h["quantity"], h["cost"]) for h in one.holdings]
+
+
+def test_last_years_file_works_under_a_new_isin_or_a_new_ticker():
+    for symbol, isin in (("TST", "DE000TEST002"), ("NEW", "DE000TEST001")):
+        r = run(lots=[Lot("TST", date(2020, 1, 2), D(5), D(50), "EUR", "s", D(40), "EUR", "DE000TEST001")], holdings=[Holding(symbol, isin, "Test", D(5), "EUR", "s")])
+        assert [(h["quantity"], h["cost"]) for h in r.holdings] == [(5, 50)] and not r.questions
+        assert [(p["symbol"], p["isin"], p["deductible"]) for p in r.purchases_left] == [(symbol, isin, 40)]
+
+
+def test_only_securities_that_differ_are_compared():
+    other, gone = Lot("OTH", date(2020, 1, 2), D("10.5"), D(50), "EUR", "s"), replace(sale("-0.5", 9), symbol="OTH", isin="")      # 10 and 10.0 shares left
+    r = run(choices={"lots": "average"}, trades=[sale(-800, 9000), gone], lots=[FIRST, LATER, other], holdings=[*owned(3200), Holding("OTH", "", "Other", D(10), "EUR", "s", country="DE")])
+    assert [x["name"] for p in r.open_points if p["name"] == "shares_left" for x in p["lists"]] == ["Test"]
+
+
+def test_a_sale_after_the_shares_became_nothing_is_a_missing_purchase():
+    split = Split(date(2026, 2, 2), ("DE000TEST001", "TST"), ("DE000TEST001", "TST"), D(1), D(10), D(5), D(0), "s.pdf")
+    r = run(choices={"lots": "average"}, trades=[sale(-1, 10)], lots=[lot(2, 20), lot(3, 30)], splits=[split])
+    assert [q for q in r.questions if q.topic == "missing purchase"]
+
+
 def test_rate_date_choice():
     t = Trade("Interactive Brokers", "TST", "option", date(2026, 3, 2), date(2026, 3, 3), "NYSE", D(-1), D(100), "USD", "t")
     rates = Rates([dict(date="2026-03-02", base="EUR", quote="USD", units="1", rate="1.25"),
@@ -173,7 +244,6 @@ def test_costs_on_sales_start_in_2024():
 
 
 def test_a_split_keeps_the_price_paid():
-    from bgtax.model import Holding, Split
     split = Split(date(2026, 5, 1), ("US0000TEST01", "OLD.OLD"), ("US0000TEST19", "OLD"), D(1), D(10), D(100), D(10), "a")
     for symbol, quantity in (("OLD", 100), ("OLD.OLD", 100), ("OLD", 10)):           # entered under either name, or already in new shares
         lots = [Lot(symbol, date(2024, 1, 5), D(quantity), D(500), "EUR", "s")]

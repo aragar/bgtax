@@ -56,7 +56,24 @@ def as_html(result, rules):
                        [[e(rules["choices"][p["name"]]["title"]), e(rules["choices"][p["name"]]["options"][p["chosen"]]),
                          e(rules["choices"][p["name"]]["options"][p["other"]]), f"{p['tax_change']:+}",
                          "<br>".join(f"<a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in rules["choices"][p["name"]].get("sources", []))] for p in result.open_points])]
+        out += [f"<h3>{e(rules['choices'][p['name']]['title'])}</h3>{more}" for p in result.open_points
+                if (more := lists(p, rules["choices"][p["name"]], cur))]
     return "".join(out) + figures(result, rules) + "</html>"
+
+
+def lists(point, about, cur):
+    """The lists that a choice decides between, side by side with your own figures."""
+    if not point.get("lists"):
+        return ""
+    order = list(about["options"])
+    heads = {"spread": "Part of each sold", "oldest": "Oldest sold first"}
+    out = [f"<p>{escape(about['recommended'])}</p>"]
+    for x in point["lists"]:
+        cell = lambda row: f"{row[0]:,}<br><small>{row[1]:,}</small>" if row else "none left"
+        rows = [[f"<span style='white-space:nowrap'>{p['acquired']}</span><br><small>shares, paid in {escape(p['currency'])}</small>", *(cell(p["in"][o]) for o in order)] for p in x["purchases"]]
+        rows.append([f"Total paid, {cur}", *(f"<b>{x['total'][o]:,}</b>" for o in order)])
+        out.append(f"<p><b>{escape(x['name'])}</b></p>" + _table(["Bought", *(f"#{heads[o]}" for o in order)], rows))
+    return "".join(out) + f"<p><small>{escape(about['note'])}</small></p>"
 
 
 def figures(result, rules):

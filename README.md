@@ -39,7 +39,7 @@ Put a `profile.toml` next to the statements:
 ```toml
 year = 2026
 rates = "rates.csv"                  # BNB rates: date,base,quote,units,rate
-opening_purchases = "purchases.csv"  # symbol,acquired,quantity,cost,currency,source
+opening_purchases = "purchases.csv"  # symbol,acquired,quantity,cost,currency,source. See below for last year's file
 
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
@@ -65,11 +65,14 @@ TST = "DE000TEST001"
 [choices]                            # optional
 rate_date = "trade"                  # trade or settled
 lots = "average"                     # average or fifo
+shares_left = "spread"               # spread or oldest: the list of shares after a partial sale
 
 [employment]                         # from your employer's certificate
 taxable = "0"
 tax_withheld = "0"
 ```
+
+The app also saves `Покупки за <next year>.csv`: the shares you still own, when and for how much you bought them, and how much of that later sales may still deduct. Use it as `opening_purchases` for the next year. Purchases that older documents show for the same shares are then not counted again. Copying the list from the return can deduct the same money twice.
 
 ## Licence
 

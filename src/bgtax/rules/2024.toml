@@ -152,7 +152,7 @@ basis = "law"
 
 [decisions.holdings]
 article = "чл. 50, ал. 1, т. 4 и чл. 52, ал. 2"
-explain = "Foreign shares and fund units you own on 31 December are listed even if they brought no income. The country is where the company is registered."
+explain = "Foreign shares and fund units you own on 31 December are listed even if they brought no income. The country is where the company is registered. After you sell part of your shares, the form does not say which ones are left, so the list follows your choice."
 quote = "притежаваните акции и дялови участия в дружества"
 basis = "law"
 
@@ -193,6 +193,14 @@ options = { "average" = "the average price", "fifo" = "the oldest purchase first
 [[choices.lots.sources]]
 says = "Muchakova uses the average price"
 url = "https://muchakova.com/blog/tax-loss-harvesting-po-balgarski.html"
+
+[choices.shares_left]
+title = "Which shares are left after you sold part of them"
+cautious = "spread"
+alternative = "oldest"
+options = { "spread" = "a part of every purchase was sold", "oldest" = "the oldest purchase was sold first, as brokers do" }
+recommended = "Recommended because the sale used the average price. A part of every purchase then counts as sold, and the list adds up to what you paid for the shares you still own."
+note = "Only the list in Appendix 8 changes, not this year's tax. Next year, start from the purchases file that the app saves, not from this list. The file knows what you have already deducted."
 
 [choices.expired_option]
 title = "Premium of an option that expired"

@@ -24,6 +24,11 @@ def cents(x):
     return x.quantize(CENT, ROUND_HALF_UP)
 
 
+def plain(x):
+    """Without zeros at the end: 5, not 5.0000 or 5E+0."""
+    return Decimal(f"{x.normalize():f}")
+
+
 def load_rules(year):
     path = files("bgtax") / "rules" / f"{year}.toml"
     if not path.is_file():
@@ -75,6 +80,7 @@ class Return:
     totals: dict = field(default_factory=dict)
     if_exempt: dict = field(default_factory=dict)
     open_points: list = field(default_factory=list)
+    purchases_left: list = field(default_factory=list)      # what next year starts with
 
 
 def venue_status(trade, answers):
@@ -124,11 +130,27 @@ class Engine:
                 if other != used[name]:
                     self.choices = used | {name: other}
                     other_run = self._run(records)
-                    if (other_run.totals, other_run.holdings) != (out.totals, out.holdings):
-                        out.open_points.append(dict(name=name, chosen=used[name], other=other,
-                                                    tax_change=tax(other_run) - tax(out)))
+                    # How a sale is matched also changes the list of shares left, but that has a question of its own.
+                    if other_run.totals != out.totals or name != "lots" and other_run.holdings != out.holdings:
+                        point = dict(name=name, chosen=used[name], other=other, tax_change=tax(other_run) - tax(out))
+                        if name == "shares_left":
+                            point["lists"] = self._lists({used[name]: out.holdings, other: other_run.holdings})
+                        out.open_points.append(point)
         self.choices = used
         return out
+
+    @staticmethod
+    def _lists(options):
+        """For each security that the options list differently: its purchases, with shares left and price paid under each option."""
+        found = {}
+        for option, holdings in options.items():
+            for h in holdings:
+                rows = found.setdefault((h["name"], h["symbol"]), {o: {} for o in options})
+                rows[option][h["acquired"], h["currency"]] = (h["quantity"], h["cost"], h["cost_base"])
+        return [dict(name=name, purchases=[dict(acquired=day, currency=currency, **{"in": {o: rows[o].get((day, currency)) for o in options}})
+                                           for day, currency in sorted({k for r in rows.values() for k in r})],
+                     total={o: sum((x[2] for x in rows[o].values()), ZERO) for o in options})
+                for (name, _), rows in found.items() if any(r != rows[next(iter(options))] for r in rows.values())]
 
     def _run(self, records):
         out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=records.notes)
@@ -145,9 +167,12 @@ class Engine:
         names = {t.symbol: t.isin for t in records.trades if t.isin}
         names |= {h.symbol: h.isin for h in records.holdings if h.isin}
         key = lambda symbol: names.get(symbol, symbol)
-        book = defaultdict(list)            # security -> [day, quantity left, cost per unit, currency, source]
+        # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs]
+        book = defaultdict(list)
         for lot in sorted(records.lots, key=lambda x: x.acquired):
-            book[key(lot.symbol)].append([lot.acquired, lot.quantity, lot.cost / lot.quantity, lot.currency, lot.source])
+            known = lot.isin and lot.isin in names.values()      # the ticker can change while the ISIN stays, and the other way round
+            book[lot.isin if known else key(lot.symbol)].append([lot.acquired, lot.quantity, lot.cost / lot.quantity, lot.currency, lot.source,
+                                          None if lot.deductible is None else self.money(lot.deductible, lot.deductible_currency, lot.acquired) / lot.quantity])
         both = {(t.symbol, t.traded) for t in records.trades if t.quantity > 0} & \
                {(t.symbol, t.traded) for t in records.trades if t.quantity < 0}
         for symbol, day in sorted(both):
@@ -155,11 +180,16 @@ class Engine:
                                           "The app assumes the purchase came first. Check the order."))
         grouped, missing = {}, defaultdict(lambda: [ZERO, set()])
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
+
+        def paid_for(lot, quantity):
+            day, _, unit, currency, _, deductible = lot
+            return self.money(quantity * unit, currency, day) if deductible is None else quantity * deductible
+
         day_of = (lambda t: t.traded) if self.choices["rate_date"] == "trade" else (lambda t: t.settled)
         for symbol, lots in book.items():
-            for day, quantity, unit, currency, _ in lots:
-                pool[symbol][0] += quantity
-                pool[symbol][1] += self.money(quantity * unit, currency, day)
+            for lot in lots:
+                pool[symbol][0] += lot[1]
+                pool[symbol][1] += paid_for(lot, lot[1])
         # A liquidation share is taxed only above the purchase price, so that part of the price can't be used again later.
         pending = sorted((d for d in records.dividends if d.liquidating), key=lambda d: d.paid) \
             if self.choices["liquidating_payment"] == "liquidation" else []
@@ -184,35 +214,53 @@ class Engine:
                 held = [x for k in olds for x in book.pop(k, [])]
                 # Purchases entered by hand can already be in new shares.
                 ratio = s.new_for / s.old_for if sum((x[1] for x in held), ZERO) != s.before * s.new_for / s.old_for else 1
-                book[new] = sorted(([d, q * ratio, unit / ratio, cur, source] for d, q, unit, cur, source in held), key=lambda x: x[0])
+                book[new] = sorted(([d, q * ratio, unit / ratio, cur, source, left and left / ratio] for d, q, unit, cur, source, left in held), key=lambda x: x[0])
                 quantity, cost = (sum((pool[k][i] for k in olds), ZERO) for i in (0, 1))
                 whole = s.before * s.new_for / s.old_for
                 if s.after != whole and quantity * ratio == whole:      # the fraction leaves with its part of the price
                     kept = s.after / whole
-                    book[new] = [[d, round(q * kept, 8), unit, cur, source] for d, q, unit, cur, source in book[new]]
+                    book[new] = [[d, round(q * kept, 8), *rest] for d, q, *rest in book[new]]
                     quantity, cost = quantity * kept, cost * kept
                 back = sum((repaid[k] for k in olds), ZERO)
                 for k in olds:
                     pool.pop(k, None), repaid.pop(k, None)
                 pool[new], repaid[new] = [quantity * ratio, cost], back
 
+        def spread(lots, kept):
+            """Each purchase loses the same part of its shares, so what is left cost the average price as well."""
+            held = sum((x[1] for x in lots), ZERO)
+            if held:
+                places = max(4, *(-x[1].as_tuple().exponent for x in lots))
+                for lot in lots:
+                    lot[1] = (lot[1] * kept / held).quantize(Decimal(1).scaleb(-places), ROUND_DOWN)      # up could leave a row below zero
+                largest = max(lots, key=lambda x: x[1])
+                largest[1] += kept - sum((x[1] for x in lots), ZERO)
+            lots[:] = [[x[0], plain(x[1]), *x[2:]] for x in lots if x[1]]
+
         for t in sorted(records.trades, key=lambda t: (t.traded, t.quantity < 0, t.seq)):
             split(t.traded)
             liquidate(t.traded)
             lots, stock, day = book[key(t.symbol)], pool[key(t.symbol)], day_of(t)
             if t.quantity > 0:
-                lots.append([day, t.quantity, -t.amount / t.quantity, t.currency, t.source])
+                lots.append([day, t.quantity, -t.amount / t.quantity, t.currency, t.source, None])
                 stock[0] += t.quantity
                 stock[1] += self.money(-t.amount, t.currency, day)
                 continue
             left, cost, sources, matches = -t.quantity, ZERO, {t.source}, []
             decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"]
             average = stock[1] / stock[0] if stock[0] else ZERO
+            if self.choices["lots"] == "average":
+                sources |= {x[4] for x in lots}
+                if self.choices["shares_left"] == "spread" and lots:
+                    held = sum((x[1] for x in lots), ZERO)
+                    left = plain(max(left - held, ZERO))
+                    spread(lots, max(held + t.quantity, ZERO))
             while left and lots:
                 lot = lots[0]
                 used = min(left, lot[1])
-                paid = self.money(used * lot[2], lot[3], lot[0])
-                matches.append(dict(day=lot[0], quantity=used, amount=used * lot[2], currency=lot[3], base=paid))
+                paid = paid_for(lot, used)
+                amount, currency = (used * lot[2], lot[3]) if lot[5] is None else (paid, self.rules["currency"])
+                matches.append(dict(day=lot[0], quantity=used, amount=amount, currency=currency, base=paid))
                 cost += paid
                 sources.add(lot[4])
                 lot[1] -= used
@@ -261,6 +309,15 @@ class Engine:
         split(None)
         liquidate(None)
         out.sales = list(grouped.values())
+        symbols = {isin: symbol for symbol, isin in names.items()} | {h.isin: h.symbol for h in records.holdings if h.isin}
+        for security, lots in book.items():
+            # What is still to deduct can differ from the prices in the list, so next year needs both.
+            parts = [x[1] if self.choices["lots"] == "average" else paid_for(x, x[1]) for x in lots]
+            whole, to_deduct = sum(parts, ZERO), pool[security][1] - repaid[security]
+            for (day, quantity, unit, currency, source, _), part in zip(lots, parts):
+                out.purchases_left.append(dict(symbol=symbols.get(security, security), isin=security if security in symbols else "", acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),
+                                               currency=currency, deductible=round(to_deduct * part / whole, 4) if whole else ZERO,
+                                               deductible_currency=self.rules["currency"], source=source))
         for symbol, (left, sources) in missing.items():
             out.questions.append(Question("missing purchase", f"No purchase document covers {left} of the {symbol} sold. "
                                           "Their cost is counted as zero until you add it.", ", ".join(sorted(sources))))
@@ -283,7 +340,7 @@ class Engine:
             if not country:
                 out.questions.append(Question("country", f"The country of registration of {h.symbol} is not clear.", h.source))
             merged = {}
-            for day, quantity, unit, currency, _ in lots:
+            for day, quantity, unit, currency, *_ in lots:
                 m = merged.setdefault((day, currency), [ZERO, ZERO])
                 m[0] += quantity
                 m[1] += quantity * unit

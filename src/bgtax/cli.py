@@ -62,8 +62,13 @@ def load(folder, profile_path):
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
     base = profile_path.parent
     if name := profile.get("opening_purchases"):
+        typed = rows(base / name)
+        # The file saved last year already holds the older purchases of its securities, less what was sold.
+        carried = {r["symbol"] for r in typed if r.get("deductible")}
+        records.lots = [x for x in records.lots if x.symbol not in carried or x.acquired.year >= profile["year"]]
         records.lots += [Lot(r["symbol"], date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]),
-                             r["currency"], r["source"]) for r in rows(base / name)]
+                             r["currency"], r["source"], Decimal(r["deductible"]) if r.get("deductible") else None,
+                             r.get("deductible_currency") or r["currency"], r.get("isin") or "") for r in typed]
     amundi.finish(records)
     isins = profile.get("isins", {})
     for items in (records.trades, records.dividends):
