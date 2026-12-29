@@ -390,8 +390,31 @@ def test_a_split_printed_on_three_lines():
     assert len(r.splits) == 1 and topics(r) == ["split"]
     r = ibkr.activity(text(wrapped("OLD(US0000TEST01) Split 1 for 10 (OLD,", "", "-100", "something else")), 2026, "a")       # never guessed
     assert not r.splits
-    cut = "EUR\n(US0000TEST01) Delisted (GONE, GONE\n2026-08-20 2026-08-19, 20:25:00 HOLDING -7 0.00 0.00 0.00\nPage: 7\nAG, US0000TEST01)\n"
-    assert not ibkr.activity(text(cut), 2026, "a").trades                       # a line of another kind is no part of the name
+    cut = "EUR\n(US0000TEST01) Delisted (GONE, GONE\n2026-08-20 2026-08-19, 20:25:00 HOLDING -7 0.00 0.00 0.00\nTotal 7\nAG, US0000TEST01)\n"
+    r = ibkr.activity(text(cut), 2026, "a")
+    assert not r.trades and "(US0000TEST01) Delisted (GONE, GONE HOLDING … -7" in next(q.text for q in r.questions if q.topic == "corporate action")       # a line of another kind is no part of the name
+
+
+@pytest.mark.parametrize("page", ["Activity Statement - January 1, 2026 - December 31, 2026 Page: 7\n", "Generated: 2027-01-05, 10:00:00 EST Page: 7\nReport Date Date/Time Description Quantity\n"])
+def test_a_split_cut_by_a_new_page(page):
+    text = lambda *x: ACTIVITY.replace("Corporate Actions | Glossary\n", "Corporate Actions | Glossary\nReport Date Date/Time Description Quantity\nStocks\nUSD\n" + "".join(x) + "Total 0.00 0.00 0.00\n")
+    old, new = ("OLD(US0000TEST01) Split 1 for 10 (OLD.OLD, OLD CORP,", "OLD(US0000TEST01) Split 1 for 10 (OLD, OLD CORP,")
+    out, into = wrapped(old, "", "-100", "US0000TEST01)"), wrapped(new, "", "10", "US0000TEST19)")
+    first, middle, last = out.splitlines(True)
+    for cut in (first + page + middle + last, first + middle + page + last):
+        r = ibkr.activity(text(cut, into), 2026, "a")
+        assert [(s.before, s.after) for s in r.splits] == [(100, 10)] and not [q for q in r.questions if q.topic == "corporate action"]
+    r = ibkr.activity(text(first + middle + page, into), 2026, "a")                 # the last part is missing
+    asked = [q.text for q in r.questions if q.topic == "corporate action"]
+    assert not r.splits and len(asked) == 2 and all("OLD(US0000TEST01)" in x for x in asked)
+    lot = "PAR(US0000TEST92) Split 10 for 1\n2026-08-20 2026-08-19, 20:25:00 45 0.00 0.00 0.00\n"                      # one of two rows can't be read
+    for start in (lot, "Stocks\n" + lot.split("\n", 1)[1]):
+        r = ibkr.activity(text(start, lot, "(PAR, PAIR INC, US0000TEST92)\n"), 2026, "a")
+        assert not r.splits and len([q for q in r.questions if q.topic == "corporate action"]) == 2
+    other = "PAR(US0000TEST92) Split 10 for 1\n2026-08-20 2026-08-19, 20:25:00 (PAR, PAIR INC, 45 0.00 0.00 0.00\nUS0000TEST92)\n"
+    r = ibkr.activity(text("OLD(US0000TEST01) Split 1 for 10\n", middle, page, other, other), 2026, "a")         # the next row keeps its first line
+    assert [(s.before, s.after, s.new[1]) for s in r.splits] == [(10, 100, "PAR")]
+    assert ["OLD(" in q.text and "PAR" not in q.text for q in r.questions if q.topic == "corporate action"] == [True]
 
 
 def test_tax_withheld_from_a_sale_is_asked_about():

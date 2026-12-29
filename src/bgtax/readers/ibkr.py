@@ -207,10 +207,15 @@ def _paid(text, cur, names, source, lines):
             for (isin, _, day), (symbol, g, t, closing) in paid.items() if g or t], unread
 
 
+PAGE = re.compile(r"\bPage: \d+$|^Report Date Date/Time Description\b")        # printed again where a new page starts
+
+
 def _unwrapped(lines):
-    """A long corporate action is printed on several lines, with its dates and figures in the middle one. This puts each on one line."""
-    lines, used = [x.strip() for x in lines], set()
-    whole = lambda text: re.match(rf"^\S*? ?\({ISIN}\) ", text) and text.count("(") == text.count(")")
+    """A long corporate action is printed on several lines, with its dates and figures in the middle one. This puts each on one line.
+    If the parts don't fit, the row gets the part above it that names the share, and a mark that keeps it from being read."""
+    lines, used = [x.strip() for x in lines if x.strip() and not PAGE.search(x.strip())], set()
+    whole = lambda text: re.match(rf"^\S*? ?\({ISIN}\) ", text) and text.count("(") == text.count(")") \
+        and len(re.findall(rf"\({ISIN}\)", text)) == 1       # a second one belongs to the next row
     apart = lambda text: re.match(r"\d{4}-\d\d-\d\d |Total\b|Page\b", text) or CURRENCY.match(text) or text in KINDS        # never a part of a description
     out = dict(enumerate(lines))
     for n, line in enumerate(lines):
@@ -228,6 +233,15 @@ def _unwrapped(lines):
                 for i in around:
                     del out[i]
                 break
+        if n not in used and not re.search(rf"\({ISIN}\)", m[2]):
+            for i in (n - 1, n - 2):
+                if i < 0 or i in used or apart(lines[i]):
+                    break
+                if re.match(rf"^\S*? ?\({ISIN}\) ", lines[i]):
+                    out[n] = f"{m[1]} {lines[i]} {m[2]} … {m[3]}".replace("  ", " ")
+                    break
+                if lines[i].endswith(")"):        # the end of the row before
+                    break
     return list(out.values())
 
 
@@ -246,7 +260,12 @@ def _splits(rows, source):
         g["net"][m[7]] = m[5], n + number(m[8])
         g["rows"].append((day, text))
     found = []
+    # A row that could not be read may be a part of the same split, and then the number of shares is not known.
+    unread = [(day, set(re.findall(rf"\b{ISIN}\b", text))) for day, text in rest if "Split" in text or not re.search(rf"\b{ISIN}\b", text)]
     for (isin, new_for, old_for), g in groups.items():
+        if any({isin, *g["net"]} & isins or not isins and day == g["day"] for day, isins in unread):
+            rest += g["rows"]
+            continue
         new_for, old_for = Decimal(new_for), Decimal(old_for)
         out = [(i, s, -n) for i, (s, n) in g["net"].items() if n < 0]
         into = [(i, s, n) for i, (s, n) in g["net"].items() if n > 0]
