@@ -17,48 +17,84 @@ def docx_text(path):
     from xml.etree import ElementTree
     name = lambda node: node.tag.rpartition("}")[2]              # Word has two sets of names for the same parts
 
+    def parts(node):
+        """The children, also those inside a wrapper that Word does not show."""
+        for child in node:
+            if name(child) in ("sdt", "sdtContent", "customXml", "ins", "moveTo"):
+                yield from parts(child)
+            elif name(child) == "AlternateContent":             # the same content twice, for newer and older programs
+                yield from parts(next(iter(child), child))
+            else:
+                yield child
+
+    def setting(run, what):
+        found = next((x for p in run if name(p) == "rPr" for x in p if name(x) == what), None)
+        return None if found is None else next((v for k, v in found.attrib.items() if k.endswith("}val")), "on")
+
     def words(node):
         """The text as it is shown. A break inside it stays a break, so that two figures never become one."""
         out = []
         for child in node:
             kind = name(child)
+            if kind == "r" and setting(child, "vanish") not in (None, "0", "false", "off"):
+                continue
+            if kind == "r" and setting(child, "vertAlign") in ("superscript", "subscript"):     # a footnote mark is not part of a figure
+                out.append("\n" + words(child) + "\n")
+                continue
             if kind == "t":
                 out.append(child.text or "")
             elif kind == "noBreakHyphen":
                 out.append("-")
-            elif kind in ("br", "cr", "tab"):
+            elif kind == "sym":
+                out.append("?")             # a sign from a symbol font, which can be a minus
+            elif kind in ("br", "cr", "tab", "ptab"):
                 out.append("\n")
-            elif kind not in ("moveFrom", "del", "tbl"):
-                out.append(words(child) + ("\n" if kind == "p" else ""))
+            elif kind == "AlternateContent":
+                out.append(words(child[:1]))
+            elif kind in ("p", "tbl", "txbxContent"):
+                out.append("\n" + words(child) + "\n")
+            elif kind not in ("moveFrom", "del"):
+                out.append(words(child))
         return "".join(out)
 
     def lines(node):
-        for child in node:
+        for child in parts(node):
             if name(child) == "p":
                 yield from words(child).splitlines()
             elif name(child) == "tbl":
-                for row in (r for r in child if name(r) == "tr"):
-                    cells = [" | ".join(filter(str.strip, words(c).splitlines())) for c in row if name(c) == "tc"]
-                    yield re.sub(r"(\d)\t(?=[\d.,])", r"\1 | ", "\t".join(filter(str.strip, cells)))
-                    yield from (x for c in row for t in c if name(t) == "tbl" for x in lines([t]))
-            elif name(child) in ("sdt", "sdtContent"):
-                yield from lines(child)
+                for row in (r for r in parts(child) if name(r) == "tr"):
+                    cells = [" | ".join(filter(None, map(str.strip, words([x for x in parts(c) if name(x) != "tbl"]).splitlines()))) for c in parts(row) if name(c) == "tc"]
+                    yield re.sub(r"(\d)\t(?=[\d.,])", r"\1 | ", "\t".join(filter(None, cells)))
+                    yield from (x for c in parts(row) for t in parts(c) if name(t) == "tbl" for x in lines([t]))
+            else:
+                yield from words([child]).splitlines()
 
     try:
         with zipfile.ZipFile(path) as z:
             body = next(x for x in ElementTree.fromstring(z.read("word/document.xml")) if name(x) == "body")
-    except (zipfile.BadZipFile, KeyError, StopIteration, ElementTree.ParseError, zlib.error):
+        return "\n".join(" ".join(x.split()) for x in lines(body))
+    except (zipfile.BadZipFile, KeyError, StopIteration, ElementTree.ParseError, zlib.error, RuntimeError):     # also a password or endless nesting
         raise UnreadableStatement(f"{Path(path).name} is not a Word file the app can read") from None
-    return "\n".join(" ".join(x.split()) for x in lines(body))
 
 
 def text_of(path, pictures=None, recognise=False, rows=None):
     """The text of a PDF. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
     `rows` can read tables from the position of the words. Its lines go to the end of the text."""
-    if Path(path).read_bytes()[:2] == b"PK":
-        return docx_text(path)
+    start = Path(path).read_bytes()[:4]
+    if start == b"\xd0\xcf\x11\xe0":
+        raise UnreadableStatement(f"{Path(path).name} is an old or password-protected Office file. Save it as a PDF")
+    if start[:2] == b"PK":
+        text = docx_text(path)
+        if len(text.strip()) < 50:
+            raise UnreadableStatement(f"{Path(path).name} has no readable text")
+        return text
     import pdfplumber
-    with pdfplumber.open(path) as pdf:
+    from pdfplumber.utils.exceptions import PdfminerException
+    try:
+        opened = pdfplumber.open(path)
+    except PdfminerException:
+        raise UnreadableStatement(f"{Path(path).name} can't be opened. It is damaged, has a password or is not a PDF") from None
+    with opened as pdf:
         pages = [page.extract_text() or "" for page in pdf.pages]
         tables = rows([page.extract_words() for page in pdf.pages]) if rows else []
         if pictures is not None:
@@ -80,7 +116,7 @@ def text_of(path, pictures=None, recognise=False, rows=None):
 def number(text):
     """1234.5, 1,234.5 or 1 234.5. Anything else, such as a decimal comma, is refused, because guessing could change the amount."""
     text = " ".join(text.replace("€", "").split())
-    if not re.fullmatch(r"-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+)?(?:\.\d+)?(?:E-?\d+)?", text) or not re.search(r"\d", text):
+    if not re.fullmatch(r"-?(?:(?:\d+|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d{0,2}(?: \d{3})+)(?:\.\d+)?|\.\d+)(?:E-?\d+)?", text):
         raise UnreadableStatement(f"The amount {text!r} is not in a form the app can read")
     return Decimal(text.replace(",", "").replace(" ", ""))
 

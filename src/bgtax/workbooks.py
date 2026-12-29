@@ -14,7 +14,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_8141", "iuvo": "P2P_iuvo_{cur}_603_508_606",
          "mintos": "P2P_mintos_EUR", "bondora": "P2P_bondora_EUR", "robocash": "P2P_robocash_EUR_603", "lendermarket": "P2P_lendermarket_EUR_603_606",
-         "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603",
+         "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603_508_606",
          "amundi": "Amundi_EN_8.1{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_603",
          "revolut-securities": "Revolut_Securities_{year}_508_8141"}
 BOLD, FILL = Font(bold=True), PatternFill("solid", fgColor="D9E6F2")

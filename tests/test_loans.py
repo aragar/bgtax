@@ -8,15 +8,23 @@ from bgtax.readers import loans, p2p
 from bgtax.readers.pdf import UnreadableStatement, text_of
 
 LENDERMARKET = """Tax statement for operations on Lendermarket from 01.01.2026 - 31.12.2026
+Account value as of 31.12.2026 1 300.00 €
+Available funds as of 31.12.2026 20.00 €
+Deposits 300.00 €
+Withdrawals 0.00 €
+Invested funds 1 280.00 €
 Payments Received 1 111.01 €
 - Principal Amount 1 000.00 €
 - Interest 100.00 €
 - Late Payment Fees 10.00 €
 - Campaign rewards and bonuses 1.00 €
 """
-OLDER = "Tax statement for operations on Lendermarket from 1.01.2026 - 31.12.2026\nInterest income EUR 1 100.00\nCampaign rewards EUR 00.00\n"
+OLDER = "Tax statement for operations on Lendermarket from 1.01.2026 - 31.12.2026\nAll amounts are in EUR.\nInterest income EUR 1 100.00\nCampaign rewards EUR 00.00\n"
 PEERBERRY = "TAX STATEMENT\nTaxable income for the operations on PeerBerry for the\nperiod from 2026-01-01 to 2026-12-31 is:\nIncome: 1 200.50 EUR.\nTotal balance on 2026-12-31: 7.00 EUR.\n"
 CROWDESTOR = """received the following income in the period from 01/01/2026 to 31/12/2026
+Account balance
+01/01/2026 (€) 31/12/2026 (€) Change (€)
+Invested funds 90.00 95.00 5.00
 1. Interest received 10.00
 2.1. Profit
 3.00
@@ -43,6 +51,9 @@ Loss from secondary market
 0.00€
 Capital gains
 0.00€
+Applies to the Secondary Market transactions. For example, if the price of the deal was 100€
+and you received 110€, then the gain is 10€
+and this line of the example shows it.
 Capital loss
 0.00€
 Cashback/referral 0.00€
@@ -77,6 +88,15 @@ def test_crowdestor():
 @pytest.mark.parametrize("read, text", [
     (loans.lendermarket, LENDERMARKET.replace("Interest 100", "Interest 90")), (loans.lendermarket, LENDERMARKET.replace("01.01.2026", "01.02.2026")),
     (loans.peerberry, PEERBERRY.replace("to 2026-12-31 is", "to 2026-06-30 is")), (loans.peerberry, PEERBERRY.replace("Income:", "Result:")),
+    (loans.lendermarket, LENDERMARKET + "- Tax withheld 15.00 €\n"), (loans.lendermarket, LENDERMARKET.replace("100.00 €", "100.00 € 200.00 €")),
+    (loans.lendermarket, OLDER + "Late payment fees 12.00\n"), (loans.lendermarket, OLDER + "Late payment fees USD 12\n"), (loans.lendermarket, OLDER + "Late payment fees EUR\n12\n"),
+    *[(loans.peerberry, PEERBERRY + line + "\n") for line in ("Tax withheld: 3.00 EUR.", "Income tax withheld: 3.00 EUR.", "Income from bonuses: 9.00 EUR.", "Tax withheld: 3 EUR.", "Tax withheld: EUR 3.00.")],
+    *[(loans.lendermarket, LENDERMARKET + line + "\n") for line in ("- Interest tax withheld 15.00 €", "Deposits bonus income 15.00 €", "- Tax withheld 15 €")],
+    *[(loans.lendermarket, OLDER + line + "\n") for line in ("Late payment fees 12", "Late payment fees GBP 12")],
+    *[(loans.crowdestor, FIRST.replace("Cashback", line + "\nCashback")) for line in ("Tax withheld\n3.00€", "Tax withheld 3.00 EUR", "Tax withheld €3.00", "Tax withheld $3", "Tax withheld 3.00€ (5%)", "Tax withheld 3.00€*", "Tax withheld (3.00€)", "Tax withheld 3.00 CHF")],
+    (loans.crowdestor, FIRST.replace("shows it.\n", "shows it.\nTax withheld 3.00€\n")), (loans.crowdestor, FIRST.replace("100€\nand", "100€\nTax withheld 3.00€\nand")),
+    (loans.crowdestor, CROWDESTOR.replace("5. Cash", "4.3. Tax withheld 3.00\n5. Cash")), (loans.crowdestor, CROWDESTOR.replace("5. Cash", "4.3. Tax withheld\n3.00\n5. Cash")), (loans.peerberry, PEERBERRY.replace("1 200.50", "-3.00")), (loans.peerberry, PEERBERRY.replace("1 200.50", "0,125")),
+    (loans.peerberry, PEERBERRY + PEERBERRY.replace("2026", "2025")), (loans.crowdestor, CROWDESTOR.replace("Profit\n3.00", "Profit\n-3.00").replace("19.00", "13.00")),
     (loans.crowdestor, CROWDESTOR.replace("19.00", "18.00")), (loans.crowdestor, CROWDESTOR.replace("31/12/2026", "21/03/2026")), (loans.crowdestor, CROWDESTOR.replace("2.2. Loss\n1.00\n", ""))])
 def test_a_statement_that_does_not_fit_is_refused(read, text):
     with pytest.raises(UnreadableStatement):
@@ -124,7 +144,13 @@ def test_a_decimal_comma_is_never_guessed(tmp_path):
 
 
 @pytest.mark.parametrize("body", ["<w:p><w:r><w:t>Income: 12</w:t><w:br/><w:t>50.00 EUR.</w:t></w:r></w:p>", "<w:p><w:r><w:t>Income: 12</w:t><w:tab/><w:t>500.00 EUR.</w:t></w:r></w:p>",
-                                  table([("Income:", "12", "500.00 EUR.")]), "<w:tbl><w:tr><w:tc>" + paragraph("Income: 12") + paragraph("500.00 EUR.") + "</w:tc></w:tr></w:tbl>"])
+                                  table([("Income:", "12", "500.00 EUR.")]), table([("Income:", "12 ", "\u00a0500.00 EUR.")]),
+                                  "<w:p><w:r><w:t>Income: 12</w:t></w:r><w:r><w:pict><w:txbxContent>" + paragraph("500.00 EUR.") + "</w:txbxContent></w:pict></w:r></w:p>",
+                                  paragraph("Income: 5.00 EUR.") + "<w:p><w:r><w:pict><w:txbxContent>" + table([("Tax withheld:", "3.00 EUR.")]) + "</w:txbxContent></w:pict></w:r></w:p>",
+                                  paragraph("Income: 5.00 EUR.") + "<w:AlternateContent><w:Choice>" + paragraph("Tax withheld: 3.00 EUR.") + "</w:Choice><w:Fallback/></w:AlternateContent>",
+                                  "<w:p><w:r><w:t>Income: 12</w:t><w:ptab/><w:t>500.00 EUR.</w:t></w:r></w:p>", '<w:p><w:r><w:t>Income: 12.00</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>1</w:t></w:r><w:r><w:t> EUR.</w:t></w:r></w:p>',
+                                  "<w:p><w:r><w:t>Income: </w:t><w:sym/><w:t>12.00 EUR.</w:t></w:r></w:p>", paragraph("Income: 5.00 EUR.") + "<w:customXml>" + paragraph("Income: 99.00 EUR.") + "</w:customXml>",
+                                  "<w:tbl><w:tr><w:tc>" + paragraph("Income: 12") + paragraph("500.00 EUR.") + "</w:tc></w:tr></w:tbl>"])
 def test_two_figures_in_word_never_become_one(tmp_path, body):
     text = text_of(word(tmp_path / "p.docx", paragraph("period from 2026-01-01 to 2026-12-31 is:"), body))
     with pytest.raises(UnreadableStatement):
@@ -143,3 +169,28 @@ def test_what_is_not_a_word_file(tmp_path):
         z.writestr("something.txt", "else")
     with pytest.raises(UnreadableStatement, match="Word file"):
         text_of(path)
+
+
+def test_hidden_text_is_left_out_and_wrapped_rows_are_read(tmp_path):
+    hidden = "<w:r><w:rPr><w:vanish/></w:rPr><w:t>9</w:t></w:r>"
+    row = "<w:tr><w:tc>" + paragraph("Income:") + f"</w:tc><w:tc><w:p>{hidden}<w:r><w:t>5.00 EUR.</w:t></w:r></w:p></w:tc></w:tr>"
+    path = word(tmp_path / "p.docx", paragraph("period from 2026-01-01 to 2026-12-31 is:"), f"<w:tbl><w:sdt><w:sdtContent>{row}</w:sdtContent></w:sdt></w:tbl>")
+    assert amounts(loans.peerberry(text_of(path), 2026, "p")) == [("603", 5)]
+
+
+def test_a_word_file_without_text_or_nested_without_end_is_refused(tmp_path):
+    for blocks in ("", "<w:sdt>" * 5000 + "</w:sdt>" * 5000):
+        with pytest.raises(UnreadableStatement):
+            text_of(word(tmp_path / "x.docx", blocks))
+
+
+def test_a_capital_loss_on_crowdestor_is_a_question():
+    r = loans.crowdestor(CROWDESTOR.replace("Capital loss\n0.00", "Capital loss\n2.00").replace("19.00", "17.00"), 2026, "c")
+    assert r.gains[0].losses == 3 and "2.00 EUR of capital loss" in r.questions[0].text
+
+
+@pytest.mark.parametrize("start", [b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"%PDF-1.7 broken", b"just text"])
+def test_a_file_that_cannot_be_opened_is_refused(tmp_path, start):
+    (tmp_path / "x.pdf").write_bytes(start + b" " * 600)
+    with pytest.raises(UnreadableStatement):
+        text_of(tmp_path / "x.pdf")
