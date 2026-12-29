@@ -10,8 +10,8 @@ NUM = r"(-?\d[\d, ]*(?:\.[\d,]+)?)"       # a thousand can be printed as 1 000.0
 CURRENCY = r"(?:EUR|USD|GBP|[€$£])"
 HEADING = r"operations on Lendermarket from [\d. -]+\n(?:.*? generated on Lendermarket is:)?"
 LABELS = (r"Account balance as of [\d/]{10}|Invested funds|Available funds|Total|(?:Deposits|Withdrawals)(?: (?:to|from) the investor account)?|Interest received|Business Secondary Market"
-          r"|(?:Profit|Loss)(?: from secondary market)?|(?:Unreceived c|C)apital (?:gains?|loss)|Business capital loss|Wallet|Cashback/referrals?|Total income|[\d.+ ]+"
-          r"|(?:Invested funds|Available funds|Total) [-\d.,]+ [-\d.,]+")
+          r"|(?:Profit|Loss)(?: from secondary market)?|(?:Unreceived c|C)apital (?:gains?|loss)|Business capital loss|Wallet|Cashback/referrals?|Total income|\d(?:\.\d)?(?: \+ \d(?:\.\d)?)+ \+"
+          r"|(?:Invested funds|Available funds|Total) [-\d., ]+")
 
 
 def _whole_year(found, year, source):

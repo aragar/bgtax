@@ -24,7 +24,7 @@ PEERBERRY = "TAX STATEMENT\nTaxable income for the operations on PeerBerry for t
 CROWDESTOR = """received the following income in the period from 01/01/2026 to 31/12/2026
 Account balance
 01/01/2026 (€) 31/12/2026 (€) Change (€)
-Invested funds 90.00 95.00 5.00
+Invested funds 1 090.00 1 095.00 5.00
 1. Interest received 10.00
 2.1. Profit
 3.00
@@ -93,7 +93,7 @@ def test_crowdestor():
     *[(loans.peerberry, PEERBERRY + line + "\n") for line in ("Tax withheld: 3.00 EUR.", "Income tax withheld: 3.00 EUR.", "Income from bonuses: 9.00 EUR.", "Tax withheld: 3 EUR.", "Tax withheld: EUR 3.00.")],
     *[(loans.lendermarket, LENDERMARKET + line + "\n") for line in ("- Interest tax withheld 15.00 €", "Deposits bonus income 15.00 €", "- Tax withheld 15 €")],
     *[(loans.lendermarket, OLDER + line + "\n") for line in ("Late payment fees 12", "Late payment fees GBP 12")],
-    *[(loans.crowdestor, FIRST.replace("Cashback", line + "\nCashback")) for line in ("Tax withheld\n3.00€", "Tax withheld 3.00 EUR", "Tax withheld €3.00", "Tax withheld $3", "Tax withheld 3.00€ (5%)", "Tax withheld 3.00€*", "Tax withheld (3.00€)", "Tax withheld 3.00 CHF")],
+    *[(loans.crowdestor, FIRST.replace("Cashback", line + "\nCashback")) for line in ("Tax withheld\n3.00€", "Tax withheld 3.00 EUR", "Tax withheld €3.00", "Tax withheld $3", "Tax withheld 3.00€ (5%)", "Tax withheld 3.00€*", "Tax withheld (3.00€)", "Tax withheld 3.00 CHF", "Tax withheld\n+ 3.00", "Tax withheld\n3.00 3.00")],
     (loans.crowdestor, FIRST.replace("shows it.\n", "shows it.\nTax withheld 3.00€\n")), (loans.crowdestor, FIRST.replace("100€\nand", "100€\nTax withheld 3.00€\nand")),
     (loans.crowdestor, CROWDESTOR.replace("5. Cash", "4.3. Tax withheld 3.00\n5. Cash")), (loans.crowdestor, CROWDESTOR.replace("5. Cash", "4.3. Tax withheld\n3.00\n5. Cash")), (loans.peerberry, PEERBERRY.replace("1 200.50", "-3.00")), (loans.peerberry, PEERBERRY.replace("1 200.50", "0,125")),
     (loans.peerberry, PEERBERRY + PEERBERRY.replace("2026", "2025")), (loans.crowdestor, CROWDESTOR.replace("Profit\n3.00", "Profit\n-3.00").replace("19.00", "13.00")),
