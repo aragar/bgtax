@@ -4,11 +4,12 @@ import tomllib
 from collections import defaultdict
 from copy import copy
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
 
 from . import withheld
-from .history import in_cash, in_own_shares, on_one_day, same
+from .history import in_cash, in_own_shares, on_one_day, owned_sooner, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
 from .securities import Securities
@@ -214,7 +215,7 @@ class Engine:
 
     def _sales(self, records, out):
         key = records.key or Securities(records)
-        # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs]
+        # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs, the day since when it was owned]
         book = defaultdict(list)
         earlier = {id(t) for t in records.earlier}      # they change what is owned, but belong to the returns of their own years
         order = on_one_day([*records.earlier, *records.trades], key)
@@ -234,7 +235,7 @@ class Engine:
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
 
         def paid_for(lot, quantity):
-            day, _, unit, currency, _, deductible = lot
+            day, _, unit, currency, _, deductible, _ = lot
             return self.money(quantity * unit, currency, day) if deductible is None else quantity * deductible
 
         day_of = (lambda t: t.traded) if self.choices["rate_date"] == "trade" else (lambda t: t.settled)
@@ -252,8 +253,16 @@ class Engine:
                 out.liquidation_cost[k] = out.liquidation_cost.get(k, ZERO) + used
 
         splits = sorted(records.splits, key=lambda s: s.day)
-        size, unsure = in_own_shares([*records.earlier, *records.trades], records.lots, splits, key)
+        trades, purchases, sooner = [*records.earlier, *records.trades], records.lots, []
+        if self.choices["rate_date"] == "settled":
+            purchases, sooner, over, (size, unsure) = owned_sooner(trades, records.lots, splits, key)
+        else:
+            size, unsure = in_own_shares(trades, records.lots, splits, key)
         out.questions += unsure
+        for x, sale in sooner:
+            out.questions.append(Question("typed day", f"{plain(x.quantity)} {x.symbol} of {x.acquired} in {x.source} count as owned when you sold on {sale.traded}. That sale was settled on "
+                                          f"{sale.settled}, and no other purchase covers all of it. If you bought them after the sale, an older purchase is missing. Add it.", x.source))
+        lacking = {key(x): [t for t in over[key(x)] if t.traded.year < self.rules["year"]] for x, _ in sooner}
 
         def split(until):
             """The shares held at a split change in number. What was paid for them doesn't, and neither do the purchase dates."""
@@ -266,7 +275,7 @@ class Engine:
                 whole = quantity * s.new_for / s.old_for
                 now = round(whole - in_cash(s, quantity), 8)
                 kept = now / whole if held else 1               # a fraction paid in cash leaves with its part of the price
-                book[new] = sorted(([d, round(q * ratio * kept, 8), unit / ratio, cur, source, left and left / ratio] for d, q, unit, cur, source, left in held), key=lambda x: x[0])
+                book[new] = sorted(([d, round(q * ratio * kept, 8), unit / ratio, cur, source, left and left / ratio, since] for d, q, unit, cur, source, left, since in held), key=lambda x: x[6])
                 if held:
                     max(book[new], key=lambda x: x[1])[1] += now - sum((x[1] for x in book[new]), ZERO)
                 cost, back = sum((pool[k][1] for k in olds), ZERO) * kept, sum((repaid[k] for k in olds), ZERO)
@@ -309,14 +318,15 @@ class Engine:
                     sold.pop(0)
             return left
 
-        for t in sorted([*records.lots, *records.earlier, *records.trades], key=lambda t: (t.acquired, False, -1) if isinstance(t, Lot) else (t.traded, *order(t))):
-            split(t.acquired if isinstance(t, Lot) else t.traded)
-            liquidate(t.acquired if isinstance(t, Lot) else t.traded)
+        for t in sorted([*sorted(purchases, key=lambda x: x.acquired), *trades], key=lambda t: (t.since, 0, -1) if isinstance(t, Lot) else (t.traded, *order(t))):
+            since = t.since if isinstance(t, Lot) else t.traded
+            split(since)
+            liquidate(since)
             lots, stock = book[key(t)], pool[key(t)]
             if isinstance(t, Lot):
                 quantity = size[id(t)]
                 lots.append([t.acquired, quantity, t.cost / quantity, t.currency, t.source,
-                             None if t.deductible is None else self.money(t.deductible, t.deductible_currency, t.acquired) / quantity])
+                             None if t.deductible is None else self.money(t.deductible, t.deductible_currency, t.acquired) / quantity, since])
                 stock[0] += quantity
                 stock[1] += paid_for(lots[-1], quantity)
                 continue
@@ -337,7 +347,7 @@ class Engine:
                     if t.role == "both" and bought == t.quantity:
                         out.questions.append(Question("short sale", f"The purchase of {plain(bought)} {t.symbol} on {t.traded} closed a short position and bought more. The sale that "
                                                       "it closed is not in these documents, so the app counts all of them as shares you own. That is too many. Enter by hand how many you kept.", t.source))
-                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None])
+                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None, since])
                     stock[0] += bought
                     stock[1] += self.money(-t.amount * bought / t.quantity, t.currency, day)
                 continue
@@ -429,7 +439,7 @@ class Engine:
             # What is still to deduct can differ from the prices in the list, so next year needs both.
             parts = [x[1] if self.choices["lots"] == "average" else paid_for(x, x[1]) for x in lots]
             whole, to_deduct = sum(parts, ZERO), pool[security][1] - repaid[security]
-            for (day, quantity, unit, currency, source, _), part in zip(lots, parts):
+            for (day, quantity, unit, currency, source, *_), part in zip(lots, parts):
                 out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),
                                                currency=currency, deductible=round(to_deduct * part / whole, 4) if whole else ZERO,
                                                deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security)))
@@ -447,9 +457,9 @@ class Engine:
         for (_, security), found in short.items():
             still_short[security] += sum((x[0] for x in found), ZERO)
             out.short_left += [(x[2], x[0], security) for x in found]
-        return book, still_short, key
+        return book, still_short, lacking, key
 
-    def _holdings(self, records, book, still_short, key, out):
+    def _holdings(self, records, book, still_short, lacking, key, out):
         listed = set()
         for h in records.holdings:
             if h.quantity < 0:          # sold short, so not owned
@@ -485,9 +495,10 @@ class Engine:
                                          cost=cents(cost), currency=currency,
                                          cost_base=cents(self.money(cost, currency, day)),
                                          decision="holdings", fund=h.fund, source=h.source))
-        oversold = defaultdict(list)
+        oversold = defaultdict(list, {k: found for k, found in lacking.items() if found})
         for t in records.oversold:
-            oversold[key(t)].append(t)
+            if key(t) not in lacking:
+                oversold[key(t)].append(t)
         for security, found in oversold.items():
             used = [t for t in records.trades if key(t) == security]
             on_file, owned = sum((x[1] for x in book.get(security, [])), ZERO), sum((x.quantity for x in records.holdings if key(x) == security), ZERO)
@@ -507,7 +518,6 @@ class Engine:
                                           "Add a statement that shows what you owned, or the missing sale."))
 
     def _other(self, records, out):
-        from datetime import date
         end = date(self.rules["year"], 12, 31)
         for i in records.income:
             if not i.amount:
@@ -549,7 +559,6 @@ class Engine:
 
     def _interest_credit(self, records, out):
         """Foreign tax on interest, set against the Bulgarian tax on interest from the same country."""
-        from datetime import date
         end, rate, rows = date(self.rules["year"], 12, 31), Decimal(self.rules["income_tax_rate"]), {}
         treaties = {t["country"]: t for t in _table("interest_treaties.csv")}
         for i in records.income:

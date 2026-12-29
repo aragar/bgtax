@@ -101,9 +101,9 @@ def paid_on(trade, choices):
     return trade.traded if choices["rate_date"] == "trade" else trade.settled
 
 
-def carried(r):
-    """The purchases that are left, as next year's documents."""
-    return [Lot(x["symbol"], x["acquired"], x["quantity"], x["cost"], x["currency"], "old", x["deductible"], x["deductible_currency"], x["isin"]) for x in r.purchases_left]
+def carried(r, day):
+    """The purchases that are left, as next year's documents. All were owned on `day`. The list can have a later one, when they were settled."""
+    return [Lot(x["symbol"], x["acquired"], x["quantity"], x["cost"], x["currency"], "old", x["deductible"], x["deductible_currency"], x["isin"], owned=day) for x in r.purchases_left]
 
 
 def taxes(r):
@@ -233,7 +233,7 @@ def test_a_choice_changes_the_tax_in_the_right_direction(made):
 @given(returns(), st.data())
 def test_a_year_cut_in_two_gives_the_same_gains(made, data):
     """What is left after the first part starts the second, as with last year's file. Left out: a short sale that is open at
-    the cut, payments counted as a liquidation share (issue 101), and a trade or a split before the purchases that are left were settled (issue 111)."""
+    the cut, and payments counted as a liquidation share (issue 101)."""
     records, answers, choices, _ = made
     assume(records["trades"])
     choices, cut = choices | dict(liquidating_payment="dividend"), data.draw(st.sampled_from(sorted({t.traded for t in records["trades"]})))
@@ -241,9 +241,7 @@ def test_a_year_cut_in_two_gives_the_same_gains(made, data):
     part = lambda lots, inside: dict(lots=lots, holdings=named, trades=[t for t in records["trades"] if inside(t.traded)], splits=[s for s in records["splits"] if inside(s.day)])
     first = draft(part(records["lots"], lambda day: day <= cut), answers, choices)
     assume(not [q for q in first.questions if "was still open on 31 December" in q.text])
-    later = [(t.symbol, t.traded) for t in records["trades"]] + [(s.old[1], s.day) for s in records["splits"]]
-    assume(not [x for x in first.purchases_left for symbol, day in later if cut < day < x["acquired"] and symbol == x["symbol"]])
-    second = draft(part(carried(first), lambda day: day > cut), answers, choices)
+    second = draft(part(carried(first, cut), lambda day: day > cut), answers, choices)
     whole = draft(part(records["lots"], lambda day: True), answers, choices)
     gains = lambda r: sum(s.result for s in r.sales)
     assert abs(gains(first) + gains(second) - gains(whole)) <= D("0.02")

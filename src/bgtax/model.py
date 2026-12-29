@@ -39,6 +39,12 @@ class Lot:
     deductible_currency: str = ""
     isin: str = ""
     platform: str = ""       # where the ticker means this share, if that is known. It can be more than one
+    owned: date | None = None       # a day on which it was already owned, if `acquired` is the later one when the purchase was settled
+
+    @property
+    def since(self):
+        """The day that decides if it came before a sale or a split."""
+        return min(self.acquired, self.owned or self.acquired)
 
 
 @dataclass(frozen=True)

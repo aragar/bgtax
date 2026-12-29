@@ -505,6 +505,117 @@ def test_new_shares_after_a_short_sale_on_one_day_of_an_earlier_year(choices):
         assert r.totals["cost"] == 40 and not r.purchases_left and not asked(r) and not asked(r, "missing purchase")
 
 
+# Bought for 1000 on 31 December and settled on 5 January. Sold on 2 January, and that was settled on 6 January.
+SETTLED, EARLY = date(2026, 1, 5), dict(day=date(2026, 1, 2), settled=date(2026, 1, 6))
+
+
+@pytest.mark.parametrize("choice", ["trade", "settled"])
+def test_a_purchase_in_the_saved_file_that_was_settled_after_new_year(choice):
+    """The file says what was owned when the year began, whatever day it lists."""
+    listed = (2026, "saved.csv", [bought(10, 1000, SETTLED, isin=ISIN, deductible=D(1000), deductible_currency="EUR")])
+    r = run(Records(trades=[trade(-10, 1100, **EARLY)]), listed=listed, rate_date=choice)
+    assert r.totals["cost"] == 1000 and quiet(r)
+    # 4 are sold for 400 of the price. On the next day the other 6 become 12, and 8 of these cost another 400.
+    split = Split(date(2026, 1, 3), (ISIN, "TST"), (ISIN, "TST"), D(2), D(1), D(6), D(12), "split.pdf", ("Broker",))
+    r = run(Records(trades=[trade(-4, 600, **EARLY), trade(-8, 1100, date(2026, 5, 6))], splits=[split], holdings=[owned(4)]), listed=listed, rate_date=choice)
+    assert r.totals["cost"] == 800 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(4, 200)] and quiet(r)
+
+
+def test_a_line_added_to_the_saved_file_that_was_settled_after_a_split():
+    """10 shares became 20 on 3 January. The added line can have either number, and the broker's 10 tells which. 5 of the 20 cost 250."""
+    split = Split(date(2026, 1, 3), (ISIN, "TST"), (ISIN, "TST"), D(2), D(1), D(10), D(20), "split.pdf", ("Broker",))
+    draft = lambda quantity: run(Records(trades=[trade(-5, 600, date(2026, 5, 6))], splits=[split], holdings=[owned(15)]),
+                                 listed=(2026, "saved.csv", [bought(quantity, 1000, SETTLED, isin=ISIN)]))
+    for quantity in (10, 20):
+        r = draft(quantity)
+        assert r.totals["cost"] == 250 and [x["quantity"] for x in r.purchases_left] == [15]
+    assert "split.pdf shows it for 10 shares, but 9 are on file" in asked(draft(9), "split")[0]
+
+
+def test_a_typed_purchase_with_the_day_when_it_was_settled():
+    """It counts for the sale if nothing else covers that, and the app says so."""
+    sale, late = trade(-10, 1100, **EARLY), bought(10, 1000, SETTLED)
+    draft = lambda *typed, choice="settled", sale=sale: run(Records(trades=[sale]), typed=typed, rate_date=choice)
+    r = draft(late)
+    assert r.totals["cost"] == 1000 and not r.purchases_left and not asked(r, "missing purchase") and asked(r, "typed day") == [
+        "10 TST of 2026-01-05 in typed count as owned when you sold on 2026-01-02. That sale was settled on 2026-01-06, and no other purchase covers all of it. "
+        "If you bought them after the sale, an older purchase is missing. Add it."]
+    r = draft(late, bought(10, 900, date(2024, 5, 6)))          # the older purchase covers it
+    assert r.totals["cost"] == 900 and not asked(r, "typed day") and not asked(r, "missing purchase")
+    assert draft(late, sale=replace(sale, settled=SETTLED)).totals["cost"] == 1000
+    for typed, cost, lacks in ((bought(10, 1000, SETTLED, "OTH"), 0, 10), (bought(4, 400, date(2024, 5, 6)), 400, 6)):          # another share, and too few that were bought long before
+        r = draft(typed)
+        assert r.totals["cost"] == cost and [q[:44] for q in asked(r, "missing purchase")] == [f"{lacks} of the 10 TST sold have no purchase on file"[:44]]
+    for more in (dict(choice="trade"), dict(sale=replace(sale, settled=date(2026, 1, 2)))):         # bought after the sale
+        r = draft(late, **more)
+        assert r.totals["cost"] == 0 and asked(r, "missing purchase")[0].startswith("10 of the 10 TST sold have no purchase on file.")
+
+
+@pytest.mark.parametrize("choices", [{}, {"lots": "fifo"}])
+def test_only_as_many_typed_purchases_as_the_sale_needs_count_sooner(choices):
+    """10 are sold on 2 January. The first purchase of 10 covers them, so the second is new. A first one of 4 leaves 6 for the second: 160 + 600, or 14 for 1160."""
+    second, sale = bought(10, 1000, date(2026, 1, 6)), trade(-10, 1100, **EARLY)
+    r = run(Records(trades=[sale], holdings=[owned(10)]), typed=[second, bought(10, 400, SETTLED)], rate_date="settled", **choices)
+    assert r.totals["cost"] == 400 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(10, 1000)] and len(asked(r, "typed day")) == 1
+    r = run(Records(trades=[sale], holdings=[owned(4)]), typed=[second, bought(4, 160, SETTLED)], rate_date="settled", **choices)
+    assert r.totals["cost"] == (760 if choices else D("828.57")) and len(asked(r, "typed day")) == 2
+
+
+@pytest.mark.parametrize("choices, cost", [({}, 1240 / D(13) * 3), ({"lots": "fifo"}, D(300))])
+@pytest.mark.parametrize("name", ["TST", "NEW", "OLD"])
+def test_a_typed_purchase_that_counts_sooner_is_deducted_once(choices, cost, name):
+    """2025 begins with 3 for 240 and has a sale of 10 on 2 January. 10 for 1000 were typed in with the day when they were settled. So 3 of these 13 are left, and are sold in 2026.
+    The share can have another name then, or when the first 3 were bought."""
+    sale, late = trade(-10, 1100, date(2025, 1, 2), settled=date(2025, 1, 10)), bought(10, 1000, date(2025, 1, 5))
+    other, now, renamed = ("US0000TEST02", name), (ISIN, "TST"), []
+    if name != "TST":
+        renamed = [Split(date(2025, 6, 2), now, other, D(1), D(1), D(3), D(3), "s") if name == "NEW" else Split(date(2024, 6, 3), other, now, D(1), D(1), D(3), D(3), "s")]
+    before, after = (other if name == "OLD" else now), (other if name == "NEW" else now)
+    old = Records(trades=[trade(3, -240, date(2024, 5, 6), *before[::-1]), sale], splits=renamed)
+    now = Records(trades=[trade(-3, 600, date(2026, 5, 6), *after[::-1])])
+    r = run(now.copy(), [old], [late], rate_date="settled", **choices)
+    assert r.totals["cost"] == round(cost, 2) and not r.purchases_left and [q[:30] for q in asked(r, "typed day")] == ["10 TST of 2025-01-05 in typed "] and not asked(r, "missing purchase")
+    # By the trade day they were bought after that sale, which used up the 3 and lacks 7. So these are 3 of the 10.
+    r = run(now.copy(), [old], [late], rate_date="trade", **choices)
+    assert r.totals["cost"] == 300 and [x["quantity"] for x in r.purchases_left] == [7]
+    if name != "NEW":
+        assert asked(r, "missing purchase")[0].startswith("7 TST, sold by 2025-01-02, have no purchase on file.")
+
+
+def test_a_typed_purchase_that_covers_a_part_of_an_earlier_sale():
+    """10 were sold on 2 January 2025. The 4 that you typed in are among them, so 6 had no purchase on file, and none is left for the sale of 2026."""
+    old = Records(trades=[trade(-10, 1100, date(2025, 1, 2), settled=date(2025, 1, 10))])
+    r = run(Records(trades=[trade(-4, 600, date(2026, 5, 6))]), [old], [bought(4, 400, date(2025, 1, 5))], rate_date="settled")
+    assert r.totals["cost"] == 0 and [q.split(",")[0].split(" have")[0] for q in asked(r, "missing purchase")] == ["4 of the 4 TST sold", "6 TST"] and len(asked(r, "typed day")) == 1
+
+
+def test_a_typed_purchase_settled_after_a_split():
+    """Sold on 2 January: 4 of 10 that cost 1000. On the 3rd the other 6 become 12, and 8 are sold in May. You can have typed in the 10, or the 20 that they are now."""
+    split = Split(date(2026, 1, 3), (ISIN, "TST"), (ISIN, "TST"), D(2), D(1), D(6), D(12), "split.pdf", ("Broker",))
+    for quantity in (10, 20):
+        r = run(Records(trades=[trade(-4, 600, **EARLY), trade(-8, 1100, date(2026, 5, 6))], splits=[split], holdings=[owned(4)]), typed=[bought(quantity, 1000, SETTLED)], rate_date="settled")
+        assert r.totals["cost"] == 800 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(4, 200)] and len(asked(r, "split")) == (quantity == 20)
+
+
+def test_the_oldest_purchase_after_a_split():
+    """The list has 10 for 1000 that were settled on 5 January. 10 for 1500 were bought on the 2nd. A split doubles both, and the 20 sold in May are the ones from the list."""
+    split = Split(date(2026, 1, 10), (ISIN, "TST"), (ISIN, "TST"), D(2), D(1), D(20), D(40), "split.pdf", ("Broker",))
+    now = Records(trades=[trade(10, -1500, **EARLY), trade(-20, 3000, date(2026, 5, 6))], splits=[split], holdings=[owned(20)])
+    r = run(now.copy(), listed=(2026, "saved.csv", [bought(10, 1000, SETTLED, isin=ISIN)]), lots="fifo")
+    assert r.totals["cost"] == 1000 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(20, 1500)] and quiet(r)
+    # Both bought this year, and the first one was settled last.
+    now.trades.append(trade(10, -1000, date(2026, 1, 2), settled=date(2026, 1, 9)))
+    now.trades[0] = trade(10, -1500, date(2026, 1, 5), settled=date(2026, 1, 6))
+    assert run(now, lots="fifo", rate_date="settled").totals["cost"] == 1000
+
+
+@pytest.mark.parametrize("day, asks", [(15, False), (16, True)])
+def test_a_line_in_the_saved_file_that_is_too_late_for_a_settlement(day, asks):
+    r = run(Records(trades=[trade(-10, 1100, date(2026, 5, 6))]), listed=(2026, "saved.csv", [bought(10, 1000, date(2026, 1, day), isin=ISIN)]))
+    assert r.totals["cost"] == 1000 and asked(r) == [f"saved.csv says what you owned when 2026 began, but it has TST of 2026-01-{day}. The draft counts that as owned from the start. "
+                                                    "If you bought it later, take it out of that file and add it to your own list of purchases."] * asks
+
+
 @pytest.mark.parametrize("typed, named", [
     ([(10, 300, date(2023, 5, 4))], ""),
     ([(10, 200, date(2023, 5, 4))], "TST of 2023-05-04"),

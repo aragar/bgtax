@@ -18,6 +18,7 @@ HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-stor
 
 GROUPS = {   # question topic: (title, what to do)
     "missing purchase": ("Missing purchases", "Until you add them, their cost counts as zero."),
+    "typed day": ("Purchases that you typed in", "Their day decides which sales they cover."),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
     "earlier years": ("Purchases from earlier years", "Two sources disagree, or a year is missing."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),

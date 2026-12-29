@@ -96,7 +96,7 @@ file = "2025/trades.pdf"
 
 Only purchases, sales and splits of shares are taken from them. Their income and their sales stay in the returns of their own years. Add every year since the purchase, because a sale in between lowers what is left. If you use your own `rates`, the days of these purchases have to be in it.
 
-A purchase that two sources show counts once. If they disagree, the app asks. Type in a purchase as it was made: the sales in the earlier statements are taken off, and a later split is applied. If the number of shares fits only after the split, the app takes it like that and says so. A typed purchase that has to count next to one that a statement shows needs `yes` in a column named `separate`.
+A purchase that two sources show counts once. If they disagree, the app asks. Type in a purchase as it was made, with the day of the trade: the sales in the earlier statements are taken off, and a later split is applied. If the number of shares fits only after the split, the app takes it like that and says so. A typed purchase that has to count next to one that a statement shows needs `yes` in a column named `separate`.
 
 A split covers your shares at every broker, also if only one statement shows it. Revolut prints only how many shares were added, so the app works out the ratio from the shares at the end of the statement. The app then asks you to check the number, or the ratio if it isn't a simple one such as 2 for 1.
 
