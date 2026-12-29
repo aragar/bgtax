@@ -66,6 +66,7 @@ class Return:
     platform_gains: list = field(default_factory=list)
     income: list = field(default_factory=list)
     dividends: list = field(default_factory=list)
+    liquidation_cost: dict = field(default_factory=dict)   # security -> purchase price set against liquidation shares
     fund_dividends: list = field(default_factory=list)
     holdings: list = field(default_factory=list)
     questions: list = field(default_factory=list)
@@ -101,6 +102,8 @@ def venue_status(trade, answers):
 class Engine:
     def __init__(self, rules, rates, venue_answers=None, employment=None, policy="cautious", choices=None):
         self.rules, self.rates = rules, rates
+        if policy not in ("cautious", "alternative"):
+            raise ValueError(f"Unknown policy {policy}. Use cautious or alternative")
         self.choices = {k: c[policy] for k, c in rules["choices"].items()}
         for k, v in (choices or {}).items():
             if v not in rules["choices"].get(k, {}).get("options", {}):
@@ -157,7 +160,21 @@ class Engine:
             for day, quantity, unit, currency, _ in lots:
                 pool[symbol][0] += quantity
                 pool[symbol][1] += self.money(quantity * unit, currency, day)
+        # A liquidation share is taxed only above the purchase price, so that part of the price can't be used again later.
+        pending = sorted((d for d in records.dividends if d.liquidating), key=lambda d: d.paid) \
+            if self.choices["liquidating_payment"] == "liquidation" else []
+        repaid, out.liquidation_cost = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
+
+        def liquidate(until):
+            while pending and (until is None or pending[0].paid <= until):
+                d = pending.pop(0)
+                k = d.isin or key(d.symbol)
+                used = min(pool[k][1] - repaid[k], self.money(d.gross, d.currency, d.paid))
+                repaid[k] += used
+                out.liquidation_cost[k] += used
+
         for t in sorted(records.trades, key=lambda t: (t.traded, t.quantity < 0, t.seq)):
+            liquidate(t.traded)
             lots, stock, day = book[key(t.symbol)], pool[key(t.symbol)], day_of(t)
             if t.quantity > 0:
                 lots.append([day, t.quantity, -t.amount / t.quantity, t.currency, t.source])
@@ -183,7 +200,11 @@ class Engine:
                 cost = average * covered
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
             stock[0] -= covered
-            stock[1] = stock[1] - cost if stock[0] else ZERO
+            full, back = cost, min(cost, repaid[key(t.symbol)])
+            if back:
+                cost -= back
+                repaid[key(t.symbol)] -= back
+            stock[1] = stock[1] - full if stock[0] else ZERO
             if left:
                 decisions.append("no_cost")
                 missing[t.symbol][0] += left
@@ -194,7 +215,11 @@ class Engine:
                                               "year it belongs to. The law only says the date of transfer.", t.source))
             if t.expired and self.choices["expired_option"] == "no_loss":
                 status, reason = "not counted", "The option expired. That is neither a sale nor an exchange"
-            decisions.append({"taxable": "taxable_market", "not counted": "expired_option"}.get(status, "exempt_market"))
+            if t.delisted:
+                status, reason = ("not counted", "The shares were removed without a payment. That is neither a sale nor an exchange") \
+                    if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
+            decisions.append("delisted" if t.delisted else
+                             {"taxable": "taxable_market", "not counted": "expired_option"}.get(status, "exempt_market"))
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
                         sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin)
             k = (t.symbol, t.traded, t.venue, status)
@@ -209,6 +234,7 @@ class Engine:
                 g.decisions = list(dict.fromkeys(g.decisions + decisions))
             else:
                 grouped[k] = sale
+        liquidate(None)
         out.sales = list(grouped.values())
         for symbol, (left, sources) in missing.items():
             out.questions.append(Question("missing purchase", f"No purchase document covers {left} of the {symbol} sold. "
@@ -279,13 +305,18 @@ class Engine:
     def _dividends(self, records, out):
         rate, rows = Decimal(self.rules["dividend_tax_rate"]), {}
         for d in [*records.dividends, *out.fund_dividends]:
-            row = rows.setdefault((d.isin or d.symbol), dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"), code="8141",
-                                  gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source))
+            share = d.liquidating and self.choices["liquidating_payment"] == "liquidation"
+            row = rows.setdefault((d.isin or d.symbol, share), dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
+                                  code="8142" if share else "8141", cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source))
             row["gross"] += self.money(d.gross, d.currency, d.paid)
             row["foreign_tax"] += self.money(d.tax, d.currency, d.paid)
-        for row in rows.values():
+            if d.liquidating and "liquidating_payment" not in row["decision"]:
+                row["decision"].append("liquidating_payment")
+        for (security, share), row in rows.items():
+            if share:
+                row["cost"] = cents(out.liquidation_cost[security])
             row["gross"], row["foreign_tax"] = cents(row["gross"]), cents(row["foreign_tax"])
-            due = cents(row["gross"] * rate)
+            due = cents(max(row["gross"] - row["cost"], ZERO) * rate)
             row["method"] = "1" if row["foreign_tax"] else "3"
             row["allowed_credit"] = due if row["foreign_tax"] else ZERO
             row["credit"] = min(due, row["foreign_tax"])

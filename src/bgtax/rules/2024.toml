@@ -1,0 +1,261 @@
+# Rules for income year 2024. Every quote is checked word for word by tools/check_quotes.py.
+year = 2024
+currency = "BGN"
+income_tax_rate = "0.10"
+sale_cost_rate = "0.10"
+dividend_tax_rate = "0.05"
+discount_rate = "0.05"
+discount_cap = "500"  # 500 leva
+rounding = "down"  # compare with the official form
+law = "https://lex.bg/laws/ldoc/2135538631"
+law_checked = "2026-12-29"
+form = "2024"
+
+[decisions.currency]
+article = "чл. 10, ал. 3"
+explain = "Foreign money is converted at the BNB rate for the day the income was acquired."
+quote = "преизчисляват в български левове по курса на Българската народна банка към датата на придобиването им"
+basis = "law"
+
+[decisions.sale_date]
+article = "чл. 11, ал. 2"
+explain = "A sale counts on the day of the transfer. The law does not say whether that is the trade date or the settlement date."
+quote = "доходът се смята за придобит към датата на прехвърлянето"
+basis = "open"
+
+[decisions.cost_rate]
+article = "чл. 33, ал. 6, т. 1"
+explain = "The purchase price is the documented one. The law has no rule for converting it, so the app uses the BNB rate for the day of the purchase, which is the usual practice."
+quote = "документално доказаната цена на придобиване на имуществото"
+basis = "open"
+
+[decisions.currency_conversion]
+article = "чл. 33, ал. 3"
+explain = "Changing money to buy a security, or changing back the proceeds, is treated as a step of the investment and not as currency trading. Trading a currency for its own sake is taxed under code 509."
+quote = "търговия с чуждестранна валута"
+basis = "open"
+
+[decisions.commissions]
+article = "НАП № 20-28-1/01.03.2021"
+explain = "Commissions are not added to the purchase price. The 10% statutory costs stand in for them."
+quote = "в нея не се включват лихви, комисионни и други разходи"
+basis = "ruling"
+url = "https://bganaliz.com/nap/prilaganeto-na-zakona-za-danak-varhu-dohodite-na-fizicheskite-licza-zddfl-211/"
+
+[decisions.expired_option]
+article = "чл. 33, ал. 3"
+explain = "Only a sale or an exchange creates a gain or a loss. The law does not mention an option that expires."
+quote = "Облагаемият доход от продажба или замяна на акции"
+basis = "open"
+
+[decisions.delisted]
+article = "чл. 33, ал. 3"
+explain = "Shares that the broker removed without paying were neither sold nor exchanged, so the loss does not count. The law does not mention this case."
+quote = "Облагаемият доход от продажба или замяна на акции"
+basis = "open"
+
+[decisions.liquidating_payment]
+article = "§ 1, т. 6 и чл. 38, ал. 4"
+explain = "Money from a company that is closing down can be a liquidation share. Then the 5% is due only on the part above the purchase price (code 8142). Without proof that the company is closing down, all of it is a dividend."
+quote = "върху положителната разлика между стойността на ликвидационния дял и документално доказаната цена на придобиване"
+basis = "open"
+
+[decisions.p2p_gains]
+article = "чл. 33, ал. 3 или чл. 35, т. 6"
+explain = "The law does not say whether selling a loan on a lending platform is a sale of a financial asset (508) or other income (606)."
+quote = "и други финансови активи"
+basis = "open"
+
+[decisions.late_fees]
+article = "§ 1, т. 7"
+explain = "Late fees paid by borrowers fit the definition of interest. The tax is the same under both codes."
+quote = "доход от всякакъв вид вземания за дълг"
+basis = "open"
+
+[decisions.accrued_interest]
+article = "чл. 11, ал. 1, т. 2"
+explain = "Interest counts when it is credited to your account. No source says whether that covers interest added inside a platform but not withdrawn."
+quote = "заверяването на сметката на получателя на дохода"
+basis = "open"
+
+[decisions.fund_income]
+article = "§ 1, т. 5 и т. 7"
+explain = "Income paid by a money market fund may be a dividend, because a fund unit is a share and not a debt. The platform calls it interest, which is taxed more."
+quote = "доход от дялови участия"
+basis = "open"
+
+[decisions.dividend_method]
+article = "Приложение № 8, забележка 1"
+explain = "The method code is 1 when foreign tax is credited and 3 when no method applies."
+quote = "не се прилага метод за избягване на двойното данъчно облагане"
+basis = "form"
+
+[decisions.cash_date]
+article = "чл. 11, ал. 1, т. 2"
+explain = "Interest and dividends count on the day they reach your account."
+quote = "заверяването на сметката на получателя на дохода"
+basis = "law"
+
+[decisions.sales_tax_base]
+article = "чл. 33, ал. 3"
+explain = "All gains of the year minus all losses. Then 10% is taken off as costs, so commissions are not deducted separately."
+quote = "намалена със сумата от реализираните през годината загуби"
+basis = "law"
+
+[decisions.lots]
+article = "чл. 33, ал. 4"
+explain = "The shares sold are matched to the actual purchase. Interactive Brokers sells the oldest first unless you chose otherwise. If it can't be proven, the average price applies."
+quote = "не може да бъде доказано коя част се продава"
+basis = "law"
+
+[decisions.no_cost]
+article = "чл. 33, ал. 6, т. 3"
+explain = "If there is no document for the purchase price, the price is zero and the whole sale is gain."
+quote = "когато няма документално доказана цена на придобиване"
+basis = "law"
+
+[decisions.exempt_market]
+article = "чл. 13, ал. 1, т. 3 и § 1, т. 11"
+explain = "Sales of shares and fund units on an EU regulated market are tax-free. What matters is where the sale was executed, not where the share is listed."
+quote = "извършени на регулиран пазар"
+basis = "law"
+
+[decisions.taxable_market]
+article = "чл. 12, ал. 1 и чл. 33, ал. 3"
+explain = "The sale was not executed on an EU regulated market, or is not a share or fund unit, so no exemption applies."
+quote = "Облагаеми по този закон са доходите от всички източници"
+basis = "law"
+
+[decisions.interest]
+article = "чл. 35, т. 3"
+explain = "Interest is taxed in full, without deducting costs."
+quote = "Облагаемият доход е брутната сума на облагаемите доходи"
+basis = "law"
+
+[decisions.other_income]
+article = "чл. 35, т. 6"
+explain = "Late fees, bonuses and rewards are other income and are taxed in full."
+quote = "всички други източници, които не са изрично посочени"
+basis = "law"
+
+[decisions.dividend]
+article = "чл. 38, ал. 1, т. 2 и чл. 46, ал. 3"
+explain = "Foreign dividends are taxed at 5% of the amount before foreign tax."
+quote = "Ставката на данъка е 5 на сто за доходите по чл. 38, ал. 1"
+basis = "law"
+
+[decisions.dividend_credit]
+article = "чл. 76, ал. 3"
+explain = "Tax already paid abroad is subtracted, but never more than the Bulgarian tax on the same dividend."
+quote = "ограничава до сумата на българския данък"
+basis = "law"
+
+[decisions.holdings]
+article = "чл. 50, ал. 1, т. 4 и чл. 52, ал. 2"
+explain = "Foreign shares and fund units you own on 31 December are listed even if they brought no income. The country is where the company is registered."
+quote = "притежаваните акции и дялови участия в дружества"
+basis = "law"
+
+[decisions.tax_rate]
+article = "чл. 48, ал. 1"
+explain = "The tax on the total is 10%."
+quote = "се умножи по данъчна ставка 10 на сто"
+basis = "law"
+
+[decisions.discount]
+article = "чл. 53, ал. 6"
+explain = "5% off the tax left to pay if you file online and pay by 31 March, up to a limit, and have no overdue public debts. It does not apply to the tax on dividends."
+quote = "ползват отстъпка 5 на сто"
+basis = "law"
+
+# Points that the law leaves open. "cautious" is the reading NAP is least likely to dispute,
+# "alternative" is the other common reading. A profile can override each one.
+[choices.rate_date]
+title = "Exchange rate date for sales and purchases"
+cautious = "trade"
+alternative = "settled"
+options = { "trade" = "the trade date", "settled" = "the settlement date" }
+
+[[choices.rate_date.sources]]
+says = "redtapepayments uses the trade date"
+url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+
+[[choices.rate_date.sources]]
+says = "Muchakova points to the transfer date and warns against selling on the last working day of December, because settlement takes days"
+url = "https://muchakova.com/blog/tax-loss-harvesting-po-balgarski.html"
+
+[choices.lots]
+title = "Which purchase is matched to a sale"
+cautious = "average"
+alternative = "fifo"
+options = { "average" = "the average price", "fifo" = "the oldest purchase first, as the broker reports" }
+
+[[choices.lots.sources]]
+says = "Muchakova uses the average price"
+url = "https://muchakova.com/blog/tax-loss-harvesting-po-balgarski.html"
+
+[choices.expired_option]
+title = "Premium of an option that expired"
+cautious = "no_loss"
+alternative = "loss"
+options = { "no_loss" = "not a loss", "loss" = "a loss" }
+
+[[choices.expired_option.sources]]
+says = "redtapepayments says that an option that was not sold gives no loss to report"
+url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+
+[choices.delisted]
+title = "Shares removed from the market without a payment"
+cautious = "no_loss"
+alternative = "loss"
+options = { "no_loss" = "no loss", "loss" = "a sale for nothing, so a loss. No source was found for this" }
+
+[choices.liquidating_payment]
+title = "Bonus or liquidating payment from a company"
+cautious = "dividend"
+alternative = "liquidation"
+options = { "dividend" = "a dividend, all of it taxed", "liquidation" = "a liquidation share, taxed above the purchase price" }
+
+[choices.p2p_gains]
+title = "Gains from selling loans on a lending platform"
+cautious = "606"
+alternative = "508"
+options = { "606" = "other income (606), losses not deducted", "508" = "sale of a financial asset (508)" }
+
+[[choices.p2p_gains.sources]]
+says = "FinOro lists both readings and says that the law does not settle it"
+url = "https://finoro.bg/help/p2p-danaci"
+
+[choices.late_fees]
+title = "Late fees from borrowers"
+cautious = "603"
+alternative = "606"
+options = { "603" = "interest (603)", "606" = "other income (606)" }
+
+[[choices.late_fees.sources]]
+says = "FinOro reports late fees together with interest, 603"
+url = "https://finoro.bg/help/p2p-danaci"
+
+[choices.accrued_interest]
+title = "Interest added but not withdrawn"
+cautious = "include"
+alternative = "exclude"
+options = { "include" = "counted now", "exclude" = "counted when withdrawn" }
+
+[[choices.accrued_interest.sources]]
+says = "redtapepayments ignores accruals at a broker, because they have not reached the account"
+url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+
+[choices.fund_income]
+title = "Income from Revolut Flexible Cash"
+cautious = "603"
+alternative = "8141"
+options = { "603" = "interest (603), 10%", "8141" = "dividend (8141), 5%" }
+
+[[choices.fund_income.sources]]
+says = "FinOro reports it as a dividend, 8141, and says that NAP has not confirmed this"
+url = "https://finoro.bg/help/revolut-danaci"
+
+[[choices.fund_income.sources]]
+says = "Muchakova treats cash paid out by a fund as a dividend, without naming money market funds"
+url = "https://muchakova.com/blog/kak-se-oblagat-etf-ite-v-balgaria.html"

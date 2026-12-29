@@ -6,7 +6,7 @@ from html import escape
 LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax_base"),
           ("cost", "Appendix 5, table 2, code 508: purchase price", "lots"),
           ("gains", "Appendix 5, table 2: gains", "sales_tax_base"), ("losses", "Appendix 5, table 2: losses", "sales_tax_base"),
-          ("taxable_sales", "Appendix 5, table 2: taxable after 10% costs", "sales_tax_base"),
+          ("taxable_sales", "Appendix 5, table 2: taxable after costs", "sales_tax_base"),
           ("603", "Appendix 6, code 603: interest", "interest"), ("606", "Appendix 6, code 606: other income", "other_income"),
           ("employment", "Appendix 1: employment income after contributions", None), ("base", "Total to be taxed", "tax_rate"),
           ("tax", "Tax", "tax_rate"), ("withheld", "Tax already withheld by the employer", None),
@@ -72,8 +72,8 @@ def figures(result, rules):
               f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales])]
     out += ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],
             [[e(i["platform"]), i["code"], f"{i['original']} {i['currency']}", f"{i['amount']:.2f}", _why(rules, [i["decision"]]), e(i["source"])] for i in result.income])]
-    out += ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Method", "#Gross", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
-            [[e(d["payer"]), d["country"], d["method"], d["gross"], d["foreign_tax"], d["allowed_credit"], d["credit"], d["due"], _why(rules, d["decision"])] for d in result.dividends])]
+    out += ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Code", "Method", "#Gross", "#Purchase price", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
+            [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "", d["foreign_tax"], d["allowed_credit"], d["credit"], d["due"], _why(rules, d["decision"])] for d in result.dividends])]
     out += ["<h2>Foreign holdings on 31 December (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
             [[e(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"]])] for h in result.holdings])]
     return "".join(out)

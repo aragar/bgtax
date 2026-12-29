@@ -10,11 +10,13 @@ class UnreadableStatement(Exception):
     pass
 
 
-def text_of(path, pictures=None, recognise=False):
-    """The text of a PDF. Page numbers that hold only a picture, and could not be read, are added to `pictures`."""
+def text_of(path, pictures=None, recognise=False, rows=None):
+    """The text of a PDF. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
+    `rows` can read tables from the position of the words. Its lines go to the end of the text."""
     import pdfplumber
     with pdfplumber.open(path) as pdf:
         pages = [page.extract_text() or "" for page in pdf.pages]
+        tables = rows([page.extract_words() for page in pdf.pages]) if rows else []
         if pictures is not None:
             for n, page in enumerate(pdf.pages, 1):
                 if pages[n - 1].strip() or not page.images:
@@ -28,7 +30,7 @@ def text_of(path, pictures=None, recognise=False):
     text = "\n".join(pages)
     if len(text.strip()) < 50:
         raise UnreadableStatement(f"{Path(path).name} has no readable text. It is probably a picture.")
-    return text
+    return text + ("\nCash rows\n" + "\n".join(tables) if tables else "")
 
 
 def number(text):

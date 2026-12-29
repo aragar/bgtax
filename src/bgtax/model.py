@@ -21,6 +21,7 @@ class Trade:
     seq: int = 0
     expired: bool = False   # an option that ended without being used or sold
     sec_type: str = ""   # as printed by the platform, for example COMMON or ETF
+    delisted: bool = False  # shares the platform removed without paying for them
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ class Dividend:
     tax: Decimal
     currency: str
     source: str
+    liquidating: bool = False   # paid by a company that may be closing down
 
 
 @dataclass(frozen=True)

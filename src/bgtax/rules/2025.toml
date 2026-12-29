@@ -14,9 +14,8 @@ form = "2025"
 [decisions.currency]
 article = "чл. 10, ал. 3"
 explain = "Foreign money is converted at the BNB rate for the day the income was acquired."
-quote = ""
+quote = "преизчисляват в български левове по курса на Българската народна банка към датата на придобиването им"
 basis = "law"
-note = "The wording for 2025 income named leva. The current text no longer shows it, so there is no quote."
 
 [decisions.sale_date]
 article = "чл. 11, ал. 2"
@@ -33,9 +32,8 @@ basis = "open"
 [decisions.currency_conversion]
 article = "чл. 33, ал. 3"
 explain = "Changing money to buy a security, or changing back the proceeds, is treated as a step of the investment and not as currency trading. Trading a currency for its own sake is taxed under code 509."
-quote = ""
+quote = "търговия с чуждестранна валута"
 basis = "open"
-note = "The wording for 2025 income named leva. The current text no longer shows it, so there is no quote."
 
 [decisions.commissions]
 article = "НАП № 20-28-1/01.03.2021"
@@ -48,6 +46,18 @@ url = "https://bganaliz.com/nap/prilaganeto-na-zakona-za-danak-varhu-dohodite-na
 article = "чл. 33, ал. 3"
 explain = "Only a sale or an exchange creates a gain or a loss. The law does not mention an option that expires."
 quote = "Облагаемият доход от продажба или замяна на акции"
+basis = "open"
+
+[decisions.delisted]
+article = "чл. 33, ал. 3"
+explain = "Shares that the broker removed without paying were neither sold nor exchanged, so the loss does not count. The law does not mention this case."
+quote = "Облагаемият доход от продажба или замяна на акции"
+basis = "open"
+
+[decisions.liquidating_payment]
+article = "§ 1, т. 6 и чл. 38, ал. 4"
+explain = "Money from a company that is closing down can be a liquidation share. Then the 5% is due only on the part above the purchase price (code 8142). Without proof that the company is closing down, all of it is a dividend."
+quote = "върху положителната разлика между стойността на ликвидационния дял и документално доказаната цена на придобиване"
 basis = "open"
 
 [decisions.p2p_gains]
@@ -154,7 +164,7 @@ basis = "law"
 
 [decisions.discount]
 article = "чл. 53, ал. 6"
-explain = "5% off the tax left to pay if you file online and pay by 31 March, up to a limit."
+explain = "5% off the tax left to pay if you file online and pay by 31 March, up to a limit, and have no overdue public debts. It does not apply to the tax on dividends."
 quote = "ползват отстъпка 5 на сто"
 basis = "law"
 
@@ -193,6 +203,18 @@ options = { "no_loss" = "not a loss", "loss" = "a loss" }
 [[choices.expired_option.sources]]
 says = "redtapepayments says that an option that was not sold gives no loss to report"
 url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+
+[choices.delisted]
+title = "Shares removed from the market without a payment"
+cautious = "no_loss"
+alternative = "loss"
+options = { "no_loss" = "no loss", "loss" = "a sale for nothing, so a loss. No source was found for this" }
+
+[choices.liquidating_payment]
+title = "Bonus or liquidating payment from a company"
+cautious = "dividend"
+alternative = "liquidation"
+options = { "dividend" = "a dividend, all of it taxed", "liquidation" = "a liquidation share, taxed above the purchase price" }
 
 [choices.p2p_gains]
 title = "Gains from selling loans on a lending platform"

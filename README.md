@@ -71,6 +71,10 @@ taxable = "0"
 tax_withheld = "0"
 ```
 
+## Licence
+
+[MIT](LICENSE): free to use, change and share, without any warranty.
+
 ## Work on it
 
 ```

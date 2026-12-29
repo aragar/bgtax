@@ -19,12 +19,14 @@ def iuvo(text, year, source):
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
     cur = re.search(r"^Interest income [\d.,]+ ([A-Z]{3})", text, re.M).group(1)
     get = lambda label: one(rf"^{label}\s+{NUM} {cur}", text, label)
+    # An older statement can lack a kind of income. The printed total shows if that is really zero.
+    maybe = lambda label: get(label) if re.search(rf"^{label}\s", text, re.M) else Decimal(0)
     r = Records()
-    interest = get("Interest income") + get("Interest income iuvoSAVE")
-    late, rewards = get("Late fees"), get("Campaign rewards")
-    gains, losses = get("Secondary market gains"), -get("Secondary market losses")
-    total = one(rf"^Total\s+([\d,.]+) {cur}", text, "Total")
-    if interest + late + rewards + gains != total:
+    interest = get("Interest income") + maybe("Interest income iuvoSAVE")
+    late, rewards = maybe("Late fees"), maybe("Campaign rewards")
+    gains, losses = get("Secondary market gains"), abs(get("Secondary market losses"))
+    total = re.search(rf"^Total\s+{NUM} {cur}", text, re.M)       # the first one. A second total is for expenses
+    if not total or interest + late + rewards + gains != number(total[1]):
         raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
     r.income += [Income("iuvo", "603", interest, cur, source), Income("iuvo", "late_fee", late, cur, source),
                  Income("iuvo", "606", rewards, cur, source)]
@@ -33,7 +35,8 @@ def iuvo(text, year, source):
 
 
 def robocash(text, year, source):
-    year_check(year, re.findall(r"Tax report for the year ended 31\.12\.(\d{4})", text), source)
+    whole = re.findall(r"Income statement for period 01\.01\.(\d{4}) ?[-–] ?31\.12\.(\d{4})", text)
+    year_check(year, re.findall(r"Tax report for the year ended 31\.12\.(\d{4})", text) + [a for a, b in whole if a == b], source)
     r = Records()
     interest = one(rf"^Earned interest €{NUM}", text, "Earned interest")
     bonus = one(rf"^Earned income from bonuses €{NUM}", text, "bonuses")
@@ -59,7 +62,7 @@ def bondora(text, year, source):
     return r
 
 
-MINTOS = {"interest": (r"received the (?:below|following) interest:", r"^(?:Please see|For Claims details)"),
+MINTOS = {"interest": (r"received (?:the )?[^:\n]*\binterest\b[^:\n]*:", r"^(?:Please see|For Claims details)"),
           "capital gains": (r"received the (?:below|following) capital gains:", r"^(?:Please see|See detailed)"),
           "other income": (r"received the (?:below|following) other income:", r"^Expenses$"),
           "write-offs": (r"^(?:Amounts below have been written-off|.*were classified as bad debt).*:$", r"^The amounts in the table")}
@@ -115,14 +118,17 @@ def mintos(text, year, source):
 
 
 def revolut_flexible_cash(text, year, source):
-    period = re.search(r"Period 1 Jan (\d{4}) - 31 Dec (\d{4})", text)
-    if not period or set(period.groups()) != {str(year)}:
+    period = re.search(r"Period (\d{1,2} [A-Z][a-z]{2}) (\d{4}) - 31 Dec (\d{4})", text)
+    if not period or {period[2], period[3]} != {str(year)}:
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
     cur = re.search(r"Value, ([A-Z]{3})", text).group(1)
     earned = one(rf"Total Earned Interest {NUM}", text, "Total Earned Interest")
     isin = re.search(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b", text)
     r = Records()
     r.income.append(Income("Revolut Flexible Cash", "fund", earned, cur, source, isin=isin.group() if isin else ""))
+    if period[1] != "1 Jan":
+        r.questions.append(Question("account start", f"The statement starts on {period[1]} {year}. Confirm that you opened the account that day. "
+                                    "If it is older, get the statement from 1 January.", source))
     left = re.search(rf"Closing Balance {NUM}", text)
     if not left:
         r.questions.append(Question("fund units", "The statement shows no closing balance. Check if you held fund units on 31 December.", source))

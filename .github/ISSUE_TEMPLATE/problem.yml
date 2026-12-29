@@ -1,0 +1,31 @@
+name: Problem or idea
+description: Something is wrong, or something is missing
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Never attach a real statement, tax return or screenshot of one.** Don't write real amounts, dates, account numbers or names either.
+        Describe the problem with an invented example.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what do you need?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Invented example
+      description: The rows of the statement that cause it, with made-up figures, and the result you expected.
+  - type: input
+    id: platform
+    attributes:
+      label: Platform and income year
+      placeholder: For example iuvo, 2026
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Personal data
+      options:
+        - label: Everything above is invented, and nothing real is attached.
+          required: true

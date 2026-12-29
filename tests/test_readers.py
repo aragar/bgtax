@@ -174,3 +174,82 @@ def test_mintos_with_income():
 def test_mintos_that_cannot_be_read_is_refused(change):
     with pytest.raises(UnreadableStatement):
         p2p.mintos(MINTOS.replace(*change), 2026, "m.pdf")
+
+
+def rows(*lines):
+    return ACTIVITY + ibkr.CASH + "\n".join("\t".join(x) for x in lines)
+
+
+SHARE = "TST(DE000TEST001) Cash Dividend USD 1.00 per Share"
+PAID = ("Dividends", "USD", "2026-06-01", SHARE + " (Ordinary Dividend)", "10.00")
+
+
+def test_a_corrected_accrual_is_not_a_payment():
+    wrong = "TST 2026-05-01 2026-05-02 2026-06-01 10 1.10 0.00 1.00 10.00 8.90 Po\nTST 2026-05-01 2026-05-02 2026-06-01 10 -1.10 0.00 1.00 -10.00 -8.90 Re\n"
+    r = ibkr.activity(ACTIVITY.replace("TST 2026-05-01", wrong + "TST 2026-05-01", 1), 2026, "a")
+    assert [(d.gross, d.tax) for d in r.dividends] == [(10, 1)] and "dividend total" not in [q.topic for q in r.questions]
+
+
+def test_dividends_come_from_the_cash_rows_when_they_add_up():
+    r = ibkr.activity(rows(PAID, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.20"),
+                           ("Withholding Tax", "USD", "2026-06-20", SHARE + " - US Tax", "0.20")), 2026, "a")
+    assert [(d.symbol, d.payer, d.gross, d.tax, d.liquidating) for d in r.dividends] == [("TST", "TEST COMPANY", 10, 1, False)]
+    r = ibkr.activity(rows(PAID[:4] + ("11.00",)), 2026, "a")               # not the cash report's total: the accruals are used
+    assert [(d.gross, d.tax) for d in r.dividends] == [(10, 1)]
+
+
+def test_a_payment_taken_back_and_paid_again_counts_once():
+    again = [("Dividends", "USD", "2026-07-01", PAID[3], a) for a in ("-10.00", "10.00")]
+    r = ibkr.activity(rows(PAID, *again, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00")), 2026, "a")
+    assert [(d.paid.isoformat(), d.gross, d.tax) for d in r.dividends] == [("2026-06-01", 10, 1)]
+
+
+def test_bonus_dividend_without_an_accrual():
+    text = rows(PAID, ("Dividends", "USD", "2026-08-10", "OLD(US0000TEST01) Cash Dividend USD 3.00 per Share (Bonus Dividend)", "30.00"),
+                ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"),
+                ("Withholding Tax", "USD", "2026-08-10", "OLD(US0000TEST01) Cash Dividend USD 3.00 per Share - US Tax", "-3.00"),
+                ("Withholding Tax", "USD", "2026-08-10", "OLD(US0000TEST01) Cash Dividend USD 3.00 per Share - US Tax", "3.00"))
+    r = ibkr.activity(text.replace("Dividends 10.00 10.00", "Dividends 40.00 40.00"), 2026, "a")
+    assert [(d.symbol, d.gross, d.tax, d.liquidating) for d in r.dividends] == [("TST", 10, 1, False), ("OLD", 30, 0, True)]
+    assert "liquidating payment" in [q.topic for q in r.questions]
+
+
+def test_delisted_shares():
+    line = "Corporate Actions | Glossary\nStocks\nUSD\n2026-08-20 2026-08-19, 20:25:00 OLD(US0000TEST01) Delisted (OLD, OLD CORP, US0000TEST01) -1,010 0.00 0.00 -500.00\n"
+    r = ibkr.activity(ACTIVITY.replace("Corporate Actions | Glossary\n", line), 2026, "a")
+    assert [(t.symbol, t.quantity, t.amount, t.currency, t.delisted) for t in r.trades] == [("OLD", -1010, 0, "USD", True)]
+    assert "delisted" in [q.topic for q in r.questions] and "corporate action" not in [q.topic for q in r.questions]
+
+
+def test_a_name_printed_around_its_line():
+    text = ACTIVITY.replace("TST TEST COMPANY 12345", "A VERY LONG COMPANY-\nTST 12345").replace("1 COMMON\n", "1 COMMON\nCL A\n")
+    assert ibkr.activity(text, 2026, "a").holdings[0].name == "A VERY LONG COMPANY- CL A"
+
+
+def test_cash_rows_of_two_tables_side_by_side():
+    def words(top, *found):
+        return [dict(text=t, x0=x, x1=x + 5 * len(t), top=top) for x, t in found]
+    head = [(38, "Date"), (90, "Description"), (330, "Amount"), (412, "Date"), (482, "Description"), (730, "Amount")]
+    page = (words(42, (40, "Withholding"), (100, "Tax"), (414, "Dividends")) + words(57, *head) + words(68, (38, "USD"), (412, "USD"))
+            + words(79, (38, "2026-06-01"), (90, "AAA(X)"), (120, "Tax"), (335, "-1.00"), (482, "AAA(X)"), (520, "Cash"))
+            + words(83, (412, "2026-06-01"), (735, "10.00")) + words(87, (482, "(Ordinary"), (530, "Dividend)")) + words(95, (44, "Total"), (335, "-1.00")))
+    assert ibkr.cash_rows([page]) == ["Withholding Tax\tUSD\t2026-06-01\tAAA(X) Tax\t-1.00", "Dividends\tUSD\t2026-06-01\tAAA(X) Cash (Ordinary Dividend)\t10.00"]
+
+
+def test_older_layouts():
+    old = IUVO.replace("Interest income iuvoSAVE 3.00 EUR\n", "").replace("Total 111.00", "Total 108.00").replace("-0.10", "0.10").replace("-0.50", "0.50").replace("-0.60", "0.60")
+    r = p2p.iuvo(old, 2026, "i")
+    assert [i.amount for i in r.income] == [100, 1, 2] and r.gains[0].losses == D("0.50")
+    text = "Income statement for period 01.01.2026 – 31.12.2026\nEarned interest €10.00\nEarned income from bonuses €1.00\nTotal earned income 31.12.2026 €11.00\nTaxes withheld €0.00\n"
+    assert [i.amount for i in p2p.robocash(text, 2026, "r").income] == [10, 1]
+    with pytest.raises(UnreadableStatement):
+        p2p.robocash(text.replace("01.01.2026", "01.01.2025"), 2026, "r")
+    text = MINTOS.replace("received the following interest:", "received the below interest payments from investments:")
+    assert [i.amount for i in p2p.mintos(text, 2026, "m").income] == [110, 7]
+
+
+def test_flexible_cash_account_opened_during_the_year():
+    text = "Period 5 Apr 2026 - 31 Dec 2026\nValue, EUR\nTotal Earned Interest 100.00\nClosing Balance 0.00\nIE000TEST012\n"
+    assert [q.topic for q in p2p.revolut_flexible_cash(text, 2026, "f").questions] == ["account start"]
+    with pytest.raises(UnreadableStatement):
+        p2p.revolut_flexible_cash(text.replace("5 Apr 2026", "5 Apr 2025"), 2026, "f")

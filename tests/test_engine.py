@@ -101,7 +101,7 @@ def test_rates_use_last_published_day_and_never_guess():
 
 
 def test_every_decision_used_has_an_explanation_and_the_page_is_escaped():
-    for year in (2025, 2026):
+    for year in (2023, 2024, 2025, 2026):
         rules = load_rules(year)
         r = run(year=year, trades=[sale(-1, 100, day=date(year, 8, 9))], lots=[lot(1, 40)],
                 income=[Income("<b>x", "606", D(1), "EUR", "p")], dividends=[Dividend("T", "US0000TEST01", "T", date(year, 8, 9), D(1), D(0), "EUR", "d")])
@@ -149,3 +149,23 @@ def test_sale_over_new_year_is_a_question():
 def test_market_question_names_the_isin_and_the_register():
     text = next(q.text for q in run(trades=[sale(-1, 10, "IBIS")]).questions if q.topic == "market")
     assert "ESMA" in text and "(" in text
+
+
+def test_liquidating_payment_and_the_delisting_that_follows():
+    gone = Trade("Interactive Brokers", "TST", "stock", date(2026, 9, 1), date(2026, 9, 1), "", D(-10), D(0), "EUR", "t", "DE000TEST001", delisted=True)
+    pay = [Dividend("TST", "DE000TEST001", "T", DAY, D(60), D(0), "EUR", "d", True), Dividend("TST", "DE000TEST001", "T", DAY, D(60), D(0), "EUR", "d", True)]
+    records = dict(trades=[gone], lots=[lot(10, 100)], dividends=pay)
+    r = Engine(load_rules(2026), RATES).run(Records(**records))
+    assert (r.totals["losses"], r.totals["dividend_tax_due"], r.dividends[0]["code"]) == (0, 6, "8141")        # 5% of 120
+    assert {(p["name"], p["other"]) for p in r.open_points} >= {("liquidating_payment", "liquidation"), ("delisted", "loss")}
+    r = Engine(load_rules(2026), RATES, choices={"liquidating_payment": "liquidation", "delisted": "loss"}).run(Records(**records))
+    assert (r.dividends[0]["code"], r.dividends[0]["cost"], r.totals["dividend_tax_due"]) == ("8142", 100, 1)   # 5% of 120 - 100
+    assert r.totals["losses"] == 0                  # the purchase price was already used
+    r = Engine(load_rules(2026), RATES, choices={"delisted": "loss"}).run(Records(**records))
+    assert r.totals["losses"] == 100
+
+
+def test_costs_on_sales_start_in_2024():
+    for year, taxable in ((2023, 50), (2024, 45)):
+        r = run(year=year, trades=[sale(-1, 100, "NYSE", kind="option", cur="BGN", day=date(year, 8, 9))], lots=[lot(1, 50, cur="BGN")])
+        assert r.totals["taxable_sales"] == taxable and r.currency == "BGN"

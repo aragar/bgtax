@@ -52,7 +52,7 @@ def differences(path, records, year):
     """What the file shows for the year and the statements don't."""
     rows = [r for r in read(path) if r["day"].year == year]
     out = defaultdict(list)
-    sales = [[t.traded, -t.quantity] for t in records.trades if t.quantity < 0 and not t.expired]
+    sales = [[t.traded, -t.quantity] for t in records.trades if t.quantity < 0 and not t.expired and not t.delisted]
     by_day = defaultdict(Decimal)
     for day, quantity in sales:
         by_day[day, quantity] += 1

@@ -38,7 +38,8 @@ def load(folder, profile_path):
         if doc["type"] not in READERS:
             raise ValueError(f"Unknown document type {doc['type']}. Known types: {', '.join(READERS)}")
         path, pictures, label = folder / doc["file"], [], None
-        text = text_of(path, pictures, recognise=doc["type"] == "amundi")
+        text = text_of(path, pictures, recognise=doc["type"] == "amundi",
+                       rows=ibkr.cash_rows if doc["type"] == "ibkr-activity" else None)
         if text:
             found = READERS[doc["type"]](text, profile["year"], doc["file"])
         elif doc["type"] == "amundi":
