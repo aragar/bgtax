@@ -1,0 +1,17 @@
+Account Statement
+Period 01 Jan 2025 - 31 Dec 2026
+USD Portfolio breakdown
+Symbol Company ISIN Quantity Price Value % of Portfolio
+EEE Example Company US0000TEST50 15 US$6 US$90 80%
+FFF Example Company US0000TEST68 1.85185184 US$10 US$18.52 20%
+Positions Value US$108.52 100%
+USD Transactions
+Date Symbol Type Quantity Price Side Value Fees Commission
+03 Mar 2025 15:00:00 GMT FFF Trade - Market 1.23456789 US$10 Buy US$12.35 US$0 US$0
+09 Jun 2025 08:00:01 GMT FFF Stock split 0.61728395 US$0 US$0 US$0
+02 Mar 2026 15:00:00 GMT GGG Trade - Market 3 US$20 Buy US$60 US$0 US$0
+10 Mar 2026 08:00:01 GMT GGG Stock split 27 US$0 US$0 US$0
+10 Mar 2026 15:00:00 GMT GGG Trade - Market 30 US$3 Sell US$90 US$0 US$0
+11 May 2026 08:00:01 GMT EEE Stock split 12 US$0 US$0 US$0
+12 May 2026 15:00:00 GMT EEE Trade - Market 1 US$7 Sell US$7 US$0 US$0
+Revolut Securities Europe UAB

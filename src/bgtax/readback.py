@@ -16,6 +16,7 @@ READ, UNKNOWN = "read", "unknown"
 BALANCE, MOVED, SUM, FEE = "a balance", "money you moved in or out", "a total", "a fee or a loss that can't be deducted"
 PART, NOTHING, ASKED, WORDS, DAYS = "a part of a figure above it", "zero", "a loss that the app asks about", "a sentence that explains a figure", "the days behind the yearly figures"
 DETAILS = "the details of the figures above"
+SPLIT = "a split that the app asks about"
 UNIT = r"(?:€|EUR|USD|GBP|BGN|PLN|CHF|SEK|CZK|DKK|NOK|RON|\$|£)"
 AMOUNT = rf"[+-]?{UNIT}?\s?-?\d[\d ,]*(?:\.\d+)?\s?(?:{UNIT}(?![A-Za-z]))?"
 REVOLUT_SUMS = r"(?:Positions Value|Cash value\*?|Total|Portfolio value)(?: -?(?:US\$|\$|€|£)-?[\d,.]+)+(?: [\d.]+%)?"
@@ -186,14 +187,16 @@ def _activity(text, found):
             yield line, READ if line.split()[0] in held and kind == "Stocks" else UNKNOWN if kind == "Stocks" else "an open position that is not a share or a fund"
 
 
-def _dated(text, year):
+def _dated(text, year, found):
     """(row, what it is) in the statement of Revolut Securities."""
+    splits = {(s.new[1], s.day + timedelta(1)) for s in found.splits}
     for line in map(str.strip, text.splitlines()):
         row = revolut.ROW.match(line)
         if row:
             this = revolut._day(row[1]).year
-            yield line, f"after {year}" if this > year else READ if revolut.TRADE.match(row[2]) else f"before {year}" if this < year else READ if revolut.DIVIDEND.match(row[2]) \
-                else FEE if revolut.FEE.match(row[2]) else MOVED if revolut.CASH.match(row[2]) else UNKNOWN
+            split = revolut.SPLIT.match(row[3])
+            yield line, f"after {year}" if this > year else SPLIT if split and (split[1], revolut._day(row[1])) not in splits else READ if split or revolut.TRADE.match(row[3]) else f"before {year}" if this < year else READ if revolut.DIVIDEND.match(row[3]) \
+                else FEE if revolut.FEE.match(row[3]) else MOVED if revolut.CASH.match(row[3]) else UNKNOWN
         elif re.match(r"\d{1,2} [A-Z][a-z]{2,8} \d{4}\b", line) or _amounts(line) and not revolut.POSITION.match(line):
             yield line, BALANCE if re.fullmatch(REVOLUT_SUMS, line) else UNKNOWN
 
@@ -314,7 +317,7 @@ def missing(kind, text, year):
 
 def card(kind, text, found, year, pictures=()):
     """Everything that the page shows about one file."""
-    rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _dated(text, year) if kind == "revolut-securities"
+    rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _dated(text, year, found) if kind == "revolut-securities"
                 else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
     left = {}
     for row, what in rows:

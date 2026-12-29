@@ -6,9 +6,11 @@ from itertools import permutations
 
 import pytest
 
+import samples
 from bgtax import copies, history
-from bgtax.model import Holding, Lot, Records
-from test_engine_details import APRIL, ISIN, MARCH, MAY, lot, run, split, texts, trade
+from bgtax.model import Records
+from bgtax.readers import revolut
+from test_engine_details import APRIL, ISIN, MAY, lot, run, split, texts, trade
 
 A, B = (dict(platform=x) for x in "AB")
 JUNE = date(2026, 6, 1)
@@ -221,3 +223,14 @@ def test_a_third_of_a_share_does_not_make_a_purchase_missing():
     """10 typed in after a split of 3 for 1 were 3.3333 old shares. All 10 are sold."""
     r = run(lots=[lot(10, 1000)], trades=[trade(-10, 900, MAY, **A)], splits=[at("A", "3.3333", "9.9999", new_for=3)])
     assert [round(x, 8) for x in sold(r)] == [1000, 0] and not texts(r, "missing purchase")
+
+
+def test_a_split_that_revolut_and_another_broker_show():
+    """4 typed in for 100 and 10 at A for 400 become 56. One of them is sold, for a price of 500 / 56. Revolut books the split on the next morning."""
+    r = revolut.statement(samples.text("revolut-securities/03-share-splits"), 2026, "r.pdf")
+    eee = dict(symbol="EEE", isin="US0000TEST50")
+    mine = [replace(t, currency="EUR") for t in r.trades if t.symbol == "EEE"]
+    shown = at("A", 10, 40, day=date(2026, 5, 10), new_for=4, old=("US0000TEST50", "EEE"), new=("US0000TEST50", "EEE"))
+    merged = history.merge(replace(r, trades=[*mine, trade(10, -400, **A, **eee)], splits=[*r.splits, shown], holdings=[]), [], [("purchases.csv", [lot(4, 100, **eee)], [])], None, 2026, None)
+    draft = run(trades=merged.trades, lots=merged.lots, splits=merged.splits)
+    assert [s.before for s in merged.splits if s.new[1] == "EEE"] == [14] and sold(draft) == (D(500) / 56, 55) and not texts(draft, "split")

@@ -13,7 +13,7 @@ from test_people import account, orders
 
 KEY = history.Securities(Records())
 IUVO = samples.text("iuvo/01-with-iuvosave").split("\n", 1)[1]          # without its first line, which has the number of the account
-RATES = "date,base,quote,units,rate\n" + "".join(f"{day},EUR,USD,1,2\n" for day in ("2025-03-03", "2025-06-02", "2026-03-02", "2026-03-04", "2026-05-02", "2026-06-01", "2026-12-31", "2026-02-04", "2026-08-19"))
+RATES = "date,base,quote,units,rate\n" + "".join(f"{day},EUR,USD,1,2\n" for day in ("2025-03-03", "2025-06-02", "2026-03-02", "2026-03-04", "2026-05-02", "2026-06-01", "2026-12-31", "2026-02-04", "2026-08-19", "2026-03-10", "2026-05-12"))
 SPLIT = """Corporate Actions
 USD
 2026-08-20 2026-08-19, 20:25:00 AAA(US0000TEST01) Split 2 for 1 (AAA.OLD, AAA CORP, US0000TEST01) -{0} 0.00 0.00 0.00
@@ -198,10 +198,30 @@ def test_a_statement_that_begins_earlier_adds_only_the_earlier_years(draft, swap
     assert not topics(r, "missing purchase", "earlier years", "holding", "isin")
 
 
+DOUBLED = "09 Jun 2025 08:00:01 GMT AAA Stock split 10 €0 €0 €0\n"
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_only_the_longer_of_two_statements_shows_an_older_split(draft, swap):
+    """10 for 100 became 20, so 15 of them cost 75."""
+    sold, held = "05 Mar 2026 10:00:00 GMT AAA Trade - Market 15 €10 Sell €150 €0 €0\n", HELD.replace(" 6 €20 €120", " 5 €10 €50")
+    files = {"long.pdf": ("revolut-securities", REVOLUT.format(2025, held, BOUGHT + DOUBLED + sold)), "year.pdf": ("revolut-securities", REVOLUT.format(2026, held, sold))}
+    r = draft(dict(reversed(files.items())) if swap else files)
+    assert (r.totals["sale_price"], r.totals["cost"]) == (150, 75) and topics(r) == ["copy"] and not topics(r, "missing purchase", "split")
+
+
 def test_a_split_of_this_year_tells_two_statements_apart():
     eee = ("US0000TEST50", "EEE")
     found = Records(splits=[Split(date(2026, 6, 1), eee, eee, D(2), D(1), D(10), D(20), "a.pdf")])
     assert copies._same(found, found, 2026) and not copies._same(found, Records(), 2026) and copies._same(found, Records(), 2027)
+
+
+def test_an_older_split_whose_isin_only_one_statement_shows(draft):
+    """All 20 are sold in 2026, so only the statement of 2025 lists them with the ISIN. They cost 100."""
+    sold = "05 Mar 2026 10:00:00 GMT AAA Trade - Market 20 €10 Sell €200 €0 €0\n"
+    old = REVOLUT.format(2025, HELD.replace(" 6 €20 €120", " 20 €10 €200"), BOUGHT + DOUBLED).replace("31 Dec 2026", "31 Dec 2025")
+    r = draft({"long.pdf": ("revolut-securities", REVOLUT.format(2025, "", BOUGHT + DOUBLED + sold))}, {"old.pdf": ("revolut-securities", old)})
+    assert (r.totals["sale_price"], r.totals["cost"]) == (200, 100) and not r.holdings and not topics(r, "split", "holding", "missing purchase")
 
 
 def test_what_only_one_of_two_copies_shows_is_kept(draft):

@@ -27,7 +27,7 @@ GROUPS = {   # question topic: (title, what to do)
     "copy": ("Files that show the same", "They count once."),
     "two accounts": ("Two files of one platform", "Both count. That is right only for two accounts."),
     "entered twice": ("Income that may be there twice", "Both count. Delete one if it is the same income."),
-    "corporate action": ("Splits and spin-offs", "Enter the new purchases by hand."),
+    "corporate action": ("Splits and spin-offs", "Check these, and enter new purchases by hand."),
     "missing days": ("Statements that end early", "Something is missing at the end of the year."),
     "not_recognised": ("Files not used", "Nothing from them is in the draft."),
     "dividend tax": ("Foreign tax on dividends", "Enter a rate, the amounts, or 0 if there was none."),

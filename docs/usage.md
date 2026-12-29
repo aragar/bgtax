@@ -83,7 +83,7 @@ Only purchases, sales and splits of shares are taken from them. Their income and
 
 A purchase that two sources show counts once. If they disagree, the app asks. Type in a purchase as it was made: the sales in the earlier statements are taken off, and a later split is applied. If the number of shares fits only after the split, the app takes it like that and says so. A typed purchase that has to count next to one that a statement shows needs `yes` in a column named `separate`.
 
-A split covers your shares at every broker, also if only one statement shows it. The app then asks you to check the number.
+A split covers your shares at every broker, also if only one statement shows it. Revolut prints only how many shares were added, so the app works out the ratio from the shares at the end of the statement. The app then asks you to check the number, or the ratio if it isn't a simple one such as 2 for 1.
 
 The app's folder of last year is complete for the time before it, so older lines that you typed in don't count next to it. Delete them. If you find an old purchase that was missing, add what was left of it to `Покупки за <year>.csv` in that folder. Leave `deductible` empty there. A mistake in an older line has to be corrected in that file too. If you make the return of that year again with `--replace`, the app writes the file anew without your changes.
 

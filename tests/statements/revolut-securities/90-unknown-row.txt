@@ -16,4 +16,4 @@ Date Symbol Type Quantity Price Side Value Fees Commission
 07 Mar 2026 10:00:00 GMT BBB Dividend €0.05 €0 €0
 08 Mar 2026 10:00:00 GMT Robo management fee -€0.25 €0 €0
 Revolut Securities Europe UAB
-10 Mar 2026 10:00:00 GMT AAA Stock split 2 €0 €0
+10 Mar 2026 10:00:00 GMT AAA Something new 2 €0 €0

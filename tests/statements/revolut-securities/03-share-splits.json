@@ -1,0 +1,30 @@
+{
+ "layout": "share splits: of shares bought before the statement begins, of a part of a share, and of shares that were all sold",
+ "year": 2026,
+ "trades": [
+  {"platform": "Revolut", "symbol": "GGG", "kind": "stock", "traded": "2026-03-02", "settled": "2026-03-02", "venue": "", "quantity": "3", "amount": "-60", "currency": "USD"},
+  {"platform": "Revolut", "symbol": "GGG", "kind": "stock", "traded": "2026-03-10", "settled": "2026-03-10", "venue": "", "quantity": "-30", "amount": "90", "currency": "USD"},
+  {"platform": "Revolut", "symbol": "EEE", "kind": "stock", "traded": "2026-05-12", "settled": "2026-05-12", "venue": "", "quantity": "-1", "amount": "7", "currency": "USD", "isin": "US0000TEST50"}
+ ],
+ "earlier": [
+  {"platform": "Revolut", "symbol": "FFF", "kind": "stock", "traded": "2025-03-03", "settled": "2025-03-03", "venue": "", "quantity": "1.23456789", "amount": "-12.35", "currency": "USD", "isin": "US0000TEST68"}
+ ],
+ "splits": [
+  {"day": "2026-05-10", "old": ["US0000TEST50", "EEE"], "new": ["US0000TEST50", "EEE"], "new_for": "4", "old_for": "1", "before": "4", "after": "16", "platforms": ["Revolut"]},
+  {"day": "2025-06-08", "old": ["US0000TEST68", "FFF"], "new": ["US0000TEST68", "FFF"], "new_for": "3", "old_for": "2", "before": "1.23456789", "after": "1.85185184", "platforms": ["Revolut"]},
+  {"day": "2026-03-09", "old": ["", "GGG"], "new": ["", "GGG"], "new_for": "10", "old_for": "1", "before": "3", "after": "30", "platforms": ["Revolut"]}
+ ],
+ "covered": [["Revolut", 2025], ["Revolut", 2026]],
+ "holdings": [
+  {"symbol": "EEE", "isin": "US0000TEST50", "name": "Example Company", "quantity": "15", "currency": "USD"},
+  {"symbol": "FFF", "isin": "US0000TEST68", "name": "Example Company", "quantity": "1.85185184", "currency": "USD"}
+ ],
+ "names": {"EEE": "Example Company", "FFF": "Example Company"},
+ "lists_owned": ["Revolut"],
+ "questions": [
+  {"topic": "split", "says": ["EEE: 4 shares became 16 in a split on the morning of 2026-05-11."]},
+  {"topic": "corporate action", "says": ["FFF: 1.23456789 shares became 1.85185184 in a split on the morning of 2025-06-09.", "The draft takes it as 3 for 2."]},
+  {"topic": "split", "says": ["GGG: 3 shares became 30 in a split on the morning of 2026-03-10."]},
+  {"topic": "isin", "says": ["no ISIN for GGG, because"]}
+ ]
+}
