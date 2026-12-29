@@ -1,0 +1,548 @@
+"""Small mistakes in the calculation that no other test noticed. tools/break_calculation.py finds them.
+
+All names, securities and amounts here are invented. The expected figures are worked out by hand."""
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal as D
+
+import pytest
+
+from bgtax.engine import Engine, country_of, load_rules
+from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Split, Trade
+from bgtax.rates import Rates
+
+JAN, MARCH, APRIL, MAY = date(2026, 1, 5), date(2026, 3, 2), date(2026, 4, 1), date(2026, 5, 4)
+RATES = Rates([dict(date=str(day), base="EUR", quote="USD", units="1", rate=rate) for day, rate in ((MARCH, "1.25"), (MAY, "1.60"), (date(2026, 12, 31), "2"))])
+ISIN = "DE000TEST001"
+
+
+def trade(quantity, amount, day=MARCH, role="", seq=0, **other):
+    return replace(Trade("Interactive Brokers", "TST", "stock", day, day, "NYSE", D(quantity), D(amount), "EUR", "trades.pdf", ISIN, seq, False, "COMMON", role=role), **other)
+
+
+def lot(quantity, cost, day=date(2020, 1, 2), **other):
+    return replace(Lot("TST", day, D(quantity), D(cost), "EUR", "old.pdf"), **other)
+
+
+def paid(gross, day=MARCH, tax=0, **other):
+    return replace(Dividend("TST", ISIN, "Test", day, D(gross), D(tax), "EUR", "dividends.pdf"), **other)
+
+
+def run(choices=None, policy="cautious", **records):
+    return Engine(load_rules(2026), RATES, None, None, policy, choices).run(Records(**records))
+
+
+def texts(r, topic):
+    return [q.text for q in r.questions if q.topic == topic]
+
+
+def point(r, name):
+    return next(p for p in r.open_points if p["name"] == name)
+
+
+# What another choice would cost
+
+def test_the_difference_in_tax_that_another_choice_makes():
+    # Average: 5 of 10 shares cost 50, so 100 - 50 = 50, less 10% = 45, tax 4.50. Oldest first: they cost 20, so 80, 72 and 7.20.
+    r = run(trades=[trade(-5, 100)], lots=[lot(5, 20), lot(5, 80, date(2021, 1, 4))])
+    assert r.totals["tax"] == D("4.50") and point(r, "lots")["tax_change"] == D("2.70")
+
+
+def test_the_difference_counts_the_tax_on_dividends_too():
+    # As interest 1000 is taxed with 10%, as a dividend with 5%. 100 less in one tax and 50 more in the other.
+    r = run(income=[Income("Fund", "fund", D(1000), "EUR", "f.pdf", isin="IE000TEST001")])
+    assert r.totals["tax"] == 100 and point(r, "fund_income")["tax_change"] == -50
+
+
+def test_trying_the_other_choices_leaves_yours_as_they_are():
+    engine = Engine(load_rules(2026), RATES)
+    before = dict(engine.choices)
+    engine.run(Records(trades=[trade(-5, 100)], lots=[lot(5, 20), lot(5, 80, date(2021, 1, 4))]))
+    assert engine.choices == before
+
+
+# Several sales of one security on one day are one line
+
+def test_two_sales_on_one_day_are_added_up():
+    r = run(lots=[lot(10, 100)], trades=[trade(-2, 50, source="one.pdf"), trade(-3, 90, seq=1, source="two.pdf")])
+    s, = r.sales
+    assert (s.quantity, s.proceeds, s.cost, s.amount, r.totals["gains"]) == (5, 140, 50, 140, 90)
+    assert s.sources == ["old.pdf", "one.pdf", "two.pdf"] and [m["quantity"] for m in s.matches] == [2, 3]
+
+
+def test_shares_without_a_purchase_are_added_up_over_several_sales():
+    r = run(trades=[trade(-2, 50), trade(-3, 90, MAY)])
+    assert texts(r, "missing purchase")[0].startswith("5 of the 5 TST sold have no purchase on file.")
+
+
+# The order on one day
+
+@pytest.mark.parametrize("bought", ["10", "0.5"])
+def test_a_purchase_counts_before_a_sale_on_the_same_day(bought):
+    r = run(trades=[trade("-" + bought, 100, seq=1), trade(bought, -80, seq=2)])
+    assert r.totals["gains"] == 20 and not texts(r, "missing purchase")
+    assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02. The app assumes the purchase came first. Check the order."]
+
+
+def test_the_order_is_only_asked_when_the_day_has_both():
+    assert not texts(run(trades=[trade(10, -80), trade(-10, 100, MAY)]), "same day")
+    assert not texts(run(trades=[trade("0.5", -8), trade("0.5", -8, seq=1)]), "same day")
+    assert not texts(run(trades=[trade(-10, 100, role="open"), trade(10, -80, role="close", seq=1)]), "same day")      # a short sale is bought back
+    assert not texts(run(trades=[trade(-10, 100, role="open"), trade(10, -80, seq=1)]), "same day")
+    assert not texts(run(lots=[lot(10, 90)], trades=[trade(10, -80, role="close"), trade(-10, 100, seq=1)]), "same day")
+
+
+# Splits
+
+def split(day=APRIL, new_for=2, old_for=1, before=10, after=20, old=(ISIN, "TST"), new=(ISIN, "TST")):
+    return Split(day, old, new, D(new_for), D(old_for), D(before), D(after), "split.pdf")
+
+
+def test_a_sale_on_the_day_of_a_split_is_in_old_shares():
+    # The split comes after the close. 5 of 10 old shares cost 50.
+    r = run(lots=[lot(10, 100)], trades=[trade(-5, 80, APRIL)], splits=[split(before=5, after=10)])
+    assert r.totals["gains"] == 30 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(10, 50)]
+
+
+def test_two_splits_apply_in_the_order_of_their_days():
+    # 10 shares become 20 in April. 5 of them are sold, which cost 25. In May the other 15 become 3.
+    second = split(MAY, 1, 5, 15, 3)
+    r = run(lots=[lot(10, 100)], trades=[trade(-5, 80, date(2026, 4, 15))], splits=[second, split()])
+    assert r.totals["gains"] == 55 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(3, 75)]
+
+
+def test_purchases_already_in_new_shares_are_not_split_again():
+    r = run(lots=[lot(20, 100)], trades=[trade(-5, 80, MAY)], splits=[split()])
+    assert r.totals["gains"] == 55 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(15, 75)]
+
+
+def test_two_purchases_of_one_day_keep_their_order_in_a_split():
+    # The first 6 for 600 become 12 at 50 each, and 8 of them are sold. The 4 for 40 come later.
+    r = run({"lots": "fifo"}, trades=[trade(6, -600, seq=1), trade(4, -40, seq=2), trade(-8, 800, MAY, seq=3)], splits=[split()])
+    assert r.sales[0].cost == 400 and r.totals["gains"] == 400
+
+
+def test_a_fraction_paid_in_cash_leaves_with_its_part_of_the_price():
+    # 3 new for 2 old: 5 shares would be 7.5, but 7 arrive. They keep 7 / 7.5 of the 150 paid.
+    r = run(lots=[lot(5, 150)], splits=[split(new_for=3, old_for=2, before=5, after=7)])
+    assert [(x["quantity"], x["cost"], x["deductible"]) for x in r.purchases_left] == [(7, 140, 140)]
+
+
+@pytest.mark.parametrize("lots", ["average", "fifo"])
+def test_what_may_still_be_deducted_follows_a_split(lots):
+    # 10 shares may still deduct 60 of the 100 paid, so 5 of the 20 new ones deduct 15.
+    r = run({"lots": lots}, lots=[lot(10, 100, deductible=D(60), deductible_currency="EUR", isin=ISIN)], trades=[trade(-5, 80, MAY)], splits=[split()])
+    assert r.totals["gains"] == 65 and r.purchases_left[0]["deductible"] == 45
+
+
+def test_the_oldest_purchase_stays_first_after_a_split():
+    r = run({"lots": "fifo"}, lots=[lot(8, 160), lot(2, 10, date(2021, 1, 4))], trades=[trade(-4, 80, MAY)], splits=[split()])
+    assert r.sales[0].cost == 40        # 4 of the 16 new shares that cost 160
+
+
+def test_a_short_sale_before_a_reverse_split():
+    # 10 shares sold short become 5, and 5 are bought back.
+    r = run(trades=[trade(-10, 1000, role="open"), trade(5, -800, MAY, "close")], splits=[split(new_for=1, old_for=2, before=0, after=0)])
+    assert r.totals["gains"] == 200 and not texts(r, "short sale") and not r.purchases_left
+
+
+def test_two_short_sales_before_a_split_are_bought_back_in_their_order():
+    # 10 and 4 become 5 and 2. The 5 bought back close the first sale.
+    r = run(trades=[trade(-10, 1000, role="open"), trade(-4, 400, APRIL, "open"), trade(5, -500, MAY, "close")], splits=[split(date(2026, 4, 15), 1, 2, 0, 0)])
+    assert [s.cost for s in r.sales] == [500, 0] and texts(r, "short sale")[0].startswith("2 TST, sold short on 2026-04-01")
+
+
+def test_a_short_sale_before_a_split_with_a_new_name():
+    new = dict(symbol="NEW", isin="DE000TEST009")
+    r = run(trades=[trade(-10, 1000, role="open"), trade(20, -800, MAY, "close", **new)], splits=[split(before=0, after=0, new=("DE000TEST009", "NEW"))])
+    assert r.totals["gains"] == 200 and not texts(r, "short sale")
+
+
+def test_the_purchases_still_add_up_after_a_fraction_was_paid_in_cash():
+    # 3 new for 2 old: 7 shares would be 10.5, but 10 arrive.
+    lots = [lot(1, 10), lot(1, 10, date(2021, 1, 4)), lot(5, 50, date(2022, 1, 4))]
+    r = run(lots=lots, splits=[split(new_for=3, old_for=2, before=7, after=10)], holdings=[Holding("TST", ISIN, "Test", D(10), "EUR", "s.pdf")])
+    assert sum(x["quantity"] for x in r.purchases_left) == 10 and not texts(r, "holding")
+
+
+# Short sales
+
+def test_a_purchase_around_new_year_that_closes_and_opens():
+    r = run(trades=[trade(-10, 1000, role="open"), trade(15, -1200, date(2026, 12, 30), "both", settled=date(2027, 1, 4))])
+    assert texts(r, "year end")[0].startswith("TST was bought back on 2026-12-30")
+
+
+def test_an_ordinary_purchase_does_not_close_a_short_sale():
+    r = run(trades=[trade(-10, 1000, role="open"), trade(10, -800, MAY)])
+    assert r.totals["gains"] == 1000 and len(texts(r, "short sale")) == 1 and [x["quantity"] for x in r.purchases_left] == [10]
+
+
+def test_a_short_sale_does_not_name_the_documents_of_shares_you_own():
+    assert run(lots=[lot(10, 90)], trades=[trade(-10, 1000, role="open")]).sales[0].sources == ["trades.pdf"]
+
+
+def test_short_positions_in_the_statement():
+    held = lambda quantity, symbol="TST", isin=ISIN: Holding(symbol, isin, symbol, D(quantity), "EUR", "s.pdf")
+    # Another short position, or a part of a share owned on another platform, doesn't change this one. What comes after it is still read.
+    shorts = [trade(-10, 1000, role="open"), trade(-4, 400, role="open", symbol="OTH", isin="DE000TEST002")]
+    r = run(trades=shorts, lots=[lot("0.5", 5)], holdings=[held(-10), held(-4, "OTH", "DE000TEST002"), held("0.5")])
+    assert not [t for t in texts(r, "short sale") if "The statement shows" in t]
+    assert [(h["symbol"], h["quantity"]) for h in r.holdings] == [("TST", D("0.5"))]
+
+
+# Repayments of what was paid for the shares
+
+LIQUIDATION = {"liquidating_payment": "liquidation"}
+
+
+def test_a_repayment_lowers_what_later_sales_may_deduct():
+    # 100 paid, 60 of it already set against the repayment.
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(60, liquidating=True)], holdings=[Holding("TST", ISIN, "Test", D(10), "EUR", "s.pdf")])
+    assert [(x["cost"], x["deductible"]) for x in r.purchases_left] == [(100, 40)] and r.dividends[0]["due"] == 0
+
+
+def test_a_repayment_is_taken_off_only_once():
+    # 100 paid less 30 repaid. How the 70 are spread over the two sales and the last share is issue 101.
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(30, liquidating=True)], trades=[trade(-5, 80, APRIL), trade(-4, 80, MAY)])
+    assert sum(s.cost for s in r.sales) + r.purchases_left[0]["deductible"] == 70
+
+
+def test_a_repayment_on_the_day_of_a_sale_comes_first():
+    # The last payment and the end of the shares on one day. 40 of the 100 paid are left to deduct: 120, less 10% = 108.
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(60, liquidating=True)], trades=[trade(-10, 160)])
+    assert r.sales[0].cost == 40 and (r.totals["tax"], r.totals["dividend_tax_due"]) == (D("10.80"), 0)
+
+
+def test_repayments_count_in_the_order_of_their_days():
+    # Only the 20 of March come before the sale of all shares in April. By May nothing is left to set against the 30.
+    late = paid(30, MAY, liquidating=True)
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[late, paid(20, liquidating=True)], trades=[trade(-10, 160, APRIL)])
+    assert r.sales[0].cost == 80 and r.totals["dividend_tax_due"] == D("1.50")
+
+
+def test_a_repayment_after_a_sale_leaves_that_sale_alone():
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(30, MAY, liquidating=True)], trades=[trade(-5, 80, MARCH)])
+    assert r.sales[0].cost == 50 and r.purchases_left[0]["deductible"] == 20
+
+
+def test_a_repayment_is_matched_by_isin_when_the_ticker_differs():
+    r = run(LIQUIDATION, lots=[lot(10, 100, isin=ISIN)], dividends=[paid(120, symbol="OLD", liquidating=True)], holdings=[Holding("TST", ISIN, "Test", D(10), "EUR", "s.pdf")])
+    assert r.dividends[0]["cost"] == 100 and r.dividends[0]["due"] == 1       # 5% of 120 - 100
+
+
+# What a line of the draft shows
+
+def test_a_sale_names_its_purchases():
+    r = run(lots=[lot(10, 100)], trades=[trade(-5, 80)])
+    assert r.sales[0].quantity == 5 and r.sales[0].sources == ["old.pdf", "trades.pdf"] and "delisted" not in r.sales[0].decisions
+    gone = trade(-5, 0, delisted=True)
+    assert "delisted" in run(lots=[lot(5, 50)], trades=[gone]).sales[0].decisions
+
+
+def test_oldest_first_shows_each_purchase_in_its_own_currency():
+    # 3 of 4 shares cost 75 of 100 USD, and 75 / 1.25 = 60. The other purchase may only deduct 30 for its 5 shares, so 12 for 2.
+    lots = [Lot("TST", MARCH, D(4), D(100), "USD", "old.pdf")]
+    r = run({"lots": "fifo"}, lots=lots, trades=[trade(-3, 90)])
+    assert r.sales[0].matches == [dict(day=MARCH, quantity=3, amount=75, currency="USD", base=60)]
+    r = run({"lots": "fifo"}, lots=[lot(5, 50, deductible=D(30), deductible_currency="EUR")], trades=[trade(-2, 90)])
+    assert r.sales[0].matches == [dict(day=date(2020, 1, 2), quantity=2, amount=12, currency="EUR", base=12)]
+
+
+def test_the_question_about_a_market():
+    sold = [trade(-1, 50, venue="IBIS"), trade(-1, 50, venue="IBIS", symbol="OTH", isin=""), trade(-1, 50, venue="", currency="USD", symbol="THIRD", isin="")]
+    known, unknown = texts(run(trades=sold), "market")[::-1]
+    assert known.startswith("OTH, TST (DE000TEST001): sold on IBIS. ")
+    assert unknown.startswith("THIRD: sold on an unknown venue. Venue not printed is not known to the app. ")
+
+
+def test_the_reason_for_a_market():
+    reason = lambda **k: run(trades=[trade(-1, 50, **k)]).sales[0].reason
+    assert reason(venue="ODD") == "Venue ODD is not known to the app"
+    assert reason(venue="ODD", currency="USD").startswith("ODD: US dollar trade")
+    assert reason(venue="", currency="USD").startswith("No venue: US dollar trade")
+    assert reason(venue="IBIS", sec_type="ETC") == "The app has not confirmed that type ETC can be exempt"
+    assert reason(venue="IBIS", sec_type="") == "The app has not confirmed that type not printed can be exempt"
+    assert reason(venue="IBIS").startswith("Xetra")
+
+
+# The shares that are left
+
+def test_each_purchase_keeps_what_it_may_still_deduct():
+    # Oldest first: each has its own price. Average price: 90 in total, a third for 5 of 15 shares.
+    lots = [lot(5, 60), lot(10, 30, date(2021, 1, 4))]
+    left = lambda choice: [x["deductible"] for x in run({"lots": choice}, lots=lots).purchases_left]
+    assert left("fifo") == [60, 30] and left("average") == [30, 60]
+    assert run({"lots": "fifo"}, lots=[lot(5, 0)]).purchases_left[0]["deductible"] == 0         # shares received for free
+
+
+def test_what_may_still_be_deducted_can_be_in_dollars():
+    # 125 USD on the day of the purchase are 100 EUR, so 50 for half of the shares.
+    r = run(lots=[lot(10, 200, MARCH, deductible=D(125), deductible_currency="USD")], trades=[trade(-5, 80, MAY)])
+    assert r.sales[0].cost == 50 and r.purchases_left[0]["deductible"] == 50
+
+
+def test_very_small_parts_of_a_share_stay_in_their_purchases():
+    r = run(lots=[lot("0.00004", 4), lot("0.00004", 8, date(2021, 1, 4))], trades=[trade("-0.00004", 9)])
+    assert [x["quantity"] for x in r.purchases_left] == [D("0.00002"), D("0.00002")]
+
+
+def test_two_purchases_on_one_day_are_one_line_of_the_holdings():
+    r = run(lots=[lot(5, 60), lot(10, 30)], holdings=[Holding("TST", ISIN, "Test", D(15), "EUR", "s.pdf")])
+    assert [(h["quantity"], h["cost"]) for h in r.holdings] == [(15, 90)]
+
+
+def test_a_statement_with_none_left_is_compared_with_the_purchases():
+    assert texts(run(lots=[lot(5, 60)], holdings=[Holding("TST", ISIN, "Test", D(0), "EUR", "s.pdf")]), "holding")
+
+
+# Dividends, funds and platforms
+
+def test_two_dividends_of_one_company():
+    # 60 + 40 gross and 2 + 1 withheld. 5% of 100 is 5, less 3.
+    row, = run(dividends=[paid(60, tax=2, isin="US0000TEST01"), paid(40, MAY, 1, isin="US0000TEST01")]).dividends
+    assert (row["country"], row["gross"], row["foreign_tax"], row["credit"], row["due"]) == ("САЩ", 100, 3, 3, 2)
+    assert "liquidating_payment" not in row["decision"]
+
+
+def test_the_country_comes_from_the_start_of_the_isin():
+    assert (country_of("US0000TEST01"), country_of("DE000TEST001"), country_of("XX0000TEST01")) == ("САЩ", "Германия", "?")
+
+
+def test_a_dividend_without_foreign_tax_has_no_credit_to_show():
+    row, = run(dividends=[paid(60), paid(40, liquidating=True)]).dividends
+    assert row["allowed_credit"] == 0 and row["decision"].count("liquidating_payment") == 1
+    assert run(dividends=[paid(60, isin="XX0000TEST01")]).dividends[0]["country"] == "?"
+
+
+def test_fund_income_as_a_dividend_uses_the_rate_of_its_day():
+    # 100 USD on 4 May are 62.50 EUR. The interest after it is still counted.
+    r = run({"fund_income": "8141"}, income=[Income("Fund", "fund", D(100), "USD", "f.pdf", MAY, "IE000TEST001"), Income("P2P", "603", D(20), "EUR", "p.pdf")])
+    assert r.dividends[0]["gross"] == D("62.50") and r.totals["603"] == 20
+
+
+def test_half_a_cent_is_rounded_up():
+    r = run(income=[Income("P2P", "603", D("40.025"), "EUR", "p.pdf"), Income("P2P", "606", D("40.035"), "EUR", "p.pdf")])
+    assert (r.totals["603"], r.totals["606"]) == (D("40.03"), D("40.04"))
+
+
+def test_two_funds_without_an_isin_stay_apart():
+    r = run({"fund_income": "8141"}, income=[Income(name, "fund", D(100), "EUR", "f.pdf") for name in ("Fund A", "Fund B")])
+    assert [(d["payer"], d["due"]) for d in r.dividends] == [("Fund A", 5), ("Fund B", 5)]
+
+
+def test_gains_of_platforms_in_dollars_use_the_rate_of_31_december():
+    gains = [Gain("P2P", D(100), D(40), "USD", "p.pdf")]
+    assert run(gains=gains).totals["606"] == 50                       # 100 / 2, and losses are not deducted
+    r = run({"p2p_gains": "508"}, gains=gains)
+    assert (r.totals["gains"], r.totals["losses"]) == (50, 20)
+
+
+def test_gains_of_platforms_and_small_gains_reach_the_totals():
+    # A sale for 10.50 that cost 10, and a platform with 100 gains and 40 losses.
+    r = run({"p2p_gains": "508"}, lots=[lot(1, 10)], trades=[trade(-1, "10.50")], gains=[Gain("P2P", D(100), D(40), "EUR", "p.pdf")])
+    assert [r.totals[k] for k in ("gains", "losses", "sale_price", "cost")] == [D("100.50"), 40, D("110.50"), 50]
+    assert r.platform_gains[0]["net"] == 60 and r.totals["taxable_sales"] == D("54.45")      # 60.50 less 10%
+
+
+def test_a_payment_in_dollars_uses_the_rate_of_its_day():
+    # 100 USD on 2 March are 80 EUR, set against the 100 paid. The document names only the ticker.
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(100, liquidating=True, isin="", currency="USD")], holdings=[Holding("TST", ISIN, "Test", D(10), "EUR", "s.pdf")])
+    assert r.purchases_left[0]["deductible"] == 20 and list(r.liquidation_cost.values()) == [80]
+
+
+def test_gains_of_two_loan_platforms_and_where_they_come_from():
+    # 100 USD on 31 December are 50 EUR.
+    gains = [Gain("Loans", D(100), D(10), "USD", "a.pdf"), Gain("More", D(20), D(0), "EUR", "b.pdf")]
+    r = run({"p2p_gains": "606"}, gains=gains)
+    assert [(i["original"], i["currency"], i["amount"], i["source"]) for i in r.income] == [(100, "USD", 50, "a.pdf"), (20, "EUR", 20, "b.pdf")]
+    r = run({"p2p_gains": "508"}, gains=gains)
+    assert [(q.topic, q.source) for q in r.questions] == [("rate", "a.pdf"), ("loan prices", "a.pdf"), ("loan prices", "b.pdf")]
+
+
+# Where a line comes from and why it is there
+
+NEW_YEAR = dict(settled=date(2027, 1, 4))
+
+
+@pytest.mark.parametrize("topic, records", [
+    ("missing purchase", dict(trades=[trade(-5, 80)])),
+    ("year end", dict(trades=[trade(-5, 80, date(2026, 12, 30), **NEW_YEAR)], lots=[lot(5, 50)])),
+    ("year end", dict(trades=[trade(-5, 80, role="open"), trade(5, -50, date(2026, 12, 30), "close", **NEW_YEAR)])),
+    ("short sale", dict(trades=[trade(-5, 80, role="open")])),                                       # still open
+    ("short sale", dict(trades=[trade(5, -80, role="close")])),                                      # sold last year
+    ("short sale", dict(trades=[trade(5, -80, role="both")])),
+    ("short sale", dict(trades=[trade(-5, 80, role="both"), trade(5, -80, MAY, "close")])),
+    ("short sale", dict(holdings=[Holding("TST", ISIN, "Test", D(-5), "EUR", "trades.pdf")])),
+    ("holding", dict(holdings=[Holding("TST", ISIN, "Test", D(5), "EUR", "trades.pdf")])),
+    ("country", dict(holdings=[Holding("TST", "XX0000TEST01", "Test", D(5), "EUR", "trades.pdf")], lots=[lot(5, 50)])),
+    ("rate", dict(income=[Income("P2P", "603", D(5), "USD", "trades.pdf")]))])
+def test_every_question_names_its_document_and_what_it_is_about(topic, records):
+    found = [q for q in run(**records).questions if q.topic == topic]
+    assert found and all(q.source == "trades.pdf" and ("TST" in q.text or "P2P" in q.text) for q in found)
+
+
+def test_every_line_names_its_document_and_its_reason():
+    fund = Income("Fund", "fund", D(100), "EUR", "fund.pdf", isin="IE000TEST001")
+    held = Holding("TST", ISIN, "Test", D(5), "EUR", "held.pdf")
+    r = run({"p2p_gains": "508", "fund_income": "8141"}, notes=["left out"], lots=[lot(5, 50)], holdings=[held], dividends=[paid(60)], income=[fund], gains=[Gain("P2P", D(5), D(1), "EUR", "p.pdf")])
+    assert [(d["payer"], d["source"]) for d in r.dividends] == [("Test", "dividends.pdf"), ("Fund", "fund.pdf")]
+    assert (r.holdings[0]["source"], r.holdings[0]["decision"]) == ("held.pdf", "holdings")
+    assert (r.platform_gains[0]["source"], r.platform_gains[0]["decision"], r.notes) == ("p.pdf", "p2p_gains", ["left out"])
+    reasons = lambda venue: run(lots=[lot(5, 50)], trades=[trade(-5, 80, venue=venue)]).sales[0].decisions
+    assert "exempt_market" in reasons("IBIS") and "taxable_market" in run(lots=[lot(5, 50)], trades=[trade(-5, 80, venue="GETTEX", kind="option")]).sales[0].decisions
+
+
+def test_what_a_sale_was_matched_with():
+    r = run(lots=[lot(10, 100)], trades=[trade(-5, 80)])
+    assert r.sales[0].matches == [dict(day=None, quantity=5, amount=50, currency="EUR", base=50)]
+    r = run(trades=[trade(-10, 1000, role="open", currency="USD"), trade(10, -800, MAY, "close", currency="USD")])      # 800 / 1.60
+    assert r.sales[0].matches == [dict(day=MAY, quantity=10, amount=800, currency="USD", base=500)]
+
+
+def test_a_short_position_without_an_isin():
+    r = run(trades=[trade(-10, 1000, role="open", isin="")], holdings=[Holding("TST", "", "Test", D(-10), "EUR", "s.pdf")])
+    assert not [t for t in texts(r, "short sale") if "The statement shows" in t]
+
+
+def test_the_lists_of_shares_left_show_the_day_of_each_purchase():
+    r = run(lots=[lot(5, 60), lot(10, 30, date(2021, 1, 4))], trades=[trade(-3, 80)], holdings=[Holding("TST", ISIN, "Test", D(12), "EUR", "s.pdf")])
+    assert [p["acquired"] for p in point(r, "shares_left")["lists"][0]["purchases"]] == [date(2020, 1, 2), date(2021, 1, 4)]
+
+
+def test_unknown_settings_are_refused_by_name():
+    for wrong, says in ((lambda: load_rules(1999), "1999"), (lambda: run(policy="bold"), "bold"), (lambda: run({"lots": "lifo"}), "lots = lifo"), (lambda: run({"odd": "x"}), "odd = x")):
+        with pytest.raises(ValueError, match=says):
+            wrong()
+
+
+# Purchases of earlier years
+
+def asked(r, topic):
+    return [(q.text, q.source) for q in r.questions if q.topic == topic]
+
+
+@pytest.mark.parametrize("covered, where", [
+    ([], "Interactive Brokers statements of 2025"),
+    ([("Interactive Brokers", 2025), ("Interactive Brokers", 2024)], "Interactive Brokers statements of 2023"),
+    ([("Interactive Brokers", 2024)], "Interactive Brokers statements of 2025"),        # a gap, so 2025 comes first
+    ([("Other", 2025), ("Interactive Brokers", 2025)], "Interactive Brokers statements of 2024")])
+def test_where_to_look_for_a_missing_purchase(covered, where):
+    r = run(trades=[trade(-5, 80)], covered=covered)
+    assert f"Look in the {where} and earlier" in texts(r, "missing purchase")[0]
+
+
+@pytest.mark.parametrize("covered, where", [([("Bank", 2025)], "Bank statements of 2024"), ([("Bank", 2025), ("Other", 2025)], "statements of 2025")])
+def test_where_to_look_when_the_platform_is_not_known(covered, where):
+    r = run(holdings=[Holding("TST", ISIN, "Test", D(5), "EUR", "held.pdf")], covered=covered)
+    assert f"Look in the {where} and earlier" in texts(r, "holding")[0]
+
+
+def test_only_sales_of_the_same_share_are_counted_as_sold():
+    # 5 TST are sold and 4 more are sold short. The other share has its own question.
+    other = dict(symbol="OTH", isin="DE000TEST002")
+    r = run(trades=[trade(-2, 50, seq=1), trade(-3, 90, MAY, seq=2), trade(-4, 90, date(2026, 6, 1), "open"), trade(-7, 70, **other), trade(D("0.5"), -9, date(2026, 7, 1), "close")])
+    assert [t.split(" have")[0] for t in sorted(texts(r, "missing purchase"))] == ["5 of the 5 TST sold", "7 of the 7 OTH sold"]
+    assert r.no_purchase == {"TST": 5, "OTH": 7}
+
+
+def test_a_purchase_on_file_comes_before_a_trade_of_the_same_day():
+    # 5 for 50 were already there, 5 for 100 are bought. Oldest first, the 5 that are sold cost 50.
+    r = run({"lots": "fifo"}, lots=[lot(5, 50, MARCH)], trades=[trade(5, -100), trade(-5, 200, MAY)])
+    assert r.sales[0].cost == 50
+
+
+def test_closing_a_short_sale_of_an_earlier_year():
+    # The purchase of 3 closes a sale that no document shows. It doesn't stop the sale of the year. The other one names its document.
+    r = run(earlier=[trade(3, -30, date(2025, 3, 3), "close")], lots=[lot(5, 50)], trades=[trade(-5, 80)])
+    assert r.totals["gains"] == 30
+    r = run(earlier=[trade(-3, 30, date(2025, 3, 3), "open")], trades=[trade(3, -20, role="close", source="this year.pdf")])
+    (text, source), = asked(r, "short sale")
+    assert "never deducted" in text and source == "this year.pdf" and not r.sales
+
+
+def test_a_sale_around_new_year_stays_in_the_year_of_its_return():
+    late = trade(-5, 80, date(2026, 12, 30), settled=date(2027, 1, 4))
+    assert "leaves it to the earlier year" not in texts(run(lots=[lot(5, 50)], trades=[late]), "year end")[0]
+    early = trade(-5, 80, date(2025, 12, 30), settled=date(2026, 1, 2))
+    r = run(lots=[lot(5, 50)], earlier=[early])
+    assert "leaves it to the earlier year" in texts(r, "year end")[0] and not r.sales
+
+
+def test_all_short_positions_are_passed_on():
+    r = run(trades=[trade(-3, 30, role="open"), trade(-4, 40, role="open", symbol="OTH", isin="DE000TEST002")])
+    assert [(t.symbol, quantity) for t, quantity, _ in r.short_left] == [("TST", 3), ("OTH", 4)]
+
+
+def test_every_share_owned_is_looked_at():
+    # A short position, one share on two platforms, and another share after them.
+    held = lambda symbol, isin, quantity, file: Holding(symbol, isin, symbol, D(quantity), "EUR", file)
+    r = run(lots=[lot(5, 50), lot(9, 90, symbol="OTH")], trades=[trade(-3, 30, role="open", symbol="SHR", isin="DE000TEST003")],
+            holdings=[held("SHR", "DE000TEST003", -3, "a.pdf"), held("TST", ISIN, 2, "a.pdf"), held("TST", ISIN, 3, "b.pdf"), held("OTH", "DE000TEST002", 4, "b.pdf")])
+    assert [(h["symbol"], h["quantity"]) for h in r.holdings] == [("TST", 5), ("OTH", 9)]
+    (text, source), = asked(r, "holding")
+    assert text.startswith("The purchases on file leave 9 OTH, but you owned 4") and source == "b.pdf"
+
+
+def test_older_sales_of_one_of_two_shares_with_the_same_ticker():
+    two = "DE000TEST002"
+    r = run(oversold=[trade(-2, 10, date(2025, 5, 6), isin=two)], trades=[trade(5, -50, isin=two), trade(-1, 9, APRIL, isin=two), trade(5, -70, MAY)],
+            holdings=[Holding("TST", isin, "Test", D(5), "EUR", "held.pdf") for isin in (ISIN, two)])
+    assert r.unsure_price == ["TST"]
+
+
+def test_older_sales_without_a_purchase():
+    old = lambda q, day, **other: trade(-q, 10, day, source=f"{day.year}.pdf", **other)
+    covered = [("Interactive Brokers", 2025), ("Other", 2025)]
+    found = [old(2, date(2024, 5, 6)), old(3, date(2025, 5, 6))]
+    # Nothing of the first share is left, sold or bought now, so only the second one matters.
+    r = run(oversold=[old(1, date(2025, 2, 3), symbol="GONE", isin="DE000TEST002"), *found], lots=[lot(4, 40, isin=ISIN)], covered=covered)
+    (text, source), = asked(r, "missing purchase")
+    assert text.startswith("5 TST, sold by 2025-05-06, have") and "Interactive Brokers statements of 2024" in text and source == "2024.pdf, 2025.pdf"
+    assert r.unsure_price == []                     # not sold this year
+    other = trade(-1, 9, symbol="OTH", isin="DE000TEST002")
+    assert run(oversold=found, lots=[lot(4, 40, isin=ISIN)], trades=[other]).unsure_price == []
+    assert run(oversold=found, lots=[lot(4, 40, isin=ISIN)], trades=[trade(-1, 9)]).unsure_price == ["TST"]
+    assert run(oversold=found, lots=[lot(4, 40, isin=ISIN)], trades=[trade(-1, 9, isin="")]).unsure_price == ["TST"]
+
+
+def test_shares_that_no_statement_lists():
+    r = run(earlier=[trade(1, -10, date(2025, 3, 3), kind="option", symbol="OPT 1", isin="")], trades=[trade(1, -10, kind="option", symbol="OPT 2", isin=""), trade(3, -30)],
+            lots=[lot(2, 0, symbol="FREE", isin="DE000TEST002")])
+    assert "you still own 2 FREE, 3 TST, but" in texts(r, "holding")[0]
+
+
+def test_a_split_of_one_of_two_shares_with_the_same_ticker():
+    # Only the first one has twice as many shares after the split. 10 of its 20 cost 50.
+    two = "DE000TEST002"
+    held = [Holding("TST", isin, "Test", D(quantity), "EUR", "held.pdf") for isin, quantity in ((ISIN, 10), (two, 10))]
+    r = run(lots=[lot(10, 100, isin=ISIN), lot(9, 600, isin=two)], trades=[trade(1, -100, isin=two), trade(-10, 90, MAY)], splits=[split()], holdings=held)
+    assert r.sales[0].cost == 50 and [(x["isin"], x["quantity"]) for x in r.purchases_left] == [(two, 9), (two, 1), (ISIN, 10)]
+
+
+def test_a_split_of_the_share_that_had_the_ticker_first():
+    # The other share with this ticker has the later trade. 10 of the 20 cost 50.
+    two = "DE000TEST002"
+    r = run(trades=[trade(10, -100, isin=two), trade(10, -700, APRIL), trade(-10, 90, date(2026, 6, 1), isin=two)], splits=[split(day=MAY, old=(two, "TST"), new=(two, "TST"))],
+            holdings=[Holding("TST", isin, "Test", D(10), "EUR", "held.pdf") for isin in (ISIN, two)])
+    assert r.sales[0].cost == 50 and [(x["isin"], x["quantity"]) for x in r.purchases_left] == [(ISIN, 10), (two, 10)]
+
+
+def test_a_split_that_shows_no_isin():
+    r = run(lots=[lot(10, 100)], trades=[trade(-5, 80, MAY, symbol="NEW", isin="")], splits=[split(old=("", "TST"), new=("", "NEW"))])
+    assert r.sales[0].cost == 25 and not texts(r, "missing purchase")
+
+
+# Foreign tax on interest
+
+def interest(amount, tax, country, source="a.pdf", **other):
+    return replace(Income("Broker", "603", D(amount), "EUR", source, MARCH, tax=D(tax), taxed=D(amount), country=country), **other)
+
+
+def test_foreign_tax_on_interest_is_added_up_per_country():
+    # Germany and Ireland may take 5%, so 50 + 10 = 60 of the 1200 there, and all of the 20 in Ireland. Those without a credit come first.
+    r = run({"interest_credit": "treaty"}, income=[interest(100, 0, "AT"), interest(100, 1, ""), interest(100, 1, "DK", "dk.pdf"), interest(100, 2, "XX", "xx.pdf"), interest(100, 3, "BG", "bg.pdf"),
+                                                  interest(1000, 200, "DE"), interest(200, 40, "DE", "b.pdf"), interest(400, 20, "IE", "b.pdf")])
+    assert [(c["country"], c["within_treaty"], c["credit"], c["sources"]) for c in r.credits] == [("DE", 60, 60, ["a.pdf", "b.pdf"]), ("IE", 20, 20, ["b.pdf"])]
+    (first, a), (denmark, dk), (unknown, xx), (named, bg) = asked(r, "foreign tax")
+    assert "with a known country" in first and "lets only Bulgaria tax it" in denmark and "withheld in XX." in unknown and "withheld in България." in named
+    assert (a, dk, xx, bg) == ("a.pdf", "dk.pdf", "xx.pdf", "bg.pdf")

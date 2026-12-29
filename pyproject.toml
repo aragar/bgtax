@@ -12,6 +12,7 @@ dependencies = ["pdfplumber>=0.11", "openpyxl>=3.1"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+mistakes = ["mutmut>=3.10,<4"]                       # for tools/break_calculation.py
 pictures = ["rapidocr-onnxruntime>=1.2"]   # reads Amundi pages saved as pictures
 
 [project.scripts]

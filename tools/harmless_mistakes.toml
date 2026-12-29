@@ -1,0 +1,222 @@
+# Mistakes in the calculation that no test notices, because they change nothing a reader could see.
+# tools/break_calculation.py leaves them out. When a line here changes, the mistake is reported again.
+
+[[harmless]]
+why = "A convention for rounding: the shares of one purchase and their price move by less than a ten-thousandth, the sum stays."
+line = "places = max(4, *(-x[1].as_tuple().exponent for x in lots))"
+mistake = "places = max(5, *(-x[1].as_tuple().exponent for x in lots))"
+
+[[harmless]]
+why = "Only the number of decimals counts here, and 0.0002 has as many as 0.0001."
+line = "lot[1] = (lot[1] * kept / held).quantize(Decimal(1).scaleb(-places), ROUND_DOWN)      # up could leave a row below zero"
+mistake = "lot[1] = (lot[1] * kept / held).quantize(Decimal(2).scaleb(-places), ROUND_DOWN)      # up could leave a row below zero"
+
+[[harmless]]
+why = "Another purchase gets the rest from rounding, less than a ten-thousandth of a share for each purchase."
+line = "largest = max(lots, key=lambda x: x[1])"
+mistake = "largest = max(lots, key=lambda x: x[2])"
+
+[[harmless]]
+why = "Another purchase gets the rest from rounding, less than a ten-thousandth of a share for each purchase."
+line = "largest = max(lots, key=lambda x: x[1])"
+mistake = "largest = min(lots, key=lambda x: x[1])"
+
+[[harmless]]
+why = "Only for a trade of zero shares. The readers of broker statements give none."
+line = 'both = {(t.symbol, t.traded) for t in records.trades if t.quantity > 0 and t.role != "close"} & \'
+mistake = 'both = {(t.symbol, t.traded) for t in records.trades if t.quantity >= 0 and t.role != "close"} & \'
+
+[[harmless]]
+why = "Only for a trade of zero shares. The readers of broker statements give none."
+line = '{(t.symbol, t.traded) for t in records.trades if t.quantity < 0 and t.role != "open"}'
+mistake = '{(t.symbol, t.traded) for t in records.trades if t.quantity <= 0 and t.role != "open"}'
+
+[[harmless]]
+why = "Only for a trade of zero shares. The readers of broker statements give none."
+line = 'order = lambda t: not (t.quantity > 0 and t.role in ("", "open"))'
+mistake = 'order = lambda t: not (t.quantity >= 0 and t.role in ("", "open"))'
+
+[[harmless]]
+why = "Only for a trade of zero shares. The readers of broker statements give none."
+line = "if t.quantity > 0:"
+mistake = "if t.quantity >= 0:"
+
+[[harmless]]
+why = "Without shares there is no cost either, so both checks give zero."
+line = "average = stock[1] / stock[0] if stock[0] else ZERO"
+mistake = "average = stock[1] / stock[0] if stock[1] else ZERO"
+
+[[harmless]]
+why = "The last sale takes the whole cost. What stays is a rounding rest far below a cent."
+line = "stock[1] = stock[1] - full if stock[0] else ZERO"
+mistake = "stock[1] = stock[1] - full if (stock[0]) or True else ZERO"
+
+[[harmless]]
+why = "The last sale takes the whole cost. What stays is a rounding rest far below a cent."
+line = "stock[1] = stock[1] - full if stock[0] else ZERO"
+mistake = "stock[1] = stock[1] - full if stock[1] else ZERO"
+
+[[harmless]]
+why = "A holding of zero shares adds nothing to the sum."
+line = "shown = -sum(x.quantity for x in records.holdings if x.quantity < 0 and (x.isin, x.symbol) == (h.isin, h.symbol))     # on all platforms"
+mistake = "shown = -sum(x.quantity for x in records.holdings if x.quantity <= 0 and (x.isin, x.symbol) == (h.isin, h.symbol))     # on all platforms"
+
+[[harmless]]
+why = "Adds sales with a result of zero, which don't change the sum."
+line = 'gains = cents(sum((s.result for s in sales if s.result > 0), ZERO) + sum((g["gains"] for g in out.platform_gains), ZERO))'
+mistake = 'gains = cents(sum((s.result for s in sales if s.result >= 0), ZERO) + sum((g["gains"] for g in out.platform_gains), ZERO))'
+
+[[harmless]]
+why = "Adds sales with a result of zero, which don't change the sum."
+line = 'losses = cents(-sum((s.result for s in sales if s.result < 0), ZERO) + sum((g["losses"] for g in out.platform_gains), ZERO))'
+mistake = 'losses = cents(-sum((s.result for s in sales if s.result <= 0), ZERO) + sum((g["losses"] for g in out.platform_gains), ZERO))'
+
+[[harmless]]
+why = "Only the number of decimals counts here, and 2 has as many as 1."
+line = 't["due"] = (t["left_to_pay"] - t["discount"]).quantize(Decimal(1), ROUND_DOWN)'
+mistake = 't["due"] = (t["left_to_pay"] - t["discount"]).quantize(Decimal(2), ROUND_DOWN)'
+
+[[harmless]]
+why = "Another purchase gets the rest from rounding, less than a ten-thousandth of a share for each purchase."
+line = "largest = max(lots, key=lambda x: x[1])"
+mistake = "largest = max(lots, )"
+
+[[harmless]]
+why = "Another purchase gets the rest from rounding, less than a ten-thousandth of a share for each purchase."
+line = "largest = max(lots, key=lambda x: x[1])"
+mistake = "largest = max(lots, key=None)"
+
+[[harmless]]
+why = "Linux and macOS read files as UTF-8 anyway. Only Windows doesn't, and these tests don't run there."
+line = 'return list(csv.DictReader((files("bgtax") / "data" / name).read_text("utf-8").splitlines()))'
+mistake = 'return list(csv.DictReader((files("bgtax") / "data" / name).read_text(None).splitlines()))'
+
+[[harmless]]
+why = "Linux and macOS read files as UTF-8 anyway. Only Windows doesn't, and these tests don't run there."
+line = 'return tomllib.loads(path.read_text("utf-8"))'
+mistake = "return tomllib.loads(path.read_text(None))"
+
+[[harmless]]
+why = "Differs only for a liquidating payment before the split. The line itself is the wrong one there, so this goes when issue 110 is fixed."
+line = "pool.pop(k, None), repaid.pop(k, None)"
+mistake = "pool.pop(None, None), repaid.pop(k, None)"
+
+[[harmless]]
+why = "The old name of a share is not used after the split, and both lists always have an entry for it."
+line = "pool.pop(k, None), repaid.pop(k, None)"
+mistake = "pool.pop(k, ), repaid.pop(k, None)"
+
+[[harmless]]
+why = "The old name of a share is not used after the split, and both lists always have an entry for it."
+line = "pool.pop(k, None), repaid.pop(k, None)"
+mistake = "pool.pop(k, None), repaid.pop(None, None)"
+
+[[harmless]]
+why = "The old name of a share is not used after the split, and both lists always have an entry for it."
+line = "pool.pop(k, None), repaid.pop(k, None)"
+mistake = "pool.pop(k, None), repaid.pop(k, )"
+
+[[harmless]]
+why = "The year and the currency aren't used, because only the lists of this return are read."
+line = 'out = Return(self.rules["year"], self.rules["currency"])'
+mistake = 'out = Return(None, self.rules["currency"])'
+
+[[harmless]]
+why = "The year and the currency aren't used, because only the lists of this return are read."
+line = 'out = Return(self.rules["year"], self.rules["currency"])'
+mistake = 'out = Return(self.rules["year"], None)'
+
+[[harmless]]
+why = "The year and the currency aren't used, because only the lists of this return are read."
+line = 'out, unpriced = Return(self.rules["year"], self.rules["currency"]), copy(self)'
+mistake = 'out, unpriced = Return(None, self.rules["currency"]), copy(self)'
+
+[[harmless]]
+why = "The year and the currency aren't used, because only the lists of this return are read."
+line = 'out, unpriced = Return(self.rules["year"], self.rules["currency"]), copy(self)'
+mistake = 'out, unpriced = Return(self.rules["year"], None), copy(self)'
+
+[[harmless]]
+why = "A convention for rounding: far less than a millionth of a share."
+line = "book[new] = sorted(([d, round(q * ratio * kept, 8), unit / ratio, cur, source, left and left / ratio] for d, q, unit, cur, source, left in held), key=lambda x: x[0])"
+mistake = "book[new] = sorted(([d, round(q * ratio * kept, 9), unit / ratio, cur, source, left and left / ratio] for d, q, unit, cur, source, left in held), key=lambda x: x[0])"
+
+[[harmless]]
+why = "Another purchase gets the rest from rounding, far less than a millionth of a share."
+line = "max(book[new], key=lambda x: x[1])[1] += s.after - sum((x[1] for x in book[new]), ZERO)"
+mistake = "max(book[new], key=None)[1] += s.after - sum((x[1] for x in book[new]), ZERO)"
+
+[[harmless]]
+why = "Another purchase gets the rest from rounding, far less than a millionth of a share."
+line = "max(book[new], key=lambda x: x[1])[1] += s.after - sum((x[1] for x in book[new]), ZERO)"
+mistake = "max(book[new], )[1] += s.after - sum((x[1] for x in book[new]), ZERO)"
+
+[[harmless]]
+why = "Another purchase gets the rest from rounding, far less than a millionth of a share."
+line = "max(book[new], key=lambda x: x[1])[1] += s.after - sum((x[1] for x in book[new]), ZERO)"
+mistake = "max(book[new], key=lambda x: x[2])[1] += s.after - sum((x[1] for x in book[new]), ZERO)"
+
+[[harmless]]
+why = "Both numbers are below the one of every trade, so the order stays."
+line = "for t in sorted([*records.lots, *records.earlier, *records.trades], key=lambda t: (t.acquired, False, -1) if isinstance(t, Lot) else (t.traded, order(t), t.seq)):"
+mistake = "for t in sorted([*records.lots, *records.earlier, *records.trades], key=lambda t: (t.acquired, False, -2) if isinstance(t, Lot) else (t.traded, order(t), t.seq)):"
+
+[[harmless]]
+why = "Every security has a symbol, so the other value is never used."
+line = 'out.purchases_left.append(dict(symbol=key.symbol.get(security, security), isin=security if security in key.root else "", acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),'
+mistake = 'out.purchases_left.append(dict(symbol=key.symbol.get(security, None), isin=security if security in key.root else "", acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),'
+
+[[harmless]]
+why = "Every security has a symbol, so the other value is never used."
+line = 'out.purchases_left.append(dict(symbol=key.symbol.get(security, security), isin=security if security in key.root else "", acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),'
+mistake = 'out.purchases_left.append(dict(symbol=key.symbol.get(security), isin=security if security in key.root else "", acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),'
+
+[[harmless]]
+why = "Every security has a symbol, so the other value is never used."
+line = 'out.purchases_left.append(dict(symbol=key.symbol.get(security, security), isin=security if security in key.root else "", acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),'
+mistake = 'out.purchases_left.append(dict(symbol=key.symbol.get(security, ), isin=security if security in key.root else "", acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),'
+
+[[harmless]]
+why = "Only for zero shares. The readers give no trade and no row for them."
+line = 'sold = sum((-t.quantity for t in records.trades if t.symbol == symbol and t.quantity < 0 and t.role != "open"), ZERO)'
+mistake = 'sold = sum((-t.quantity for t in records.trades if t.symbol == symbol and t.quantity <= 0 and t.role != "open"), ZERO)'
+
+[[harmless]]
+why = "Only for zero shares. The readers give no trade and no row for them."
+line = "if h.quantity < 0:          # sold short, so not owned"
+mistake = "if h.quantity <= 0:          # sold short, so not owned"
+
+[[harmless]]
+why = "Only for zero shares. The readers give no trade and no row for them."
+line = "on_file, owned = sum((x[1] for x in lots), ZERO), sum((x.quantity for x in records.holdings if x.quantity > 0 and key(x) == key(h)), ZERO)"
+mistake = "on_file, owned = sum((x[1] for x in lots), ZERO), sum((x.quantity for x in records.holdings if x.quantity >= 0 and key(x) == key(h)), ZERO)"
+
+[[harmless]]
+why = "The same number was dealt with one line above."
+line = "elif on_file < owned:"
+mistake = "elif on_file <= owned:"
+
+[[harmless]]
+why = "Both mean that the platform isn't known."
+line = '+ look_in(records.covered, "", self.rules["year"]), h.source))'
+mistake = '+ look_in(records.covered, None, self.rules["year"]), h.source))'
+
+[[harmless]]
+why = "Every security has a symbol, so the other value is never used."
+line = 'rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | options]'
+mistake = 'rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, None)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | options]'
+
+[[harmless]]
+why = "Every security has a symbol, so the other value is never used."
+line = 'rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | options]'
+mistake = 'rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | options]'
+
+[[harmless]]
+why = "Every security has a symbol, so the other value is never used."
+line = 'rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | options]'
+mistake = 'rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, )}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | options]'
+
+[[harmless]]
+why = "Another purchase gets the rest from rounding, far less than a millionth of a share."
+line = "max(book[new], key=lambda x: x[1])[1] += s.after - sum((x[1] for x in book[new]), ZERO)"
+mistake = "min(book[new], key=lambda x: x[1])[1] += s.after - sum((x[1] for x in book[new]), ZERO)"

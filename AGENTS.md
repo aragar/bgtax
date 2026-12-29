@@ -61,7 +61,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
 | `history.py` | what was already owned when the year began, from earlier years | `test_history.py` |
-| `engine.py` | works out the tax | `test_engine.py`, `test_people.py`, `test_whole_return.py` |
+| `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_people.py`, `test_whole_return.py` |
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_engine.py` |
 | `data/` | trading venues and their market segments | `test_engine.py` |
 | `report.py` | writes the draft | `test_engine.py`, `test_whole_return.py` |
@@ -70,7 +70,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `compare.py` | cross-check with a Portfolio Performance file | `test_compare.py` |
 | `phone.py` | the draft as a PDF | `test_phone.py` |
 
-`tools/` is for development only: `check_private.py` (personal data), `check_quotes.py` (law quotes), `read_issue.py` (issues you may work on), `triage.py` (gives new issues a priority).
+`tools/` is for development only: `check_private.py` (personal data), `check_quotes.py` (law quotes), `break_calculation.py` (finds mistakes in the calculation that no test notices), `read_issue.py` (issues you may work on), `triage.py` (gives new issues a priority).
 
 While you work, run only the tests of the part you change, for example `pytest tests/test_engine.py`, or `pytest tests/test_statements.py -k iuvo` for one platform. Run all of them before you push.
 
