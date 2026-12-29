@@ -1,4 +1,5 @@
 name: Triage
+run-name: "Triage #${{ github.event.issue.number }}"      # without this, GitHub shows the issue's title in the public list of runs
 # Gives new issues a priority. See tools/triage.py for the rules.
 # Never put issue text (${{ github.event... }}) into a `run` line: it would be executed. The script reads it from a file.
 on:
@@ -16,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd      # v5.0.1
         with:
           persist-credentials: false
       - run: python3 -m tools.triage
