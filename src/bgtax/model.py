@@ -1,0 +1,111 @@
+"""What the readers produce and the engine consumes. Every record names its source document."""
+import hashlib
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+
+@dataclass(frozen=True)
+class Trade:
+    platform: str
+    symbol: str
+    kind: str            # "stock" or "option"
+    traded: date
+    settled: date
+    venue: str           # execution venue as printed, "" when none
+    quantity: Decimal    # negative for a sale
+    amount: Decimal      # positive cash for a sale, negative for a purchase, without commission
+    currency: str
+    source: str
+    isin: str = ""
+    seq: int = 0
+    expired: bool = False   # an option that ended without being used or sold
+    sec_type: str = ""   # as printed by the platform, for example COMMON or ETF
+
+
+@dataclass(frozen=True)
+class Lot:
+    """A purchase made before the first statement supplied for this year."""
+    symbol: str
+    acquired: date
+    quantity: Decimal
+    cost: Decimal
+    currency: str
+    source: str
+
+
+@dataclass(frozen=True)
+class Income:
+    platform: str
+    code: str            # 603, 606, or an open point: late_fee, accrued, fund
+    amount: Decimal
+    currency: str
+    source: str
+    on: date | None = None
+    isin: str = ""
+
+
+@dataclass(frozen=True)
+class Gain:
+    """Yearly gains and losses that a platform reports only as totals."""
+    platform: str
+    gains: Decimal
+    losses: Decimal
+    currency: str
+    source: str
+
+
+@dataclass(frozen=True)
+class Dividend:
+    symbol: str
+    isin: str
+    payer: str
+    paid: date
+    gross: Decimal
+    tax: Decimal
+    currency: str
+    source: str
+
+
+@dataclass(frozen=True)
+class Holding:
+    symbol: str
+    isin: str
+    name: str
+    quantity: Decimal
+    currency: str
+    source: str
+    fund: bool = False
+    country: str = ""    # country code, when there is no ISIN to take it from
+
+
+@dataclass(frozen=True)
+class Question:
+    """Something the app will not decide by itself."""
+    topic: str
+    text: str
+    source: str = ""
+
+    @property
+    def id(self):
+        """Stays the same while the wording and the figures do, so a changed figure opens the question again."""
+        return hashlib.sha256(f"{self.topic}|{self.text}|{self.source}".encode()).hexdigest()[:16]
+
+
+@dataclass
+class Records:
+    trades: list = field(default_factory=list)
+    lots: list = field(default_factory=list)
+    income: list = field(default_factory=list)
+    gains: list = field(default_factory=list)
+    dividends: list = field(default_factory=list)
+    holdings: list = field(default_factory=list)
+    questions: list = field(default_factory=list)
+    notes: list = field(default_factory=list)      # left out of the draft on purpose
+    names: dict = field(default_factory=dict)      # symbol -> company name
+
+    def add(self, other):
+        for name in self.__dataclass_fields__:
+            mine, theirs = getattr(self, name), getattr(other, name)
+            mine.update(theirs) if isinstance(mine, dict) else mine.extend(theirs)
+        return self

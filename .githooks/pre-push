@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stops a push when any file version or commit message in it holds personal data.
+exec python3 tools/check_private.py --history

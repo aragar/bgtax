@@ -1,0 +1,11 @@
+mic,name,status,checked
+XETA,Xetra regulated market,regulated,2026-12-29
+XETU,Xetra regulated market off-book,regulated,2026-12-29
+XETB,Xetra open market,not_regulated,2026-12-29
+MUNA,Munich regulated market,regulated,2026-12-29
+MUNC,gettex regulated market,regulated,2026-12-29
+MUNB,Munich open market,not_regulated,2026-12-29
+MUND,gettex open market,not_regulated,2026-12-29
+FRAA,Frankfurt regulated market,regulated,2026-12-29
+XAMS,Euronext Amsterdam,regulated,2026-12-29
+XWAR,Warsaw Stock Exchange,regulated,2026-12-29

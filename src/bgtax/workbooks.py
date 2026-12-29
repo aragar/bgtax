@@ -1,0 +1,269 @@
+"""The yearly folder: copies of the statements and the four summary workbooks.
+
+Layout: `<filing year>/` holds the documents of the income year before it. Each table has one row per
+transaction, with a summary next to it whose rows are the rows of the declaration.
+"""
+import shutil
+from collections import defaultdict
+from datetime import date
+from decimal import Decimal
+
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.worksheet.table import Table, TableStyleInfo
+
+NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_8141", "iuvo": "P2P_iuvo_{cur}_603_508_606",
+         "mintos": "P2P_mintos_EUR", "bondora": "P2P_bondora_EUR", "robocash": "P2P_robocash_EUR_603",
+         "amundi": "Amundi_EN_8.1{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_603",
+         "revolut-securities": "Revolut_Securities_{year}_508_8141"}
+BOLD, FILL = Font(bold=True), PatternFill("solid", fgColor="D9E6F2")
+MONEY, DATE = "#,##0.00", 'dd.mm.yyyy "г."'
+
+
+class Sheet:
+    def __init__(self, title, widths):
+        self.book = Workbook()
+        self.ws = self.book.active
+        self.ws.title = title
+        for col, width in zip("BCDEFGHIJKLMNOP", widths):
+            self.ws.column_dimensions[col].width = width
+        self.tables = 0
+
+    def put(self, row, col, value, fmt=None, head=False):
+        c = self.ws.cell(row, col, float(value) if isinstance(value, Decimal) else value)
+        if isinstance(value, str) and not value.startswith("=ref:") and value[:1] in "=+-@" and value not in ("", "-"):
+            c.data_type = "s"            # names come from statements, so they are never formulas
+        if fmt:
+            c.number_format = fmt
+        if head:
+            c.font, c.fill = BOLD, FILL
+        return c
+
+    def formula(self, row, col, text, fmt=MONEY, head=False):
+        c = self.ws.cell(row, col, text)
+        c.number_format = fmt
+        if head:
+            c.font, c.fill = BOLD, FILL
+
+    def head(self, row, col, names):
+        for i, n in enumerate(names):
+            self.put(row, col + i, n, head=True)
+
+    def table(self, first, last, cols):
+        self.tables += 1
+        t = Table(displayName=f"Table_{self.tables}", ref=f"B{first}:{chr(65 + cols)}{last}")
+        t.tableStyleInfo = TableStyleInfo(name="TableStyleLight9", showRowStripes=True)
+        self.ws.add_table(t)
+
+
+def _rate_sheet(s, currency, rates, year, base):
+    """Daily rates of the year. Returns the sheet name, or None when there is nothing to look up."""
+    days = sorted(d for c, d in rates.eur if c == currency and d.year == year)
+    if not days:
+        return None
+    ws = s.book.create_sheet(f"Курс {currency} {year}")
+    ws.append(["Период", None, currency])
+    ws.append(["", None, "за", f"в {base}"])
+    for d in days:
+        ws.append([d, None, 1, float(rates.convert(Decimal(1), currency, d, base))])
+        ws.cell(ws.max_row, 1).number_format = DATE
+    ws.column_dimensions["A"].width = 14
+    return ws.title
+
+
+def _rate(s, row, col, date_cell, day, currency, base, rates, sheets):
+    """Looked up when the day is in the rate sheet, typed in otherwise. A day off takes the rate before it."""
+    sheet = sheets.get(currency)
+    first = min((d for c, d in rates.eur if c == currency and sheet and d.year == int(sheet[-4:])), default=None)
+    if sheet and day and first and day >= first and day.year == int(sheet[-4:]):
+        last = s.book[sheet].max_row
+        s.formula(row, col, f"=VLOOKUP({date_cell},'{sheet}'!$A$3:$D${last},4,TRUE)", "0.000000")
+    else:
+        s.put(row, col, rates.convert(Decimal(1), currency, day or date.today(), base), "0.000000")
+
+
+def sales(result, rates, names):
+    base, s = result.currency, Sheet("Капиталови Продажби", (31, 10, 14, 17, 14, 17, 16, 16, 6, 31, 17, 17, 17))
+    sheets = {c: _rate_sheet(s, c, rates, result.year, base) for c in sorted({x.currency for x in result.sales} - {base, "EUR", "BGN"})}
+    groups = defaultdict(list)
+    for x in result.sales:
+        kind = "Опции" if x.kind == "option" else "Акции"
+        groups[{"taxable": 0, "doubtful": 1, "exempt": 2, "not counted": 3}[x.status], kind, x.currency].append(x)
+    notes = {0: "", 1: " (непотвърден пазар)", 2: " (необлагаеми, регулиран пазар)", 3: " (изтекли, не се отчитат)"}
+    row = 6
+    for (order, kind, currency), items in sorted(groups.items()):
+        s.put(row, 2, f"{kind} {currency}{notes[order]}").font = BOLD
+        head = row + 1
+        s.head(head, 2, ["Company", "Stocks", "Date", "Total", "Курс за деня", base, "Продажна", "Придобивна"])
+        r = head + 1
+        order_names = []
+        for x in items:
+            name = names.get(x.symbol, x.symbol)
+            if name not in order_names:
+                order_names.append(name)
+            rows = [(-x.quantity, x.day, x.amount, x.currency)] + [(m["quantity"], m["day"], -m["amount"], m["currency"]) for m in x.matches]
+            for n, (quantity, day, amount, cur) in enumerate(rows):
+                s.put(r, 2, name)
+                s.put(r, 3, quantity, "#,##0.####")
+                s.put(r, 4, day or "средна цена", DATE)
+                s.put(r, 5, amount, f'#,##0.00 "{cur}"')
+                _rate(s, r, 6, f"D{r}", day, cur, base, rates, sheets)
+                s.formula(r, 7, f"=E{r}*F{r}")
+                s.formula(r, 8, f"=G{r}" if n == 0 else '=""')
+                s.formula(r, 9, '=""' if n == 0 else f"=-G{r}")
+                r += 1
+        last = r - 1
+        s.table(head, last, 8)
+        s.head(head, 11, ["Company", f"Сума {base}", "Сума Продажна", "Сума Придобивна"])
+        for i, name in enumerate(order_names, head + 1):
+            s.put(i, 11, name)
+            for col, src in ((12, "G"), (13, "H"), (14, "I")):
+                s.formula(i, col, f"=SUMIF($B${head + 1}:$B${last},$K{i},{src}${head + 1}:{src}${last})")
+        total = head + 1 + len(order_names)
+        s.put(total, 11, "Общо", head=True)
+        for col in "LMN":
+            s.formula(total, ord(col) - 64, f"=SUM({col}{head + 1}:{col}{total - 1})", head=True)
+        row = max(r, total + 1) + 2
+    return s.book
+
+
+def _by_country(s, head, last, keys, columns):
+    """Summary with a total per country, as in the earlier workbooks."""
+    first, r, totals = head + 1, head + 1, []
+    for country in sorted({k[0] for k in keys}):
+        start = r
+        for c, name in sorted(k for k in keys if k[0] == country):
+            s.put(r, 11, c)
+            s.put(r, 12, name)
+            for col, (make, fmt) in columns.items():
+                s.formula(r, col, make(r, first, last), fmt)
+            r += 1
+        s.put(r, 11, f"{country} общо", head=True)
+        s.put(r, 12, None, head=True)
+        for col, (_, fmt) in columns.items():
+            letter = chr(64 + col)
+            s.formula(r, col, f"={'MAX' if fmt == DATE else 'SUM'}({letter}{start}:{letter}{r - 1})", fmt, head=True)
+        totals.append(r)
+        r += 1
+    s.put(r, 11, "Общо", head=True)
+    s.put(r, 12, None, head=True)
+    for col, (_, fmt) in columns.items():
+        letter = chr(64 + col)
+        s.formula(r, col, ("=MAX(" if fmt == DATE else "=SUM(") + ",".join(f"{letter}{t}" for t in totals) + ")", fmt, head=True)
+    return r
+
+
+def _sumifs(col):
+    return lambda r, a, b: f"=SUMIFS({col}${a}:{col}${b},$C${a}:$C${b},$K{r},$B${a}:$B${b},$L{r})"
+
+
+def dividends(result, records, rates, country_of):
+    base, s = result.currency, Sheet("Дивиденти", (33, 12, 14, 12, 11, 13, 13, 13, 4, 15, 33, 14, 16, 18))
+    items = [*records.dividends, *result.fund_dividends]
+    sheets = {c: _rate_sheet(s, c, rates, result.year, base) for c in sorted({d.currency for d in items} - {base, "EUR", "BGN"})}
+    s.put(5, 2, "Дивидент").font = BOLD
+    s.head(8, 2, ["Компания", "Държава", "Дата", "Дивидент", "Данък", "Курс", base, f"Данък {base}"])
+    for r, d in enumerate(sorted(items, key=lambda d: (d.paid, d.payer)), 9):
+        s.put(r, 2, d.payer)
+        s.put(r, 3, country_of(d.isin))
+        s.put(r, 4, d.paid, DATE)
+        s.put(r, 5, d.gross, f'#,##0.00 "{d.currency}"')
+        s.put(r, 6, d.tax, f'#,##0.00 "{d.currency}"')
+        _rate(s, r, 7, f"D{r}", d.paid, d.currency, base, rates, sheets)
+        s.formula(r, 8, f"=E{r}*G{r}")
+        s.formula(r, 9, f"=F{r}*G{r}")
+    if items:
+        last = 8 + len(items)
+        s.table(8, last, 8)
+        s.head(8, 11, ["Държава", "Компания", f"Сума {base}", f"Сума Данък {base}", "Кредитен Лимит"])
+        _by_country(s, 8, last, {(country_of(d.isin), d.payer) for d in items},
+                    {13: (_sumifs("H"), MONEY), 14: (_sumifs("I"), MONEY), 15: (lambda r, a, b: f"=M{r}*0.05", MONEY)})
+    return s.book
+
+
+def holdings(result, records, rates):
+    base, s = result.currency, Sheet("Притежавани Акции и Дялове", (33, 12, 11, 14, 16, 13, 14, 4, 4, 15, 33, 12, 16, 15, 15))
+    sheets = {c: _rate_sheet(s, c, rates, result.year, base) for c in sorted({h["currency"] for h in result.holdings} - {base, "EUR", "BGN"})}
+    groups = defaultdict(list)
+    for h in result.holdings:
+        groups["Дялове" if h["fund"] else "Акции", h["currency"]].append(h)
+    row = 7
+    for (kind, currency), items in sorted(groups.items()):
+        s.put(row, 2, f"{kind} {currency}").font = BOLD
+        head = row + 1
+        s.head(head, 2, ["Компания", "Държава", "Брой", "Дата", "Цена", "Курс", base])
+        for r, h in enumerate(items, head + 1):
+            s.put(r, 2, h["name"])
+            s.put(r, 3, h["country"])
+            s.put(r, 4, h["quantity"], "#,##0.####")
+            s.put(r, 5, h["acquired"], DATE)
+            s.put(r, 6, h["cost"], f'#,##0.00 "{currency}"')
+            _rate(s, r, 7, f"E{r}", h["acquired"], currency, base, rates, sheets)
+            s.formula(r, 8, f"=F{r}*G{r}")
+        last = head + len(items)
+        s.table(head, last, 7)
+        s.head(head, 11, ["Държава", "Компания", "Сума Брой", "Последна Дата", "Сума Цена", f"Сума {base}"])
+        newest = lambda r, a, b: f"=SUMPRODUCT(MAX(($C${a}:$C${b}=$K{r})*($B${a}:$B${b}=$L{r})*E${a}:E${b}))"
+        end = _by_country(s, head, last, {(h["country"], h["name"]) for h in items},
+                          {13: (_sumifs("D"), "#,##0.####"), 14: (newest, DATE), 15: (_sumifs("F"), MONEY), 16: (_sumifs("H"), MONEY)})
+        row = max(last, end) + 3
+    return s.book
+
+
+def p2p(result):
+    base, s = result.currency, Sheet("Sheet1", (13, 13, 13, 13, 13))
+    s.ws.column_dimensions["A"].width = 34
+    rows = defaultdict(lambda: defaultdict(Decimal))
+    for i in result.income:
+        rows[i["currency"], i["platform"]][i["code"]] += i["original"]
+    for g in result.platform_gains:
+        rows[g["currency"], g["platform"]]["508"] += g["net"]
+    row, totals = 2, []
+    for currency in sorted({c for c, _ in rows}):
+        s.head(row, 2, ["603", "508", "606"])
+        first = row = row + 1
+        for name in sorted(n for c, n in rows if c == currency):
+            s.put(row, 1, f"{name} {currency}")
+            for col, code in ((2, "603"), (3, "508"), (4, "606")):
+                s.put(row, col, rows[currency, name][code], f'#,##0.00 "{currency}"')
+            row += 1
+        s.put(row, 1, "Общо", head=True)
+        for col in "BCD":
+            s.formula(row, ord(col) - 64, f"=SUM({col}{first}:{col}{row - 1})", f'#,##0.00 "{currency}"', head=True)
+        if currency != base:
+            row += 1
+            s.put(row, 1, base, head=True)
+            for col, code in (("B", "603"), ("C", "508"), ("D", "606")):
+                rate = {("EUR", "BGN"): "*1.95583", ("BGN", "EUR"): "/1.95583"}.get((currency, base))
+                if rate:
+                    s.formula(row, ord(col) - 64, f"={col}{row - 1}{rate}", f'#,##0.00 "{base}"', head=True)
+                else:                    # another currency: the amounts were converted by their dates
+                    s.put(row, ord(col) - 64, sum((i["amount"] for i in result.income if i["currency"] == currency and i["code"] == code), Decimal(0)), MONEY, head=True)
+        totals.append(row)
+        row += 2
+    if len(totals) > 1:
+        s.put(row, 1, "Общо", head=True)
+        for col in "BCD":
+            s.formula(row, ord(col) - 64, "=" + "+".join(f"{col}{t}" for t in totals), f'#,##0.00 "{base}"', head=True)
+    return s.book
+
+
+def write_year(out, documents, result, records, rates, country_of, replace=False):
+    """Create `<out>/<filing year>/`. Nothing that is already there is overwritten unless asked."""
+    folder, year = out / str(result.year + 1), result.year
+    names = {h.symbol: h.name for h in records.holdings} | records.names
+    books = {"P2P Обобщение.xlsx": p2p(result), f"Дивиденти {year}.xlsx": dividends(result, records, rates, country_of),
+             f"Капиталови Продажби {year}.xlsx": sales(result, rates, names),
+             f"Притежавани Акции и Дялове {year}.xlsx": holdings(result, records, rates)}
+    there = [n for n in books if (folder / n).exists()]
+    if there and not replace:
+        raise FileExistsError(f"{folder} already has {', '.join(there)}. Use --replace to write them again.")
+    folder.mkdir(parents=True, exist_ok=True)
+    for kind, path, label in documents:
+        name = NAMES[kind].format(cur=label or "EUR", label=label, year=year) + path.suffix.lower()
+        target = folder / (path.name if kind == "amundi" and label is None else name)
+        if not target.exists():          # an original document is never overwritten
+            shutil.copy2(path, target)
+    for name, book in books.items():
+        book.save(folder / name)
+    return folder

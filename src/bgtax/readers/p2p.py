@@ -1,0 +1,132 @@
+"""Yearly statements of lending platforms and Revolut Flexible Cash."""
+import re
+from decimal import Decimal
+
+from ..model import Gain, Income, Question, Records
+from .pdf import UnreadableStatement, number, one
+
+NUM = r"(-?[\d,]+(?:\.\d+)?)"
+
+
+def year_check(year, found, name):
+    if str(year) not in found:
+        raise UnreadableStatement(f"{name} is not for {year}")
+
+
+def iuvo(text, year, source):
+    period = re.search(r"for the period (\d{4})-01-01 - (\d{4})-12-31, generated on iuvo", text)
+    if not period or set(period.groups()) != {str(year)}:
+        raise UnreadableStatement(f"{source} does not cover the whole of {year}")
+    cur = re.search(r"^Interest income [\d.,]+ ([A-Z]{3})", text, re.M).group(1)
+    get = lambda label: one(rf"^{label}\s+{NUM} {cur}", text, label)
+    r = Records()
+    interest = get("Interest income") + get("Interest income iuvoSAVE")
+    late, rewards = get("Late fees"), get("Campaign rewards")
+    gains, losses = get("Secondary market gains"), -get("Secondary market losses")
+    total = one(rf"^Total\s+([\d,.]+) {cur}", text, "Total")
+    if interest + late + rewards + gains != total:
+        raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
+    r.income += [Income("iuvo", "603", interest, cur, source), Income("iuvo", "late_fee", late, cur, source),
+                 Income("iuvo", "606", rewards, cur, source)]
+    r.gains.append(Gain("iuvo", gains, losses, cur, source))
+    return r
+
+
+def robocash(text, year, source):
+    year_check(year, re.findall(r"Tax report for the year ended 31\.12\.(\d{4})", text), source)
+    r = Records()
+    interest = one(rf"^Earned interest €{NUM}", text, "Earned interest")
+    bonus = one(rf"^Earned income from bonuses €{NUM}", text, "bonuses")
+    if one(rf"^Total earned income \S+ €{NUM}", text, "Total earned income") != interest + bonus:
+        raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
+    if one(rf"^Taxes withheld €{NUM}", text, "Taxes withheld"):
+        r.questions.append(Question("foreign tax", "Robocash withheld tax. Appendix 9 may give a credit for it.", source))
+    r.income += [Income("Robocash", "603", interest, "EUR", source), Income("Robocash", "606", bonus, "EUR", source)]
+    return r
+
+
+def bondora(text, year, source):
+    if f"12/31/{year}" not in text and f"1122//3311//{''.join(c * 2 for c in str(year))}" not in text:
+        raise UnreadableStatement(f"{source} is not for {year}")
+    row = re.search(r"^Go & Grow " + " ".join([rf"{NUM}€"] * 6), text, re.M)
+    if not row:
+        raise UnreadableStatement(f"{source}: Go & Grow row not found")
+    realized, accrued = (one(rf"^{re.escape(row.group(i))}$", row.group(i), "Go & Grow") for i in (4, 5))
+    bonus = one(rf"^Bonus income received on Bondora account\*? {NUM}€", text, "bonus")
+    r = Records()
+    r.income += [Income("Bondora", "603", realized, "EUR", source), Income("Bondora", "606", bonus, "EUR", source)]
+    r.income.append(Income("Bondora", "accrued", accrued, "EUR", source))
+    return r
+
+
+MINTOS = {"interest": (r"received the (?:below|following) interest:", r"^(?:Please see|For Claims details)"),
+          "capital gains": (r"received the (?:below|following) capital gains:", r"^(?:Please see|See detailed)"),
+          "other income": (r"received the (?:below|following) other income:", r"^Expenses$"),
+          "write-offs": (r"^(?:Amounts below have been written-off|.*were classified as bad debt).*:$", r"^The amounts in the table")}
+
+
+def _mintos_rows(text, topic, source):
+    """(label, currency, amount, tax, amount in euro) per row. A single row of dashes is an empty section."""
+    start, end = MINTOS[topic]
+    part = re.search(rf"{start}(.*?){end}", text, re.S | re.M)
+    if not part:
+        raise UnreadableStatement(f"{source}: section for {topic} not found")
+    middle = rf" {NUM} (?:-|{NUM} ?%?) (?:-|{NUM}) {NUM}" if topic == "interest" else rf" {NUM}"
+    rows, empty = [], False
+    for line in part.group(1).splitlines():
+        if re.fullmatch(r"-(?: -)+", line.strip()):
+            empty = True
+        elif m := re.fullmatch(rf"(.*?) ?\b([A-Z]{{3}}){middle} {NUM}", line.strip()):
+            v = m.groups()
+            rows.append((v[0].strip(), v[1], number(v[2]), number(v[4] or "0") if topic == "interest" else 0, number(v[-1])))
+        elif re.search(r"\d\.\d\d\b", line):
+            raise UnreadableStatement(f"{source}: a row of {topic} could not be read: {line.strip()}")
+    if empty == bool(rows):
+        raise UnreadableStatement(f"{source}: section for {topic} could not be read")
+    return rows
+
+
+def mintos(text, year, source):
+    year_check(year, re.findall(r"Reporting year: (\d{4})", text), source)
+    interest, gains, other, lost = (_mintos_rows(text, topic, source) for topic in MINTOS)
+    ask = lambda topic, message: r.questions.append(Question(topic, message, source))
+    if any(x[3] and x[1] != "EUR" for x in interest):
+        raise UnreadableStatement(f"{source}: taxed interest in another currency can't be read yet")
+    # The euro column can be after tax, so the amount before tax is used where they are in the same currency.
+    r, euro = Records(), sum((x[2] if x[1] == "EUR" else x[4] for x in interest), Decimal(0))
+    claims = re.search(r"^Interest earned from investments in Claims.*?:$(.*?)^This statement is prepared", text, re.S | re.M)
+    totals = re.findall(rf"^Total {NUM}$", claims.group(1), re.M) if claims else []
+    if totals and number(totals[-1]) > euro:
+        raise UnreadableStatement(f"{source}: the interest does not add up to Annex 2")
+    if euro:
+        r.income.append(Income("Mintos", "603", euro, "EUR", source))
+    if tax := sum(x[3] for x in interest):
+        ask("foreign tax", f"Mintos withheld {tax} of tax on interest. Appendix 9 may give a credit for it. It is not credited yet.")
+    if any(x[4] for x in gains):
+        r.gains.append(Gain("Mintos", sum((x[4] for x in gains if x[4] > 0), Decimal(0)), -sum((x[4] for x in gains if x[4] < 0), Decimal(0)), "EUR", source))
+        ask("mintos", "Mintos shows gains or losses from sales. Compare them with the statement: this part was built without a real example.")
+    for label, _, _, _, amount in other:
+        if amount:
+            r.income.append(Income("Mintos", "606", amount, "EUR", source))
+            ask("mintos", f"Mintos shows {amount} EUR of other income ({label or 'no label'}). It is entered under code 606. Confirm what it is.")
+    if bad := sum(x[4] for x in lost):
+        ask("write-offs", f"Mintos wrote off {bad} EUR. It is not deducted, because the app has no rule that allows it.")
+    return r
+
+
+def revolut_flexible_cash(text, year, source):
+    period = re.search(r"Period 1 Jan (\d{4}) - 31 Dec (\d{4})", text)
+    if not period or set(period.groups()) != {str(year)}:
+        raise UnreadableStatement(f"{source} does not cover the whole of {year}")
+    cur = re.search(r"Value, ([A-Z]{3})", text).group(1)
+    earned = one(rf"Total Earned Interest {NUM}", text, "Total Earned Interest")
+    isin = re.search(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b", text)
+    r = Records()
+    r.income.append(Income("Revolut Flexible Cash", "fund", earned, cur, source, isin=isin.group() if isin else ""))
+    left = re.search(rf"Closing Balance {NUM}", text)
+    if not left:
+        r.questions.append(Question("fund units", "The statement shows no closing balance. Check if you held fund units on 31 December.", source))
+    elif number(left[1]):
+        r.questions.append(Question("fund units", f"You held fund units worth {left[1]} {cur} on 31 December{f' ({isin.group()})' if isin else ''}. Units of a foreign "
+                                    "fund belong in Appendix 8, part I. The app doesn't list them yet, so add them by hand.", source))
+    return r

@@ -1,0 +1,196 @@
+"""The review screen: the draft as a page on this computer, with forms to settle its questions.
+
+Only this computer can open it. The address holds a random key, and nothing is loaded from elsewhere.
+"""
+import json
+import secrets
+import webbrowser
+from html import escape as e
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs
+
+from . import report
+from .engine import _table as data
+
+HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
+           "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}
+
+
+GROUPS = {   # question topic: (title, what to do)
+    "missing purchase": ("Missing purchases", "Until you add them, their cost counts as zero."),
+    "holding": ("Holdings that don't add up", "Add the missing purchases."),
+    "market": ("Markets to confirm", "A sale is tax-free only on a regulated market."),
+    "corporate action": ("Splits and spin-offs", "Enter the new purchases by hand."),
+    "not_recognised": ("Files not recognised", "Nothing from them is in the draft."),
+    "employment": ("Salary", "Copy it from your employer's certificate."),
+}
+OTHER = ("Other things to check", "")
+
+CSS = """:root{color-scheme:light dark;--bg:light-dark(#f3f4f1,#11161b);--card:light-dark(#fff,#1a2128);--ink:light-dark(#152019,#e8ecef);--soft:light-dark(#56635b,#9ba8b3);
+--line:light-dark(#d5dbd3,#303a44);--go:light-dark(#1f6b3a,#a9dfb4);--on:light-dark(#fff,#0f2a17);--wait:light-dark(#8a5a00,#f0b44c)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:880px;margin:auto;padding:0 16px 64px}h1,h2,h3,p{margin:0}h2{font-size:20px;margin:36px 0 12px}h3{font-size:17px}
+.top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 0;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.top h1{font-size:30px;line-height:1.1}.top form{margin-left:auto}.left{flex:1 1 90px;color:var(--soft);font-size:14px}
+.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
+button,input,select{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;max-width:100%}
+button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(--on);border-color:transparent}:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
+.msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--go)}small,.soft{color:var(--soft);font-size:14px}
+.row{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:12px;align-items:center;padding:7px 0;font-variant-numeric:tabular-nums}
+.card,details.group{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px 16px}
+summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
+.q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;gap:8px;margin-top:8px}.q input{flex:1}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
+.pick button[aria-pressed=true]{border:2px solid var(--go);font-weight:700}.pick b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}
+blockquote{margin:4px 0;padding-left:10px;border-left:3px solid var(--line)}a{color:inherit}
+@media(max-width:560px){.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}}"""
+
+
+def _form(action, hidden, inside, button, attrs=""):
+    fields = "".join(f"<input type=hidden name='{e(k)}' value='{e(v)}'>" for k, v in hidden.items())
+    return f"<form method=post><input type=hidden name=action value={action}>{fields}{inside}<button {attrs}>{button}</button></form>"
+
+
+def _questions(result):
+    groups = {}
+    for q in result.questions:
+        groups.setdefault(GROUPS.get(q.topic, OTHER), []).append(q)
+    out = []
+    for (title, hint), found in sorted(groups.items(), key=lambda g: -len(g[1])):
+        out.append(f"<details class=group><summary><h3>{title}</h3><span class=count>{len(found)}</span></summary><p class=soft>{hint}</p>")
+        for q in found:
+            out.append(f"<div class=q>{e(q.text)} <small>{e(q.source)}</small>" + _form("settle", {"id": q.id},
+                       "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled") + "</div>")
+        out.append("</details>")
+    return "".join(out)
+
+
+def _choices(case, result):
+    out = []
+    for p in result.open_points:
+        about = case.rules["choices"][p["name"]]
+        buttons = ""
+        for key, says in about["options"].items():
+            used = key == p["chosen"]
+            effect = "Used now" if used else "Same tax" if not p["tax_change"] else f"{p['tax_change']:+} {result.currency} tax"
+            buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says)}<b>{effect}</b>", f"aria-pressed={str(used).lower()}")
+        sources = "".join(f"<br><a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in about.get("sources", []))
+        out.append(f"<div class=card><h3>{e(about['title'])}</h3><div class=pick>{buttons}</div>" +
+                   (f"<details><summary class=soft>What others say</summary><small>{sources[4:]}</small></details>" if sources else "") + "</div>")
+    return "".join(out)
+
+
+def _markets(case, result):
+    """A segment for every sale on a market that has more than one."""
+    mixed = {v["code"] for v in data("venues.csv") if v["status"] == "mixed"}
+    sales = {(s.isin, s.venue): s for s in result.sales if s.isin and s.venue in mixed and s.kind == "stock"}
+    chosen = {(v["isin"], v["venue"]): v["segment"] for v in case.profile.get("market_segments", [])}
+    chosen |= {tuple(k.split("|")): v for k, v in case.review["segments"].items()}
+    rows = []
+    for (isin, venue), s in sorted(sales.items()):
+        options = "<option value=''>Not confirmed</option>" + "".join(
+            f"<option value={m['mic']}{' selected' if chosen.get((isin, venue)) == m['mic'] else ''}>{m['mic']}: {e(m['name'])}</option>" for m in data("mics.csv"))
+        treated = {"exempt": "tax-free", "taxable": "taxed"}.get(s.status, "taxed until confirmed")
+        rows.append(f"<div class=q><b>{e(s.symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}</small>" +
+                    _form("segment", {"isin": isin, "venue": venue}, f"<select name=value aria-label='Segment'>{options}</select>", "Use") + "</div>")
+    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows)}</small></summary><p class=soft>Find the ISIN in ESMA's register "
+            "and pick the segment it lists.</p>" + "".join(rows) + "</details>") if rows else ""
+
+
+def page(case, result, out, message=""):
+    t, cur, left, done = result.totals, result.currency, len(result.questions), len(result.settled)
+    parts = [(name, t[k]) for name, k in (("Salary", "employment"), ("Sales", "taxable_sales"), ("Interest", "603"), ("Other income", "606")) if t[k]]
+    if gross := sum(d["gross"] for d in result.dividends):
+        parts.append(("Dividends", gross))
+    most = max((v for _, v in parts), default=1)
+    bars = "".join(f"<div class=row><span>{n}</span><span class=track><i style='width:{max(1, round(100 * v / most))}%'></i></span><b>{v}</b></div>" for n, v in parts)
+    saved = (out / str(result.year + 1) / f"Чернова {result.year}.html").exists()
+    save = _form("write", {"replace": "on"} if saved else {}, "", "Save again" if saved else "Save", "class=go")
+    where = f"{'Replaces the draft and workbooks in' if saved else 'Saves to'} {e(str(out / str(result.year + 1)))}"
+    settled = "".join(f"<div class=q>{e(q.text)} <small>{e(note)}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
+    return (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Tax return {result.year}</title><style>{CSS}</style><main>"
+            f"<div class=top><div><small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
+            f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
+            + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
+            + (f"<h2>To settle</h2>{_questions(result)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
+            + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result)
+            + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
+            + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules)}</details><p class=soft>{where}</p></main></html>")
+
+
+def apply(case, out, form):
+    """One change from the page. Returns the message to show."""
+    get, review, message = lambda k: form.get(k, [""])[0], case.review, ""
+    action = get("action")
+    if action == "write":
+        folder, _ = case.write(out, replace="replace" in form)
+        return f"Saved to {folder}."
+    if action == "settle" and get("id"):
+        review["settled"][get("id")] = get("note").strip() or "Settled"
+    elif action == "reopen":
+        review["settled"].pop(get("id"), None)
+    elif action == "choice" and get("value") in case.rules["choices"].get(get("name"), {}).get("options", {}):
+        review["choices"][get("name")] = get("value")
+    elif action == "segment" and get("value") in {"", *(m["mic"] for m in data("mics.csv"))}:
+        review["segments"][f"{get('isin')}|{get('venue')}"] = get("value")
+    else:
+        raise ValueError("That change was not understood")
+    case.saved.write_text(json.dumps(review, ensure_ascii=False, indent=2), "utf-8")
+    return "Saved."
+
+
+def server(case, out):
+    key, state = secrets.token_urlsafe(24), {"message": ""}
+
+    class Page(BaseHTTPRequestHandler):
+        def _allowed(self):
+            host = f"127.0.0.1:{self.server.server_port}"
+            ok = self.headers.get("Host") == host and self.path == f"/{key}/" and self.headers.get("Origin", f"http://{host}") == f"http://{host}"
+            if not ok:
+                self.send_error(404)
+            return ok
+
+        def do_GET(self):
+            if not self._allowed():
+                return
+            body = page(case, case.draft(), out, state["message"]).encode()
+            state["message"] = ""
+            self.send_response(200)
+            for k, v in HEADERS.items():
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            if not self._allowed():
+                return
+            size = int(self.headers.get("Content-Length") or 0)
+            if size > 100_000:
+                return self.send_error(413)
+            try:
+                state["message"] = apply(case, out, parse_qs(self.rfile.read(size).decode(), keep_blank_values=True))
+            except (ValueError, OSError) as err:
+                state["message"] = f"Not done: {err}"
+            self.send_response(303)
+            self.send_header("Location", f"/{key}/")
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    http = HTTPServer(("127.0.0.1", 0), Page)
+    return http, f"http://127.0.0.1:{http.server_port}/{key}/"
+
+
+def serve(case, out):
+    http, address = server(case, out)
+    print(f"Review screen: {address}\nOnly this computer can open it. Press Ctrl+C to stop.", flush=True)
+    webbrowser.open(address)
+    try:
+        http.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        http.server_close()

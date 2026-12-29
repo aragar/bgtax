@@ -1,0 +1,79 @@
+"""Writes the result as a readable page and as data for later use."""
+import json
+from dataclasses import asdict
+from html import escape
+
+LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax_base"),
+          ("cost", "Appendix 5, table 2, code 508: purchase price", "lots"),
+          ("gains", "Appendix 5, table 2: gains", "sales_tax_base"), ("losses", "Appendix 5, table 2: losses", "sales_tax_base"),
+          ("taxable_sales", "Appendix 5, table 2: taxable after 10% costs", "sales_tax_base"),
+          ("603", "Appendix 6, code 603: interest", "interest"), ("606", "Appendix 6, code 606: other income", "other_income"),
+          ("employment", "Appendix 1: employment income after contributions", None), ("base", "Total to be taxed", "tax_rate"),
+          ("tax", "Tax", "tax_rate"), ("withheld", "Tax already withheld by the employer", None),
+          ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"),
+          ("dividend_tax_due", "Appendix 8, part III: tax on dividends", "dividend_credit")]
+
+CSS = """body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:2rem auto;padding:0 1rem;color:#1c2430;background:#fff}
+table{border-collapse:collapse;width:100%;margin:.5rem 0 2rem}th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #d9dee5;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.q{background:#fff6dd;padding:.6rem 1rem;margin:.5rem 0;border-radius:6px}
+details summary{cursor:pointer;color:#1f5fa8}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:3px solid #b9c4d0}.scroll{overflow-x:auto}small{color:#566273}"""
+
+
+def as_json(result, rules):
+    data = asdict(result) | {"law": rules["law"], "law_checked": rules["law_checked"], "decisions": rules["decisions"]}
+    return json.dumps(data, ensure_ascii=False, indent=2, default=str)
+
+
+def _why(rules, ids):
+    parts = []
+    for i in ids:
+        d = rules["decisions"][i]
+        basis = {"open": " <b>The law leaves this open.</b>", "ruling": " Based on a NAP ruling.", "form": " From the form's own notes."}.get(d["basis"], "")
+        quote = f"<blockquote>„{escape(d['quote'])}“</blockquote>" if d["quote"] else f"<br><small>{escape(d.get('note', ''))}</small>"
+        parts.append(f"<p>{escape(d['explain'])}{basis} <small>{escape(d['article'])}</small>{quote}</p>")
+    return "<details><summary>Why</summary>" + "".join(parts) + "</details>" if parts else ""
+
+
+def _table(head, rows):
+    cells = "".join(f"<th{' class=n' if h.startswith('#') else ''}>{escape(h.lstrip('#'))}</th>" for h in head)
+    body = "".join("<tr>" + "".join(f"<td{' class=n' if h.startswith('#') else ''}>{c}</td>" for h, c in zip(head, r)) + "</tr>" for r in rows)
+    return f"<div class=scroll><table><tr>{cells}</tr>{body}</table></div>"
+
+
+def as_html(result, rules):
+    e, cur = escape, result.currency
+    out = [f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+           f"<title>Tax return {result.year}</title><style>{CSS}</style><h1>Tax return for {result.year} income</h1>"
+           f"<p>Draft, amounts in {cur}. Form: {e(rules['form'])}. Law checked on {rules['law_checked']}: "
+           f"<a href='{rules['law']}'>lex.bg</a>.</p><h2>Questions to settle ({len(result.questions)})</h2>"]
+    out += [f"<div class=q>{e(q.text)} <small>{e(q.source)}</small></div>" for q in result.questions]
+    if result.settled:
+        out += ["<h2>Settled questions</h2>", _table(["Question", "Your note"],
+                [[e(q.text), e(note)] for q, note in result.settled])]
+    if result.open_points:
+        out += ["<h2>Points the law leaves open</h2><p>You can change these on the review screen, or under [choices] in your profile.</p>",
+                _table(["Point", "Used here", "Alternative", f"#Tax with the alternative, {cur}", "What others say"],
+                       [[e(rules["choices"][p["name"]]["title"]), e(rules["choices"][p["name"]]["options"][p["chosen"]]),
+                         e(rules["choices"][p["name"]]["options"][p["other"]]), f"{p['tax_change']:+}",
+                         "<br>".join(f"<a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in rules["choices"][p["name"]].get("sources", []))] for p in result.open_points])]
+    return "".join(out) + figures(result, rules) + "</html>"
+
+
+def figures(result, rules):
+    """Every figure with its source and reason."""
+    e, cur, two, out = escape, result.currency, bool(result.if_exempt), []
+    if result.notes:
+        out += ["<h2>Left out of the draft</h2>", _table(["What", "Reason", "Source"], [[e(n.text), _why(rules, [n.topic]), e(n.source)] for n in result.notes])]
+    head = ["Line", "#Amount"] + (["#If the unconfirmed sales are tax-free"] if two else []) + ["Reason"]
+    out += ["<h2>Totals</h2>", _table(head, [[e(label), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
+                                             [_why(rules, [d] if d else [])] for k, label, d in LABELS])]
+    out += ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
+            [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
+              f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales])]
+    out += ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],
+            [[e(i["platform"]), i["code"], f"{i['original']} {i['currency']}", f"{i['amount']:.2f}", _why(rules, [i["decision"]]), e(i["source"])] for i in result.income])]
+    out += ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Method", "#Gross", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
+            [[e(d["payer"]), d["country"], d["method"], d["gross"], d["foreign_tax"], d["allowed_credit"], d["credit"], d["due"], _why(rules, d["decision"])] for d in result.dividends])]
+    out += ["<h2>Foreign holdings on 31 December (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
+            [[e(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"]])] for h in result.holdings])]
+    return "".join(out)

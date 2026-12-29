@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks tax documents and personal numbers. Enable with: git config core.hooksPath .githooks
+exec python3 tools/check_private.py --staged

@@ -1,0 +1,22 @@
+# Tax documents and results never belong in this repository
+*.pdf
+*.xls
+*.xlsx
+*.csv
+*.docx
+*.zip
+*.png
+*.jpg
+/output/
+/profile/
+*.local.toml
+private-terms.txt
+!src/bgtax/data/*.csv
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+/build/
+/dist/
+review.json
+profile.toml

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bgtax"
+version = "0.1.0"
+description = "Local app that prepares the Bulgarian annual personal tax return from statements"
+requires-python = ">=3.11"
+dependencies = ["pdfplumber>=0.11", "openpyxl>=3.1"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+pictures = ["rapidocr-onnxruntime>=1.2"]   # reads Amundi pages saved as pictures
+
+[project.scripts]
+bgtax = "bgtax.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bgtax = ["rules/*.toml", "data/*.csv"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", ".", "tests"]
+testpaths = ["tests"]
