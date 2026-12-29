@@ -57,7 +57,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/p2p.py` | iuvo, Mintos, Bondora, Robocash, Revolut Flexible Cash | `test_readers.py`, `test_statements.py` |
 | `readers/loans.py` | Lendermarket, PeerBerry, Crowdestor | `test_loans.py`, `test_statements.py` |
 | `readers/revolut.py` | Revolut Securities | `test_revolut.py`, `test_statements.py` |
-| `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_statements.py` |
+| `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_pictures.py`, `test_statements.py` |
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
 | `history.py` | what was already owned when the year began, from earlier years | `test_history.py` |

@@ -13,7 +13,7 @@ dependencies = ["pdfplumber>=0.11", "openpyxl>=3.1"]
 [project.optional-dependencies]
 dev = ["pytest", "hypothesis>=6.100"]
 mistakes = ["mutmut>=3.10,<4"]                       # for tools/break_calculation.py
-pictures = ["rapidocr-onnxruntime>=1.2"]   # reads Amundi pages saved as pictures
+pictures = ["rapidocr>=3.10,<3.11", "onnxruntime>=1.20"]   # reads Amundi pages saved as pictures
 
 [project.scripts]
 bgtax = "bgtax.cli:main"

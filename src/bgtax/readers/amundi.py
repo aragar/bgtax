@@ -22,6 +22,7 @@ def _number(text):
 def _tidy(text):
     """Undo the usual slips of text recognition: lost spaces, the euro sign, and 0 for O."""
     text = re.sub(r"^.*SUBSCRIPTION ?FOR ?CAPITAL ?INCREASE.*$", "SUBSCRIPTION FOR CAPITAL INCREASE", text, flags=re.M)
+    text = re.sub(r"^Launched ?on ?the ?([A-Z][a-z]+) ?(\d{1,2}), ?(\d{4})", r"Launched on the \1 \2, \3", text, flags=re.M)
     text = re.sub(r"^(SUBSCRIPTION.*\n)\+? ?(\d[\d ,.]*[.,]\d\d)(?!\d)\D*$", r"\1+ \2 €", text, flags=re.M)
     text = re.sub(r"^\+ ?(\d[\d ,.]*[.,]\d\d)(?!\d)\D*$", r"+ \1 €", text, flags=re.M)
     text = re.sub(r"^\+ ?(\d[\d ,.]*[.,]\d{4})$", r"+ \1", text, flags=re.M)
