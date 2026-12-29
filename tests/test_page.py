@@ -52,7 +52,7 @@ def test_every_statement_is_recognised(session):
     assert [f["type"] for f in session.files.values()] == ["ibkr-trades", "ibkr-activity", "iuvo", "bondora", None]
     assert recognise.kind(IUVO + "\ngenerated on iuvo\n" + BONDORA) is None      # two at once is not a guess
     assert recognise.kind("Mintos Marketplace\n" + MINTOS) == "mintos"
-    assert "can't be opened" in session.add("x.pdf", b"not a pdf")["why"]
+    assert "can't be opened" in session.add("x.pdf", b"%PDF-1.4 cut short")["why"] and "Not a PDF" in session.add("x.pdf", b"not a pdf")["why"]
 
 
 def test_same_draft_as_the_installed_app(session, tmp_path):
@@ -137,7 +137,7 @@ def test_from_ticks_to_download(tab, session, tmp_path):
     assert fits(tab)
     tab.get_by_role("button", name="Next: your files").click()
     assert tab.get_by_text("Missing", exact=True).count() == 2
-    tab.locator("#pdfs").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in FILES.items()])
+    tab.locator("#statements").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in FILES.items()])
     tab.get_by_text("Not a statement the app knows").wait_for(timeout=90000)
     tab.locator("#wait").wait_for(state="hidden", timeout=60000)
     assert tab.get_by_text("Missing", exact=True).count() == 0 and tab.get_by_text("Added", exact=True).count() == 4

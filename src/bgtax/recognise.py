@@ -2,8 +2,9 @@
 import re
 
 SIGNS = {
+    "ibkr-csv": r"^\ufeff?Statement,Header,Field Name[\s\S]*Statement,Data,Title,\"?Activity (?:Statement|Summary)",
     "ibkr-trades": r"Trade Confirmation Report",
-    "ibkr-activity": r"Activity Statement[\s\S]*Interactive Brokers|Interactive Brokers[\s\S]*Activity Statement",
+    "ibkr-activity": r"^(?!\ufeff?Statement,Header)[\s\S]*?(?:Activity Statement[\s\S]*Interactive Brokers|Interactive Brokers[\s\S]*Activity Statement)",
     "iuvo": r"generated on iuvo",
     "mintos": r"Mintos Marketplace[\s\S]*Reporting year|Reporting year[\s\S]*Mintos Marketplace",
     "bondora": r"Go & Grow[\s\S]*Bonus income received on Bondora",

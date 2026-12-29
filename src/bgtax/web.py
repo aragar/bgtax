@@ -23,7 +23,8 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
     "bondora": ("Bondora Go & Grow", {"bondora": "Yearly tax report"}, True),
     "robocash": ("Robocash", {"robocash": "Yearly tax report"}, True),
 }
-ADD = {"missing purchase": ("extra", "Add purchases"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
+CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",))}      # what it replaces, and what is then optional
+ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 ANSWERS = "Отговори {}.json"
@@ -68,7 +69,7 @@ from .model import Question  # noqa: E402
 
 
 def about(year):
-    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "form": load_rules(year)["form"]}
+    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "csv": {k: {"what": w, "replaces": r, "optional": o} for k, (w, r, o) in CSV.items()}, "form": load_rules(year)["form"]}
 
 
 def _amount(value, what):
@@ -98,6 +99,15 @@ class Session:
         self._path(name).write_bytes(data)
         self.texts = {k: v for k, v in self.texts.items() if k[0] != name}
         found = {"id": hashlib.sha256(data).hexdigest(), "type": None, "why": ""}
+        if b"%PDF" not in data[:1024]:               # a phone can rename or relabel a file, so only what is in it counts
+            try:
+                found["type"] = recognise.kind(data[:5000].decode("utf-8-sig", "ignore"))
+                data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                found["type"] = None
+            if found["type"] != "ibkr-csv":
+                return found | {"type": None, "why": "Not a PDF, and not an Interactive Brokers Activity Statement as a CSV"}
+            return found
         try:
             with pdfplumber.open(self._path(name)) as pdf:
                 text = pdf.pages[0].extract_text() or "" if pdf.pages else ""
@@ -129,7 +139,7 @@ class Session:
         profile = {"year": int(s["year"]), "documents": [{"type": f["type"], "file": n} for n, f in files.items() if f["type"]]}
         types = [d["type"] for d in profile["documents"]]
         for name, needs, once in USES.values():
-            for t in needs:
+            for t in [*needs, *(c for c, (_, replaced, _) in CSV.items() if set(replaced) & set(needs))]:
                 if once and types.count(t) > 1:
                     raise ValueError(f"There are {types.count(t)} {name} files. Each covers the whole year, so keep only one")
         if "salary" not in used:
@@ -162,7 +172,7 @@ class Session:
         ask = lambda *a: case.records.questions.append(Question(*a))
         for key in s["used"]:
             for t, what in USES.get(key, ("", {}, False))[1].items():
-                if t not in types:
+                if t not in types and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
                     ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.")
         if "other" in s["used"] and not s["income"]:
             ask("other", "You used something the app can't read. Add its income by hand.")

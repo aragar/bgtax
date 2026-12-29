@@ -17,10 +17,10 @@ from . import compare, phone, report, screen, workbooks
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
-from .readers import amundi, ibkr, loans, p2p, revolut
+from .readers import amundi, ibkr, ibkr_csv, loans, p2p, revolut
 from .readers.pdf import UnreadableStatement, text_of
 
-READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
+READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
            "revolut-securities": revolut.statement, "amundi": amundi.transactions}
@@ -37,12 +37,14 @@ def load(folder, profile_path):
 
 def text_for(path, kind, pictures):
     """The text of a statement, the way the reader of this type needs it."""
+    if kind == "ibkr-csv":
+        return path.read_text("utf-8-sig")
     return text_of(path, pictures, recognise=kind == "amundi", rows=ibkr.cash_rows if kind == "ibkr-activity" else None)
 
 
 def read(folder, profile, base, text_for=text_for):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
-    rules, records, documents = load_rules(profile["year"]), Records(), []
+    rules, records, documents, parts = load_rules(profile["year"]), Records(), [], []
     for doc in profile.get("documents", []):
         if doc["type"] not in READERS:
             raise ValueError(f"Unknown document type {doc['type']}. Known types: {', '.join(READERS)}")
@@ -64,6 +66,9 @@ def read(folder, profile, base, text_for=text_for):
         elif found.income:
             label = found.income[0].currency
         documents.append((doc["type"], path, label))
+        parts.append((doc["type"], found))
+    ibkr_csv.combine(parts)
+    for _, found in parts:
         records.add(found)
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it from your employer's certificate ([employment] in profile.toml)."))

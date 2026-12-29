@@ -21,6 +21,8 @@ GROUPS = {   # question topic: (title, what to do)
     "missing purchase": ("Missing purchases", "Until you add them, their cost counts as zero."),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market."),
+    "market report": ("Trade Confirmation Report", "It can lower the tax."),
+    "transfer": ("Shares moved between accounts", "Moving them is not a sale."),
     "corporate action": ("Splits and spin-offs", "Enter the new purchases by hand."),
     "not_recognised": ("Files not recognised", "Nothing from them is in the draft."),
     "employment": ("Salary", "Copy it from your employer's certificate."),

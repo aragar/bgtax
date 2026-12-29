@@ -68,7 +68,7 @@ def build(out, pyodide=None):
     years = sorted((int(p.stem) for p in (ROOT / "src/bgtax/rules").glob("*.toml")), reverse=True)
     inside = lambda value: json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
     js = web_files["app.js"]
-    for mark, value in (("/*years*/[2026]", years), ("/*uses*/{}", web.about(years[0])["uses"]), ('/*pyodide*/"pyodide/"', pyodide or "pyodide/"), ('/*runtime*/""', "runtime.json" if pyodide else ""), ('/*worker*/""', web_files["worker.js"])):
+    for mark, value in (("/*years*/[2026]", years), ("/*uses*/{}", web.about(years[0])["uses"]), ("/*csv*/{}", web.about(years[0])["csv"]), ('/*pyodide*/"pyodide/"', pyodide or "pyodide/"), ('/*runtime*/""', "runtime.json" if pyodide else ""), ('/*worker*/""', web_files["worker.js"])):
         assert js.count(mark) == 1, mark
         js = js.replace(mark, inside(value))
     page = web_files["index.html"]

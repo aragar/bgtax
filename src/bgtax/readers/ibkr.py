@@ -262,17 +262,45 @@ def _accrued(text, cur, names, source):
 def activity(text, year, source):
     """Dividends, interest and holdings. Any other cash line becomes a question."""
     _whole_year(text, year, "Activity Statement")
-    names, cash, r = _instruments(text), _cash_report(text), Records()
-    r.names = {symbol: i[1] for symbol, i in names.items() if i[1]}
+    names, changes, positions = _instruments(text), [], []
+    part = text.split("\nCorporate Actions", 1)
+    if len(part) == 2:
+        currency = None
+        for line in part[1].split("\nWithholding Tax", 1)[0].splitlines():
+            line = line.strip()
+            if CURRENCY.match(line):
+                currency = line
+            changes.append((currency, line))
+    part = text.split("\nOpen Positions\n", 1)
+    if len(part) == 2:
+        kind = currency = None
+        for line in part[1].split("\nForex Balances", 1)[0].splitlines():
+            line = line.strip()
+            if line in KINDS:
+                kind = line
+            elif CURRENCY.match(line):
+                currency = line
+            elif kind == "Stocks" and (m := re.match(rf"^(\S+) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
+                positions.append((m[1], number(m[2]), currency))
 
-    for cur, lines in cash.items():
+    def paid(cur, lines):
         read, unread = _paid(text, cur, names, source, lines)
-        if not read and not unread:
-            read = _accrued(text, cur, names, source)
+        return (read, unread) if read or unread else (_accrued(text, cur, names, source), [])
+
+    return assemble(names, _cash_report(text), paid, CASH in text, changes, positions, text, source)
+
+
+def assemble(names, cash, paid, rows_known, changes, positions, text, source):
+    """The records of an Activity Statement, whether it came as a PDF or a CSV.
+    cash: currency -> {line: amount}. paid(currency, lines): dividends and unread rows. changes: (currency, printed row)."""
+    r = Records()
+    r.names = {symbol: i[1] for symbol, i in names.items() if i[1]}
+    for cur, lines in cash.items():
+        read, unread = paid(cur, lines)
         for day, what, amount in unread:
             r.questions.append(Question("dividend row", f"This dividend row could not be read, so it is not in the draft: {day}, {what}, {amount} {cur}.", source))
         for d in read:
-            if not d.isin and CASH in text:
+            if not d.isin and rows_known:
                 r.questions.append(Question("isin", f"The ISIN of {d.symbol} is not in the statement. Add it by hand ([isins] in profile.toml), because "
                                             "the country of the dividend depends on it.", source))
         r.dividends += read
@@ -297,49 +325,35 @@ def activity(text, year, source):
             elif amount > 0:
                 r.questions.append(Question("other income", f"The cash report shows {label}: {amount} {cur}. "
                                             "A bonus or referral payment is usually income under code 606.", source))
-    part = text.split("\nCorporate Actions", 1)
-    if len(part) == 2:
-        currency, changes = None, []
-        for n, line in enumerate(part[1].split("\nWithholding Tax", 1)[0].splitlines()):
-            line = line.strip()
-            if CURRENCY.match(line):
-                currency = line
-            m = re.match(r"^\d{4}-\d\d-\d\d (\d{4}-\d\d-\d\d), [\d:]+ (.+)$", line)
-            if not m:
-                continue
-            gone = re.match(rf"^(\S*?) ?\(({ISIN})\) .*?Delisted ?\((\S+?),.*\) (-{NUM[2:]}) ({NUM}) {NUM} {NUM}", m.group(2), re.I)
-            if gone and not number(gone.group(5)):
-                symbol, isin, day = gone.group(1) or gone.group(3), gone.group(2), date.fromisoformat(m.group(1))
-                r.trades.append(Trade("Interactive Brokers", symbol, "stock", day, day, "", number(gone.group(4)), number("0"),
-                                      currency, source, isin, 10**6 + n, sec_type="COMMON", delisted=True))
-                r.questions.append(Question("delisted", f"{symbol}: {-number(gone.group(4))} shares were removed on {day} without a payment. "
-                                            "Are you still in the company's share register on 31 December? If yes, add them to "
-                                            "Appendix 8, part I.", source))
-                continue
-            changes.append((date.fromisoformat(m.group(1)), m.group(2)))
-        splits, changes = _splits(changes, source)
-        for s, after in splits:
-            r.splits.append(s)
-            r.questions.append(Question("split", f"{s.new[1]}: {s.new_for} for {s.old_for} split on {s.day}. {s.before.normalize():f} shares became "
-                                        f"{after.normalize():f}. The price you paid carries over. Check the number of shares."
-                                        + (" A fraction of a share was left over. Cash paid for it is a sale that is not in the draft yet, and its part of the price is left out."
-                                           if after != s.before * s.new_for / s.old_for else ""), source))
-        for day, what in changes:
-            r.questions.append(Question("corporate action", f"{day}: {what}. Splits and spin-offs change the "
-                                        "purchase price, so enter the new purchases by hand.", source))
+    rows = []
+    for n, (currency, line) in enumerate(changes):
+        m = re.match(r"^\d{4}-\d\d-\d\d (\d{4}-\d\d-\d\d), [\d:]+ (.+)$", line)
+        if not m:
+            continue
+        gone = re.match(rf"^(\S*?) ?\(({ISIN})\) .*?Delisted ?\((\S+?),.*\) (-{NUM[2:]}) ({NUM}) {NUM} {NUM}", m.group(2), re.I)
+        if gone and not number(gone.group(5)):
+            symbol, isin, day = gone.group(1) or gone.group(3), gone.group(2), date.fromisoformat(m.group(1))
+            r.trades.append(Trade("Interactive Brokers", symbol, "stock", day, day, "", number(gone.group(4)), number("0"),
+                                  currency, source, isin, 10**6 + n, sec_type="COMMON", delisted=True))
+            r.questions.append(Question("delisted", f"{symbol}: {-number(gone.group(4))} shares were removed on {day} without a payment. "
+                                        "Are you still in the company's share register on 31 December? If yes, add them to "
+                                        "Appendix 8, part I.", source))
+            continue
+        rows.append((date.fromisoformat(m.group(1)), m.group(2)))
+    splits, rows = _splits(rows, source)
+    for s, after in splits:
+        r.splits.append(s)
+        r.questions.append(Question("split", f"{s.new[1]}: {s.new_for} for {s.old_for} split on {s.day}. {s.before.normalize():f} shares became "
+                                    f"{after.normalize():f}. The price you paid carries over. Check the number of shares."
+                                    + (" A fraction of a share was left over. Cash paid for it is a sale that is not in the draft yet, and its part of the price is left out."
+                                       if after != s.before * s.new_for / s.old_for else ""), source))
+    for day, what in rows:
+        r.questions.append(Question("corporate action", f"{day}: {what}. Splits and spin-offs change the "
+                                    "purchase price, so enter the new purchases by hand.", source))
     for line in sorted(set(re.findall(r"^.*\bTax Withheld\b.*Trade Proceeds.*$", text, re.M | re.I))):
         r.questions.append(Question("foreign tax", f"Tax was withheld from a sale: {line.strip()}. It is not credited in the draft. Check if "
                                     "Appendix 9 or the tax treaty allows a credit.", source))
-    part = text.split("\nOpen Positions\n", 1)
-    if len(part) == 2:
-        kind = currency = None
-        for line in part[1].split("\nForex Balances", 1)[0].splitlines():
-            line = line.strip()
-            if line in KINDS:
-                kind = line
-            elif CURRENCY.match(line):
-                currency = line
-            elif kind == "Stocks" and (m := re.match(rf"^(\S+) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
-                isin, name, sec_type = names.get(m.group(1), ("", m.group(1), ""))
-                r.holdings.append(Holding(m.group(1), isin, name, number(m.group(2)), currency, source, sec_type in ("ETF", "FUND")))
+    for symbol, quantity, currency in positions:
+        isin, name, sec_type = names.get(symbol, ("", symbol, ""))
+        r.holdings.append(Holding(symbol, isin, name, quantity, currency, source, sec_type in ("ETF", "FUND")))
     return r

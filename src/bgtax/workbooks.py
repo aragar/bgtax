@@ -12,7 +12,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
-NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_8141", "iuvo": "P2P_iuvo_{cur}_603_508_606",
+NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_8141", "ibkr-csv": "IBKR_EN_EUR_508_8141", "iuvo": "P2P_iuvo_{cur}_603_508_606",
          "mintos": "P2P_mintos_EUR", "bondora": "P2P_bondora_EUR", "robocash": "P2P_robocash_EUR_603", "lendermarket": "P2P_lendermarket_EUR_603_606",
          "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603",
          "amundi": "Amundi_EN_8.1{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_603",
@@ -261,7 +261,7 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
         raise FileExistsError(f"{folder} already has {', '.join(there)}. Use --replace to write them again.")
     folder.mkdir(parents=True, exist_ok=True)
     for kind, path, label in documents:
-        name = NAMES[kind].format(cur=label or "EUR", label=label, year=year) + path.suffix.lower()
+        name = NAMES[kind].format(cur=label or "EUR", label=label, year=year) + (".csv" if kind == "ibkr-csv" else path.suffix.lower())
         target = folder / (path.name if kind == "amundi" and label is None else name)
         if not target.exists():          # an original document is never overwritten
             shutil.copy2(path, target)

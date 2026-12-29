@@ -1,7 +1,7 @@
 {
 const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const YEARS = /*years*/[2026], USES = /*uses*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
+const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {used: "What you used", files: "Your files", extra: "Anything else", result: "Your tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], income: [], isins: [], review: {}};
 let view = "used", stale = true, busy = false, changed = false;
@@ -67,13 +67,18 @@ $("answers").onchange = async (ev) => {
 };
 
 // ---- step 2
-const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what]) => ({type, what, name: u.name})));
-const owner = (type) => Object.keys(USES).find(k => type in USES[k].files);
+const has = (type) => Object.values(S.files).some(f => f.type === type);
+const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what]) => ({type, what, name: u.name}))).map(n => {
+  const [csv, c] = Object.entries(CSV).find(([k, c]) => has(k) && [...c.replaces, ...c.optional].includes(n.type)) ?? [];
+  if (!c) return n;
+  return c.replaces.includes(n.type) && !has(n.type) ? {...n, type: csv, what: c.what} : {...n, optional: c.optional.includes(n.type)};
+});
+const owner = (type) => Object.keys(USES).find(k => type in USES[k].files || CSV[type]?.replaces.some(t => t in USES[k].files));
 const removeButton = (name) => { const b = make("button", {type: "button", textContent: "Remove", ariaLabel: "Remove " + name}); b.dataset.remove = name; return b; };
 const drawFiles = () => {
   const files = Object.entries(S.files), out = needs().map(n => {
     const mine = files.filter(([, f]) => f.type === n.type);
-    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), make("br"), n.what), make("span", {className: "tag" + (mine.length ? "" : " no"), textContent: mine.length ? "Added" : "Missing"}),
+    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), make("br"), n.what + (n.optional && !mine.length ? ". Shows where each sale was made, which can lower the tax" : "")), make("span", {className: "tag" + (mine.length ? "" : " no"), textContent: mine.length ? "Added" : n.optional ? "Worth adding" : "Missing"}),
       ...mine.map(([name]) => make("div", {style: "flex-basis:100%"}, make("small", {textContent: name + " "}), removeButton(name))),
       ...(mine.length > 1 && n.type !== "amundi" ? [make("small", {textContent: "More than one file. Keep only those that don't repeat the same account and period."})] : []));
   });
@@ -87,11 +92,11 @@ const drawFiles = () => {
   $("needed").replaceChildren(...out);
 };
 const add = (list) => run(async () => {
-  const pdfs = [...list].filter(f => /\.pdf$/i.test(f.name)), other = list.length - pdfs.length;
-  for (const [i, f] of pdfs.entries()) {
-    progress(`Reading ${f.name}`, i / pdfs.length);
+  const files = [...list];                  // any file is accepted: a phone may hide or rename types, so the app looks inside
+  for (const [i, f] of files.entries()) {
+    progress(`Reading ${f.name}`, i / files.length);
     let name = f.name;
-    for (let n = 2; name in S.files; n++) name = f.name.replace(/\.pdf$/i, ` (${n}).pdf`);
+    for (let n = 2; name in S.files; n++) name = f.name.replace(/(\.[^.]*)?$/, (end) => ` (${n})${end}`);
     const bytes = new Uint8Array(await f.arrayBuffer()), r = await ask("add", [name, bytes], [bytes.buffer]);
     if (r.error) { problem(r.error); continue; }
     if (Object.values(S.files).some(x => x.id === r.ok.id)) { await ask("remove", [name]); continue; }      // the same file twice
@@ -101,9 +106,8 @@ const add = (list) => run(async () => {
     if (r.ok.type) { const p = await ask("prepare", [name, r.ok.type]); if (p.error) { S.files[name] = {...r.ok, type: null, why: p.error}; } }
     draw();
   }
-  if (other) problem(`${other === 1 ? "One file is" : other + " files are"} not a PDF, so nothing was read from there.`);
 });
-$("pdfs").onchange = (ev) => { const list = [...ev.target.files]; ev.target.value = ""; add(list); };
+$("statements").onchange = (ev) => { const list = [...ev.target.files]; ev.target.value = ""; add(list); };
 for (const [name, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) $("drop").addEventListener(name, (ev) => { ev.preventDefault(); $("drop").classList.toggle("over", over); if (name === "drop") add(ev.dataTransfer.files); });
 $("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { delete S.files[name]; ask("remove", [name]); touched(); draw(); } });
 $("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.kind; if (name && ev.target.value) { S.files[name] = {...S.files[name], type: ev.target.value}; const k = owner(ev.target.value); if (!S.used.includes(k)) S.used.push(k); touched(); draw(); } });

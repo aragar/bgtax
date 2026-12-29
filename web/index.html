@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!--policy-->
 <title>bgtax: Bulgarian tax return</title>
-<meta name="claude:search" content="A tool that prepares a draft of the Bulgarian annual personal tax return from broker and platform statements. A person ticks what they used, adds the PDF files, settles the questions and downloads the draft. Everything is worked out in the browser.">
+<meta name="claude:search" content="A tool that prepares a draft of the Bulgarian annual personal tax return from broker and platform statements. A person ticks what they used, adds the statements, settles the questions and downloads the draft. Everything is worked out in the browser.">
 <style>/*css*/</style>
 </head>
 <body>
@@ -23,13 +23,13 @@
     <div class="next"><button type="button" class="go" data-step="files">Next: your files</button></div>
     <details class="group"><summary><h3>Continue from an earlier draft</h3></summary>
       <p class="soft">Open the folder you downloaded and pick the file "Отговори". Then add your statements again.</p>
-      <label class="file">Pick the file<input type="file" id="answers" accept=".json"></label></details>
+      <label class="file">Pick the file<input type="file" id="answers"></label></details>
   </section>
 
   <section data-view="files" hidden>
     <h2>Add your files</h2>
-    <label class="drop" id="drop"><input type="file" id="pdfs" accept="application/pdf,.pdf" multiple><b>Choose files</b><span>or drop them here, all at once</span></label>
-    <p class="soft">PDF statements in English, for 1 January to 31 December <span class="y"></span>.</p>
+    <label class="drop" id="drop"><input type="file" id="statements" multiple><b>Choose files</b><span>or drop them here, all at once</span></label>
+    <p class="soft">Statements in English, for 1 January to 31 December <span class="y"></span>. PDF files, or a CSV for the Interactive Brokers Activity Statement.</p>
     <div id="needed"></div>
     <div class="next"><button type="button" data-step="used">Back</button><button type="button" class="go" data-step="extra">Next: anything else</button></div>
   </section>
