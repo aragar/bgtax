@@ -50,7 +50,7 @@ file = "trades.pdf"
 [[market_segments]]                  # the only segment of that market in ESMA's register for this ISIN
 isin = "DE000TEST001"
 venue = "IBIS"
-segment = "XETA"
+segment = "XETA"                     # a segment of another market is refused
 
 [[manual_income]]
 platform = "Example"

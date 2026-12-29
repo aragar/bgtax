@@ -66,6 +66,26 @@ def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):
     assert one == "TST,,2020-01-02,800,8000.00,EUR,9500.0000,EUR,s" and two.startswith("TST,,2021-01-04,2400,30000.00,EUR,28500.0000")
 
 
+def test_a_sale_offers_only_the_segments_of_its_own_market(tmp_path):
+    (tmp_path / "profile.toml").write_text('year = 2026\nemployment = {}\n[[market_segments]]\nisin = "DE000TEST001"\nvenue = "AEB"\nsegment = "XETA"\n')
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    day = date(2026, 5, 4)
+    case.records.lots.append(Lot("TST", date(2020, 1, 2), D(4), D(40), "EUR", "s"))
+    case.records.trades += [Trade("Interactive Brokers", "TST", "stock", day, day, venue, D(-1), D(50), "EUR", "s", "DE000TEST001", n, sec_type="COMMON")
+                            for n, venue in enumerate(("AEB", "GETTEX", "SBF", "EUDARK"))]
+    offered = lambda: re.findall(r"<b>TST</b> (\w+), ([^<]+?) <small>.*?<option value=''>Not confirmed</option>(.*?)</select>", screen.page(case, case.draft(), tmp_path / "out"))
+    rows = {venue: (treated, re.findall(r"value=(\w+)( selected)?>", options)) for venue, treated, options in offered()}
+    assert rows == {"AEB": ("taxed until confirmed", [("XAMS", "")]), "GETTEX": ("taxed until confirmed", [("MUNC", ""), ("MUND", "")])}
+    pick = lambda venue, value: screen.apply(case, tmp_path / "out", {"action": ["segment"], "isin": ["DE000TEST001"], "venue": [venue], "value": [value]})
+    for venue, value in (("AEB", "XETA"), ("GETTEX", "MUNA"), ("SBF", "XETA"), ("EUDARK", "XAMS"), ("", "XETA"), ("AEB", "NOPE")):
+        with pytest.raises(ValueError):
+            pick(venue, value)
+    assert not case.saved.exists() and not case.review["segments"]
+    for venue, value, treated in (("AEB", "XAMS", "tax-free"), ("GETTEX", "MUND", "taxed"), ("GETTEX", "", "taxed until confirmed")):
+        pick(venue, value)
+        assert next(t for v, t, _ in offered() if v == venue) == treated
+
+
 def test_last_years_file_replaces_older_documents(tmp_path, monkeypatch):
     """The units subscribed in earlier years are in the file, and the documents of those years may still be in the profile."""
     lots = [Lot("AMUNDI", date(y, 6, 15), D(5), D(50), "EUR", f"a.pdf, O-{y}") for y in (2024, 2026)]

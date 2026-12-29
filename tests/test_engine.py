@@ -6,7 +6,7 @@ from decimal import Decimal as D
 import pytest
 
 from bgtax import report
-from bgtax.engine import Engine, load_rules
+from bgtax.engine import Engine, _table, load_rules, segments
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade, Split
 from bgtax.rates import MissingRate, Rates
 
@@ -60,6 +60,25 @@ def test_unconfirmed_market_is_taxable_and_shown_both_ways():
 def test_confirmed_segment_decides(segment, status):
     r = run({("DE000TEST001", "IBIS"): segment}, trades=[sale(-1, 100)], lots=[lot(1, 40)])
     assert r.sales[0].status == status
+
+
+@pytest.mark.parametrize("venue,segment,status,reason", [
+    ("AEB", "XAMS", "exempt", "XAMS"), ("AEB", "XETA", "doubtful", "XETA is not a segment of Euronext Amsterdam. The app knows XAMS"),
+    ("GETTEX", "MUNC", "exempt", "MUNC"), ("GETTEX", "MUNA", "doubtful", "The app knows MUNC, MUND"), ("GETTEX", "XETA", "doubtful", "MUNC, MUND"),
+    ("IBIS2", "XETU", "exempt", "XETU"), ("IBIS", "MUNC", "doubtful", "XETA, XETU, XETB"), ("SBF", "XETA", "doubtful", "The app knows no segment of it"),
+    ("EUDARK", "XETA", "doubtful", "The app knows no segment of it"), ("EUIBSILP", "XETA", "taxable", "systematic internaliser")])
+def test_a_segment_counts_only_for_its_own_market(venue, segment, status, reason):
+    r = run({("DE000TEST001", venue): segment}, trades=[sale(-1, 50, venue)], lots=[lot(1, 10)])
+    assert r.sales[0].status == status and reason in r.sales[0].reason
+    assert r.totals["taxable_sales"] == (0 if status == "exempt" else 36)
+    if status == "doubtful":
+        assert ("Search the ISIN" in next(q.text for q in r.questions if q.topic == "market")) == bool(segments(venue))
+
+
+def test_every_segment_is_in_the_register_table_and_every_market_is_there_once():
+    known, venues = {m["mic"] for m in _table("mics.csv")}, _table("venues.csv")
+    assert {s for v in venues for s in segments(v["code"])} <= known
+    assert len({v["code"] for v in venues}) == len(venues) and not any(segments(v["code"]) for v in venues if v["status"] != "mixed")
 
 
 @pytest.mark.parametrize("change,status", [(dict(kind="option"), "taxable"), (dict(sec_type="ETC"), "doubtful"),

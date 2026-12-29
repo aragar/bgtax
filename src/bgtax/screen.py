@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
 from . import report
-from .engine import _table as data
+from .engine import _table as data, segments
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}
@@ -83,15 +83,15 @@ def _choices(case, result):
 
 
 def _markets(case, result):
-    """A segment for every sale on a market that has more than one."""
-    mixed = {v["code"] for v in data("venues.csv") if v["status"] == "mixed"}
-    sales = {(s.isin, s.venue): s for s in result.sales if s.isin and s.venue in mixed and s.kind == "stock"}
+    """A segment for every sale on a market with segments that the app knows."""
+    names = {m["mic"]: m["name"] for m in data("mics.csv")}
+    sales = {(s.isin, s.venue): s for s in result.sales if s.isin and segments(s.venue) and s.kind == "stock"}
     chosen = {(v["isin"], v["venue"]): v["segment"] for v in case.profile.get("market_segments", [])}
     chosen |= {tuple(k.split("|")): v for k, v in case.review["segments"].items()}
     rows = []
     for (isin, venue), s in sorted(sales.items()):
         options = "<option value=''>Not confirmed</option>" + "".join(
-            f"<option value={m['mic']}{' selected' if chosen.get((isin, venue)) == m['mic'] else ''}>{m['mic']}: {e(m['name'])}</option>" for m in data("mics.csv"))
+            f"<option value={mic}{' selected' if chosen.get((isin, venue)) == mic else ''}>{mic}: {e(names[mic])}</option>" for mic in segments(venue))
         treated = {"exempt": "tax-free", "taxable": "taxed"}.get(s.status, "taxed until confirmed")
         rows.append(f"<div class=q><b>{e(s.symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}</small>" +
                     _form("segment", {"isin": isin, "venue": venue}, f"<select name=value aria-label='Segment'>{options}</select>", "Use") + "</div>")
@@ -133,7 +133,7 @@ def apply(case, out, form):
         review["settled"].pop(get("id"), None)
     elif action == "choice" and get("value") in case.rules["choices"].get(get("name"), {}).get("options", {}):
         review["choices"][get("name")] = get("value")
-    elif action == "segment" and get("value") in {"", *(m["mic"] for m in data("mics.csv"))}:
+    elif action == "segment" and get("value") in ["", *segments(get("venue"))]:
         review["segments"][f"{get('isin')}|{get('venue')}"] = get("value")
     else:
         raise ValueError("That change was not understood")
