@@ -87,7 +87,7 @@ It needs the [GitHub command line tool](https://cli.github.com), signed in. It s
 - No priority, `needs-triage`, `needs-owner`, `on-hold` or `private-data`: leave it alone. The tool leaves these out.
 - `tax`: it changes the tax, so the rules for tax changes below apply.
 
-If your user wants something that has no issue, let them open one first and wait for the maintainer's answer.
+If your user wants something that has no issue, let them open one first and wait for the maintainer's answer. [CONTRIBUTING.md](CONTRIBUTING.md) says what happens to it, and to a pull request.
 
 ## Branch, commit, pull request
 

@@ -80,4 +80,4 @@ The app also saves `Покупки за <next year>.csv`: the shares you still o
 
 ## Work on it
 
-[AGENTS.md](AGENTS.md) says how to set the code up, test it and change it, for people and for AI coding agents.
+[AGENTS.md](AGENTS.md) says how to set the code up, test it and change it, for people and for AI coding agents. [CONTRIBUTING.md](CONTRIBUTING.md) says how to report a problem or send a change, and what happens to it.
