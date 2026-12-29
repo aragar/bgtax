@@ -4,7 +4,7 @@ Thank you for looking. You can help without writing code: a statement the app ca
 
 ## Never post real data
 
-Everything here is public, and GitHub keeps old versions. Don't post a statement, a tax return, a screenshot of one, or real amounts, dates, account numbers and names. Invent an example instead. Changing the names in a real one isn't enough.
+Everything here is public, and GitHub keeps old versions. Don't post a statement, a tax return, a screenshot of one, or real amounts, dates, account numbers and names. Invent an example instead. Changing the names in a real one isn't enough. If something slipped through, or you found a security problem, see [SECURITY.md](SECURITY.md).
 
 **To describe a statement the app can't read,** write its lines in the same order with the same labels, and make up every figure, date and security. For example:
 
