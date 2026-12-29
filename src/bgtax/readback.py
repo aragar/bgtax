@@ -7,6 +7,7 @@ import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from . import copies
 from .readers import ibkr, p2p, revolut
 from .readers.pdf import number
 
@@ -81,8 +82,7 @@ def period(kind, text):
 
 def account(kind, text):
     """The last characters of the account number, enough to tell two accounts apart."""
-    found = kind.startswith("ibkr") and re.search(r"^Account (U\S*\d)$", text, re.M)
-    return found[1][-3:] if found else ""
+    return copies.account(kind, text)[-3:] if kind.startswith("ibkr") else ""
 
 
 def _amounts(line):

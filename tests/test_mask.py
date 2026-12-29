@@ -84,6 +84,8 @@ def test_the_year_of_the_report_stays():
 def test_the_layout_stays():
     text = samples.text("iuvo/01-with-iuvosave")
     copy = mask.Mask(2026).text(text)
+    (hello, text), (masked, copy) = (t.split("\n", 1) for t in (text, copy))           # the first line has the name and the number of the account
+    assert "Example" in hello and "1234" in hello and not re.search("Example|Person|1234", masked)
     shape = lambda t: re.sub(r"\d", "9", t.replace("Bulgaria", "X" * 8))
     for old, new in zip(shape(text).splitlines(), re.sub(r"(?<=from )\w+", "X" * 8, shape(copy)).splitlines()):
         assert old == new

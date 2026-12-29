@@ -1,4 +1,5 @@
 Period 1 Jan 2026 - 31 Dec 2026
+Account Number 0a1b2c3d-000a-4b5c-a000-a00bb000a00c
 Value, EUR
 Total Earned Interest 1 234.00
 Closing Balance 12 000.50

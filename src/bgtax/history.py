@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
+from . import copies
 from .model import Lot, Question, Records, Split, Trade
 from .rates import MissingRate
 
@@ -69,12 +70,17 @@ def _file(source):
     return re.sub(r", O-\S+$", "", source)
 
 
-def _once(parts, row, day, questions):
-    """Purchases and sales that two documents show count once. `parts` are the rows of one document each."""
-    out, counted = [], Counter()
+def _once(parts, row, day, questions, accounts=None):
+    """Purchases and sales that two documents show count once. `parts` are the rows of one document each, `accounts` the number of its account, if it's known."""
+    accounts = accounts or [""] * len(parts)
+    order = sorted(range(len(parts)), key=lambda n: not accounts[n])            # one without a number can be a copy of any other
+    parts, accounts, out = [parts[n] for n in order], [accounts[n] for n in order], []
     for n, rows in enumerate(parts):
-        new = Counter(map(row, rows))
-        for other in parts[:n]:
+        new, before = Counter(map(row, rows)), Counter()
+        for m, other in enumerate(parts[:n]):
+            if copies.apart(accounts[m], accounts[n]):
+                continue
+            before |= Counter(map(row, other))
             if not Counter(map(row, other)) & new:
                 continue
             first, last = max(min(map(day, x)) for x in (rows, other)), min(max(map(day, x)) for x in (rows, other))
@@ -82,13 +88,11 @@ def _once(parts, row, day, questions):
             if inside(rows) != inside(other):
                 questions.append(Question(TOPIC, f"{_file(other[0].source)} and {_file(rows[0].source)} show some of the same purchases and sales, but not all of them. "
                                           "The same ones count once. Check that both documents are complete."))
-        before = counted.copy()
         for r in rows:
             if before[row(r)] > 0:
                 before[row(r)] -= 1
             else:
                 out.append(r)
-        counted |= new
     return out
 
 
@@ -263,11 +267,11 @@ def merge(records, parts, entered, listed, year, engine):
         for x in p.lots:
             lots[n, _file(x.source)].append(x)
     row = lambda t: (key(t), t.kind, t.traded, t.quantity, t.amount, t.currency)
-    old = [t for found in trades.values() for t in _once(list(found.values()), row, lambda t: t.traded, questions)]
+    account = lambda n, source: [records, *parts][n].accounts.get(source, "")
+    old = [t for found in trades.values() for t in _once(list(found.values()), row, lambda t: t.traded, questions, [account(*k) for k in found])]
     row = lambda x: (key(x), x.acquired, x.quantity, x.cost, x.currency, x.source[len(_file(x.source)):])
     lots = _once(list(lots.values()), row, lambda x: x.acquired, questions)
-    splits = {(s.day, s.old, s.new, s.before, s.after, n * (s.day >= new_year)): s for n, p in enumerate([records, *parts]) for s in p.splits if not n or s.day < new_year}
-    splits = [*records.splits, *(s for s in splits.values() if s not in records.splits)]
+    splits = copies.split([(account(n, s.source), s) for n, p in enumerate([records, *parts]) for s in p.splits if not n or s.day < new_year])
 
     on_file, shows, explained = [*lots, *old, *records.trades], defaultdict(list), set()
     for x in _bought(on_file):

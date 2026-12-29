@@ -129,6 +129,7 @@ class Records:
     names: dict = field(default_factory=dict)      # symbol -> company name
     oversold: list = field(default_factory=list)   # earlier sales of more than the documents show as bought, with only the missing part as the quantity
     covered: list = field(default_factory=list)    # (platform, year) for each year whose trades are on file
+    accounts: dict = field(default_factory=dict)   # file -> number of the account, if the statement prints it
     lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
 
     def add(self, other):

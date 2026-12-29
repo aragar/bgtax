@@ -61,6 +61,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
 | `history.py` | what was already owned when the year began, from earlier years | `test_history.py` |
+| `copies.py` | counts what two statements show once, and tells two accounts apart | `test_copies.py` |
 | `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_people.py`, `test_whole_return.py` |
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_rates.py`, `test_engine.py` |
 | `data/` | trading venues with their market segments, and exchange rates | `test_engine.py` |

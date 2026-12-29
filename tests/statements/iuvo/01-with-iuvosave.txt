@@ -1,3 +1,4 @@
+Dear Example Person (Investor ID 1234),
 Your income for the period 2026-01-01 - 2026-12-31, generated on iuvo marketplace is:
 Interest income 100.00 EUR
 Originators from Bulgaria 100.00 EUR

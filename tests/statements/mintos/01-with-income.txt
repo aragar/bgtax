@@ -1,4 +1,6 @@
 Reporting year: 2026
+Investor: Example Person
+Investor ID: 12345678
 Interest
 In the period from 01.01.2026 to 31.12.2026, the investor received the following interest:
 Interest received Currency Amount Withholding tax Amount after tax EUR

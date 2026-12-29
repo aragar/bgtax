@@ -55,6 +55,12 @@ taxable = "0"
 tax_withheld = "0"
 ```
 
+## Two statements of one platform
+
+Two files that show the same count once, and the draft says so. Two accounts both count: the app tells them apart by the account number in the statement. If there is none and the files show some of the same rows or only totals, the app counts both and asks.
+
+Two different statements of one account and year are refused, because one of them is out of date or doesn't cover the whole year.
+
 ## Shares bought in earlier years
 
 The tax on a sale depends on what you paid, also if that was years ago. If a purchase is missing, its cost counts as zero. The draft then says so next to the tax, with the number of shares and the years to look in. There are three ways to add older purchases:

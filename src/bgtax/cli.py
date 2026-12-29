@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from . import compare, example, history, phone, readback, report, screen, workbooks
+from . import compare, copies, example, history, phone, readback, report, screen, workbooks
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
@@ -74,6 +74,7 @@ def read(doc, path, year, source, text_for=text_for, mark=""):
         found.questions.append(Question("picture", f"Not read, because it is a picture: page {', '.join(map(str, pictures))}.{how}", source))
     if platform := SHARES.get(doc["type"]):
         found.covered.append((platform, year))
+    found.accounts[source] = copies.account(doc["type"], text)
     return found, text, pictures
 
 
@@ -159,7 +160,7 @@ def load(folder, profile_path):
 
 def open_case(folder, profile, base, text_for=text_for, mark=""):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
-    rules, records, documents, ends = load_rules(profile["year"]), Records(), [], []
+    rules, files, documents, ends = load_rules(profile["year"]), [], [], []
     mark = mark or ("preliminary" if running(profile["year"]) else "")
     for doc in profile.get("documents", []):
         path, label = folder / doc["file"], None
@@ -170,11 +171,12 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
         elif found.income:
             label = found.income[0].currency
         documents.append((doc["type"], path, label))
-        records.add(found)
+        files.append((doc["type"], doc["file"], text, found))
         if not mark and (short := readback.missing(doc["type"], text, profile["year"])):
-            records.questions.append(Question("missing days", f"{short} Download one that covers the whole year.", doc["file"]))
+            found.questions.append(Question("missing days", f"{short} Download one that covers the whole year.", doc["file"]))
         if mark == "preliminary" and doc["type"] in SHARES and (days := readback.period(doc["type"], text)):
             ends.append(days[1])
+    records = copies.once(files, profile["year"])
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
     saved, other = base / "review.json", base / "review preliminary.json"
@@ -193,11 +195,14 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     history.merge(records, parts, entered, max(reversed(lists), key=lambda x: x[0], default=None), profile["year"], case.engine)       # the newest list, yours before one from a folder
     amundi.finish(records)
     records.questions = [q for q in records.questions if q.topic != "isin" or any(not x.isin for x in [*records.trades, *records.dividends] if x.source == q.source)]
+    typed = []
     for m in profile.get("manual_income", []):
         if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):
             raise ValueError(f"manual_income, {m['platform']}: tax must be between 0 and the amount")
-        records.income.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date"),
+        typed.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date"),
                                      tax=Decimal(str(m.get("tax", 0))), taxed=Decimal(str(m["amount"])) if m.get("tax") else Decimal(0), country=m.get("country", "").upper()))
+    records.questions += copies.entered(typed, records)
+    records.income += typed
     for name in profile.get("compare", []):
         records.questions += compare.differences(base / name, records, profile["year"])
     return case
