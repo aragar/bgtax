@@ -13,8 +13,12 @@ from .readers import ibkr
 from .readers.pdf import UnreadableStatement
 
 MONTHS = ibkr.MONTHS
-# Without NOK, which is also the symbol of Nokia.
-CODES = "EUR USD GBP BGN PLN CHF SEK CZK DKK CAD AUD HKD JPY".split()
+# Without NOK and HKD, which are also symbols of shares. The others are hidden where the symbol of a share stands.
+CODES = "EUR USD GBP BGN PLN CHF SEK CZK DKK CAD AUD JPY".split()
+_CODE = rf"(?:{'|'.join(CODES)})"
+SYMBOL = re.compile(rf"(?<=^Total ){_CODE}(?= \((?:Bought|Sold)\))|(?<=\d\d:\d\d:\d\d ){_CODE}(?= [A-Z])|(?<=\d\d:\d\d:\d\d GMT ){_CODE}(?= [A-Z])|(?<=\d\d:\d\d:\d\d \d{{4}}-\d\d-\d\d ){_CODE}(?= [A-Z])"
+                    rf"|\b{_CODE}(?=\()|^(?!EUR){_CODE}(?=(?: -?[\d,]+(?:\.\d+)?){{4,}}|\s\d{{4}}-\d\d-\d\d)")
+HIDDEN = "\ue000"                             # no statement has it, because `text` takes such signs out
 UNIT = rf"(?:€|US\$|\$|£|(?:{'|'.join(CODES)})\b)"
 
 # Headings and names of rows. They stay wherever they stand, because two words in this order are not a person or a place.
@@ -51,7 +55,8 @@ stocks subscription sum summary symbol tax taxable taxes the to total totals tra
 year""".split())
 
 DAY = rf"(?<![\d.,/-])(?:\d{{4}}-\d\d-\d\d|\d\d?(?P<sep>[./])\d\d?(?P=sep)\d{{4}}|(?:{'|'.join(MONTHS)}) \d\d?,? \d{{4}}|\d\d? (?:Sept|{'|'.join(MONTHS)}|{'|'.join(m[:3] for m in MONTHS)}) \d{{4}})(?![\d/-])"
-KEPT = re.compile("|".join([rf"(?<!\w)(?:{'|'.join(re.escape(p).replace(chr(92) + ' ', r'\s+') for p in sorted(PHRASES, key=len, reverse=True))})(?!\w)",
+_PHRASES = "|".join(re.escape(p).replace("\\ ", r"\s+") for p in sorted(PHRASES, key=len, reverse=True))
+KEPT = re.compile("|".join([rf"(?<!\w)(?:{_PHRASES})(?!\w)",
                             r"(?<=Annex No\.)\s?\d(?!\d)|(?<=Annex )No(?=\.)", rf"(?<!\w){UNIT}(?=\s?-?\d)|(?<=\d)\s?{UNIT}|(?<=\d )(?:Buy|Sell)(?= [€$£U]\S*\d)|(?<=:\d\d )GMT(?= )"]))
 # Words that stay only at their place in a row that has a date and a time.
 AT = re.compile(r"^.*\d{4}-\d\d-\d\d, \d\d:\d\d:\d\d (?:\d{4}-\d\d-\d\d )?\S+ (BUY|SELL) -?\d|^\d\d \w+ \d{4} \d\d:\d\d:\d\d GMT \S+ (Dividend) \S*\d|^(Dividends|Interest)\t[A-Z]{3}\t\d{4}-\d\d-\d\d\t")
@@ -135,7 +140,10 @@ class Mask:
         return PARTS.sub(new, text)
 
     def line(self, line):
-        line = re.sub(r"(?<!\S)(?:\d ){3,}\d(?!\S)", lambda m: re.sub(r"\d", lambda _: str(self.pick(10)), m[0]), line)          # a number with spaces between its figures
+        line = re.sub(r"(?<![\w.,])(?:\d[ \t\xa0-]{1,2}){3,}\d(?![\w.,])", lambda m: re.sub(r"\d", lambda _: str(self.pick(10)), m[0]) if re.search("[1-9]", m[0]) else m[0], line)          # a number with spaces between its figures
+        if symbols := SYMBOL.findall(line):
+            symbols = iter(map(self._word, symbols))
+            return re.sub(HIDDEN, lambda _: next(symbols), self.line(SYMBOL.sub(HIDDEN, line)))
         if re.fullmatch(r"(?:(\S)\1|\s)+", line) and line.strip():           # bold letters that are printed twice
             return re.sub(r"(\S)", r"\1\1", self.line(re.sub(r"(\S)\1", r"\1", line)))
         out, spans = [], [m.span() for m in KEPT.finditer(line)]

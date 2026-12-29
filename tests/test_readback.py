@@ -36,6 +36,8 @@ PRIZES = [
     ("mintos/01-with-income", "Interest earned from investments in Claims:\n{}", ["the investor received the following campaign rewards:\nCashback EUR 12.00 12.00"]),
     ("mintos/01-with-income", "From investments in\n{}", ["Referral bonus EUR 12", "Referral bonus 12,00 EUR"]),
     ("revolut-flexible-cash/01-one-currency", None, ["Total Bonus Paid\n12.00", "Bonus Paid\n12.00", "Loyalty prize: 12"]),
+    ("iuvo/01-with-iuvosave", None, ["Bonus for the year: 12", "Prize of the year 300", "Referral code bonus: 15", "Bonus issued: 25", "Income with no tax: 12", "VAT: 12", "Date bonus 12", "Loyalty prize: 1234567", "Cashback 03/2026: 12"]),
+    ("mintos/01-with-income", "The amounts in the table above\n{}", ["The Investor earned the following campaign rewards:\nCashback EUR 12.00 12.00", "Campaign rewards received by the investor:\nCashback EUR 12.00 12.00"]),
 ]
 
 
@@ -49,6 +51,23 @@ def test_a_row_that_the_reader_passes_over_is_shown(name, place, row):
     more = text.replace(where, place.format(row), 1) if place else text.rstrip() + f"\n{row}\n"
     unread = readback.card(kind, more, found, 2026)["unread"]
     assert unread[0] == row.replace(":\n", ":@").rpartition("@")[2].replace("\n", " ") and (len(unread) == 1 or "Claims:" in place)          # below a new heading nothing is known
+
+
+FUND, MINTOS = "revolut-flexible-cash/01-one-currency", "mintos/01-with-income"
+
+
+@pytest.mark.parametrize("name, old, new", [
+    *((FUND, "", f"{line}\n") for line in ("Testgrad\n1000", "Ivana Testova\n12", "Revolut Securities Europe UAB\n2")),
+    *((n, None, line) for n in (FUND, "iuvo/01-with-iuvosave", "bondora/01-go-and-grow", "robocash/03-income-statement") for line in ("Page: 2", "Phone: 0888123456", "Generated: 05.01.2027", "Year: 2026", "Customer ID: 123456", "Company code: 305799582")),
+    *((FUND, None, line) for line in ("Testgrad\n1000", "Ivana Testova\n12", "Date Description Value\n12.00", "Interest PAID\n0.50", "Units\n12.00")),
+    (MINTOS, "From investments in\n", "From investments in\nLoans, of which:\n"), (MINTOS, "Bonus EUR", "Including:\nBonus EUR"), (MINTOS, None, "Annex No.2\nPayments received from borrowers:\nLoan 123 EUR 4.00 4.00"),
+    (MINTOS, None, "Deposits & Withdrawals\nIn the period from 01.01.2026 to 31.12.2026 the investor made the following transfers:\n01.01.2026 – 31.12.2026 EUR 5.00 Deposit"),
+    (MINTOS, None, "Deposits & Withdrawals\nAmounts received:\nDeposits EUR 500.00 500.00")])
+def test_other_lines_are_not_shown_as_a_row_that_was_not_read(name, old, new):
+    kind, text = name.split("/")[0], samples.text(name)
+    assert (old or "") in text
+    more = f"{text.rstrip()}\n{new}\n" if old is None else text.replace(old, new, 1) if old else new + text
+    assert not readback.card(kind, more, cli.READERS[kind](text, 2026, "x"), 2026)["unread"]
 
 
 def test_a_lender_in_a_robocash_statement_explains_the_interest_or_is_not_read():
@@ -104,11 +123,11 @@ def test_a_file_can_be_wrong_for_one_year_and_right_for_another(tmp_path):
 
 def test_an_earlier_draft_for_another_year_checks_the_files_again(tab):  # noqa: F811
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_role("button", name="Next: your files").click()
+    tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "iuvo.pdf", "mimeType": "application/pdf", "buffer": pdf(FILES["iuvo.pdf"])}])
     tab.get_by_text("All read").wait_for(timeout=90000)
     tab.locator("#wait").wait_for(state="hidden")
-    tab.get_by_role("button", name="What you used", exact=True).click()
+    tab.get_by_role("button", name="Used", exact=True).click()
     tab.get_by_text("Continue from an earlier draft").click()
     tab.locator("#answers").set_input_files([{"name": "a.json", "mimeType": "application/json", "buffer": json.dumps({"year": 2026, "used": ["iuvo"]}).encode()}])
     tab.get_by_text("Not used", exact=True).wait_for(timeout=60000)
@@ -117,7 +136,7 @@ def test_an_earlier_draft_for_another_year_checks_the_files_again(tab):  # noqa:
 
 def test_it_is_on_the_page_before_the_tax(tab):  # noqa: F811
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_role("button", name="Next: your files").click()
+    tab.get_by_role("button", name="Next: files").click()
     odd, refused = "Loyalty prize 12.00 EUR", "16 Aug 2025 10:00:00 GMT AAB Merger - Stock 4 €20"
     text = samples.text("revolut-securities/01-several-years").replace("2026", "2025").rstrip() + f"\n{refused}\n"
     tab.locator("#statements").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in {"iuvo.pdf": FILES["iuvo.pdf"] + odd, "bondora.pdf": FILES["bondora.pdf"], "shares.pdf": text}.items()])
@@ -129,7 +148,7 @@ def test_it_is_on_the_page_before_the_tax(tab):  # noqa: F811
         d.evaluate("d => d.open = true")
     assert fits(tab)
     tab.get_by_label("Income year").select_option("2026")
-    tab.wait_for_function("document.querySelectorAll('.read.bad').length === 3", timeout=60000)
+    tab.locator(".read.bad").nth(2).wait_for(timeout=60000)
     tab.locator("#wait").wait_for(state="hidden")
     assert tab.get_by_text("Not used", exact=True).count() == 3
     tab.get_by_label("Income year").select_option("2025")

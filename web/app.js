@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
-const STEPS = {used: "What you used", files: "Your files", extra: "Anything else", result: "Your tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
+const STEPS = {used: "Used", files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], income: [], isins: [], review: {}};
 const EMPTY = JSON.stringify(S);
 let view = "used", stale = true, busy = false, changed = false, own = null, folder = "";       // own: what the person had entered, while the example is open
@@ -93,7 +93,7 @@ const check = async () => {                // what was read from each file. A fi
   const kinds = Object.fromEntries(Object.entries(S.files).map(([n, f]) => [n, f.kind ??= f.type]).filter(([, k]) => k));
   const r = await ask("check", [JSON.stringify(kinds), S.year]);
   if (r.error) return problem(r.error);
-  for (const [n, c] of Object.entries(r.ok)) Object.assign(S.files[n], {type: c.card ? kinds[n] : null, why: c.why ?? "", card: c.card, notes: c.notes});
+  for (const [n, c] of Object.entries(r.ok)) Object.assign(S.files[n], {type: c.card ? kinds[n] : null, why: c.why ?? "", early: !!c.early, card: c.card, notes: c.notes});
 };
 const recheck = async () => { if (Object.values(S.files).some(f => f.kind)) { await run(async () => { progress("Reading your files", .5); await check(); }); draw(); } };
 const day = (text) => new Date(text).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
@@ -121,8 +121,8 @@ const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).fla
 });
 const owner = (type) => Object.keys(USES).find(k => type in USES[k].files || CSV[type]?.replaces.some(t => t in USES[k].files));
 const removeButton = (name) => { const b = make("button", {type: "button", textContent: "Remove", ariaLabel: "Remove " + name}); b.dataset.remove = name; return b; };
-const copyButton = (name) => {              // only where there is text to copy
-  if (!S.files[name].text || own) return [];
+const copyButton = (name) => {              // only where there is text to copy, and more is wrong than the last day
+  if (!S.files[name].text || own || S.files[name].early) return [];
   const b = make("button", {type: "button", textContent: "Make a safe copy for a report"}); b.dataset.copy = name; return [b];
 };
 const safeCopy = (name) => run(async () => {

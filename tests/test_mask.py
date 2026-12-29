@@ -61,6 +61,20 @@ def test_ordinary_words_and_odd_places(line, gone):
     assert gone[0].isdigit() or not any(gone in mask.Mask(2026).text(line) for _ in range(20))
 
 
+@pytest.mark.parametrize("line, code", [("Total HKD (Bought) 100 4.50 -450.00 USD", "HKD"), ("Total USD (Bought) 100 4.50 -450.00 EUR", "USD"), ("Total CAD (Sold) 100 4.50 450.00 EUR", "CAD"), ("USD 1,200 1 10.0 12,000.00 10.5", "USD"),
+                                        ("2026-03-05, 10:00:00 AUD BUY 5 4.50", "AUD"), ("05 Mar 2026 10:00:00 GMT USD Dividend €5 €0 €0", "USD"), ("USD(TEST) Cash Dividend 0.10 per Share", "USD")])
+def test_a_currency_that_stands_for_a_share_is_hidden(line, code):
+    m = mask.Mask(2026)
+    assert code not in m.text(line).split("Bought")[0] and m.text(f"{line}\n{code} TESTCO") and code not in m.text(f"{code} TESTCO")
+    assert mask.Mask(2026).text("Interest income 0.00 USD") == "Interest income 0.00 USD" and re.fullmatch(r"Total EUR \d\d\.\d\d", mask.Mask(2026).text("Total EUR 12.00"))
+
+
+def test_figures_with_any_space_between_them_change_and_nothing_stays_nothing():
+    for line in ("(0 8 8 8 1 2 3)", "0\t8\t8\t8\t1", "0  8  8  8  1  2", "0-8-8-8-1-2", "0\xa08\xa08\xa08\xa01"):
+        assert len({re.sub(r"\D", "", mask.Mask(2026).text(line))[0] for _ in range(40)}) > 1, line
+    assert mask.Mask(2026).text("Total 0 0 0 0") == "Total 0 0 0 0"
+
+
 def test_the_year_of_the_report_stays():
     assert mask.Mask(2026).text("Reporting year: 2026") == "Reporting year: 2026" and "2025" not in mask.Mask(2026).text("Reporting year: 2025")
 
@@ -106,9 +120,30 @@ def test_the_report_has_no_file_name(tmp_path):
     assert __version__ == tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]["version"]
 
 
+def test_a_statement_that_only_ends_early_is_not_a_problem_to_report(tab):  # noqa: F811
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_role("button", name="Next: files").click()
+    tab.locator("#statements").set_input_files([{"name": "i.pdf", "mimeType": "application/pdf", "buffer": pdf(FILES["iuvo.pdf"].replace("2025-12-31", "2025-11-14"))}])
+    tab.get_by_text("It ends on 14 Nov 2025").wait_for(timeout=90000)
+    assert tab.get_by_role("button", name="Make a safe copy for a report").count() == 0
+
+
+def test_a_statement_that_ends_early_and_has_another_fault_can_be_reported(tmp_path, monkeypatch):
+    s = web.Session(tmp_path)
+    s.add("i.pdf", pdf(FILES["iuvo.pdf"].replace("2025-12-31", "2025-11-14")))
+    assert s.check('{"i.pdf": "iuvo"}', 2025)["i.pdf"]["early"]
+    s.cards.clear()
+
+    def fails(*_):
+        raise cli.UnreadableStatement("i.pdf: this row could not be read: Loyalty")
+    monkeypatch.setattr(cli, "read", fails)
+    seen = s.check('{"i.pdf": "iuvo"}', 2025)["i.pdf"]
+    assert not seen["early"] and seen["why"].startswith("This row could not be read: Loyalty. It ends on 14 Nov 2025")
+
+
 def test_the_person_reads_it_first_and_nothing_is_sent(tab):  # noqa: F811
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_role("button", name="Next: your files").click()
+    tab.get_by_role("button", name="Next: files").click()
     text = "Ivana Testova\n" + samples.text("peerberry/01-income").replace("2026", "2025") + "\nLoyalty prize 12.00 EUR\n"
     tab.locator("#statements").set_input_files([{"name": "p.pdf", "mimeType": "application/pdf", "buffer": pdf("Tax statement on PeerBerry\n" + text)}])
     tab.get_by_role("button", name="Make a safe copy for a report").click(timeout=90000)

@@ -22,6 +22,9 @@ MONEY = re.compile(rf"\d[.,]\d\d(?![.,]?\d)|{UNIT}\s?-?\d|\d\s?{UNIT}(?![A-Za-z]
 MONTHS = ibkr.MONTHS
 
 FUND_DAY = r"\d{1,2} [A-Z][a-z]{2,3} \d{4}"
+FUND_WORDS = r"(?:Class|BUY|SELL|Interest PAID|Interest Reinvested|Service Fee Charged|Date|Description|Value|Units|Quantity|Price)"
+# Lines at the top or the bottom of a page, by their whole name: "Bonus for the year: 12" is money.
+FOOTER = r"(?i:^(?:page|phone|tel\.?|fax|year|(?:(?:generated|issued|printed)(?: on)?|date)|(?:customer|client|company|registration|account) (?:id|code|no\.?|number)):? \+?\d[\d.,]*$)|\d{1,2}\.\d\d\.\d{4}$|\d [A-Z][a-z]{2,8} \d{4}$"
 
 # The whole name of a row and what it is, by document type. A row with any other name is one that was not read.
 RULES = {
@@ -109,14 +112,14 @@ def _rows(kind, text):
             explains = bool(re.match("Applies to the Secondary Market transactions. For example,", line, re.I) or explains and not above.endswith("."))
             what = WORDS if explains else what
         if kind == "revolut-flexible-cash" and re.fullmatch(rf"(?:{FUND_DAY},? \d\d:\d\d(?::\d\d)?:? ?)?(?:(?:BUY|SELL|Interest PAID|Interest Reinvested|Service Fee Charged) {UNIT} Class.*|{AMOUNTS})", line):
-            what = what or (UNKNOWN if alone and re.fullmatch(r"[A-Z][A-Za-z ]+", above) and not re.search(r"\b(?:Class|BUY|SELL)\b", above) else DAYS)
+            what = what or (UNKNOWN if alone and _amounts(line) and re.fullmatch(r"[A-Z][A-Za-z ]+", above) and not re.search(rf"\b{FUND_WORDS}\b", above) else DAYS)
         if kind == "revolut-flexible-cash" and re.fullmatch(rf"{ibkr.ISIN} {UNIT}{AMOUNTS}", line):
             what = BALANCE
         if not what and len(line.split()) > 14:
             what = WORDS
         what = PART if line in lenders else what
-        table = table or bool(what)
-        if what or _amounts(line) or table and re.search(r"[A-Za-z]\)?:? -?\d[\d.,]*$", line):
+        table = table or what not in (None, DAYS)
+        if what or _amounts(line) or table and re.search(r"(?:[A-Za-z]\)?|:) -?\d[\d.,]*$", line) and not re.search(FOOTER, line):
             yield name, what or (UNKNOWN if re.search(r"[1-9]", line) else NOTHING)
         if not alone:
             above = line
@@ -128,8 +131,8 @@ def _mintos(text):
     others = [(r".*had the following account balance:$", BALANCE), (r"^(?:Expenses|EExxppeennsseess)$|.*has the below expenses:$", FEE), (r"^(?:Deposits & Withdrawals$|.*deposited/withdrawn)", MOVED), (r"^(?:Annex No\.? ?\d$|Interest earned from investments in Claims.*:$)", "the details of the figures above")]
     at, now, strange = 0, None, None
     for line in text.splitlines(True):
-        heading = line.strip().endswith(":")
-        now = next((what for sign, what in others if re.match(sign, line.strip())), None if heading and (now == FEE or "received" in line) else now)
+        heading = bool(re.search(r"(?i)^(?=.*\binvestor\b).*\b(?:received|earned)\b.*:$", line.strip()))
+        now = next((what for sign, what in others if re.match(sign, line.strip())), None if heading or now == FEE and line.strip().endswith(":") else now)
         inside = next((p for p in parts if p[0] <= at < p[1]), None)
         strange = inside if heading and inside else strange            # a new kind of section in the middle of one that the app knows
         what = now if not inside else inside[2] if inside is not strange else None

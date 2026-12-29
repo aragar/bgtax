@@ -172,7 +172,9 @@ class Session:
                 seen = {"card": readback.card(kind, text, found, year, pictures), "short": self._short(name, kind, year)}
             except (cli.UnreadableStatement, ValueError, OSError) as err:
                 why = re.sub(rf"^{re.escape(name)} ", "It ", str(err)).removeprefix(f"{name}: ")
-                seen = {"why": self._short(name, kind, year) or why[:1].upper() + why[1:]}
+                short = self._short(name, kind, year)
+                early = bool(short and re.search(r"the whole of|is not for", why))          # nothing else is known to be wrong
+                seen = {"why": short if early else " ".join(filter(None, [why[:1].upper() + why[1:] + ("." if short else ""), short])), "early": early}
             except Exception as err:                                  # a file may hold something no reader expects
                 seen = {"why": f"The app could not read this file ({type(err).__name__})"}
             self.cards[name, kind, year] = seen

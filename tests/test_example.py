@@ -86,19 +86,19 @@ def test_its_securities_are_invented():
 
 def test_from_nothing_to_a_draft_and_back(tab):  # noqa: F811
     own = "Tax statement for operations on Lendermarket from 01.01.2026 - 31.12.2026\nInterest income EUR 5.00\nCampaign rewards EUR 1.00\n"
-    tab.get_by_role("button", name="Your files", exact=True).click()
+    tab.get_by_role("button", name="Files", exact=True).click()
     tab.locator("#statements").set_input_files([{"name": "mine.pdf", "mimeType": "application/pdf", "buffer": pdf(own)}])
     tab.get_by_role("button", name="Remove mine.pdf").wait_for(timeout=60000)
     tab.locator("#wait").wait_for(state="hidden")
-    tab.get_by_role("button", name="What you used").click()
+    tab.get_by_role("button", name="Used", exact=True).click()
     tab.get_by_role("button", name="Try it with an example").click()
     tab.locator("#result h1").wait_for(timeout=60000)
     assert tab.locator("#result h1").inner_text() == "24.00 EUR" and tab.locator("#result .mark").inner_text() == TITLE
-    for step in ("What you used", "Your files", "Anything else"):
+    for step in ("Used", "Files", "Other"):
         tab.get_by_role("button", name=step, exact=True).click()
         assert tab.locator("#example").is_visible() and fits(tab)
         assert not tab.get_by_text("mine.pdf").is_visible() and not tab.locator("#drop").is_visible()
-    tab.get_by_role("button", name="Your tax").click()
+    tab.get_by_role("button", name="Tax", exact=True).click()
     tab.get_by_text("Markets of your sales", exact=True).click()
     tab.get_by_label("Segment").select_option("XETA")
     tab.get_by_role("button", name="Use", exact=True).click()
@@ -114,9 +114,9 @@ def test_from_nothing_to_a_draft_and_back(tab):  # noqa: F811
     tab.get_by_text("Continue from an earlier draft").click()
     tab.locator("#answers").set_input_files([{"name": "a.json", "mimeType": "application/json", "buffer": answers}])
     tab.get_by_text("belongs to the example").wait_for()
-    tab.get_by_role("button", name="Your files", exact=True).click()
+    tab.get_by_role("button", name="Files", exact=True).click()
     assert tab.get_by_text("mine.pdf").is_visible() and not tab.get_by_text("Example loans.pdf").is_visible()
-    tab.get_by_role("button", name="Your tax").click()
+    tab.get_by_role("button", name="Tax", exact=True).click()
     tab.locator("#result h1").wait_for()
     assert "xample" not in tab.locator("#result").inner_text() and tab.locator("#result .bars, #result .row").count() == 2
     assert not tab.errors
