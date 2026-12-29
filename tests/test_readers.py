@@ -4,7 +4,7 @@ from decimal import Decimal as D
 import pytest
 
 from bgtax.readers import ibkr, p2p
-from bgtax.readers.pdf import UnreadableStatement
+from bgtax.readers.pdf import UnreadableStatement, text_of
 
 TRADES = """Trade Confirmation Report
 January 1, 2026 - December 31, 2026
@@ -246,6 +246,30 @@ def test_older_layouts():
         p2p.robocash(text.replace("01.01.2026", "01.01.2025"), 2026, "r")
     text = MINTOS.replace("received the following interest:", "received the below interest payments from investments:")
     assert [i.amount for i in p2p.mintos(text, 2026, "m").income] == [110, 7]
+
+
+def test_a_space_between_thousands_is_read_in_full_or_refused():
+    cash = "Period 1 Jan 2026 - 31 Dec 2026\nValue, EUR\nTotal Earned Interest 1 234.00\nClosing Balance 12 000.50\nIE000TEST012\n"
+    r = p2p.revolut_flexible_cash(cash, 2026, "f")
+    assert r.income[0].amount == 1234 and "12 000.50 EUR" in r.questions[0].text
+    long = IUVO.replace("Interest income 100.00", "Interest income 1 100.00").replace("Total 111.00", "Total 1 111.00")
+    assert sum(i.amount for i in p2p.iuvo(long, 2026, "i").income) == 1106
+    for shown in ("1\u00a0234.00", "1\t234.00", "1,234.00", "1 234.00EUR", "1 234.00€"):
+        assert p2p.revolut_flexible_cash(cash.replace("1 234.00", shown), 2026, "f").income[0].amount == 1234
+    for shown in ("1 234.00*", "1 234. 00", "1 234.00 56.00", "1\n234.00", "1 \n 234.00", "1\r\n234.00", "1\n\n234.00", "1.234,00", "1 234.00-"):
+        with pytest.raises(UnreadableStatement):
+            p2p.revolut_flexible_cash(cash.replace("1 234.00", shown), 2026, "f")
+    for text, read in ((cash.replace("Value, EUR", ""), p2p.revolut_flexible_cash), (cash.replace("1 234", "1 23"), p2p.revolut_flexible_cash), (IUVO.replace("income 100.00", "income 1 00.00"), p2p.iuvo),
+                       (IUVO.replace("Interest income 100.00", "Interest income ?"), p2p.iuvo)):
+        with pytest.raises(UnreadableStatement):
+            read(text, 2026, "f")
+
+
+@pytest.mark.parametrize("content", [b"plain text", b"", b"{\\rtf1 text}", b"\xd0\xcf\x11\xe0old", b"%PDF-1.4\nbroken"])
+def test_a_file_of_another_kind_is_refused_with_a_message(tmp_path, content):
+    (tmp_path / "a.doc").write_bytes(content)
+    with pytest.raises(UnreadableStatement, match="a.doc"):
+        text_of(tmp_path / "a.doc")
 
 
 def test_flexible_cash_account_opened_during_the_year():

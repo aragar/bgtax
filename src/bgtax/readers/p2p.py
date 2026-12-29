@@ -9,6 +9,10 @@ NUM = r"(-?[\d,]+(?:\.\d+)?)"
 EUROS = r"(-?\d[\d, ]*(?:\.[\d,]+)?)"      # alone on its line, so a space can only stand between thousands
 
 
+# All the figures that follow, so that `number` sees "1 234.00" in full and refuses what it can't read. Never a part of an amount.
+LONG = r"((?>-?\d[\d.,]*(?:[^\S\n]+\d[\d.,]*)*))(?=€|[A-Z]{3}\b|\s|$)(?!(?<!\.\d\d)\s*[\d.,])"
+
+
 def year_check(year, found, name):
     if str(year) not in found:
         raise UnreadableStatement(f"{name} is not for {year}")
@@ -18,15 +22,18 @@ def iuvo(text, year, source):
     period = re.search(r"for the period (\d{4})-01-01 - (\d{4})-12-31, generated on iuvo", text)
     if not period or set(period.groups()) != {str(year)}:
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
-    cur = re.search(r"^Interest income [\d.,]+ ([A-Z]{3})", text, re.M).group(1)
-    get = lambda label: one(rf"^{label}\s+{NUM} {cur}", text, label)
+    cur = re.search(rf"^Interest income {LONG} ([A-Z]{{3}})\b", text, re.M)
+    if not cur:
+        raise UnreadableStatement(f"{source}: no readable line for Interest income")
+    cur = cur[2]
+    get = lambda label: one(rf"^{label}\s+{LONG} {cur}", text, label)
     # An older statement can lack a kind of income. The printed total shows if that is really zero.
     maybe = lambda label: get(label) if re.search(rf"^{label}\s", text, re.M) else Decimal(0)
     r = Records()
     interest = get("Interest income") + maybe("Interest income iuvoSAVE")
     late, rewards = maybe("Late fees"), maybe("Campaign rewards")
     gains, losses = get("Secondary market gains"), abs(get("Secondary market losses"))
-    total = re.search(rf"^Total\s+{NUM} {cur}", text, re.M)       # the first one. A second total is for expenses
+    total = re.search(rf"^Total\s+{LONG} {cur}", text, re.M)       # the first one. A second total is for expenses
     if not total or interest + late + rewards + gains != number(total[1]):
         raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
     r.income += [Income("iuvo", "603", interest, cur, source), Income("iuvo", "late_fee", late, cur, source),
@@ -150,15 +157,18 @@ def revolut_flexible_cash(text, year, source):
     period = re.search(r"Period (\d{1,2} [A-Z][a-z]{2}) (\d{4}) - 31 Dec (\d{4})", text)
     if not period or {period[2], period[3]} != {str(year)}:
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
-    cur = re.search(r"Value, ([A-Z]{3})", text).group(1)
-    earned = one(rf"Total Earned Interest {NUM}", text, "Total Earned Interest")
+    cur = re.search(r"Value, ([A-Z]{3})", text)
+    if not cur:
+        raise UnreadableStatement(f"{source} doesn't show its currency")
+    cur = cur[1]
+    earned = one(rf"Total Earned Interest {LONG}", text, "Total Earned Interest")
     isin = re.search(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b", text)
     r = Records()
     r.income.append(Income("Revolut Flexible Cash", "fund", earned, cur, source, isin=isin.group() if isin else ""))
     if period[1] != "1 Jan":
         r.questions.append(Question("account start", f"The statement starts on {period[1]} {year}. Confirm that you opened the account that day. "
                                     "If it is older, get the statement from 1 January.", source))
-    left = re.search(rf"Closing Balance {NUM}", text)
+    left = re.search(rf"Closing Balance {LONG}", text)
     if not left:
         r.questions.append(Question("fund units", "The statement shows no closing balance. Check if you held fund units on 31 December.", source))
     elif number(left[1]):
