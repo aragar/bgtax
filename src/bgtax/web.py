@@ -22,6 +22,9 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
     "mintos": ("Mintos", {"mintos": "Yearly tax report"}, True),
     "bondora": ("Bondora Go & Grow", {"bondora": "Yearly tax report"}, True),
     "robocash": ("Robocash", {"robocash": "Yearly tax report"}, True),
+    "lendermarket": ("Lendermarket", {"lendermarket": "Yearly tax statement"}, True),
+    "peerberry": ("PeerBerry", {"peerberry": "Yearly tax statement"}, True),
+    "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
 CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",))}      # what it replaces, and what is then optional
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
@@ -66,6 +69,7 @@ if sys.platform == "emscripten":
 from . import cli, recognise, screen  # noqa: E402
 from .engine import load_rules  # noqa: E402
 from .model import Question  # noqa: E402
+from .readers.pdf import docx_text  # noqa: E402
 
 
 def about(year):
@@ -99,6 +103,12 @@ class Session:
         self._path(name).write_bytes(data)
         self.texts = {k: v for k, v in self.texts.items() if k[0] != name}
         found = {"id": hashlib.sha256(data).hexdigest(), "type": None, "why": ""}
+        if data[:2] == b"PK":                        # a Word file
+            try:
+                found["type"] = recognise.kind(docx_text(self._path(name)))
+            except cli.UnreadableStatement:
+                pass
+            return found | {"why": "" if found["type"] else "Not a statement the app knows"}
         if b"%PDF" not in data[:1024]:               # a phone can rename or relabel a file, so only what is in it counts
             try:
                 found["type"] = recognise.kind(data[:5000].decode("utf-8-sig", "ignore"))

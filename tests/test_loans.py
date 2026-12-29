@@ -4,6 +4,7 @@ from decimal import Decimal as D
 
 import pytest
 
+from bgtax import recognise, web
 from bgtax.readers import loans, p2p
 from bgtax.readers.pdf import UnreadableStatement, text_of
 
@@ -93,7 +94,16 @@ def test_robocash_word_file(tmp_path):
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("word/document.xml", f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>')
     assert amounts(p2p.robocash(text_of(path), 2026, "r")) == [("603", 1010), ("606", 0)]
+    session = web.Session(tmp_path)
+    assert session.add("r.plain", path.read_bytes())["type"] == "robocash"
+    assert session.add("else.xlsx", b"PK and nothing useful")["type"] is None
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("something.txt", "else")
     with pytest.raises(UnreadableStatement, match="Word file"):
         text_of(path)
+
+
+def test_known_on_the_page():
+    first = "CROWDESTOR OU hereby confirms that the investor has "
+    texts = {"lendermarket": LENDERMARKET, "peerberry": PEERBERRY, "crowdestor": first + CROWDESTOR.replace("2026\n1.", "2026\nfrom investments on the CROWDESTOR platform:\n1.")}
+    assert [recognise.kind(t) for t in texts.values()] == list(texts)
