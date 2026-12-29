@@ -60,6 +60,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_statements.py` |
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
+| `history.py` | what was already owned when the year began, from earlier years | `test_history.py` |
 | `engine.py` | works out the tax | `test_engine.py`, `test_people.py`, `test_whole_return.py` |
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_engine.py` |
 | `data/` | trading venues and their market segments | `test_engine.py` |

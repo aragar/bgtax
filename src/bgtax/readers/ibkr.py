@@ -416,6 +416,7 @@ def activity(text, year, source):
     part = text.split("\nOpen Positions\n", 1)
     if len(part) == 2:
         kind = currency = None
+        unread = False
         for line in part[1].split("\nForex Balances", 1)[0].splitlines():
             line = line.strip()
             if line in KINDS:
@@ -425,4 +426,8 @@ def activity(text, year, source):
             elif kind == "Stocks" and (m := re.match(rf"^(\S+) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
                 isin, name, sec_type = names.get(m.group(1), ("", m.group(1), ""))
                 r.holdings.append(Holding(m.group(1), isin, name, number(m.group(2)), currency, source, sec_type in ("ETF", "FUND")))
+            elif kind == "Stocks" and line.split(" ")[0] in names:
+                unread = True
+        if not unread:
+            r.lists_owned.append("Interactive Brokers")
     return r

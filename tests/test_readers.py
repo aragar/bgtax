@@ -134,6 +134,11 @@ def test_interest_in_two_currencies():
     assert [i.amount for i in r.income] == [100, 7] and [d.gross for d in r.dividends] == [11]          # from the rows, not from the accruals
 
 
+def test_shares_that_the_statement_leaves_out_were_not_owned():
+    owned = lambda line: ibkr.activity(ACTIVITY.replace("Forex Balances", f"{line}\nForex Balances", 1), 2026, "a").lists_owned
+    assert owned("") == ["Interactive Brokers"] and owned("TST TEST 1,200 1 10.0") == []        # a row that could not be read
+
+
 def test_a_dividend_without_an_isin_is_asked_about():
     text = ACTIVITY.replace("TST TEST COMPANY 12345 DE000TEST001 TST IBIS 1 COMMON\n", "")
     asked = lambda *found: "isin" in [q.topic for q in ibkr.activity(text + ibkr.CASH + "\n".join("\t".join(x) for x in found), 2026, "a").questions]

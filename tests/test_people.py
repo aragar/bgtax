@@ -12,20 +12,20 @@ from test_readers import IUVO
 RATES = "date,base,quote,units,rate\n2026-03-04,EUR,USD,1,2\n2026-05-06,EUR,USD,1,2\n2026-06-03,EUR,USD,1,2\n2026-03-02,EUR,USD,1,1.28\n2026-05-04,EUR,USD,1,1.20\n2026-06-01,EUR,USD,1,1.25\n2026-12-31,EUR,USD,1,1.60\n"
 
 
-def orders(*rows, isins=()):
+def orders(*rows, isins=(), year=2026):
     """rows: currency, symbol, day, market, quantity, amount. A sale has a negative quantity and a positive amount."""
     lines = []
     for currency, symbol, day, market, quantity, amount in rows:
         settled = day[:-1] + str(int(day[-1]) + 2)
         side, end = ("BUY" if quantity > 0 else "SELL"), f"{abs(amount / quantity):.4f} {amount}.00 -1.00 0.00 LMT {'O' if quantity > 0 else 'C'}"
         lines += [currency, f"X000 {symbol} {day}, 10:00:00 {settled} - {side} {quantity} {end}", f"X000 {symbol} {day}, 10:00:00 {settled} {market} {side} {quantity} {end}"]
-    return ("Trade Confirmation Report\nJanuary 1, 2026 - December 31, 2026\nTrades\nStocks\n" + "\n".join(lines) + "\nFinancial Instrument Information\nStocks\n"
+    return (f"Trade Confirmation Report\nJanuary 1, {year} - December 31, {year}\nTrades\nStocks\n" + "\n".join(lines) + "\nFinancial Instrument Information\nStocks\n"
             + "\n".join(f"{s} {s} COMPANY 12345 {i} {s} NYSE 1 COMMON" for s, i in isins) + "\n")
 
 
-def account(cash="", dividends=(), held=(), isins=()):
+def account(cash="", dividends=(), held=(), isins=(), year=2026):
     """dividends: symbol, day, gross, tax, in dollars. held: symbol and quantity, in dollars."""
-    return ("Activity Statement\nJanuary 1, 2026 - December 31, 2026\nCash Report\nTotal Securities Futures\nUSD\n" + cash + "Open Positions\nStocks\nUSD\n"
+    return (f"Activity Statement\nJanuary 1, {year} - December 31, {year}\nCash Report\nTotal Securities Futures\nUSD\n" + cash + "Open Positions\nStocks\nUSD\n"
             + "".join(f"{s} {q} 1 1.0 1.00 1.0000 1.00 0.00\n" for s, q in held) + "Forex Balances\nCorporate Actions | Glossary\nWithholding Tax Dividends\n"
             "Change in Dividend Accruals\nStocks\nUSD\n" + "".join(f"{s} {day} {day} {day} 10 -{tax}.00 0.00 1.00 -{gross}.00 -{gross - tax}.00 Re\n" for s, day, gross, tax in dividends)
             + "Financial Instrument Information\n" + "\n".join(f"{s} {s} COMPANY 12345 {i} {s} NYSE 1 COMMON" for s, i in isins) + "\n")

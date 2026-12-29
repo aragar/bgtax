@@ -19,6 +19,7 @@ HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-stor
 GROUPS = {   # question topic: (title, what to do)
     "missing purchase": ("Missing purchases", "Until you add them, their cost counts as zero."),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
+    "earlier years": ("Purchases from earlier years", "Two sources disagree, or a year is missing."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market."),
     "corporate action": ("Splits and spin-offs", "Enter the new purchases by hand."),
@@ -36,7 +37,7 @@ main{max-width:880px;margin:auto;padding:0 16px 64px}h1,h2,h3,p{margin:0}h2{font
 .track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
 button,input,select{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;max-width:100%}
 button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(--on);border-color:transparent}:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
-.msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--go)}small,.soft{color:var(--soft);font-size:14px}
+.msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--go)}.warn{border-color:var(--wait)}small,.soft{color:var(--soft);font-size:14px}
 .row{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:12px;align-items:center;padding:7px 0;font-variant-numeric:tabular-nums}
 .card,details.group{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px 16px}
 summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
@@ -113,7 +114,7 @@ def page(case, result, out, message=""):
     return (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Tax return {result.year}</title><style>{CSS}</style><main>"
             f"<div class=top><div><small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
             f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
-            + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
+            + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "") + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + (f"<h2>To settle</h2>{_questions(result)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
             + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")

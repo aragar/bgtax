@@ -3,7 +3,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 
-from ..model import Dividend, Holding, Lot, Question, Records, Trade
+from ..model import Dividend, Holding, Question, Records, Trade
 from .pdf import UnreadableStatement
 
 PLATFORM = "Revolut"
@@ -26,26 +26,6 @@ def _money(text):
 
 def _day(text):
     return datetime.strptime(text, "%d %b %Y").date()
-
-
-def _positions_before(earlier, source):
-    """The purchases still held when the year starts. A sale before the year lowers every earlier purchase evenly (average price)."""
-    held, questions = {}, []
-    for t in sorted(earlier, key=lambda t: (t.traded, t.seq)):
-        lots = held.setdefault(t.symbol, [])
-        if t.quantity > 0:
-            lots.append([t.traded, t.quantity, -t.amount, t.currency])
-            continue
-        total = sum(x[1] for x in lots)
-        left = (total + t.quantity) / total if total else Decimal(0)
-        if left < 0 or not total:
-            questions.append(Question("missing purchase", f"More {t.symbol} was sold before this year than the statement shows as bought.", source))
-            left = Decimal(0)
-        for x in lots:
-            x[1], x[2] = x[1] * left, x[2] * left
-        if left:
-            questions.append(Question("holding", f"Part of {t.symbol} was sold before this year. The rest is carried over at the average price.", source))
-    return [Lot(symbol, d, q, cost, cur, source) for symbol, lots in held.items() for d, q, cost, cur in lots if q], questions
 
 
 def statement(text, year, source):
@@ -87,11 +67,11 @@ def statement(text, year, source):
                 fees[currency] = fees.get(currency, 0) - amount
         elif not CASH.match(rest):
             raise UnreadableStatement(f"{source}: this row could not be read: {line.strip()}")
-    r.trades = [t for t in trades if t.traded.year == year]
-    lots, questions = _positions_before([t for t in trades if t.traded.year < year], source)
-    r.lots += lots
-    r.questions += questions
+    r.trades, r.earlier = ([t for t in trades if (t.traded.year == year) == this] for this in (True, False))
+    r.covered = [(PLATFORM, y) for y in range(first.year + (first > datetime(first.year, 1, 1).date()), year + 1)]
     r.names = {s: name for s, (_, name) in isins.items()}
+    if last == datetime(year, 12, 31).date() and "Portfolio breakdown" in text and not any(line.split(" ")[0] in {t.symbol for t in trades} - {*isins} for line in text.splitlines()):
+        r.lists_owned.append(PLATFORM)
     ask = lambda topic, message: r.questions.append(Question(topic, message, source))
     if last > datetime(year, 12, 31).date():
         ask("holding", f"The statement ends on {last}, so it doesn't show what you owned on 31 December. Download one that ends on 31 December for Appendix 8, part I.")

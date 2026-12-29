@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from . import compare, phone, report, screen, workbooks
+from . import compare, history, phone, report, screen, workbooks
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
@@ -31,26 +31,112 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
+SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "revolut-securities": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
+
+
+def read(doc, path, year, source):
+    """What one document shows, its text, and if some of its pages are pictures."""
+    if doc["type"] not in READERS:
+        raise ValueError(f"Unknown document type {doc['type']}. Known types: {', '.join(READERS)}")
+    pictures = []
+    text = text_of(path, pictures, recognise=doc["type"] == "amundi",
+                   rows=ibkr.cash_rows if doc["type"] == "ibkr-activity" else None)
+    if text:
+        found = READERS[doc["type"]](text, year, source)
+    elif doc["type"] == "amundi":
+        found = Records()            # the purchases can be typed in, see the question below
+    else:
+        raise UnreadableStatement(f"{path.name} has no readable text. It is a picture.")
+    if pictures:
+        how = (f' Install the "pictures" part of the app to read it, or enter its purchases under '
+               f'opening_purchases with the symbol "{amundi.SYMBOL}".') if doc["type"] == "amundi" else ""
+        found.questions.append(Question("picture", f"Not read, because it is a picture: page {', '.join(map(str, pictures))}.{how}", source))
+    if platform := SHARES.get(doc["type"]):
+        found.covered.append((platform, year))
+    return found, text, pictures
+
+
+def purchases(path, year):
+    """(purchases you entered, those to count in any case, what the app saved with an earlier return)."""
+    found = rows(path)
+    if found and (lacks := [k for k in ("symbol", "acquired", "quantity", "cost", "currency") if k not in found[0]]):
+        raise ValueError(f"{path.name} has no column {', '.join(lacks)}")
+    lot = lambda r: Lot(r["symbol"], date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]), r["currency"], r.get("source") or path.name,
+                        Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], r.get("isin") or "")
+    if found and "deductible" in found[0]:        # the app saved it. A purchase added there by hand can leave that column empty
+        named = history.LIST.fullmatch(path.name)
+        start = int(named[1]) if named else year
+        if start > year:
+            raise ValueError(f"{path.name} says what you owned when {start} began, so it can't be used for {year}")
+        return [], [], (start, path.name, [lot(r) for r in found])
+    separate = [(r.get("separate") or "").strip().lower() in ("yes", "y", "true", "1") for r in found]
+    return [lot(r) for r, s in zip(found, separate) if not s], [lot(r) for r, s in zip(found, separate) if s], None
+
+
+def identified(records, isins):
+    """ISINs from the profile, where a statement doesn't print them."""
+    for items in (records.trades, records.earlier, records.dividends):
+        items[:] = [replace(x, isin=isins[x.symbol]) if not x.isin and x.symbol in isins else x for x in items]
+
+
+def before(base, folder, profile, seen=()):
+    """What the profile says about earlier years: (documents read, files with purchases you entered, lists the app saved, files with rates)."""
+    year, isins = profile["year"], profile.get("isins", {})
+    parts, entered, lists, rates = [], [], [], []
+
+    def add(doc, path, its_year, source):
+        if its_year >= year:
+            raise ValueError(f"{source} is listed as an earlier document, but its year {its_year} is not before {year}")
+        if doc["type"] not in SHARES:
+            raise ValueError(f"{source}: only documents that show purchases of shares are used from earlier years. Known types: {', '.join(SHARES)}")
+        parts.append(read(doc, path, its_year, source)[0])
+
+    for name in profile.get("earlier", []):
+        place = (base / name).resolve()
+        if place in seen:
+            continue
+        saved = [(int(m[1]), p) for p in (place.iterdir() if place.is_dir() else []) if (m := history.LIST.fullmatch(p.name)) and int(m[1]) <= year]
+        if saved:
+            start, path = max(saved)
+            rows, separate, listed = purchases(path, year)
+            if rows or separate:            # only purchases that you entered yourself
+                entered.append((path.name, rows, separate))
+            else:
+                lists.append(listed or (start, path.name, []))
+        elif (place / "profile.toml").is_file():
+            its = tomllib.loads((place / "profile.toml").read_text("utf-8"))
+            older = before(place, place, its, (*seen, base.resolve(), place))
+            for mine, more in zip((parts, entered, lists, rates), older):
+                mine += more
+            for doc in its.get("documents", []):
+                if doc["type"] in SHARES:
+                    add(doc, place / doc["file"], its["year"], f"{name}/{doc['file']}")
+                    identified(parts[-1], its.get("isins", {}))
+        else:
+            raise ValueError(f"{name} is not a folder of an earlier year. It needs the file Покупки за <year>.csv that the app saved, or the profile.toml of that year")
+    for doc in profile.get("earlier_documents", []):
+        add(doc, folder / doc["file"], doc["year"], doc["file"])
+    if name := profile.get("opening_purchases"):
+        path = base / name
+        rows, separate, saved = purchases(path, year)
+        if saved:
+            lists.append(saved)
+        else:
+            entered.append((path.name, rows, separate))
+    for p in parts:
+        identified(p, isins)
+    if "rates" in profile:
+        rates.append(base / profile["rates"])
+    return parts, entered, lists, rates
+
+
 def load(folder, profile_path):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
     profile = tomllib.loads(profile_path.read_text("utf-8"))
     rules, records, documents = load_rules(profile["year"]), Records(), []
     for doc in profile.get("documents", []):
-        if doc["type"] not in READERS:
-            raise ValueError(f"Unknown document type {doc['type']}. Known types: {', '.join(READERS)}")
-        path, pictures, label = folder / doc["file"], [], None
-        text = text_of(path, pictures, recognise=doc["type"] == "amundi",
-                       rows=ibkr.cash_rows if doc["type"] == "ibkr-activity" else None)
-        if text:
-            found = READERS[doc["type"]](text, profile["year"], doc["file"])
-        elif doc["type"] == "amundi":
-            found = Records()            # the purchases can be typed in, see the question below
-        else:
-            raise UnreadableStatement(f"{path.name} has no readable text. It is a picture.")
-        if pictures:
-            how = (f' Install the "pictures" part of the app to read it, or enter its purchases under '
-                   f'opening_purchases with the symbol "{amundi.SYMBOL}".') if doc["type"] == "amundi" else ""
-            found.questions.append(Question("picture", f"Not read, because it is a picture: page {', '.join(map(str, pictures))}.{how}", doc["file"]))
+        path, label = folder / doc["file"], None
+        found, text, pictures = read(doc, path, profile["year"], doc["file"])
         if doc["type"] == "amundi":
             years = {x.acquired.year for x in found.lots}
             label = f"_{years.pop()}_transaction" if len(years) == 1 and not pictures else "" if text else None
@@ -61,27 +147,20 @@ def load(folder, profile_path):
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
     base = profile_path.parent
-    if name := profile.get("opening_purchases"):
-        typed = rows(base / name)
-        # The file saved last year already holds the older purchases of its securities, less what was sold.
-        carried = {r["symbol"] for r in typed if r.get("deductible")}
-        records.lots = [x for x in records.lots if x.symbol not in carried or x.acquired.year >= profile["year"]]
-        records.lots += [Lot(r["symbol"], date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]),
-                             r["currency"], r["source"], Decimal(r["deductible"]) if r.get("deductible") else None,
-                             r.get("deductible_currency") or r["currency"], r.get("isin") or "") for r in typed]
+    case = Case(profile, rules, records, Rates(), documents, base / "review.json")
+    if case.saved.exists():
+        case.review |= json.loads(case.saved.read_text("utf-8"))
+    identified(records, profile.get("isins", {}))
+    parts, entered, lists, rate_files = before(base, folder, profile)
+    for path in rate_files:
+        case.rates.eur |= Rates.load(path).eur
+    history.merge(records, parts, entered, max(reversed(lists), key=lambda x: x[0], default=None), profile["year"], case.engine)       # the newest list, yours before one from a folder
     amundi.finish(records)
-    isins = profile.get("isins", {})
-    for items in (records.trades, records.dividends):
-        items[:] = [replace(x, isin=isins[x.symbol]) if not x.isin and x.symbol in isins else x for x in items]
     records.questions = [q for q in records.questions if q.topic != "isin" or any(not x.isin for x in [*records.trades, *records.dividends] if x.source == q.source)]
     for m in profile.get("manual_income", []):
         records.income.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date")))
     for name in profile.get("compare", []):
         records.questions += compare.differences(base / name, records, profile["year"])
-    rates = Rates.load(base / profile["rates"]) if "rates" in profile else Rates()
-    case = Case(profile, rules, records, rates, documents, base / "review.json")
-    if case.saved.exists():
-        case.review |= json.loads(case.saved.read_text("utf-8"))
     return case
 
 
@@ -96,12 +175,15 @@ class Case:
     saved: Path
     review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "settled": {}})
 
-    def draft(self):
+    @property
+    def engine(self):
         p = self.profile
         answers = {(v["isin"], v["venue"]): v["segment"] for v in p.get("market_segments", [])}
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
-        result = Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy", "cautious"),
-                        p.get("choices", {}) | self.review["choices"]).run(self.records)
+        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy", "cautious"), p.get("choices", {}) | self.review["choices"])
+
+    def draft(self):
+        result = self.engine.run(self.records)
         result.settled = [(q, self.review["settled"][q.id]) for q in result.questions if q.id in self.review["settled"]]
         result.questions = [q for q in result.questions if q.id not in self.review["settled"]]
         return result

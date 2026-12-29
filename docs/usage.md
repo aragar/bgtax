@@ -16,7 +16,8 @@ Put a `profile.toml` next to the statements:
 ```toml
 year = 2026
 rates = "rates.csv"                  # BNB rates: date,base,quote,units,rate
-opening_purchases = "purchases.csv"  # symbol,acquired,quantity,cost,currency,source. See below for last year's file
+earlier = ["../2026"]                # optional, folders of earlier years, such as the one with the return that you filed in 2026. See "Shares bought in earlier years"
+opening_purchases = "purchases.csv"  # optional, purchases that you type in: symbol,acquired,quantity,cost,currency,source
 
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
@@ -49,7 +50,28 @@ taxable = "0"
 tax_withheld = "0"
 ```
 
-The app also saves `Покупки за <next year>.csv`: the shares you still own, when and for how much you bought them, and how much of that later sales may still deduct. Use it as `opening_purchases` for the next year. Purchases that older documents show for the same shares are then not counted again. Copying the list from the return can deduct the same money twice.
+## Shares bought in earlier years
+
+The tax on a sale depends on what you paid, also if that was years ago. If a purchase is missing, its cost counts as zero. The draft then says so next to the tax, with the number of shares and the years to look in. There are three ways to add older purchases:
+
+- **The folder that the app made last year.** Name it under `earlier`. Its file `Покупки за <year>.csv` lists the shares you still owned, what you paid, and how much of that later sales may still deduct.
+- **The statements of an earlier year**, if they are in a folder with their own `profile.toml`. Name that folder under `earlier`.
+- **Single statements:**
+
+```toml
+[[earlier_documents]]
+year = 2025
+type = "ibkr-trades"                 # also ibkr-activity (for splits), revolut-securities and amundi
+file = "2025/trades.pdf"
+```
+
+Only purchases, sales and splits of shares are taken from them. Their income and their sales stay in the returns of their own years. Add every year since the purchase, because a sale in between lowers what is left. The exchange rates of the purchase days have to be in `rates`.
+
+A purchase that two sources show counts once. If they disagree, the app asks. Type in a purchase as it was made: the sales in the earlier statements are taken off. A typed purchase that has to count next to one that a statement shows needs `yes` in a column named `separate`.
+
+The app's folder of last year is complete for the time before it, so older lines that you typed in don't count next to it. Delete them. If you find an old purchase that was missing, add what was left of it to `Покупки за <year>.csv` in that folder. Leave `deductible` empty there. A mistake in an older line has to be corrected in that file too. If you make the return of that year again with `--replace`, the app writes the file anew without your changes.
+
+Don't copy the list of shares from an old return. After a sale, that can deduct the same money twice.
 
 ## Review screen
 

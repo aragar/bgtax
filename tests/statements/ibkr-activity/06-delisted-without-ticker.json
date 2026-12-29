@@ -11,6 +11,7 @@
   {"symbol": "TST", "isin": "DE000TEST001", "name": "TEST COMPANY", "quantity": "1200", "currency": "EUR"}
  ],
  "names": {"TST": "TEST COMPANY"},
+ "lists_owned": ["Interactive Brokers"],
  "questions": [
   {"topic": "interest", "says": [" 2.00 USD"]},
   {"topic": "other income", "says": ["shows Other Fees: 50.00 USD"]},

@@ -114,6 +114,7 @@ class Question:
 @dataclass
 class Records:
     trades: list = field(default_factory=list)
+    earlier: list = field(default_factory=list)    # trades of earlier years: they only decide what the year starts with
     lots: list = field(default_factory=list)
     income: list = field(default_factory=list)
     gains: list = field(default_factory=list)
@@ -123,6 +124,9 @@ class Records:
     questions: list = field(default_factory=list)
     notes: list = field(default_factory=list)      # left out of the draft on purpose
     names: dict = field(default_factory=dict)      # symbol -> company name
+    oversold: list = field(default_factory=list)   # earlier sales of more than the documents show as bought, with only the missing part as the quantity
+    covered: list = field(default_factory=list)    # (platform, year) for each year whose trades are on file
+    lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
 
     def add(self, other):
         for name in self.__dataclass_fields__:

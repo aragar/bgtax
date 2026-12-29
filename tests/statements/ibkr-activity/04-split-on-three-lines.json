@@ -22,6 +22,7 @@
    "after": "10"
   }
  ],
+ "lists_owned": ["Interactive Brokers"],
  "questions": [
   {"topic": "interest", "says": [" 2.00 USD"]},
   {"topic": "other income", "says": ["shows Other Fees: 50.00 USD"]},

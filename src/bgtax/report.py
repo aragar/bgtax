@@ -40,12 +40,23 @@ def _table(head, rows):
     return f"<div class=scroll><table><tr>{cells}</tr>{body}</table></div>"
 
 
+def warning(result):
+    """Said next to the tax, also after the question about it is settled: a note doesn't bring the purchase back."""
+    both = lambda found: escape(" and ".join([", ".join(found[:-1]), found[-1]]) if found[1:] else found[0])
+    out = []
+    if result.no_purchase:
+        out.append(f"<b>The tax is probably too high.</b> {both([f'{q} {symbol}' for symbol, q in sorted(result.no_purchase.items())])} were sold without a purchase on file. Their cost counts as zero.")
+    if result.unsure_price:
+        out.append(f"<b>The tax can be wrong.</b> Older purchases of {both(sorted(result.unsure_price))} are missing.")
+    return "<br>".join(out)
+
+
 def as_html(result, rules):
     e, cur = escape, result.currency
     out = [f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>"
            f"<title>Tax return {result.year}</title><style>{CSS}</style><h1>Tax return for {result.year} income</h1>"
            f"<p>Draft, amounts in {cur}. Form: {e(rules['form'])}. Law checked on {rules['law_checked']}: "
-           f"<a href='{rules['law']}'>lex.bg</a>.</p><h2>Questions to settle ({len(result.questions)})</h2>"]
+           f"<a href='{rules['law']}'>lex.bg</a>.</p>{f'<p class=q>{missing}</p>' if (missing := warning(result)) else ''}<h2>Questions to settle ({len(result.questions)})</h2>"]
     out += [f"<div class=q>{e(q.text)} <small>{e(q.source)}</small></div>" for q in result.questions]
     if result.settled:
         out += ["<h2>Settled questions</h2>", _table(["Question", "Your note"],
@@ -82,7 +93,7 @@ def figures(result, rules):
     if result.notes:
         out += ["<h2>Left out of the draft</h2>", _table(["What", "Reason", "Source"], [[e(n.text), _why(rules, [n.topic]), e(n.source)] for n in result.notes])]
     head = ["Line", "#Amount"] + (["#If the unconfirmed sales are tax-free"] if two else []) + ["Reason"]
-    out += ["<h2>Totals</h2>", _table(head, [[e(label), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
+    out += ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
                                              [_why(rules, [d] if d else [])] for k, label, d in LABELS])]
     out += ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
             [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",

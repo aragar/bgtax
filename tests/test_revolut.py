@@ -14,11 +14,17 @@ TEXT = samples.text("revolut-securities/01-several-years")
 def test_trades_dividends_and_earlier_purchases():
     r = revolut.statement(TEXT, 2026, "r")
     assert [(t.symbol, t.quantity, t.amount, t.currency) for t in r.trades] == [("AAA", D("-1.5"), 30, "EUR"), ("BBB", -2, 1200, "EUR"), ("CCC", 2, -10, "USD")]
-    assert [(x.symbol, x.quantity, x.cost) for x in r.lots] == [("AAA", 3, 30), ("BBB", 2, 10)]      # 1 of 4 sold in 2025: 40 becomes 30
+    assert [(t.symbol, t.quantity, t.traded.year) for t in r.earlier] == [("AAA", 4, 2023), ("AAA", -1, 2023), ("BBB", 2, 2023)] and not r.lots
     assert [(d.symbol, d.gross, d.paid) for d in r.dividends] == [("BBB", D("0.05"), date(2026, 3, 7))]
     assert [(h.symbol, h.quantity, h.fund) for h in r.holdings] == [("AAA", D("1.5"), True), ("CCC", 2, False)]
     topics = [q.topic for q in r.questions]
-    assert {"isin", "foreign tax", "fees", "holding"} <= set(topics) and "no ISIN for BBB, because" in next(q.text for q in r.questions if q.topic == "isin")
+    assert {"isin", "foreign tax", "fees"} == set(topics) and "no ISIN for BBB, because" in next(q.text for q in r.questions if q.topic == "isin")
+
+
+def test_shares_that_the_statement_leaves_out_were_not_owned():
+    owned = lambda text: revolut.statement(text, 2026, "r").lists_owned
+    assert owned(TEXT) == ["Revolut"] and owned(TEXT.replace("Portfolio breakdown", "")) == [] and owned(TEXT.replace("- 31 Dec 2026", "- 31 Jan 2027")) == []
+    assert owned(TEXT.replace("EUR Transactions", "BBB A name on\nEUR Transactions", 1)) == []      # a row that could not be read
 
 
 def test_it_must_cover_the_year():

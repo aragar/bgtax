@@ -1,0 +1,705 @@
+"""What the year starts with, from statements and folders of earlier years. Invented data only."""
+import json
+import random
+from dataclasses import replace
+from datetime import date, timedelta
+from decimal import Decimal as D
+
+import pytest
+
+from bgtax import cli, history, report, screen
+from bgtax.engine import Engine, cents, load_rules
+from bgtax.model import Dividend, Holding, Lot, Question, Records, Split, Trade
+from bgtax.rates import Rates
+from test_people import account, orders
+
+ISIN = "US0000TEST01"
+HEAD = "symbol,acquired,quantity,cost,currency,source"
+RATES = "date,base,quote,units,rate\n2023-05-04,EUR,USD,1,1.25\n2023-05-06,EUR,USD,1,3\n2024-06-03,EUR,USD,1,1.60\n2024-06-05,EUR,USD,1,3\n2025-03-03,EUR,USD,1,1.10\n2025-03-05,EUR,USD,1,3\n2026-05-04,EUR,USD,1,1.20\n2026-05-06,EUR,USD,1,3\n"
+# 10 bought for 200 dollars and 30 for 1440, 8 sold, 16 sold: 16 are left.
+YEARS = {2023: [("2023-05-04", 10, -200)], 2024: [("2024-06-03", 30, -1440)], 2025: [("2025-03-03", -8, 500)], 2026: [("2026-05-04", -16, 1200)]}
+OWNED = {2023: 10, 2024: 40, 2025: 32, 2026: 16}
+
+
+class Archive:
+    """One folder of statements per year, with its own profile. The texts take the place of the PDF files."""
+
+    def __init__(self, path, monkeypatch):
+        self.path, self.texts, self.trades, self.owned = path, {}, None, None
+        monkeypatch.setattr(cli, "text_of", lambda p, *a, **k: self.texts[p.resolve()])
+
+    def year(self, year, extra="", rates=RATES):
+        folder = self.path / f"in{year}"
+        folder.mkdir()
+        isins = [("TST", ISIN)]
+        trades = [("USD", "TST", day, "NYSE", q, amount) for day, q, amount in self.trades or YEARS[year]]
+        texts = {"ibkr-trades": orders(*trades, isins=isins, year=year), "ibkr-activity": account(held=[("TST", OWNED[year] if self.owned is None else self.owned)], isins=isins, year=year)}
+        for kind, text in texts.items():
+            self.texts[(folder / f"{kind}.pdf").resolve()] = text
+            (folder / f"{kind}.pdf").write_bytes(b"invented")
+        (folder / "rates.csv").write_text(rates)
+        (folder / "profile.toml").write_text(f'year = {year}\nrates = "rates.csv"\n{extra}\n' + "".join(f'[[documents]]\ntype = "{k}"\nfile = "{k}.pdf"\n' for k in texts))
+        return folder
+
+    def draft(self, folder):
+        return cli.load(folder, folder / "profile.toml").draft()
+
+    def write(self, folder):
+        assert cli.main([str(folder), "--out", str(self.path / "out")]) == 0
+
+
+@pytest.fixture
+def archive(tmp_path, monkeypatch):
+    return Archive(tmp_path, monkeypatch)
+
+
+def right(r):
+    """Paid 200 / 1.25 = 160 and 1440 / 1.60 = 900 euros, so 1060 for 40, 26.50 each. 16 sold for 1200 / 1.20 = 1000, so 1000 - 424 = 576."""
+    assert abs(r.totals["cost"] - 424) < D("0.02") and r.totals["sale_price"] == 1000 and abs(r.totals["gains"] - 576) < D("0.02")
+    # The two sales took 24 of the 40, so 4 of the first 10 and 12 of the 30 are left. They cost 80 and 576 dollars.
+    assert [(h["acquired"], round(h["quantity"], 4), h["cost"]) for h in r.holdings] == [(date(2023, 5, 4), 4, 80), (date(2024, 6, 3), 12, 576)]
+    assert not r.no_purchase and not [q.text for q in r.questions if q.topic in ("holding", "missing purchase", "earlier years")]
+
+
+def documents(*years):
+    return "".join(f'[[earlier_documents]]\nyear = {y}\ntype = "ibkr-trades"\nfile = "../in{y}/ibkr-trades.pdf"\n' for y in years)
+
+
+def test_shares_bought_two_years_earlier_from_statements(archive):
+    for y in (2023, 2024, 2025):
+        archive.year(y)
+    folder = archive.year(2026, documents(2025, 2023, 2024))
+    right(archive.draft(folder))
+
+
+def test_shares_bought_two_years_earlier_from_the_folders_of_the_statements(archive):
+    """Each folder brings its own exchange rates, and can name an older one."""
+    rates = lambda year: "\n".join(r for r in RATES.splitlines() if r.startswith(("date", str(year))))
+    archive.year(2023, rates=rates(2023))
+    archive.year(2024, 'earlier = ["../in2023"]', rates(2024))
+    archive.year(2025, 'earlier = ["../in2024"]', rates(2025))
+    right(archive.draft(archive.year(2026, 'earlier = ["../in2025", "../in2023"]', rates(2026))))
+
+
+def test_shares_bought_two_years_earlier_from_the_saved_folders(archive):
+    archive.write(archive.year(2023))
+    archive.write(archive.year(2024, 'earlier = ["../out/2024"]'))
+    archive.write(archive.year(2025, 'earlier = ["../out/2025"]'))
+    for y in (2023, 2024, 2025):        # nothing older is read any more
+        archive.texts.pop((archive.path / f"in{y}" / "ibkr-trades.pdf").resolve())
+    folder = archive.year(2026, 'earlier = ["../out/2026"]')
+    right(archive.draft(folder))
+
+
+def test_a_saved_folder_and_the_year_after_it(archive):
+    """The folder of 2024 says what was owned when 2025 began. The statement of 2025 is missing at first."""
+    archive.write(archive.year(2023))
+    archive.write(archive.year(2024, 'earlier = ["../out/2024"]'))
+    archive.year(2025)
+    folder = archive.year(2026, 'earlier = ["../out/2025"]')
+    assert ["Add the statements of 2025" in q.text for q in archive.draft(folder).questions if q.topic == "earlier years"] == [True]
+    profile = (folder / "profile.toml").read_text()
+    (folder / "profile.toml").write_text(profile.replace('"../out/2025"', '"../out/2025", "../in2025"'))
+    right(archive.draft(folder))
+
+
+def test_a_missing_purchase_is_named_next_to_the_tax(archive):
+    """Only the 30 of 2024 are on file. The 10 bought in 2023 show as missing in the list, with the years to look in."""
+    archive.year(2024)
+    archive.year(2025)
+    folder = archive.year(2026, documents(2024, 2025))
+    r = archive.draft(folder)
+    assert [q.text for q in r.questions if q.topic == "holding"] == ["10 of the 16 TST owned on 31 December have no purchase on file, so the list of shares leaves them out. "
+                                                                    "Look in the Interactive Brokers statements of 2023 and earlier, and add them as earlier documents."]
+    assert sum(h["quantity"] for h in r.holdings) == 6 and not r.no_purchase
+
+    (folder / "profile.toml").write_text((folder / "profile.toml").read_text().replace(documents(2024, 2025), documents(2025)))
+    case = cli.load(folder, folder / "profile.toml")
+    r = case.draft()
+    ask = next(q for q in r.questions if q.topic == "missing purchase")
+    assert ask.text.startswith("16 of the 16 TST sold have no purchase on file.") and "Interactive Brokers statements of 2024 and earlier" in ask.text
+    case.review["settled"][ask.id] = "I looked"         # a note doesn't bring the purchase back
+    r = case.draft()
+    assert r.no_purchase == {"TST": 16} and ask not in r.questions
+    for page in (report.as_html(r, case.rules), screen.page(case, r, archive.path / "out")):
+        assert "<b>The tax is probably too high.</b> 16 TST were sold without a purchase on file." in page
+        assert page.index("The tax is probably too high") < page.index("Sales")
+
+
+def test_a_year_without_statements(archive):
+    for y in (2023, 2025):
+        archive.year(y)
+    folder = archive.year(2026, documents(2023, 2025))
+    assert any("No Interactive Brokers statement of 2024 is on file" in q.text for q in archive.draft(folder).questions)
+
+
+@pytest.mark.parametrize("extra, says", [
+    (documents(2026), "its year 2026 is not before 2026"),
+    ('[[earlier_documents]]\nyear = 2025\ntype = "iuvo"\nfile = "a.pdf"\n', "only documents that show purchases of shares"),
+    ('earlier = ["../empty"]', "is not a folder of an earlier year"), ('earlier = ["../in2026"]', "its year 2026 is not before 2026"),
+    ('opening_purchases = "Покупки за 2027.csv"', "what you owned when 2027 began")])
+def test_what_is_no_earlier_year(archive, extra, says):
+    (archive.path / "empty").mkdir()
+    folder = archive.year(2026, extra)
+    (folder / "Покупки за 2027.csv").write_text(f"{HEAD},deductible\nTST,2023-05-08,1,1,EUR,x,1\n", "utf-8")
+    with pytest.raises(ValueError, match=says):
+        archive.draft(folder)
+
+
+# ---- without files
+
+def trade(quantity, amount, day, symbol="TST", isin=ISIN, source="", **more):
+    return Trade("Broker", symbol, "stock", day, more.pop("settled", day), "NYSE", D(quantity), D(amount), "EUR", source or f"trades {day.year}", isin, more.pop("seq", 0), False, "COMMON", **more)
+
+
+def bought(quantity, cost, day, symbol="TST", isin="", source="typed", **more):
+    return Lot(symbol, day, D(quantity), D(cost), "EUR", source, isin=isin, **more)
+
+
+def owned(quantity, symbol="TST", isin=ISIN):
+    return Holding(symbol, isin, symbol, D(quantity), "EUR", "statement")
+
+
+def run(records, parts=(), typed=(), separate=(), listed=None, year=2026, **choices):
+    engine = Engine(load_rules(year), Rates(), choices=choices)
+    return engine._run(history.merge(records, list(parts), [("typed.csv", list(typed), list(separate))], listed, year, engine))
+
+
+def quiet(r):
+    return not [q.text for q in r.questions if q.topic != "market"]
+
+
+def asked(r, topic="earlier years"):
+    return [q.text for q in r.questions if q.topic == topic]
+
+
+BUY, SELL = trade(10, -100, date(2024, 5, 6)), trade(-4, 90, date(2026, 5, 6))
+
+
+def test_a_purchase_in_two_documents_counts_once():
+    more = trade(5, -80, date(2025, 2, 3))
+    whole = Records(earlier=[replace(BUY, source="all"), replace(more, source="all")], trades=[SELL], holdings=[owned(11)])
+    r = run(whole, [Records(trades=[BUY]), Records(trades=[more])])
+    assert r.totals["cost"] == 48 and not asked(r) and not asked(r, "holding")          # 180 for 15, 12 each
+    # Two equal purchases on one day in one document are two purchases.
+    assert run(Records(trades=[SELL], holdings=[owned(16)]), [Records(trades=[BUY, replace(BUY, seq=1)])]).totals["cost"] == 40
+    # A document that lacks a purchase between the ones it shares with another is not complete.
+    late = trade(1, -20, date(2025, 6, 2), source="all")
+    whole.earlier += [late]
+    r = run(whole, [Records(trades=[replace(x, source="one year") for x in (BUY, late)])])
+    assert len(asked(r)) == 1 and "all and one year show some of the same purchases and sales, but not all" in asked(r)[0]
+
+
+def test_a_purchase_that_you_entered_and_a_statement_shows():
+    r = lambda *a, **k: run(Records(trades=[SELL], holdings=[owned(k.pop("left", 6))]), [Records(trades=[BUY])], *a, **k)
+    day = date(2024, 5, 6)
+    assert r([bought(10, 100, day)]).totals["cost"] == 40 and not asked(r([bought(10, "100.50", day)]))
+    fewer = r([bought(4, 40, day)], left=10)            # what a sale left, or a purchase at another broker
+    assert fewer.totals["cost"] == 40 and "you entered 4 for 40 EUR, but trades 2024 shows 10 for 100 EUR" in asked(fewer)[0]
+    other = r([bought(10, 160, day)])
+    assert other.totals["cost"] == 40 and asked(other) == ["TST bought on 2024-05-06: you entered 10 for 160 EUR, but trades 2024 shows 10 for 100 EUR. The draft uses the document and leaves out "
+                                                          "your line. If yours is another purchase, add a column named separate with yes in that line."]
+    assert asked(r([bought(12, 120, day)])) and asked(r([replace(bought(10, 100, day), currency="USD")]))
+    both = r([], [bought(10, 160, day)], left=16)
+    assert both.totals["cost"] == 52 and not asked(both) and not asked(both, "holding")      # 260 for 20
+    assert r([bought(10, 160, date(2024, 5, 7))], left=16).totals["cost"] == 52              # another day
+    settled = replace(BUY, settled=date(2024, 5, 8))
+    assert run(Records(trades=[SELL]), [Records(trades=[settled])], [bought(10, 100, date(2024, 5, 8))]).totals["cost"] == 40
+    # Two files with purchases can both hold it, too.
+    merged = history.merge(Records(trades=[SELL]), [], [("old.csv", [bought(10, 100, day)], [bought(3, 30, day)]), ("new.csv", [bought(10, 100, day)], [bought(3, 30, day)])], None, 2026, None)
+    assert sorted(x.quantity for x in merged.lots) == [3, 10] and not merged.questions
+
+
+def test_a_purchase_added_to_the_saved_file_by_hand(archive):
+    """10 more, bought in 2022 for 300 dollars and never entered before. The line has no price to deduct, so its whole price counts."""
+    for year in (2023, 2024, 2025):
+        archive.write(archive.year(year, f'earlier = ["../out/{year}"]' if year > 2023 else ""))
+    saved = archive.path / "out" / "2026" / "Покупки за 2026.csv"
+    saved.write_text(saved.read_text("utf-8-sig") + f"TST,{ISIN},2023-05-04,10,300,USD,,,found later\n", "utf-8")
+    r = archive.draft(archive.year(2026, 'earlier = ["../out/2026"]'))
+    # 32 were left for 848 euros. With 10 for 240 they are 42 for 1088, and 16 of them cost 414.48.
+    assert abs(r.totals["cost"] - D("414.48")) < D("0.02") and not asked(r)
+    saved.write_text("\n".join(x for n, x in enumerate(saved.read_text("utf-8").splitlines()) if not n or "found later" in x), "utf-8")
+    assert cli.purchases(saved, 2026)[2][0] == 2026
+
+
+def test_a_column_named_separate(tmp_path):
+    (tmp_path / "p.csv").write_text(f"{HEAD},separate\nTST,2024-05-06,1,10,EUR,x,\nTST,2024-05-06,2,20,EUR,x,yes\n")
+    rows, separate, saved = cli.purchases(tmp_path / "p.csv", 2026)
+    assert ([x.quantity for x in rows], [x.quantity for x in separate], saved) == ([1], [2], None)
+
+
+def test_the_saved_file_wins_over_older_documents():
+    """It already took off what was sold. A document that shows something else is named."""
+    listed = (2026, "saved.csv", [bought(6, 60, date(2024, 5, 6), isin=ISIN, deductible=D(60), deductible_currency="EUR")])
+    sold = trade(-4, 90, date(2025, 5, 6))
+    now = lambda: Records(trades=[replace(SELL, quantity=D(-3))], holdings=[owned(3)])
+    old = [Records(trades=[BUY]), Records(trades=[sold])]
+    r = run(now(), old, listed=listed)
+    assert r.totals["cost"] == 30 and not asked(r) and not asked(r, "holding")
+    r = run(now(), old[:1], listed=listed)
+    assert r.totals["cost"] == 30 and asked(r)[0].startswith("saved.csv has 6 TST, but the older documents leave 10.")
+    r = run(now(), [*old, Records(trades=[trade(2, -50, date(2025, 7, 1), source="new")])], listed=listed)
+    assert r.totals["cost"] == 30 and asked(r)[0].startswith("new shows a purchase of TST on 2025-07-01 that is not in saved.csv.")
+    r = run(now(), [Records(trades=[trade(5, -50, date(2025, 7, 1), "OTH", "US0000TEST02")])], listed=listed)
+    assert asked(r)[0].startswith("saved.csv doesn't have OTH, but the older documents leave 5 of them.") and "5 OTH" in asked(r, "holding")[0]
+    dearer = (2026, "saved.csv", [bought(6, 90, date(2024, 5, 6), isin=ISIN)])
+    assert asked(run(now(), old, listed=dearer)) == ["saved.csv says that you paid 90 EUR for 6 TST bought on 2024-05-06, but by the older documents it was 60 EUR. "
+                                                         "The draft uses saved.csv. Check which one is right."]
+    dollars = [Records(trades=[replace(t, currency="USD") for t in p.trades]) for p in old]
+    assert "it was 60 USD." in asked(run(now(), dollars, listed=listed))[0]
+
+
+def test_purchases_that_you_entered_next_to_the_saved_file():
+    """Last year's own list of purchases is still in the profile. The saved file already dealt with them, also with those that count separately."""
+    saved = replace(bought(10, 100, date(2024, 5, 6), isin=ISIN, deductible=D(80), deductible_currency="EUR"), source="trades")
+    listed = (2026, "saved.csv", [saved])
+    typed = [bought(4, 20, date(2023, 5, 8)), bought(12, 120, date(2024, 5, 6)), bought(5, 50, date(2023, 6, 8), "OTH")]
+    r = run(Records(trades=[SELL], holdings=[owned(6)]), typed=typed, listed=listed)
+    assert r.totals["cost"] == 32 and not asked(r, "holding")
+    assert asked(r) == ["saved.csv says what was left of all your purchases when 2026 began, so the draft doesn't count these lines of typed.csv: TST of 2023-05-08, TST of 2024-05-06, OTH of 2023-06-08. "
+                        "If they are in an earlier return, delete them from your file. If one is new, add what was left of it to saved.csv."]
+    r = run(Records(trades=[SELL], holdings=[owned(7)]), separate=typed[:1], typed=[bought(1, 20, date(2026, 1, 5))], listed=listed)
+    assert r.totals["cost"] == cents(D(100) / 11 * 4) and [h["acquired"].year for h in r.holdings] == [2024, 2026]
+    assert len(asked(r)) == 1 and "these lines of typed.csv: TST of 2023-05-08." in asked(r)[0]
+
+
+@pytest.mark.parametrize("typed, saved, known", [
+    ([(10, 100, "x")], [(10, 100, "trades")], True),                        # the statement of last year won
+    ([(10, 100, "x")], [(4, 40, "x")], True),                               # a sale took a part
+    ([(10, 100, "x")], [(4, 40, "trades")], False),                         # that can be another purchase
+    ([(2, 24, "x")], [("0.03", "0.37", "x")], True),                        # cents
+    ([(10, 100, "x")], [(20, 100, "x")], True),                             # a split
+    ([(10, 100, "x")], [(10, 130, "x")], False),
+    ([(4, 40, "x")], [(10, 100, "x")], False),
+    ([(10, 100, "x"), (5, 50, "x")], [(10, 100, "trades"), (5, 50, "x")], True),
+    ([(10, 100, "x"), (5, 50, "x")], [(10, 100, "trades")], False),         # only one of the two is in it
+    ([(10, 100, "x"), (5, 50, "x")], [(15, 150, "trades")], True),
+    ([(10, 100, "x"), (10, 100, "x")], [(10, 100, "x")], False),
+])
+def test_which_typed_lines_the_saved_file_shows(typed, saved, known):
+    lots = lambda rows: [replace(bought(q, cost, date(2024, 5, 6)), source=source) for q, cost, source in rows]
+    r = history.merge(Records(), [], [("typed.csv", lots(typed), [])], (2026, "saved.csv", lots(saved)), 2026, Engine(load_rules(2026), Rates()))
+    assert [(x.quantity, x.cost) for x in r.lots] == [(D(q), D(cost)) for q, cost, _ in saved]
+    assert (not r.questions) == known
+
+
+@pytest.mark.parametrize("lots", ["fifo", "average"])
+def test_a_typed_line_that_counts_separately_stays_in_the_profile(archive, lots):
+    """It is copied from year to year, next to the folder of the year before. Bought 10 + 5, sold 15, bought 10 for 3000, sold 5: these cost 1500 dollars."""
+    line = f"{HEAD},separate\nTST,2023-05-04,5,500,USD,mine,yes\n"
+    years = {2023: [("2023-05-04", 10, -1000)], 2024: [("2024-06-03", -15, 3000)], 2025: [("2025-03-03", 10, -3000)], 2026: [("2026-05-04", -5, 2000)]}
+    for year, trades in years.items():
+        archive.trades, archive.owned = trades, {2023: 15, 2024: 0, 2025: 10, 2026: 5}[year]
+        folder = archive.year(year, f'opening_purchases = "p.csv"\nchoices = {{lots = "{lots}"}}\n' + (f'earlier = ["../out/{year}"]' if year > 2023 else ""))
+        (folder / "p.csv").write_text(line)
+        archive.write(folder)
+    r = archive.draft(folder)
+    assert abs(r.totals["cost"] - cents(1500 / D("1.10"))) < D("0.02") and [(h["acquired"], h["quantity"], h["cost"]) for h in r.holdings] == [(date(2025, 3, 3), 5, 1500)]
+    assert ["these lines of p.csv: TST of 2023-05-04. If they are in an earlier return, delete them" in q for q in asked(r)] == [True] and not asked(r, "holding")
+
+
+def used_up(document, day):
+    return (f"{document} shows a purchase of TST on {day} that saved.csv doesn't list, because later sales used it up. It still counts for the average price. saved.csv already has that if the "
+            "return it comes from was made with this document. If not, make that return again with it, or the tax can be wrong.")
+
+
+def test_an_older_purchase_that_is_not_in_the_saved_file():
+    """The file was made with a purchase that is not on file any more, so the documents alone don't add up to it."""
+    buy = [trade(4, -40, date(2023, 1, 10)), trade(3, -60, date(2023, 3, 1))]
+    old = lambda sold, *more, **k: [Records(trades=[*buy, *more]), Records(trades=[trade(-sold, 90, date(2024, 5, 6))], **k)]
+    saved = lambda *lots: (2026, "saved.csv", [bought(q, cost, day, isin=ISIN) for q, cost, day in lots])
+    now = lambda n: Records(trades=[trade(-2, 90, date(2026, 5, 6))], holdings=[owned(n)])
+    typed, whole = (4, 80, date(2023, 2, 1)), (3, 60, date(2023, 3, 1))
+    named = "trades 2023 shows a purchase of TST on 2023-01-10 that is not in saved.csv. The draft uses saved.csv and leaves that purchase out. If you still had some of these shares when 2026 began, add them to saved.csv."
+    r = run(now(5), old(5), listed=saved(typed, whole), lots="fifo")
+    assert r.totals["cost"] == 40 and not asked(r)              # the oldest were sold first, and more were sold than it had
+    # The list takes the oldest first, but the price is the average of all, so the file can be right or wrong.
+    assert asked(run(now(5), old(5), listed=saved(typed, whole), shares_left="oldest")) == [used_up("trades 2023", "2023-01-10")]
+    assert not asked(run(now(0), old(8), listed=saved((2, 40, whole[2])), lots="fifo"))         # the sale went on into the next purchase
+    assert asked(run(now(5), old(5), listed=saved(typed, whole))) == [named]                    # with a part of each sold, some of it would still be in the file
+    assert asked(run(now(5), old(3), listed=saved(typed, whole), lots="fifo")) == [named]       # fewer were sold than it had
+    late = asked(run(now(5), old(5, trade(1, -20, date(2023, 4, 1))), listed=saved(typed, whole), lots="fifo"))
+    assert len(late) == 1 and "a purchase of TST on 2023-04-01" in late[0]
+    # More was sold than the documents have, and a later purchase is not in the file.
+    over = [Records(trades=[trade(-5, 90, date(2023, 1, 6)), trade(2, -40, date(2023, 1, 20)), trade(3, -60, date(2023, 3, 1))])]
+    assert "shows a purchase of TST on 2023-01-20" in asked(run(now(1), over, listed=saved(whole)))[0]
+    split = Split(date(2024, 1, 5), (ISIN, "TST"), (ISIN, "TST"), D(2), D(1), D(7), D(14), "account 2024")
+    after = saved(typed, (6, 60, whole[2]))
+    assert not asked(run(now(4), old(9, splits=[split]), listed=after, lots="fifo")) and asked(run(now(4), old(5, splits=[split]), listed=after, lots="fifo")) == [named]
+
+
+def test_older_lines_that_were_deleted_after_the_file_was_saved():
+    """10 typed in and 12 on a statement, 10 sold. Oldest first, the file lists the 12, and without the typed lines the statement leaves 2."""
+    documents = lambda: Records(trades=[trade(12, -120, date(2024, 6, 3), source="old"), trade(-10, 300, date(2025, 3, 3), source="old")])
+    now = lambda: Records(trades=[trade(-4, 100, date(2026, 5, 4), source="now")], holdings=[owned(8)])
+    listed = (2026, "saved.csv", [bought(12, 120, date(2024, 6, 3), source="old")])
+    r = run(now(), [documents()], listed=listed, shares_left="oldest")
+    assert r.totals["cost"] == 40 and asked(r) == [
+        "saved.csv has 12 TST, but the older documents leave 2. The draft uses saved.csv. Check if a purchase, a sale or an older statement is missing. "
+        "If you deleted lines with older purchases from your own file, that can explain it."]
+    typed = [bought(10, 80, date(2023, 5, 4))]
+    right = (2026, "saved.csv", [replace(listed[2][0], deductible=D("109.09"), deductible_currency="EUR")])         # 200 for 22, so 109.09 for 12
+    assert not asked(run(now(), [documents()], typed, listed=right, shares_left="oldest")) and not asked(run(now(), [documents()], typed, listed=listed, lots="fifo"))
+    dearer = asked(run(now(), [documents()], [replace(typed[0], cost=D(800))], listed=right, shares_left="oldest"))
+    assert len(dearer) == 1 and "these lines of typed.csv: TST of 2023-05-04." in dearer[0]
+    assert "deleted" not in asked(run(now(), [documents()], listed=listed))[0]         # a part of each purchase: an older one would still be in the file
+    unsold = Records(trades=documents().trades[:1])
+    more = (2026, "saved.csv", [bought(15, 150, date(2024, 6, 3), source="old")])
+    assert "deleted" not in asked(run(now(), [unsold], listed=more, lots="fifo"))[0]    # nothing was sold, so nothing can be missing from the list
+    paid = (2026, "saved.csv", [bought(12, 500, date(2024, 6, 3), source="old")])
+    r = asked(run(now(), [documents()], listed=paid, lots="fifo"))
+    assert len(r) == 2 and r[0].startswith("saved.csv says that you paid 500 EUR for 12 TST bought on 2024-06-03, but by the older documents it was 120 EUR.") and "deleted" not in r[1]
+
+
+def test_an_older_statement_that_the_saved_file_was_made_without():
+    """10 typed in last year. A statement added now shows 5 more, bought before them, and 5 sold after both."""
+    old = [Records(trades=[trade(5, -50, date(2024, 1, 10)), trade(-5, 100, date(2024, 6, 3))])]
+    typed = [bought(10, 300, date(2024, 3, 1))]
+    listed = (2026, "saved.csv", [bought(10, 300, date(2024, 3, 1), isin=ISIN)])
+    now = lambda: Records(trades=[trade(-3, 90, date(2026, 5, 6))], holdings=[owned(7)])
+    for lines in (typed, []):
+        r = run(now(), old, lines, listed=listed)
+        assert r.totals["cost"] == 90 and "shows a purchase of TST on 2024-01-10 that is not in saved.csv" in asked(r)[0]
+        assert not asked(run(now(), old, lines, listed=listed, lots="fifo"))
+        # Oldest first in the list, average price: 350 for 15, so the 10 left cost 233.33 and not 300. The list alone doesn't show that.
+        assert asked(run(now(), old, lines, listed=listed, shares_left="oldest")) == [used_up("trades 2024", "2024-01-10")]
+        known = (2026, "saved.csv", [replace(listed[2][0], deductible=D("233.33"), deductible_currency="EUR")])
+        r = run(now(), old, lines, listed=known, shares_left="oldest")
+        assert r.totals["cost"] == 70 and not asked(r)
+        dollars = [Records(trades=[replace(t, currency="USD") for t in old[0].trades])]         # without an exchange rate nobody can tell
+        assert asked(run(now(), dollars, lines, listed=known, shares_left="oldest")) == [used_up("trades 2024", "2024-01-10")]
+
+
+def test_a_new_isin_between_the_purchases_and_the_saved_file():
+    """4 typed in for 80 and 10 on a statement for 100, 5 sold, then 2 for 1 under a new ISIN: 18 are left. By average price they cost 180 / 14 x 9 = 115.71."""
+    split = Split(date(2025, 3, 3), (ISIN, "TST"), ("US0000TEST02", "NEW"), D(2), D(1), D(9), D(18), "account 2025")
+    old = [Records(trades=[BUY, trade(-5, 100, date(2024, 6, 3))]), Records(splits=[split])]
+    lot = lambda q, cost, day, deductible: bought(q, cost, day, "NEW", "US0000TEST02", deductible=D(deductible), deductible_currency="EUR")
+    now = lambda: Records(trades=[trade(-4, 90, date(2026, 5, 6), "NEW", "US0000TEST02")], holdings=[owned(14, "NEW", "US0000TEST02")])
+    typed = [bought(4, 80, date(2023, 5, 4))]
+    r = run(now(), old, typed, listed=(2026, "saved.csv", [lot(18, 90, BUY.traded, "115.71")]), shares_left="oldest")
+    assert r.totals["cost"] == D("25.71") and quiet(r)
+    part = [lot("5.1428", "51.43", typed[0].acquired, "33.06"), lot("12.8572", "64.29", BUY.traded, "82.65")]        # a part of each sold
+    r = run(now(), old, typed, listed=(2026, "saved.csv", part))
+    assert r.totals["cost"] == D("25.71") and quiet(r)
+
+
+@pytest.mark.parametrize("choices, cost", [({}, 35), ({"shares_left": "oldest"}, 35), ({"lots": "fifo"}, 30), ({"rate_date": "settled"}, 35)])
+def test_a_purchase_on_the_day_when_another_one_is_settled(choices, cost):
+    """10 for 100 and 5 for 75 a day later, so 11.67 each on average."""
+    buys = [trade(10, -100, date(2024, 3, 6), settled=date(2024, 3, 7), seq=1), trade(5, -75, date(2024, 3, 7), settled=date(2024, 3, 8), seq=2)]
+    days = [t.settled if "rate_date" in choices else t.traded for t in buys]
+    for listed in days, [t.traded for t in buys]:           # also if last year's return counted another day
+        file = (2026, "saved.csv", [bought(10, 100, listed[0], isin=ISIN), bought(5, 75, listed[1], isin=ISIN)])
+        r = run(Records(trades=[trade(-3, 90, date(2026, 5, 6))], holdings=[owned(12)]), [Records(trades=buys)], listed=file, **choices)
+        assert r.totals["cost"] == cost and not asked(r)
+
+
+def test_a_wrong_price_in_a_file_that_lists_the_days_when_purchases_were_settled():
+    """Each purchase is settled on the day of the next one. Only the second price is wrong."""
+    buys = [trade(q, -cost, date(2024, 3, day), settled=date(2024, 3, day + 1), seq=day) for q, cost, day in ((10, 100, 5), (5, 75, 6), (4, 80, 7))]
+    file = [bought(q, cost, date(2024, 3, day), isin=ISIN) for q, cost, day in ((10, 100, 6), (5, 95, 7), (4, 80, 8))]
+    r = run(Records(trades=[trade(-19, 900, date(2026, 5, 6))]), [Records(trades=buys)], listed=(2026, "saved.csv", file))
+    assert r.totals["cost"] == 275 and len(asked(r)) == 1 and "you paid 95 EUR for 5 TST bought on 2024-03-07, but by the older documents it was 75 EUR" in asked(r)[0]
+
+
+def test_a_sale_that_the_saved_file_lacks_next_to_a_purchase_that_was_used_up():
+    old = [Records(trades=[trade(5, -50, date(2024, 1, 10)), trade(10, -300, date(2024, 3, 1)), trade(-5, 100, date(2024, 6, 3)), trade(-3, 90, date(2025, 4, 1))])]
+    file = (2026, "saved.csv", [bought(10, 300, date(2024, 3, 1), isin=ISIN, deductible=D("233.33"), deductible_currency="EUR")])
+    r = run(Records(trades=[trade(-3, 90, date(2026, 5, 6))]), old, listed=file, shares_left="oldest")
+    assert len(asked(r)) == 1 and "saved.csv has 10 TST, but the older documents leave 7." in asked(r)[0]
+
+
+@pytest.mark.parametrize("choices", [{}, {"lots": "fifo"}])
+@pytest.mark.parametrize("role", ["close", "both"])
+@pytest.mark.parametrize("when", ["this year", "this year, without a line for it", "the year before", "the day of the short sale"])
+def test_a_short_position_in_the_older_documents_and_a_new_isin(choices, role, when):
+    """2 sold short in 2025 and bought back for 50 in 2026. Then 5 bought for 100 and sold. The ticker stays, the ISIN is new from 2026 or 2025 on."""
+    first, then = (ISIN, "TST"), ("US0000TEST02", "TST")
+    past = when in ("the year before", "the day of the short sale")
+    day = {"the year before": date(2025, 12, 8), "the day of the short sale": date(2025, 10, 6)}.get(when, date(2026, 7, 7))
+    split = Split(day, first, then, D(1), D(1), D(-2 if past else 5), D(-2 if past else 5), f"account {day.year}")
+    old = Records(trades=[trade(-2, 60, date(2025, 10, 6), role="open", isin=ISIN)], splits=[split] if past else [])
+    bought_as = then[0] if past else ISIN
+    now = Records(trades=[trade(2, -50, date(2026, 2, 5), role=role, isin=bought_as), trade(5, -100, date(2026, 3, 6), isin=bought_as), trade(-5, 150, date(2026, 9, 3), isin=then[0])],
+                  splits=[split] if when == "this year" else [])
+    r = run(now, [old], listed=(2026, "saved.csv", []), **choices)
+    assert r.totals["cost"] == 100 and not r.holdings and not r.no_purchase and not asked(r) and not asked(r, "holding")
+    assert len(asked(r, "short sale")) == 1 and "2 TST, bought on 2026-02-05 for 50 EUR, closed a position whose sale was on 2025-10-06" in asked(r, "short sale")[0]
+
+
+def test_a_security_that_was_sold_more_than_bought_before_it_got_a_new_isin():
+    """2 bought, 5 sold: a purchase is missing. Then 4 more bought, which became 4 NEW. The saved file doesn't have them, so they don't count."""
+    new = ("US0000TEST02", "NEW")
+    old = Records(trades=[trade(2, -20, date(2024, 1, 10)), trade(-5, 100, date(2024, 2, 6)), trade(4, -80, date(2024, 3, 6))],
+                  splits=[Split(date(2025, 3, 5), (ISIN, "TST"), new, D(1), D(1), D(4), D(4), "account 2025")])
+    r = run(Records(trades=[trade(-4, 120, date(2026, 5, 6), new[1], new[0])]), [old], listed=(2026, "saved.csv", []))
+    assert r.totals["cost"] == 0 and r.no_purchase == {"NEW": 4}
+    assert len(asked(r)) == 1 and "They also show more sold than bought, so the draft uses saved.csv and leaves them out." in asked(r)[0]
+
+
+@pytest.mark.parametrize("choices", [{"lots": "fifo"}, {"shares_left": "oldest"}])
+def test_two_lines_of_one_day_of_which_one_is_marked_separate(choices):
+    """Oldest first takes the separate line first, so the file that the app saved has the other one."""
+    typed, separate = [bought(5, 50, date(2024, 3, 6), isin=ISIN)], [bought(5, 100, date(2024, 3, 6), isin=ISIN)]
+    sold = Records(trades=[trade(-5, 150, date(2025, 4, 1))], covered=[("Broker", 2025)])
+    before = run(sold, typed=typed, separate=separate, year=2025, **choices)
+    file = [bought(x["quantity"], x["cost"], x["acquired"], isin=ISIN, deductible=x["deductible"], deductible_currency=x["deductible_currency"]) for x in before.purchases_left]
+    assert [(x.quantity, x.cost) for x in file] == [(5, 50)]
+    r = run(Records(trades=[trade(-2, 60, date(2026, 5, 6))], holdings=[owned(3)]), [Records(earlier=[trade(-5, 150, date(2025, 4, 1))])], typed, separate, (2026, "saved.csv", file), **choices)
+    assert r.totals["cost"] == (20 if "lots" in choices else 30) and not asked(r)
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_a_short_position_that_was_open_when_the_saved_file_was_made(split):
+    """6 sold short in 2025. In 2026, 8 bought for 160: 6 of them close it, and 2 for 40 are yours. The file only lists shares that you own."""
+    new = ("US0000TEST02", "NEW") if split else (ISIN, "TST")
+    old = Records(trades=[trade(-3 if split else -6, 150, date(2025, 12, 1), role="open")])
+    if split:
+        old.splits.append(Split(date(2025, 12, 5), (ISIN, "TST"), new, D(2), D(1), D(-3), D(-6), "account 2025"))
+    for file in ([], [bought(4, 40, date(2024, 5, 6), new[1], new[0])]):
+        now = Records(trades=[trade(8, -160, date(2026, 5, 6), new[1], new[0], role="both")], holdings=[owned(2 + sum(x.quantity for x in file), new[1], new[0])])
+        r = run(now, [old], listed=(2026, "saved.csv", file))
+        assert [(h["quantity"], h["cost"]) for h in r.holdings] == [*((4, 40) for _ in file), (2, 40)] and not asked(r) and not asked(r, "holding")
+        assert len(asked(r, "short sale")) == 1 and "6 NEW" in asked(r, "short sale")[0].replace("6 TST", "6 NEW") and "closed a position whose sale was on 2025-12-01" in asked(r, "short sale")[0]
+
+
+@pytest.mark.parametrize("choice", ['lots = "fifo"', 'shares_left = "oldest"'])
+def test_the_saved_file_is_checked_with_your_own_choices(archive, choice):
+    """Oldest first, the 10 of 2023 were all sold in 2025, so the file doesn't list them. The statements of those years are given next to it, with the exchange rates."""
+    trades = {2023: YEARS[2023], 2024: YEARS[2024], 2025: [("2025-03-03", -10, 500)], 2026: [("2026-05-04", -12, 1200)]}
+    for year in trades:
+        archive.trades, archive.owned = trades[year], {2023: 10, 2024: 40, 2025: 30, 2026: 18}[year]
+        older = {2026: ["../out/2026", "../in2023", "../in2024", "../in2025"]}.get(year, [f"../out/{year}"] if year > 2023 else [])
+        folder = archive.year(year, f'choices = {{{choice}}}\nearlier = {json.dumps(older)}')
+        if year < 2026:
+            archive.write(folder)
+    r = archive.draft(folder)
+    # 12 of the 30, which cost 900 euros. By average, 1060 euros for 40.
+    assert r.totals["cost"] == (360 if "fifo" in choice else 318) and not asked(r) and not asked(r, "holding")
+
+
+@pytest.mark.parametrize("choices", [{}, {"shares_left": "oldest"}, {"lots": "fifo"}])
+def test_short_sales_in_older_documents_next_to_the_saved_file(choices):
+    now = lambda: Records(trades=[trade(-2, 80, date(2026, 5, 6))], holdings=[owned(1)])
+    # Sold 5 short, then bought 8 for 240: 3 of them, for 90, are yours.
+    old = [Records(trades=[trade(-5, 150, date(2024, 5, 6), role="open")]), Records(trades=[trade(8, -240, date(2025, 5, 6), role="both")])]
+    r = run(now(), old, listed=(2026, "saved.csv", [bought(3, 90, date(2025, 5, 6), isin=ISIN)]), **choices)
+    assert r.totals["cost"] == 60 and not asked(r)
+    # Bought 4, sold 6, bought 5 for 100: 2 of them close the short sale, and 3 for 60 are yours.
+    old = [Records(trades=[trade(4, -40, date(2024, 2, 6)), trade(-6, 150, date(2024, 5, 6), role="both")]), Records(trades=[trade(5, -100, date(2025, 5, 6), role="both")])]
+    r = run(now(), old, listed=(2026, "saved.csv", [bought(3, 60, date(2025, 5, 6), isin=ISIN)]), **choices)
+    assert r.totals["cost"] == 40 and not asked(r)
+
+
+@pytest.mark.parametrize("typed, named", [
+    ([(10, 300, date(2023, 5, 4))], ""),
+    ([(10, 200, date(2023, 5, 4))], "TST of 2023-05-04"),
+    ([(10, 300, date(2023, 6, 5))], "TST of 2023-06-05"),
+    ([(10, 300, date(2023, 5, 4)), (5, 100, date(2023, 7, 7))], "TST of 2023-07-07"),
+])
+def test_a_typed_line_that_was_changed_and_became_another_security(typed, named):
+    """10 for 300 became 20 of a new ISIN and ticker in 2024."""
+    split = Split(date(2024, 1, 5), (ISIN, "TST"), ("US0000TEST02", "NEW"), D(2), D(1), D(10), D(20), "account 2024")
+    listed = (2026, "saved.csv", [bought(20, 300, date(2023, 5, 4), "NEW", "US0000TEST02")])
+    r = run(Records(trades=[trade(-4, 90, date(2026, 5, 6), "NEW", "US0000TEST02")]), [Records(splits=[split])], [bought(*x) for x in typed], listed=listed)
+    assert r.totals["cost"] == 60 and [f"these lines of typed.csv: {named}." in q for q in asked(r)] == ([True] if named else [])
+
+
+@pytest.mark.parametrize("typed", [[(10, 200, date(2024, 4, 2))], [(10, 300, date(2024, 4, 2))], [(4, 40, date(2024, 3, 1)), (6, 400, date(2024, 3, 1))], [(10, 200, date(2024, 3, 1))]])
+def test_a_typed_line_that_was_changed_after_last_years_return_is_named(typed):
+    listed = (2026, "saved.csv", [bought(10, 300, date(2024, 3, 1), isin=ISIN)])
+    r = run(Records(trades=[trade(-3, 90, date(2026, 5, 6))], holdings=[owned(7)]), typed=[bought(*x) for x in typed], listed=listed)
+    assert r.totals["cost"] == 90 and len(asked(r)) == 1 and f"these lines of typed.csv: TST of {typed[0][2]}" in asked(r)[0]
+
+
+def test_a_typed_line_whose_currency_was_changed_is_named():
+    listed = (2026, "saved.csv", [bought(10, 300, date(2024, 3, 1), isin=ISIN)])
+    line = replace(bought(10, 300, date(2024, 3, 1)), currency="USD")
+    assert "these lines of typed.csv: TST of 2024-03-01" in asked(run(Records(trades=[trade(-3, 90, date(2026, 5, 6))], holdings=[owned(7)]), typed=[line], listed=listed))[0]
+
+
+def test_more_was_sold_in_an_earlier_year_than_the_statements_show():
+    """4 bought and 6 sold: 2 came from a purchase that is not on file, and nobody knows how many of those were left."""
+    old = lambda: [Records(trades=[trade(4, -40, date(2024, 3, 4))], covered=[("Broker", 2024)]), Records(trades=[trade(-6, 72, date(2025, 3, 6)), trade(8, -160, date(2025, 3, 7))], covered=[("Broker", 2025)])]
+    sell = trade(-6, 240, date(2026, 5, 6))
+    r = run(Records(trades=[sell]), old())
+    assert r.totals["cost"] == 120 and r.unsure_price == ["TST"] and "<b>The tax can be wrong.</b> Older purchases of TST are missing." in report.as_html(r, load_rules(2026))
+    assert asked(r, "missing purchase") == ["2 TST, sold by 2025-03-06, have no purchase on file. If you still owned older TST after that, the purchase price in the draft is wrong. "
+                                           "Look in the Broker statements of 2023 and earlier, and add them as earlier documents."]
+    r = run(Records(trades=[sell], holdings=[owned(2)]), old())         # the statement confirms that none of the older ones was left
+    assert not asked(r, "missing purchase") and not r.unsure_price
+    r = run(Records(trades=[sell], holdings=[owned(5)]), old())
+    assert asked(r, "missing purchase") and r.unsure_price == ["TST"]
+    all_sold = replace(sell, quantity=D(-8))
+    assert run(Records(trades=[all_sold]), old()).unsure_price == ["TST"]
+    r = run(Records(trades=[all_sold], lists_owned=["Broker"]), old())          # its statement lists other shares, but none of these
+    assert r.totals["cost"] == 160 and not asked(r, "missing purchase") and not r.unsure_price
+    assert run(Records(trades=[sell], lists_owned=["Broker"]), old()).unsure_price == ["TST"]
+    assert run(Records(trades=[all_sold], lists_owned=["Other"]), old()).unsure_price == ["TST"]
+    r = run(Records(trades=[replace(sell, quantity=D(-1), symbol="OTH", isin="US0000TEST02")]), [Records(trades=[trade(-6, 72, date(2025, 3, 6))])])
+    assert "TST" not in asked(r, "missing purchase")[0] and not r.unsure_price          # it plays no part this year
+    listed = (2026, "saved.csv", [bought(8, 160, date(2025, 3, 7), isin=ISIN)])
+    assert not run(Records(trades=[sell]), old(), listed=listed).unsure_price           # the file says what was left after it
+
+
+def test_older_documents_typed_lines_and_the_saved_file_that_agree():
+    """Bought 4 by the statement and 8 typed in, sold 6: 6 are left. Each source alone doesn't add up to that."""
+    old = [Records(trades=[trade(4, -40, date(2024, 3, 4))]), Records(trades=[trade(-6, 72, date(2025, 3, 6))])]
+    typed = [bought(4, 40, date(2024, 3, 4)), bought(8, 160, date(2024, 4, 4)), bought(3, 30, date(2024, 4, 5), "OTH")]
+    old[1].trades.append(trade(-3, 60, date(2025, 3, 7), "OTH", "US0000TEST02"))
+    listed = lambda price=80: (2026, "saved.csv", [bought(2, 20, date(2024, 3, 4), isin=ISIN), bought(4, price, date(2024, 4, 4), isin=ISIN)])
+    now = Records(trades=[trade(-3, 90, date(2026, 5, 6))], holdings=[owned(3)])
+    r = run(replace(now), old, typed, listed=listed())
+    assert r.totals["cost"] == 50 and quiet(r)
+    more = run(replace(now), old, [*typed, bought(1, 10, date(2024, 6, 4))], listed=listed())       # this line is new
+    assert more.totals["cost"] == 50 and "these lines of typed.csv: TST of 2024-06-04." in asked(more)[-1]
+
+
+def test_older_documents_that_leave_shares_after_too_large_a_sale():
+    """The saved file has none of them, and the documents can't be complete. So the file decides."""
+    old = [Records(trades=[trade(4, -40, date(2024, 3, 4))]), Records(trades=[trade(-6, 72, date(2025, 3, 6)), trade(1, -20, date(2025, 3, 7))])]
+    r = run(Records(trades=[trade(3, -90, date(2026, 2, 3)), trade(-2, 90, date(2026, 5, 6))], holdings=[owned(1)]), old, listed=(2026, "saved.csv", []))
+    assert r.totals["cost"] == 60 and not asked(r, "holding") and not r.unsure_price
+    assert asked(r) == ["saved.csv doesn't have TST, but the older documents leave 1 of them. They also show more sold than bought, so the draft uses saved.csv and leaves them out. "
+                        "If you still owned them when 2026 began, add them to saved.csv."]
+
+
+def test_the_saved_file_after_a_new_isin_and_a_new_ticker():
+    """What turned into a listed security is not counted next to it."""
+    split = Split(date(2025, 3, 3), (ISIN, "TST"), ("US0000TEST02", "NEW"), D(1), D(5), D(10), D(2), "account 2025")
+    now = lambda: Records(trades=[trade(-1, 90, date(2026, 5, 6), "NEW", "US0000TEST02")], holdings=[owned(1, "NEW", "US0000TEST02")])
+    old = lambda: [Records(trades=[BUY]), Records(splits=[split])]
+    r = run(now(), old())
+    assert r.totals["cost"] == 50 and quiet(r)
+    r = run(now(), old(), listed=(2026, "saved.csv", [bought(2, 100, date(2024, 5, 6), "NEW", "US0000TEST02")]))
+    assert r.totals["cost"] == 50 and quiet(r)
+    # The same ticker under a new ISIN, with today's ISIN on the old purchase and no document of the change.
+    r = run(Records(trades=[replace(SELL, isin="US0000TEST02")], holdings=[owned(6, isin="US0000TEST02")]), [Records(trades=[BUY])], listed=(2026, "saved.csv", [bought(10, 100, date(2024, 5, 6), isin="US0000TEST02")]))
+    assert r.totals["cost"] == 40 and quiet(r)
+
+
+def test_two_securities_with_one_ticker():
+    other = trade(10, -900, date(2024, 5, 7), isin="DE000TEST001")
+    now = Records(trades=[SELL, replace(SELL, isin="DE000TEST001", quantity=D(-1))], holdings=[owned(6), owned(9, isin="DE000TEST001")])
+    r = run(now, [Records(trades=[BUY, other])])
+    assert r.totals["cost"] == 130 and not asked(r, "holding") and len(r.holdings) == 2
+
+
+def test_a_split_and_a_sale_in_an_earlier_year():
+    split = Split(date(2025, 3, 3), (ISIN, "TST"), (ISIN, "TST"), D(1), D(3), D(10), D(3), "account 2025")
+    r = run(Records(trades=[replace(SELL, quantity=D(-1))], holdings=[owned(1)]), [Records(trades=[BUY]), Records(trades=[trade(-1, 90, date(2025, 5, 6))], splits=[split])])
+    # 10 become 3 and a third, and the third leaves with its 10 euros. One of the 3 is sold in 2025.
+    assert r.totals["cost"] == 30 and [h["quantity"] for h in r.holdings] == [1] and not asked(r, "holding")
+
+
+def test_an_earlier_year_stays_out_of_this_one():
+    """Its sales, its income and its questions belong to its own return."""
+    old = Records(trades=[BUY, trade(-2, 900, date(2025, 5, 6))], questions=[Question("fees", "old", "x"), Question("corporate action", "A spin-off of TST(US0000TEST01).", "x"),
+                                                                            Question("corporate action", "A spin-off of OTH(US0000TEST02).", "x"), Question("picture", "Not read.", "x")],
+                  dividends=[Dividend("TST", ISIN, "Test", date(2025, 6, 2), D(50), D(5), "EUR", "x"), Dividend("TST", ISIN, "Test", date(2025, 6, 7), D(7), D(0), "EUR", "x", True)])
+    r = run(Records(trades=[SELL], holdings=[owned(4)]), [old])
+    assert len(r.sales) == 1 and r.totals["cost"] == 40 and not r.dividends and not asked(r, "fees")
+    assert asked(r, "corporate action") == ["A spin-off of TST(US0000TEST01)."] and asked(r, "picture") and "Test paid 7 EUR on 2025-06-07, and that can be a liquidation share" in asked(r)[0]
+    new_year = trade(-2, 90, date(2025, 12, 30), settled=date(2026, 1, 2))
+    r = run(Records(trades=[SELL], holdings=[owned(4)]), [Records(trades=[BUY, new_year])])
+    assert len(r.sales) == 1 and "The draft leaves it to the earlier year" in asked(r, "year end")[0]
+
+
+def test_what_was_sold_out_long_ago_needs_no_exchange_rate():
+    usd = [replace(t, currency="USD") for t in (trade(5, -50, date(2023, 5, 8)), trade(-5, 60, date(2023, 6, 8)))]
+    assert run(Records(trades=[SELL], holdings=[owned(6)]), [Records(trades=usd), Records(trades=[BUY])]).totals["cost"] == 40
+
+
+def test_a_position_sold_short_in_an_earlier_year():
+    opened, closed = trade(-3, 90, date(2025, 5, 6), role="open"), trade(3, -60, date(2026, 5, 6), role="close")
+    r = run(Records(trades=[closed]), [Records(trades=[opened])])
+    assert not r.sales and not r.holdings and asked(r, "short sale")[0].startswith("3 TST, bought on 2026-05-06 for 60 EUR, closed a position whose sale was on 2025-05-06.")
+    r = run(Records(holdings=[owned(-3)]), [Records(trades=[opened])])
+    assert not asked(r, "short sale")
+    r = run(Records(holdings=[owned(-3)]), [Records(trades=[opened, trade(1, -20, date(2025, 7, 1), role="close")])])
+    assert "3 TST sold short on 31 December, but the trades on file leave 2 open" in asked(r, "short sale")[0]
+
+
+def test_a_purchase_after_the_sale_doesn_t_cover_it():
+    r = run(Records(trades=[SELL], lots=[bought(10, 100, date(2026, 6, 1))], holdings=[owned(6)]))
+    assert r.no_purchase == {"TST": 4} and "The purchases on file leave 10 TST, but you owned 6" in asked(r, "holding")[0]
+
+
+def test_shares_that_no_statement_lists():
+    r = run(Records(holdings=[owned(1, "OTH", "US0000TEST02")]), [Records(trades=[BUY])])
+    assert any("you still own 10 TST, but no statement lists them on 31 December" in x for x in asked(r, "holding"))
+
+
+def test_one_security_at_two_brokers():
+    r = run(Records(holdings=[owned(4), replace(owned(6), source="other broker")]), [Records(trades=[BUY])])
+    assert not asked(r, "holding") and [h["quantity"] for h in r.holdings] == [10]
+
+
+# ---- many invented histories: the statements of all years, and the file saved each year, must lead to the same return
+
+class SomeRates(Rates):
+    def convert(self, amount, currency, day, to):
+        euro = amount * D(80 + day.toordinal() * 7 % 40) / 100 if currency == "USD" else super().convert(amount, currency, day, "EUR")
+        return super().convert(euro, "EUR", day, to)
+
+
+def life(rng, years):
+    """Purchases, sales and splits of two securities, and what is owned when each year ends. A split can change the ISIN and the ticker."""
+    names, held, records, day, n = {"A": ("A", "US0000TEST01"), "B": ("B", "US0000TEST02")}, {"A": 0, "B": 0}, {y: Records(covered=[("Broker", y)]) for y in years}, date(years[0], 1, 3), 10
+    while day.year <= years[-1]:
+        which, r = rng.choice("AB"), records[day.year]
+        (symbol, isin), have, dice = names[which], held[which], rng.random()
+        if dice < .15 and have >= 2:
+            new_for, old_for = rng.choice([(2, 1), (3, 1), (1, 2), (1, 5), (3, 2)])
+            if after := have * new_for // old_for:
+                names[which] = rng.choice([(symbol, isin), (symbol, f"US0000TEST{n}"), (symbol + "X", f"US0000TEST{n}")])
+                r.splits.append(Split(day, (isin, symbol), names[which][::-1], D(new_for), D(old_for), D(have), D(after), "account"))
+                held[which], n = after, n + 1
+        else:
+            q = -(have if rng.random() < .3 else rng.randint(1, have)) if dice < .5 and have else rng.randint(1, 20)
+            held[which] += q
+            r.trades.append(replace(trade(q, -q * rng.randint(5, 30), day, symbol, isin), currency="USD"))
+        r.holdings = [replace(owned(q, *names[k]), currency="USD") for k, q in held.items() if q]
+        after = day + timedelta(rng.randint(5, 70))
+        for y in range(day.year + 1, min(after.year, years[-1]) + 1):
+            records[y].holdings = list(r.holdings)
+        day = after
+    return records
+
+
+def ledger(years):
+    """The average price worked out apart from the app: what the sales of the last year cost."""
+    books, total = {}, 0
+    for y, r in sorted(years.items()):
+        for x in sorted([*r.trades, *r.splits], key=lambda x: x.traded if isinstance(x, Trade) else x.day):
+            if isinstance(x, Split):
+                quantity, cost = books.pop(x.old[0])
+                books[x.new[0]] = [x.after, cost * x.after * x.old_for / (quantity * x.new_for)]
+                continue
+            book = books.setdefault(x.isin, [D(0), D(0)])
+            cost = SomeRates().convert(-x.amount, "USD", x.traded, "EUR") if x.quantity > 0 else book[1] * x.quantity / book[0]
+            total -= cost if x.quantity < 0 and y == max(years) else 0
+            book[0], book[1] = book[0] + x.quantity, book[1] + cost
+    return total
+
+
+@pytest.mark.parametrize("choices", [{}, {"shares_left": "oldest"}, {"lots": "fifo"}])
+def test_statements_and_saved_files_lead_to_the_same_return(choices):
+    copy = lambda r: Records(trades=list(r.trades), splits=list(r.splits), holdings=list(r.holdings), covered=list(r.covered))
+    for seed in range(60):
+        years, saved = life(random.Random(seed), [2023, 2024, 2025, 2026]), None
+        merged = history.merge(copy(years[2026]), [copy(years[y]) for y in (2025, 2023, 2024)], [], None, 2026, None)
+        one = Engine(load_rules(2026), SomeRates(), choices=choices)._run(merged)
+        assert "lots" in choices or abs(one.totals["cost"] - ledger(years)) < D("0.05"), seed
+        for y in (2023, 2024, 2025, 2026):
+            older = [copy(years[x]) for x in range(2023, y)] if seed % 2 else []        # older statements next to the file change nothing
+            engine = Engine(load_rules(y), SomeRates(), choices=choices)
+            two = engine._run(history.merge(copy(years[y]), older, [], saved, y, engine))
+            rows = [Lot(p["symbol"], p["acquired"], p["quantity"], p["cost"], p["currency"], p["source"], p["deductible"], p["deductible_currency"], p["isin"]) for p in two.purchases_left]
+            saved = (y + 1, "saved.csv", rows) if rows else None
+        assert all(abs(one.totals[k] - two.totals[k]) < D("0.05") for k in one.totals), seed
+        assert not [q.text for r in (one, two) for q in r.questions if q.topic in ("holding", "missing purchase", "earlier years")], seed
+        lists = [[(h["symbol"], h["acquired"], round(h["quantity"], 2), round(h["cost"])) for h in sorted(r.holdings, key=lambda h: (h["symbol"], h["acquired"]))] for r in (one, two)]
+        assert [x[:2] for x in lists[0]] == [x[:2] for x in lists[1]] and all(abs(a - b) <= 1 for x, y in zip(*lists) for a, b in zip(x[2:], y[2:])), seed

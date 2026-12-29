@@ -16,6 +16,7 @@ Work it out by hand from the text. Don't copy what the app gives.
 - Numbers are text in their shortest form: `"0.5"`, not `0.5` or `"0.50"`. Dates are `"2026-06-01"`.
 - `questions` and `notes`: each one in order, with its `topic` and words that its text must hold (`says`). Add the word before a number (`"charged 0.25 EUR"`), or a wrong sign goes unnoticed.
 - For a layout that must be refused, only `refused`, with a part of the message. Its number starts at 90.
+- `lists_owned`: the platform, if the statement lists the shares owned on 31 December. `covered`: platform and year, if one statement shows the trades of several years.
 
 Leave out a list that has no records. The test compares the whole result, so a record that is missing or too many makes it fail.
 
