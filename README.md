@@ -1,83 +1,44 @@
 # bgtax
 
-Prepares a draft of the Bulgarian annual personal tax return (ГДД, чл. 50 ЗДДФЛ) from your statements.
+Your broker and lending platform statements in, a draft of your Bulgarian yearly tax return out (годишна данъчна декларация по чл. 50 от ЗДДФЛ).
 
-- It runs on your own computer. It uploads nothing and does not use AI.
-- It only reads your documents. Results go to a separate folder, and existing files are never overwritten unless you ask.
-- Every figure shows its source document, a short reason and a quote from the law.
-- It never guesses. Anything it can't prove becomes a question. An unproven exemption counts as taxable, and the draft shows the total both ways.
+![On the left, an invented iuvo statement. On the right, the draft: interest 104.00 under code 603, the reason, the words of the law, and the tax](docs/example.svg)
 
-**Status: early version.** Check the result against the official form before you file. This is not tax advice.
+- **It stays with you.** The app runs on your own computer, uploads nothing and doesn't use AI.
+- **It shows why.** Every figure comes with its document, a short reason and a quote from the law.
+- **It doesn't guess.** What it can't prove becomes a question for you. A tax exemption it can't prove counts as taxable, and the draft shows the total both ways.
 
-## Review screen
-
-```
-bgtax "path/to/statements" --out "path/to/results" --review
-```
-
-This opens the draft in your browser. You can settle each question with a note, confirm market segments and change the open points, and the tax is worked out again right away. Settling a question only records your note. It doesn't change any figure. Your answers are kept in `review.json` next to `profile.toml`. If a figure in a settled question changes, the question opens again. Only your own computer can open the page.
-
-## Points the law leaves open
-
-Some points, such as whether a sale is converted at the trade date or the settlement date, are not settled by the law. The draft lists each one with the choice it used, the alternative and the difference in tax. The defaults are the cautious reading. Set `policy = "alternative"` for the other common reading, or override one point under `[choices]`.
+> **This is not tax advice.** It's an early version. Compare the draft with the official form before you file. You are responsible for what you send.
 
 ## What it reads
 
-Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plan subscriptions. Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
+Interactive Brokers, Revolut (Securities and Flexible Cash), Mintos, iuvo, Bondora Go & Grow, Robocash, Lendermarket, PeerBerry, Crowdestor and Amundi employee plans. You can type in other income yourself. [Which files exactly](docs/usage.md#what-it-reads)
 
-## Use
+## Start
 
-```
-pip install .
-bgtax "path/to/statements" --out "path/to/results"
-```
+A version without typing commands is [on its way](https://github.com/aragar/bgtax/issues/51). Until then:
 
-This creates `<filing year>/` in the results folder with renamed copies of the statements, the draft, and four workbooks: dividends, sales, holdings and platform income. Their formulas show how each figure was calculated. If the computer has Chrome or Edge, the draft is also saved as a PDF to read on a phone. `--replace` writes the draft and the workbooks again, but never the statements.
+1. Install [Python](https://www.python.org/downloads/) 3.11 or newer. On Windows, tick "Add python.exe to PATH".
+2. [Download the app](https://github.com/aragar/bgtax/archive/refs/heads/main.zip) and unpack it.
+3. Open a terminal in the unpacked folder and run `pip install .` On a Mac or Linux, first run `python3 -m venv .venv` and then `. .venv/bin/activate`.
+4. Put your statements in one folder. Add a text file named `profile.toml` that says what each one is:
 
-Put a `profile.toml` next to the statements:
+   ```toml
+   year = 2026
 
-```toml
-year = 2026
-rates = "rates.csv"                  # BNB rates: date,base,quote,units,rate
-opening_purchases = "purchases.csv"  # symbol,acquired,quantity,cost,currency,source. See below for last year's file
+   [[documents]]
+   type = "iuvo"
+   file = "iuvo.pdf"
+   ```
 
-compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
+5. Run `bgtax "path/to/statements" --out "path/to/results" --review`
 
-[[documents]]
-type = "ibkr-trades"                 # ibkr-activity, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash
-file = "trades.pdf"
+The draft opens in your browser. Answer its questions, then save the draft and the workbooks. Your statements are never changed, and existing results are kept unless you ask to replace them.
 
-[[market_segments]]                  # the only segment of that market in ESMA's register for this ISIN
-isin = "DE000TEST001"
-venue = "IBIS"
-segment = "XETA"                     # a segment of another market is refused
+If you bought or sold in another currency, or own shares from earlier years, the file needs a few more lines. [All settings](docs/usage.md)
 
-[[manual_income]]
-platform = "Example"
-code = 603
-amount = "12.34"
-currency = "EUR"
-source = "where the figure comes from"
+## Help
 
-[isins]                              # when a statement doesn't print them
-TST = "DE000TEST001"
+Something is wrong or missing? [Tell us](https://github.com/aragar/bgtax/issues/new/choose), but never post a real statement. [How to help](CONTRIBUTING.md) is for everyone, [AGENTS.md](AGENTS.md) is for people and AI assistants who change the code.
 
-[choices]                            # optional
-rate_date = "trade"                  # trade or settled
-lots = "average"                     # average or fifo
-shares_left = "spread"               # spread or oldest: the list of shares after a partial sale
-
-[employment]                         # from your employer's certificate
-taxable = "0"
-tax_withheld = "0"
-```
-
-The app also saves `Покупки за <next year>.csv`: the shares you still own, when and for how much you bought them, and how much of that later sales may still deduct. Use it as `opening_purchases` for the next year. Purchases that older documents show for the same shares are then not counted again. Copying the list from the return can deduct the same money twice.
-
-## Licence
-
-[MIT](LICENSE): free to use, change and share, without any warranty.
-
-## Work on it
-
-[AGENTS.md](AGENTS.md) says how to set the code up, test it and change it, for people and for AI coding agents. [CONTRIBUTING.md](CONTRIBUTING.md) says how to report a problem or send a change, and what happens to it.
+Free to use, change and share, without any warranty: [MIT](LICENSE).

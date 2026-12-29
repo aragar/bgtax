@@ -1,7 +1,7 @@
 """Reads a year folder and writes a draft return. Input files are never changed.
 
 The folder holds the statements and a profile.toml that says what each file is.
-See README.md for an example.
+See docs/usage.md for an example.
 """
 import argparse
 import csv

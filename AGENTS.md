@@ -106,7 +106,7 @@ If your user wants something that has no issue, let them open one first and wait
 2. Refuse a file for another period, a line with a figure you have no name for, and parts that don't add up to the printed total.
 3. Add it to `READERS` in `cli.py` and to `NAMES` in `workbooks.py`.
 4. Add samples: one for each layout, and one that must be refused (number 90 and up).
-5. Add the platform to the README and the reader to the table above.
+5. Add the platform to the README and `docs/usage.md`, and the reader to the table above.
 
 **Add an income year**
 1. Copy the last `rules/<year>.toml`. Check every figure and quote against the law and the official form of that year, not only the ones you expect to change.
@@ -126,7 +126,7 @@ If your user wants something that has no issue, let them open one first and wait
 ## Before you say it's done
 
 - [ ] The tests cover this change, not just pass.
-- [ ] This file and the README still match the code. Change them only if your change affects them.
+- [ ] This file, the README and `docs/usage.md` still match the code. Change them only if your change affects them.
 - [ ] The title, description and closing note of the issue or pull request say what was really done.
 
 ## Review

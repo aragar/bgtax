@@ -1,0 +1,68 @@
+# How to use bgtax
+
+The short start is in the [README](../README.md). This page has every setting.
+
+## Use
+
+```
+pip install .
+bgtax "path/to/statements" --out "path/to/results"
+```
+
+This creates `<filing year>/` in the results folder with renamed copies of the statements, the draft, and four workbooks: dividends, sales, holdings and platform income. Their formulas show how each figure was calculated. If the computer has Chrome or Edge, the draft is also saved as a PDF to read on a phone. `--replace` writes the draft and the workbooks again, but never the statements. Without it, existing files are never overwritten.
+
+Put a `profile.toml` next to the statements:
+
+```toml
+year = 2026
+rates = "rates.csv"                  # BNB rates: date,base,quote,units,rate
+opening_purchases = "purchases.csv"  # symbol,acquired,quantity,cost,currency,source. See below for last year's file
+
+compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
+
+[[documents]]
+type = "ibkr-trades"                 # ibkr-activity, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, amundi
+file = "trades.pdf"
+
+[[market_segments]]                  # the only segment of that market in ESMA's register for this ISIN
+isin = "DE000TEST001"
+venue = "IBIS"
+segment = "XETA"                     # a segment of another market is refused
+
+[[manual_income]]
+platform = "Example"
+code = 603
+amount = "12.34"
+currency = "EUR"
+source = "where the figure comes from"
+
+[isins]                              # when a statement doesn't print them
+TST = "DE000TEST001"
+
+[choices]                            # optional
+rate_date = "trade"                  # trade or settled
+lots = "average"                     # average or fifo
+shares_left = "spread"               # spread or oldest: the list of shares after a partial sale
+
+[employment]                         # from your employer's certificate
+taxable = "0"
+tax_withheld = "0"
+```
+
+The app also saves `Покупки за <next year>.csv`: the shares you still own, when and for how much you bought them, and how much of that later sales may still deduct. Use it as `opening_purchases` for the next year. Purchases that older documents show for the same shares are then not counted again. Copying the list from the return can deduct the same money twice.
+
+## Review screen
+
+```
+bgtax "path/to/statements" --out "path/to/results" --review
+```
+
+This opens the draft in your browser. You can settle each question with a note, confirm market segments and change the open points, and the tax is worked out again right away. Settling a question only records your note. It doesn't change any figure. Your answers are kept in `review.json` next to `profile.toml`. If a figure in a settled question changes, the question opens again. Only your own computer can open the page.
+
+## Points the law leaves open
+
+Some points, such as whether a sale is converted at the trade date or the settlement date, are not settled by the law. The draft lists each one with the choice it used, the alternative and the difference in tax. A tax exemption that isn't proven counts as taxable, and the draft shows the total both ways. The defaults are the cautious reading. Set `policy = "alternative"` for the other common reading, or override one point under `[choices]`.
+
+## What it reads
+
+Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plan subscriptions. Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
