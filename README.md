@@ -80,20 +80,4 @@ The app also saves `Покупки за <next year>.csv`: the shares you still o
 
 ## Work on it
 
-```
-pip install -e ".[dev]"
-python tools/check_private.py --install   # blocks tax documents and personal data before each commit and push
-pytest
-python tools/check_private.py --history
-python tools/check_quotes.py law.txt  # law.txt is a saved copy of the law
-```
-
-To add a statement layout, add two files to [tests/statements](tests/statements/README.md).
-
-Use invented data only in code, tests, commit messages and issues. That means invented amounts, dates and securities, not real ones with the names changed. If you keep real statements on the same computer, let the hooks compare every commit with them:
-
-```
-git config bgtax.terms   "path/to/private-terms.txt"   # your name, address, employer, one per line
-git config bgtax.records "path/to/your/statements"     # needs pip install -e ".[dev]"
-python tools/check_private.py --text < issue.md        # the same check for an issue before you post it
-```
+[AGENTS.md](AGENTS.md) says how to set the code up, test it and change it, for people and for AI coding agents.

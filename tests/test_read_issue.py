@@ -29,7 +29,7 @@ def test_leaves_out_comments_by_others():
 def ask(monkeypatch, capsys, *args):
     """Runs the command against a pretend GitHub with two pages of everything."""
     mine = issue(number=7, title="Mine")
-    first = [issue("stranger", number=8, title="Theirs"), issue(number=9, title="Later", labels=("P3",))]
+    first = [issue("stranger", number=8, title="Theirs"), issue(number=9, title="Later", labels=("P3", "active"))]
     says = lambda who, text: {"user": {"login": who}, "body": text}
     answers = {"/7": mine, "/8": first[0], "?state=open&per_page=100&page=1": first, "?state=open&per_page=100&page=2": [mine],
                "/7/comments?per_page=100&page=1": [says("stranger", "Theirs")], "/7/comments?per_page=100&page=2": [says("owner", "Go on")]}
@@ -41,7 +41,7 @@ def ask(monkeypatch, capsys, *args):
 
 
 def test_lists_only_what_is_ready_with_the_most_urgent_first(monkeypatch, capsys):
-    assert ask(monkeypatch, capsys) == "P1 #7 Mine\nP3 #9 Later\n"
+    assert ask(monkeypatch, capsys) == "P1 #7 Mine\nP3 #9 Later (active: someone is working on it)\n"
 
 
 def test_prints_one_issue_and_refuses_a_strangers(monkeypatch, capsys):

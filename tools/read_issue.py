@@ -57,7 +57,7 @@ def main():
         rank = lambda issue: next(p for p in PRIORITIES if p in {label["name"] for label in issue["labels"]})
         ready = [issue for issue in pages("?state=open&") if why_not(issue, owner) is None]
         for issue in sorted(ready, key=lambda i: (rank(i), i["number"])):
-            print(f"{rank(issue)} #{issue['number']} {issue['title']}")
+            print(f"{rank(issue)} #{issue['number']} {issue['title']}{' (active: someone is working on it)' if 'active' in {label['name'] for label in issue['labels']} else ''}")
         return
     number = int(sys.argv[1])
     issue = fetch(f"/{number}")
