@@ -1,0 +1,107 @@
+"""Whole returns of invented people. Every expected figure was worked out by hand in the comments."""
+import json
+from decimal import Decimal as D
+
+import pytest
+
+from bgtax import cli
+from test_loans import CROWDESTOR, LENDERMARKET, PEERBERRY
+from test_readers import IUVO
+
+RATES = "date,base,quote,units,rate\n2026-03-02,EUR,USD,1,1.28\n2026-05-04,EUR,USD,1,1.20\n2026-06-01,EUR,USD,1,1.25\n2026-12-31,EUR,USD,1,1.60\n"
+
+
+def orders(*rows, isins=()):
+    """rows: currency, symbol, day, market, quantity, amount. A sale has a negative quantity and a positive amount."""
+    lines = []
+    for currency, symbol, day, market, quantity, amount in rows:
+        side, end = ("BUY" if quantity > 0 else "SELL"), f"{abs(amount / quantity):.4f} {amount}.00 -1.00 0.00 LMT O"
+        lines += [currency, f"X000 {symbol} {day}, 10:00:00 {day} - {side} {quantity} {end}", f"X000 {symbol} {day}, 10:00:00 {day} {market} {side} {quantity} {end}"]
+    return ("Trade Confirmation Report\nJanuary 1, 2026 - December 31, 2026\nTrades\nStocks\n" + "\n".join(lines) + "\nFinancial Instrument Information\nStocks\n"
+            + "\n".join(f"{s} {s} COMPANY 12345 {i} {s} NYSE 1 COMMON" for s, i in isins) + "\n")
+
+
+def account(cash="", dividends=(), held=(), isins=()):
+    """dividends: symbol, day, gross, tax, in dollars. held: symbol and quantity, in dollars."""
+    return ("Activity Statement\nJanuary 1, 2026 - December 31, 2026\nCash Report\nTotal Securities Futures\nUSD\n" + cash + "Open Positions\nStocks\nUSD\n"
+            + "".join(f"{s} {q} 1 1.0 1.00 1.0000 1.00 0.00\n" for s, q in held) + "Forex Balances\nCorporate Actions | Glossary\nWithholding Tax Dividends\n"
+            "Change in Dividend Accruals\nStocks\nUSD\n" + "".join(f"{s} {day} {day} {day} 10 -{tax}.00 0.00 1.00 -{gross}.00 -{gross - tax}.00 Re\n" for s, day, gross, tax in dividends)
+            + "Financial Instrument Information\n" + "\n".join(f"{s} {s} COMPANY 12345 {i} {s} NYSE 1 COMMON" for s, i in isins) + "\n")
+
+
+@pytest.fixture
+def draft(tmp_path, monkeypatch):
+    def run(documents, purchases="", salary=None, year=2026, extra=""):
+        monkeypatch.setattr(cli, "text_of", lambda path, *a, **k: documents[path.stem])
+        folder = tmp_path / "in"
+        folder.mkdir()
+        for kind in documents:
+            (folder / f"{kind}.pdf").write_bytes(b"invented")
+        (folder / "rates.csv").write_text(RATES)
+        (folder / "p.csv").write_text("symbol,acquired,quantity,cost,currency,source\n" + purchases)
+        (folder / "profile.toml").write_text(
+            f'year = {year}\nrates = "rates.csv"\nopening_purchases = "p.csv"\n' + "".join(f'[[documents]]\ntype = "{k}"\nfile = "{k}.pdf"\n' for k in documents)
+            + extra + "[employment]\n" + ('taxable = "{}"\ntax_withheld = "{}"\n'.format(*salary) if salary else ""))
+        assert cli.main([str(folder), "--out", str(tmp_path / "out")]) == 0
+        made = json.loads((tmp_path / "out" / str(year + 1) / f"Чернова {year}.json").read_text("utf-8"))
+        return {k: D(str(v)) for k, v in made["totals"].items()}, made
+    return run
+
+
+def test_a_new_investor_without_a_salary(draft):
+    isins = [("ABC", "US0000TEST01"), ("DEF", "IE000TEST012")]
+    t, made = draft({
+        "ibkr-trades": orders(("USD", "ABC", "2026-03-02", "NYSE", 1000, -12800), ("USD", "ABC", "2026-05-04", "NYSE", 3000, -45000),
+                              ("USD", "ABC", "2026-06-01", "NYSE", -800, 16000), isins=isins),
+        "ibkr-activity": account("Dividends 150.00 150.00 0.00\nWithholding Tax -10.00 -10.00 0.00\n", [("ABC", "2026-06-01", 100, 10), ("DEF", "2026-06-01", 50, 0)],
+                                 [("ABC", "3,200")], isins)})
+    # Bought for 12800 / 1.28 = 10000 and 45000 / 1.20 = 37500, so 47500 for 4000 shares, 11.875 each on average.
+    assert t["sale_price"] == 12800                 # 16000 / 1.25
+    assert t["cost"] == 9500                        # 800 x 11.875
+    assert t["gains"] == 3300 and t["losses"] == 0
+    assert t["taxable_sales"] == 2970               # less 10% costs
+    assert t["base"] == 2970 and t["tax"] == 297
+    assert t["discount"] == D("14.85") and t["due"] == 282          # 282.15. Rounding down is still to be compared with the official form
+    # ABC: 80.00 with 8.00 withheld, 5% is 4.00 and all of it is credited. DEF: 40.00 with nothing withheld, so 2.00 is due.
+    assert sorted(D(str(d["due"])) for d in made["dividends"]) == [0, 2] and t["dividend_tax_due"] == 2
+    assert {d["payer"]: (d["gross"], d["foreign_tax"], d["credit"]) for d in made["dividends"]} == {
+        "ABC COMPANY": ("80.00", "8.00", "4.00"), "DEF COMPANY": ("40.00", "0.00", "0.00")}
+    # The holdings list each purchase with what it cost. The 800 sold come off the oldest one.
+    assert [(h["quantity"], h["acquired"], h["cost_base"]) for h in made["holdings"]] == [
+        ("200", "2026-03-02", "2000.00"), ("3000", "2026-05-04", "37500.00")]
+    assert not [q for q in made["questions"] if q["topic"] in ("missing purchase", "holding", "market")]
+
+
+def test_a_lender_on_four_platforms(draft):
+    t, made = draft({"lendermarket": LENDERMARKET, "peerberry": PEERBERRY, "crowdestor": CROWDESTOR, "iuvo": IUVO}, salary=(20000, 2000))
+    # Late fees count as interest and loan sales as other income without their losses. Both are the cautious reading.
+    assert t["603"] == D("1424.50")                 # Lendermarket 100 + 10, PeerBerry 1200.50, Crowdestor 10, iuvo 103 + 1
+    assert t["606"] == 18                           # Lendermarket 1, Crowdestor 5 + 5, iuvo 2 + 5
+    assert t["base"] == D("21442.50")
+    assert t["tax"] == D("2144.25") and t["left_to_pay"] == D("144.25")
+    assert t["discount"] == D("7.21") and t["due"] == 137           # 137.04 in whole euro
+    assert any("4.00 EUR of lost principal" in q["text"] for q in made["questions"])
+
+
+def test_someone_who_sold_at_a_loss(draft):
+    isins = [("LOS", "US0000TEST02"), ("WIN", "US0000TEST03"), ("EXM", "DE000TEST001")]
+    t, made = draft({
+        "ibkr-trades": orders(("USD", "LOS", "2026-03-02", "NYSE", -100, 2560), ("USD", "WIN", "2026-06-01", "NYSE", -10, 1375), ("EUR", "EXM", "2026-06-01", "IBIS", -1, 10), isins=isins),
+        "ibkr-activity": account("Broker Interest Paid and Received 100.00 100.00 0.00\n", isins=isins)},
+        purchases="LOS,2024-02-03,100,5000,EUR,typed\nWIN,2024-02-03,10,100,EUR,typed\nEXM,2024-02-03,1,100,EUR,typed\n", salary=(10000, 1000),
+        extra='[[market_segments]]\nisin = "DE000TEST001"\nvenue = "IBIS"\nsegment = "XETA"\n')
+    assert t["gains"] == 1000                       # 1375 / 1.25 = 1100, less 100
+    assert t["losses"] == 3000                      # 2560 / 1.28 = 2000, less 5000. The loss of 90 on the regulated market stays out
+    assert t["taxable_sales"] == 0                  # a yearly loss is not taxed, and it doesn't lower other income
+    assert t["603"] == D("62.50")                   # 100 / 1.60, the rate of the last day
+    assert t["base"] == D("10062.50")
+    assert t["tax"] == D("1006.25") and t["left_to_pay"] == D("6.25")
+    assert t["discount"] == D("0.31") and t["due"] == 5             # 5.94 in whole euro
+
+
+def test_a_year_in_leva(draft):
+    bondora = "Report 01/01/2025 - 12/31/2025\nGo & Grow 0€ 0€ 0€ 1,000.00€ 0€ 1,000.00€\nBonus income received on Bondora account* 0€\n"
+    t, _ = draft({"bondora": bondora}, year=2025)
+    assert t["603"] == D("1955.83")                 # 1000 euro at the fixed rate
+    assert t["tax"] == D("195.58") and t["discount"] == D("9.78")
+    assert t["due"] == 185                          # 185.80 in whole leva
