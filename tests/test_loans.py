@@ -44,7 +44,7 @@ def test_crowdestor():
     r = loans.crowdestor(CROWDESTOR, 2026, "c")
     assert amounts(r) == [("603", 10), ("606", 5)] and [(g.gains, g.losses) for g in r.gains] == [(5, 1)]
     r2 = loans.crowdestor(FIRST, 2026, "c")
-    assert amounts(r2) == [("603", 10), ("606", 0)] and not r2.gains
+    assert amounts(r2) == [("603", 10), ("606", 5)] and r2.gains == r.gains
     assert [q.text.split(" EUR")[0] for q in r.questions + r2.questions] == ["Crowdestor shows 4.00"] * 2     # lost principal is never deducted
 
 
@@ -62,7 +62,7 @@ def test_crowdestor():
     (loans.peerberry, PEERBERRY + PEERBERRY.replace("2026", "2025")), (loans.peerberry, PEERBERRY + "Interest income: 5.00 EUR.\n"), (loans.peerberry, PEERBERRY + "Interest income: 1 200.50 EUR.\n"),
     (loans.peerberry, "period from 2026-03-01 to 2026-06-30 is:\nTax withheld: 3.00 EUR.\n" + PEERBERRY), (loans.crowdestor, CROWDESTOR.split("\n")[0].replace("01/01", "01/03") + "\nTax withheld 3.00\n" + CROWDESTOR),
     (loans.lendermarket, LENDERMARKET.split("\n")[0].replace("31.12", "30.11") + "\n" + LENDERMARKET), (loans.crowdestor, CROWDESTOR.replace("Profit\n3.00", "Profit\n-3.00").replace("19.00", "13.00")),
-    (loans.crowdestor, CROWDESTOR.replace("19.00", "18.00")), (loans.crowdestor, CROWDESTOR.replace("31/12/2026", "21/03/2026")), (loans.crowdestor, CROWDESTOR.replace("2.2. Loss\n1.00\n", ""))])
+    (loans.crowdestor, CROWDESTOR.replace("19.00", "18.00")), (loans.crowdestor, CROWDESTOR.replace("31/12/2026", "21/03/2026")), (loans.crowdestor, CROWDESTOR.replace("2.2. Loss\n-1.00\n", ""))])
 def test_a_statement_that_does_not_fit_is_refused(read, text):
     with pytest.raises(UnreadableStatement):
         read(text, 2026, "x")

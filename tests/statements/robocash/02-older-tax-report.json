@@ -6,6 +6,6 @@
   {"platform": "Robocash", "code": "606", "amount": "1", "currency": "EUR"}
  ],
  "questions": [
-  {"topic": "foreign tax", "says": ["Robocash"]}
+  {"topic": "foreign tax", "says": ["Robocash withheld"]}
  ]
 }

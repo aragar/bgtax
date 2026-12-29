@@ -23,8 +23,8 @@
   }
  ],
  "questions": [
-  {"topic": "interest", "says": ["2.00 USD"]},
-  {"topic": "other income", "says": ["50.00 USD"]},
-  {"topic": "split", "says": ["OLD", "10"]}
+  {"topic": "interest", "says": [" 2.00 USD"]},
+  {"topic": "other income", "says": ["shows Other Fees: 50.00 USD"]},
+  {"topic": "split", "says": ["OLD: 1 for 10 split on 2026-08-19", ". 100 shares became 10."]}
  ]
 }

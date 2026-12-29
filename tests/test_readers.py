@@ -41,7 +41,7 @@ def test_ibkr_activity():
 
 
 def test_ibkr_dividend_mismatch_is_a_question():
-    r = ibkr.activity(ACTIVITY.replace("Dividends 10.00 10.00", "Dividends 12.00 12.00"), 2026, "a")
+    r = ibkr.activity(ACTIVITY.replace("Dividends 10.00 8.00", "Dividends 12.00 12.00"), 2026, "a")
     assert "dividend total" in [q.topic for q in r.questions]
 
 
@@ -99,7 +99,7 @@ def test_dividends_come_from_the_cash_rows_when_they_add_up():
 
 def interest(net, *lines):
     text = rows(*(("Interest", "USD", day, what, amount) for day, what, amount in lines)) if lines else ACTIVITY
-    r = ibkr.activity(text.replace("Received 2.00 2.00 0.00", f"Received {net} {net} 0.00"), 2026, "a")
+    r = ibkr.activity(text.replace("Received 2.00 1.50 0.50", f"Received {net} {net} 0.00"), 2026, "a")
     return [i.amount for i in r.income], [q.topic for q in r.questions if q.topic.startswith("interest")], " ".join(q.text for q in r.questions if q.topic.startswith("interest"))
 
 
@@ -128,9 +128,9 @@ def test_interest_paid_is_not_taken_off_the_interest_received():
 def test_interest_in_two_currencies():
     text = rows(*(("Interest", cur, "2026-02-04", f"{cur} {side} Interest for Jan-2026", amount) for cur, side, amount in
                   (("USD", "Credit", "100.00"), ("USD", "Debit", "-40.00"), ("PLN", "Credit", "7.00"))))
-    text = text.replace("Withholding Tax -1.00 -1.00 0.00\n", "").replace("Received 2.00 2.00 0.00", "Received 60.00 60.00 0.00").replace("Open Positions", "PLN\nBroker Interest Paid and Received 7.00 7.00 0.00\nOpen Positions", 1)
+    text = text.replace("Withholding Tax -1.00 -0.60 -0.40\n", "").replace("Received 2.00 1.50 0.50", "Received 60.00 60.00 0.00").replace("Open Positions", "PLN\nBroker Interest Paid and Received 7.00 7.00 0.00\nOpen Positions", 1)
     assert [(i.currency, i.amount) for i in ibkr.activity(text, 2026, "a").income] == [("USD", 100), ("PLN", 7)]
-    r = ibkr.activity(text.replace("Dividends 10.00 10.00", "Dividends 11.00 11.00") + "\n" + "\t".join(PAID[:4] + ("11.00",)), 2026, "a")
+    r = ibkr.activity(text.replace("Dividends 10.00 8.00", "Dividends 11.00 11.00") + "\n" + "\t".join(PAID[:4] + ("11.00",)), 2026, "a")
     assert [i.amount for i in r.income] == [100, 7] and [d.gross for d in r.dividends] == [11]          # from the rows, not from the accruals
 
 
@@ -147,9 +147,9 @@ def test_interest_that_cannot_be_split_is_not_declared_without_a_warning():
         found, topics, text = interest(net, *lines)
         assert found == income and topics == ["interest"] and f"{net} USD" in text and "too low" in text
     assert interest("0.00")[:2] == ([], [])
-    r = ibkr.activity(ACTIVITY.replace("Received 2.00 2.00 0.00", "Received 0.00 0.00 0.00") + "2026-02-04 USD Credit Interest for Jan-2026 100.00\n", 2026, "a")
+    r = ibkr.activity(ACTIVITY.replace("Received 2.00 1.50 0.50", "Received 0.00 0.00 0.00") + "2026-02-04 USD Credit Interest for Jan-2026 100.00\n", 2026, "a")
     assert "interest" in [q.topic for q in r.questions]
-    r = ibkr.activity(ACTIVITY.replace("Received 2.00 2.00 0.00", "Received 0.00 0.00 0.00") + "2026-02-04 USD Borrow Fees for Jan-2026 -5.00\n", 2026, "a")
+    r = ibkr.activity(ACTIVITY.replace("Received 2.00 1.50 0.50", "Received 0.00 0.00 0.00") + "2026-02-04 USD Borrow Fees for Jan-2026 -5.00\n", 2026, "a")
     assert "interest" in [q.topic for q in r.questions]
 
 
@@ -164,7 +164,7 @@ def test_bonus_dividend_without_an_accrual():
                 ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"),
                 ("Withholding Tax", "USD", "2026-08-10", "OLD(US0000TEST01) Cash Dividend USD 3.00 per Share - US Tax", "-3.00"),
                 ("Withholding Tax", "USD", "2026-08-10", "OLD(US0000TEST01) Cash Dividend USD 3.00 per Share - US Tax", "3.00"))
-    r = ibkr.activity(text.replace("Dividends 10.00 10.00", "Dividends 40.00 40.00"), 2026, "a")
+    r = ibkr.activity(text.replace("Dividends 10.00 8.00", "Dividends 40.00 40.00"), 2026, "a")
     assert [(d.symbol, d.gross, d.tax, d.liquidating) for d in r.dividends] == [("TST", 10, 1, False), ("OLD", 30, 0, True)]
     assert "liquidating payment" in [q.topic for q in r.questions]
 
@@ -294,14 +294,14 @@ def test_a_cancelled_and_rebooked_dividend_keeps_the_others():
     text = rows(("Dividends", "USD", "2026-05-20", "OTH(0000TEST0) Cash Dividend USD 1.00 per Share (Ordinary Dividend)", "4.00"),
                 ("Dividends", "USD", "2026-05-21", "Cancel " + OTHER + " (Ordinary Dividend)", "-4.00"),
                 ("Dividends", "USD", "2026-05-21", OTHER + " (Ordinary Dividend)", "4.00"), PAID, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"))
-    r = ibkr.activity(text.replace("Dividends 10.00 10.00 0.00", "Dividends 14.00 14.00 0.00"), 2026, "a")
+    r = ibkr.activity(text.replace("Dividends 10.00 8.00 2.00", "Dividends 14.00 14.00 0.00"), 2026, "a")
     assert sorted((d.isin, d.gross) for d in r.dividends) == [("DE000TEST001", 10), ("US0000TEST01", 4)]
     assert not {"dividend total", "dividend row"} & {q.topic for q in r.questions}
 
 
 def test_one_unreadable_dividend_row_is_asked_about():
     text = rows(("Dividends", "USD", "2026-05-20", "Something new", "4.00"), PAID, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"))
-    r = ibkr.activity(text.replace("Dividends 10.00 10.00 0.00", "Dividends 14.00 14.00 0.00"), 2026, "a")
+    r = ibkr.activity(text.replace("Dividends 10.00 8.00 2.00", "Dividends 14.00 14.00 0.00"), 2026, "a")
     assert [d.gross for d in r.dividends] == [10] and "Something new, 4.00 USD" in next(q.text for q in r.questions if q.topic == "dividend row")
     r = ibkr.activity(rows((*PAID[:3], "NEW(0000TEST0) Cash Dividend USD 1.00 per Share", "10.00"), ("Withholding Tax", "USD", "2026-06-01", "NEW(0000TEST0) Cash Dividend USD 1.00 per Share - US Tax", "-1.00")), 2026, "a")
     assert (r.dividends[0].isin, r.dividends[0].tax) == ("", 1) and "isin" in [q.topic for q in r.questions]

@@ -4,7 +4,7 @@
  "trades": [
   {"platform": "Revolut", "symbol": "AAA", "kind": "stock", "traded": "2026-03-05", "settled": "2026-03-05", "venue": "", "quantity": "-1.5", "amount": "30", "currency": "EUR", "isin": "IE000TEST012", "sec_type": "ETF"},
   {"platform": "Revolut", "symbol": "BBB", "kind": "stock", "traded": "2026-03-06", "settled": "2026-03-06", "venue": "", "quantity": "-2", "amount": "1200", "currency": "EUR"},
-  {"platform": "Revolut", "symbol": "CCC", "kind": "stock", "traded": "2026-03-09", "settled": "2026-03-09", "venue": "", "quantity": "1", "amount": "-5", "currency": "USD"}
+  {"platform": "Revolut", "symbol": "CCC", "kind": "stock", "traded": "2026-03-09", "settled": "2026-03-09", "venue": "", "quantity": "2", "amount": "-10", "currency": "USD", "isin": "US0000TEST35"}
  ],
  "lots": [
   {"symbol": "AAA", "acquired": "2023-03-03", "quantity": "3", "cost": "30", "currency": "EUR"},
@@ -14,13 +14,14 @@
   {"symbol": "BBB", "isin": "", "payer": "BBB", "paid": "2026-03-07", "gross": "0.05", "tax": "0", "currency": "EUR"}
  ],
  "holdings": [
-  {"symbol": "AAA", "isin": "IE000TEST012", "name": "Example World UCITS ETF (Acc)", "quantity": "1.5", "currency": "EUR", "fund": true}
+  {"symbol": "AAA", "isin": "IE000TEST012", "name": "Example World UCITS ETF (Acc)", "quantity": "1.5", "currency": "EUR", "fund": true},
+  {"symbol": "CCC", "isin": "US0000TEST35", "name": "Example Company", "quantity": "2", "currency": "USD"}
  ],
- "names": {"AAA": "Example World UCITS ETF (Acc)"},
+ "names": {"AAA": "Example World UCITS ETF (Acc)", "CCC": "Example Company"},
  "questions": [
-  {"topic": "holding", "says": ["AAA", "sold before this year"]},
-  {"topic": "foreign tax", "says": ["Revolut"]},
-  {"topic": "isin", "says": ["BBB, CCC"]},
-  {"topic": "fees", "says": ["0.25 EUR"]}
+  {"topic": "holding", "says": ["Part of AAA was sold before this year"]},
+  {"topic": "foreign tax", "says": ["doesn't show if tax was withheld"]},
+  {"topic": "isin", "says": ["no ISIN for BBB, because"]},
+  {"topic": "fees", "says": ["charged 0.25 EUR in fees"]}
  ]
 }

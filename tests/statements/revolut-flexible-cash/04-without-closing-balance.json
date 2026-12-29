@@ -1,0 +1,10 @@
+{
+ "layout": "no closing balance and no ISIN",
+ "year": 2026,
+ "income": [
+  {"platform": "Revolut Flexible Cash", "code": "fund", "amount": "60", "currency": "USD"}
+ ],
+ "questions": [
+  {"topic": "fund units", "says": ["shows no closing balance"]}
+ ]
+}

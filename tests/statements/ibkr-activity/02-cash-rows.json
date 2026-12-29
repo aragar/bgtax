@@ -12,7 +12,7 @@
  ],
  "names": {"TST": "TEST COMPANY"},
  "questions": [
-  {"topic": "interest paid", "says": ["3.00 USD"]},
-  {"topic": "other income", "says": ["50.00 USD"]}
+  {"topic": "interest paid", "says": [" 3.00 USD"]},
+  {"topic": "other income", "says": ["shows Other Fees: 50.00 USD"]}
  ]
 }

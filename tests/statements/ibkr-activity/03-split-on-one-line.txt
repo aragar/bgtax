@@ -3,18 +3,18 @@ January 1, 2026 - December 31, 2026
 Cash Report
 Total Securities Futures
 Base Currency Summary
-Dividends 9.00 9.00 0.00
+Dividends 9.00 7.00 2.00
 USD
-Dividends 10.00 10.00 0.00
-Broker Interest Paid and Received 2.00 2.00 0.00
-Other Fees 50.00 50.00 0.00
-Commissions -1.00 -1.00 0.00
-Withholding Tax -1.00 -1.00 0.00
+Dividends 10.00 8.00 2.00
+Broker Interest Paid and Received 2.00 1.50 0.50
+Other Fees 50.00 45.00 5.00
+Commissions -1.00 -0.70 -0.30
+Withholding Tax -1.00 -0.60 -0.40
 Open Positions
 Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
 Stocks
 EUR
-TST 1,200 1 10.0 12,000.00 11.0000 13,200.00 1,200.00
+TST 1,200 1 10.0 12,000.00 11.5000 13,800.00 1,800.00
 Forex Balances
 Corporate Actions | Glossary
 Report Date Date/Time Description Quantity
@@ -25,9 +25,10 @@ USD
 Total 0.00 0.00 0.00
 Withholding Tax Dividends
 Change in Dividend Accruals
+Symbol Date Ex Date Pay Date Quantity Tax Fee Gross Rate Gross Amount Net Amount Code
 Stocks
 USD
-TST 2026-05-01 2026-05-02 2026-06-01 10 1.00 0.00 1.00 10.00 9.00 Po
-TST 2026-06-01 2026-05-02 2026-06-01 10 -1.00 0.00 1.00 -10.00 -9.00 Re
+TST 2026-05-01 2026-05-02 2026-06-01 20 1.00 0.00 0.50 10.00 9.00 Po
+TST 2026-06-03 2026-05-02 2026-06-01 20 -1.00 0.00 0.50 -10.00 -9.00 Re
 Financial Instrument Information
 TST TEST COMPANY 12345 DE000TEST001 TST IBIS 1 COMMON

@@ -1,0 +1,12 @@
+{
+ "layout": "the period ends after the year, so what was owned on 31 December is not shown; dollar and pound signs",
+ "year": 2026,
+ "trades": [
+  {"platform": "Revolut", "symbol": "DDD", "kind": "stock", "traded": "2026-02-04", "settled": "2026-02-04", "venue": "", "quantity": "4", "amount": "-20", "currency": "USD", "isin": "US0000TEST43"}
+ ],
+ "names": {"DDD": "Example Company"},
+ "questions": [
+  {"topic": "holding", "says": ["The statement ends on 2027-01-31"]},
+  {"topic": "fees", "says": ["charged 0.40 USD, 0.30 GBP in fees"]}
+ ]
+}

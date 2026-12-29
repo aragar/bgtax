@@ -12,9 +12,9 @@
  ],
  "names": {"TST": "TEST COMPANY"},
  "questions": [
-  {"topic": "interest", "says": ["2.00 USD"]},
-  {"topic": "other income", "says": ["50.00 USD"]},
-  {"topic": "delisted", "says": ["OLD", "1010"]}
+  {"topic": "interest", "says": [" 2.00 USD"]},
+  {"topic": "other income", "says": ["shows Other Fees: 50.00 USD"]},
+  {"topic": "delisted", "says": ["OLD: 1010 shares were removed on 2026-08-19 without a payment"]}
  ],
  "trades": [
   {"platform": "Interactive Brokers", "symbol": "OLD", "kind": "stock", "traded": "2026-08-19", "settled": "2026-08-19", "venue": "", "quantity": "-1010", "amount": "0", "currency": "USD", "isin": "US0000TEST01", "sec_type": "COMMON", "delisted": true}

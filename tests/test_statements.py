@@ -13,7 +13,6 @@ from bgtax.readers import amundi, ibkr
 from bgtax.readers.pdf import UnreadableStatement, text_of
 
 NAMES = [name for name, _, _ in samples.layouts()]
-NOT_COMPARED = {"source", "seq"}        # the name of the file, and the order in which rows were read
 
 
 def shown(value):
@@ -25,8 +24,9 @@ def shown(value):
 
 
 def plain(record):
-    """What was read, without the fields that kept their default."""
-    return {f.name: shown(getattr(record, f.name)) for f in fields(record) if f.name not in NOT_COMPARED and (f.default is MISSING or getattr(record, f.name) != f.default)}
+    """What was read, without the fields that kept their default, a source that is only the file, and the row number."""
+    found = {f.name: shown(getattr(record, f.name)) for f in fields(record) if f.name != "seq" and (f.default is MISSING or getattr(record, f.name) != f.default)}
+    return {k: v for k, v in found.items() if (k, v) != ("source", "sample.txt")}
 
 
 def read(kind, text, year):
@@ -62,7 +62,7 @@ def test_sample(name):
 
 def test_every_document_type_has_a_sample():
     assert {name.split("/")[0] for name, _, refused in samples.layouts() if not refused} == set(cli.READERS)
-    assert {p.with_suffix("") for p in samples.FOLDER.glob("*/*.txt")} == {p.with_suffix("") for p in samples.FOLDER.glob("*/*.json")}
+    assert {p.relative_to(samples.FOLDER).as_posix() for p in samples.FOLDER.rglob("*") if p.is_file()} == {"README.md"} | {n + end for n in NAMES for end in (".txt", ".json")}
 
 
 def changed(value, words=False):

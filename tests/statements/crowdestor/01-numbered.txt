@@ -6,7 +6,7 @@ Invested funds 1 090.00 1 095.00 5.00
 2.1. Profit
 3.00
 2.2. Loss
-1.00
+-1.00
 2.3. Capital gain
 2.00
 2.4. Capital loss

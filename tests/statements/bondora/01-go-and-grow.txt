@@ -1,3 +1,4 @@
 Report 01/01/2026 - 12/31/2026
-Go & Grow 0€ 0€ 0€ 5.00€ 7.00€ 5.00€
-Bonus income received on Bondora account* 0€
+Portfolio Capital invested Capital withdrawn Withdrawal fees Profit realized Interest accrued Net profit
+Go & Grow 100.00€ 50.00€ 1.00€ 5.00€ 7.00€ 4.00€
+Bonus income received on Bondora account* 3.00€

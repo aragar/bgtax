@@ -1,0 +1,19 @@
+{
+ "layout": "shares removed from the market for money: never a sale at zero",
+ "year": 2026,
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "2", "currency": "USD"}
+ ],
+ "dividends": [
+  {"symbol": "TST", "isin": "DE000TEST001", "payer": "TEST COMPANY", "paid": "2026-06-01", "gross": "10", "tax": "1", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "TST", "isin": "DE000TEST001", "name": "TEST COMPANY", "quantity": "1200", "currency": "EUR"}
+ ],
+ "names": {"TST": "TEST COMPANY"},
+ "questions": [
+  {"topic": "interest", "says": [" 2.00 USD"]},
+  {"topic": "other income", "says": ["shows Other Fees: 50.00 USD"]},
+  {"topic": "corporate action", "says": ["2026-08-19: OLD(US0000TEST01) Delisted (OLD, OLD CORP, US0000TEST01) -1,010 300.00"]}
+ ]
+}

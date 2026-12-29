@@ -1,0 +1,13 @@
+{
+ "layout": "a market printed as '--', a trade without a settlement date, and an option that expired",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-03-02", "settled": "2026-03-04", "venue": "", "quantity": "-3", "amount": "30", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "close"},
+  {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-04-07", "settled": "2026-04-07", "venue": "IBIS", "quantity": "4", "amount": "-44", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "TST 20MAR26 7 P", "kind": "option", "traded": "2026-03-20", "settled": "2026-03-20", "venue": "", "quantity": "2", "amount": "0", "currency": "USD", "expired": true, "role": "close"}
+ ],
+ "names": {"TST": "TEST COMPANY"},
+ "questions": [
+  {"topic": "settlement date", "says": ["TST on 2026-04-07 has no settlement date"]}
+ ]
+}
