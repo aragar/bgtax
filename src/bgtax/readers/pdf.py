@@ -10,9 +10,28 @@ class UnreadableStatement(Exception):
     pass
 
 
+def docx_text(path):
+    """The text of a Word file, one line per paragraph or table row."""
+    import zipfile
+    from xml.etree import ElementTree
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    words = lambda node: " ".join("".join(t.text or "" for t in node.iter(f"{w}t")).split())
+    try:
+        with zipfile.ZipFile(path) as z:
+            body = ElementTree.fromstring(z.read("word/document.xml")).find(f"{w}body")
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
+        raise UnreadableStatement(f"{Path(path).name} is not a Word file the app can read") from None
+    lines = []
+    for block in body:
+        lines += [" ".join(filter(None, map(words, row.iter(f"{w}tc")))) for row in block.iter(f"{w}tr")] if block.tag == f"{w}tbl" else [words(block)]
+    return "\n".join(lines)
+
+
 def text_of(path, pictures=None, recognise=False, rows=None):
     """The text of a PDF. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
     `rows` can read tables from the position of the words. Its lines go to the end of the text."""
+    if Path(path).read_bytes()[:2] == b"PK":
+        return docx_text(path)
     import pdfplumber
     with pdfplumber.open(path) as pdf:
         pages = [page.extract_text() or "" for page in pdf.pages]

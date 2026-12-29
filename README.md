@@ -23,7 +23,7 @@ Some points, such as whether a sale is converted at the trade date or the settle
 
 ## What it reads
 
-Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plan subscriptions. Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
+Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plan subscriptions. Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
 
 ## Use
 
@@ -44,7 +44,7 @@ opening_purchases = "purchases.csv"  # symbol,acquired,quantity,cost,currency,so
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
 [[documents]]
-type = "ibkr-trades"                 # ibkr-activity, iuvo, mintos, bondora, robocash, revolut-flexible-cash
+type = "ibkr-trades"                 # ibkr-activity, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash
 file = "trades.pdf"
 
 [[market_segments]]                  # the only segment of that market in ESMA's register for this ISIN

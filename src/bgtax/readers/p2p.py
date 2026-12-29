@@ -35,7 +35,7 @@ def iuvo(text, year, source):
 
 
 def robocash(text, year, source):
-    whole = re.findall(r"Income statement for period 01\.01\.(\d{4}) ?[-–] ?31\.12\.(\d{4})", text)
+    whole = re.findall(r"Income statement for period (?:[-–] )?01\.01\.(\d{4}) ?[-–] ?31\.12\.(\d{4})", text)
     year_check(year, re.findall(r"Tax report for the year ended 31\.12\.(\d{4})", text) + [a for a, b in whole if a == b], source)
     if whole and re.search(r"^Gross income for period", text, re.M):
         return _robocash_statement(text, source)
