@@ -1,0 +1,24 @@
+name: Triage
+# Gives new issues a priority. See tools/triage.py for the rules.
+# Never put issue text (${{ github.event... }}) into a `run` line: it would be executed. The script reads it from a file.
+on:
+  issues:
+    types: [opened, edited, reopened]
+  issue_comment:
+    types: [created, edited]
+permissions:
+  contents: read
+  issues: write        # the narrowest permission that can set a label; it can't touch code
+# No concurrency group: GitHub drops waiting runs in one, and a dropped run is an unchecked edit.
+jobs:
+  triage:
+    if: ${{ !github.event.issue.pull_request }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -m tools.triage
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
