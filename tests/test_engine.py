@@ -6,6 +6,7 @@ from decimal import Decimal as D
 import pytest
 
 from bgtax import report
+from bgtax.securities import Securities
 from bgtax.engine import Engine, _table, load_rules, segments
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade, Split
 from bgtax.report import as_html
@@ -192,7 +193,8 @@ def test_nothing_is_deducted_twice_over_two_years(lots, left, next_lots):
 
 def test_last_years_file_works_under_a_new_isin_or_a_new_ticker():
     for symbol, isin in (("TST", "DE000TEST002"), ("NEW", "DE000TEST001")):
-        r = run(lots=[Lot("TST", date(2020, 1, 2), D(5), D(50), "EUR", "s", D(40), "EUR", "DE000TEST001")], holdings=[Holding(symbol, isin, "Test", D(5), "EUR", "s")])
+        found = Records(lots=[Lot("TST", date(2020, 1, 2), D(5), D(50), "EUR", "s", D(40), "EUR", "DE000TEST001")], holdings=[Holding(symbol, isin, "Test", D(5), "EUR", "s")])
+        r = run(**vars(found) | {"key": Securities(found, {("DE000TEST001", "DE000TEST002"): True})})
         assert [(h["quantity"], h["cost"]) for h in r.holdings] == [(5, 50)] and not r.questions
         assert [(p["symbol"], p["isin"], p["deductible"]) for p in r.purchases_left] == [(symbol, isin, 40)]
 

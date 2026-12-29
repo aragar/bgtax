@@ -160,9 +160,9 @@ def owned(quantity, symbol="TST", isin=ISIN):
     return Holding(symbol, isin, symbol, D(quantity), "EUR", "statement")
 
 
-def run(records, parts=(), typed=(), separate=(), listed=None, year=2026, **choices):
+def run(records, parts=(), typed=(), separate=(), listed=None, year=2026, answers=None, **choices):
     engine = Engine(load_rules(year), Rates(), choices=choices)
-    return engine._run(history.merge(records, list(parts), [("typed.csv", list(typed), list(separate))], listed, year, engine))
+    return engine._run(history.merge(records, list(parts), [("typed.csv", list(typed), list(separate))], listed, year, engine, answers))
 
 
 def quiet(r):
@@ -242,7 +242,7 @@ def test_the_saved_file_wins_over_older_documents():
     r = run(now(), [*old, Records(trades=[trade(2, -50, date(2025, 7, 1), source="new")])], listed=listed)
     assert r.totals["cost"] == 30 and asked(r)[0].startswith("new shows a purchase of TST on 2025-07-01 that is not in saved.csv.")
     r = run(now(), [Records(trades=[trade(5, -50, date(2025, 7, 1), "OTH", "US0000TEST02")])], listed=listed)
-    assert asked(r)[0].startswith("saved.csv doesn't have OTH, but the older documents leave 5 of them.") and "5 OTH" in asked(r, "holding")[0]
+    assert asked(r)[0].startswith("saved.csv doesn't have OTH (US0000TEST02), but the older documents leave 5 of them.") and "5 OTH" in asked(r, "holding")[0]
     dearer = (2026, "saved.csv", [bought(6, 90, date(2024, 5, 6), isin=ISIN)])
     assert asked(run(now(), old, listed=dearer)) == ["saved.csv says that you paid 90 EUR for 6 TST bought on 2024-05-06, but by the older documents it was 60 EUR. "
                                                          "The draft uses saved.csv. Check which one is right."]
@@ -424,7 +424,9 @@ def test_a_short_position_in_the_older_documents_and_a_new_isin(choices, role, w
     bought_as = then[0] if past else ISIN
     now = Records(trades=[trade(2, -50, date(2026, 2, 5), role=role, isin=bought_as), trade(5, -100, date(2026, 3, 6), isin=bought_as), trade(-5, 150, date(2026, 9, 3), isin=then[0])],
                   splits=[split] if when == "this year" else [])
-    r = run(now, [old], listed=(2026, "saved.csv", []), **choices)
+    undocumented = when == "this year, without a line for it"
+    assert len(asked(run(now.copy(), [old], listed=(2026, "saved.csv", []), **choices), "same ticker")) == undocumented
+    r = run(now, [old], listed=(2026, "saved.csv", []), answers={(ISIN, "US0000TEST02"): True} if undocumented else None, **choices)
     assert r.totals["cost"] == 100 and not r.holdings and not r.no_purchase and not asked(r) and not asked(r, "holding")
     assert len(asked(r, "short sale")) == 1 and "2 TST, bought on 2026-02-05 for 50 EUR, closed a position whose sale was on 2025-10-06" in asked(r, "short sale")[0]
 
@@ -562,7 +564,7 @@ def test_older_documents_that_leave_shares_after_too_large_a_sale():
     old = [Records(trades=[trade(4, -40, date(2024, 3, 4))]), Records(trades=[trade(-6, 72, date(2025, 3, 6)), trade(1, -20, date(2025, 3, 7))])]
     r = run(Records(trades=[trade(3, -90, date(2026, 2, 3)), trade(-2, 90, date(2026, 5, 6))], holdings=[owned(1)]), old, listed=(2026, "saved.csv", []))
     assert r.totals["cost"] == 60 and not asked(r, "holding") and not r.unsure_price
-    assert asked(r) == ["saved.csv doesn't have TST, but the older documents leave 1 of them. They also show more sold than bought, so the draft uses saved.csv and leaves them out. "
+    assert asked(r) == ["saved.csv doesn't have TST (US0000TEST01), but the older documents leave 1 of them. They also show more sold than bought, so the draft uses saved.csv and leaves them out. "
                         "If you still owned them when 2026 began, add them to saved.csv."]
 
 
@@ -576,7 +578,8 @@ def test_the_saved_file_after_a_new_isin_and_a_new_ticker():
     r = run(now(), old(), listed=(2026, "saved.csv", [bought(2, 100, date(2024, 5, 6), "NEW", "US0000TEST02")]))
     assert r.totals["cost"] == 50 and quiet(r)
     # The same ticker under a new ISIN, with today's ISIN on the old purchase and no document of the change.
-    r = run(Records(trades=[replace(SELL, isin="US0000TEST02")], holdings=[owned(6, isin="US0000TEST02")]), [Records(trades=[BUY])], listed=(2026, "saved.csv", [bought(10, 100, date(2024, 5, 6), isin="US0000TEST02")]))
+    r = run(Records(trades=[replace(SELL, isin="US0000TEST02")], holdings=[owned(6, isin="US0000TEST02")]), [Records(trades=[BUY])], listed=(2026, "saved.csv", [bought(10, 100, date(2024, 5, 6), isin="US0000TEST02")]),
+            answers={("US0000TEST02", ISIN): True})
     assert r.totals["cost"] == 40 and quiet(r)
 
 

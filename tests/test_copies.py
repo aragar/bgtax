@@ -239,7 +239,7 @@ def test_two_revolut_accounts(draft):
     r = draft({"a.pdf": ("revolut-securities", mine), "b.pdf": ("revolut-securities", robo)})
     assert r.totals["gains"] == 80 - 40 + 60 - 50 and not topics(r)
     r = draft({"a.pdf": ("revolut-securities", mine), "b.pdf": ("revolut-securities", robo.replace("10 Mar", "07 Mar 2026 10:00:00 GMT AAA Dividend €2 €0 €0\n10 Mar"))})
-    assert len(r.dividends) == 2                                         # the same fund in both can pay the same
+    assert [d["gross"] for d in r.dividends] == [4]                      # the same fund in both can pay the same
     assert [q.text.split("Both files show: ")[1] for q in r.questions if q.topic == "two accounts"] == ["a dividend of 2 EUR from AAA on 2026-03-07."]
 
 

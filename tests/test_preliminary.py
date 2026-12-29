@@ -127,7 +127,7 @@ def test_the_installed_app_keeps_the_choices_of_an_answer_file_without_the_mark(
     (tmp_path / "profile.toml").write_text("year = 2025\n")
     (tmp_path / "review.json").write_text(json.dumps({"choices": {"lots": "fifo"}, "segments": {}, "settled": {"x": "ok"}}))
     early = cli.load(tmp_path, tmp_path / "profile.toml")
-    assert early.mark == "preliminary" and early.review == {"choices": {"lots": "fifo"}, "segments": {}, "foreign_tax": {}, "settled": {}}
+    assert early.mark == "preliminary" and early.review == {"choices": {"lots": "fifo"}, "segments": {}, "foreign_tax": {}, "shares": {}, "settled": {}}
 
 
 def test_a_preliminary_list_is_not_taken_next_year(november, tmp_path):

@@ -293,7 +293,7 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
     for name, book in books.items():
         book.save(folder / name)
     with open(folder / left, "w", encoding="utf-8-sig", newline="") as f:
-        rows = csv.DictWriter(f, ["symbol", "isin", "acquired", "quantity", "cost", "currency", "deductible", "deductible_currency", "source"])
+        rows = csv.DictWriter(f, ["symbol", "isin", "acquired", "quantity", "cost", "currency", "deductible", "deductible_currency", "source", "platform"])
         rows.writeheader()
         rows.writerows(result.purchases_left)
     return folder

@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 import pytest
 
 from bgtax import cli, report, screen
+from bgtax.securities import Securities
 from bgtax.model import Holding, Lot, Records, Trade
 
 
@@ -57,13 +58,14 @@ def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):
     case.records.lots += [Lot("TST", date(2020, 1, 2), D(1000), D(10000), "EUR", "s"), Lot("TST", date(2021, 1, 4), D(3000), D(37500), "EUR", "s")]
     case.records.trades.append(Trade("P", "TST", "stock", day, day, "NYSE", D(-800), D(9000), "EUR", "s"))
     case.records.holdings.append(Holding("TST", "", "<i>Test", D(3200), "EUR", "s", country="DE"))
+    case.records.key = Securities(case.records)
     result = case.draft()
     for html in (screen.page(case, result, folder / "out"), report.as_html(result, case.rules)):
         assert all(x in html for x in ("38,000.00", "39,500.00", "2,400", "&lt;i&gt;Test", "adds up to what you paid"))
     assert "Recommended. Used now" in screen.page(case, result, folder / "out")
     folder, _ = case.write(folder / "out")
     [_, one, two, amundi] = (folder / "Покупки за 2027.csv").read_text("utf-8-sig").splitlines()
-    assert one == "TST,,2020-01-02,800,8000.00,EUR,9500.0000,EUR,s" and two.startswith("TST,,2021-01-04,2400,30000.00,EUR,28500.0000")
+    assert one == "TST,,2020-01-02,800,8000.00,EUR,9500.0000,EUR,s,P" and two.startswith("TST,,2021-01-04,2400,30000.00,EUR,28500.0000")
 
 
 def test_a_sale_offers_only_the_segments_of_its_own_market(tmp_path):
@@ -73,6 +75,7 @@ def test_a_sale_offers_only_the_segments_of_its_own_market(tmp_path):
     case.records.lots.append(Lot("TST", date(2020, 1, 2), D(4), D(40), "EUR", "s"))
     case.records.trades += [Trade("Interactive Brokers", "TST", "stock", day, day, venue, D(-1), D(50), "EUR", "s", "DE000TEST001", n, sec_type="COMMON")
                             for n, venue in enumerate(("AEB", "GETTEX", "SBF", "EUDARK"))]
+    case.records.key = Securities(case.records)
     offered = lambda: re.findall(r"<b>TST</b> (\w+), ([^<]+?) <small>.*?<option value=''>Not confirmed</option>(.*?)</select>", screen.page(case, case.draft(), tmp_path / "out"))
     rows = {venue: (treated, re.findall(r"value=(\w+)( selected)?>", options)) for venue, treated, options in offered()}
     assert rows == {"AEB": ("taxed until confirmed", [("XAMS", "")]), "GETTEX": ("taxed until confirmed", [("MUNC", ""), ("MUND", "")])}

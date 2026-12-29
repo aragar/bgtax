@@ -11,54 +11,12 @@ from decimal import Decimal
 from . import copies
 from .model import Lot, Question, Records, Split, Trade
 from .rates import MissingRate
+from .securities import Securities
 
 ZERO = Decimal(0)
 CLOSE = Decimal("0.001")       # brokers round a part of a share
 TOPIC = "earlier years"
 LIST = re.compile(r"Покупки за (\d{4})\.csv")       # the file that the app saves with every return: what the next year starts with
-
-
-class Securities:
-    """Which symbols and ISINs are one security. The ticker can change while the ISIN stays, and the other way round."""
-
-    def __init__(self, records):
-        seen = defaultdict(dict)                    # symbol -> ISIN -> first and last day
-        rows = [(x.symbol, x.isin, x.traded) for x in [*records.earlier, *records.trades]]
-        rows += [(d.symbol, d.isin, d.paid) for d in records.dividends] + [(symbol, isin, s.day) for s in records.splits for isin, symbol in (s.old, s.new)]
-        rows += [(h.symbol, h.isin, date.max) for h in records.holdings]
-        shown = {(symbol, isin) for symbol, isin, _ in rows}
-        # An old purchase can be listed under today's ISIN, so its date says nothing if a statement shows that ISIN.
-        rows += [(*k, day) for k, day in {(x.symbol, x.isin): x.acquired for x in sorted(records.lots, key=lambda x: x.acquired)}.items() if k not in shown]
-        last = {}
-        for symbol, isin, day in rows:
-            if isin:
-                first, end = seen[symbol].get(isin, (day, day))
-                seen[symbol][isin] = min(first, day), max(end, day)
-                last[isin] = max(last.get(isin, day), day)
-        self.root = {isin: isin for isin in last}
-        for found in seen.values():
-            # A ticker that goes on under a new ISIN is the same security. Two ISINs at the same time are two securities.
-            order = sorted(found, key=lambda isin: found[isin])
-            for one, two in zip(order, order[1:]):
-                if found[one][1] <= found[two][0]:
-                    a, b = sorted((self._find(one), self._find(two)), key=lambda isin: (last[isin], isin))
-                    self.root[a] = b
-        self.isin = {symbol: max(found, key=lambda isin: (found[isin][1], found[isin][0], isin)) for symbol, found in seen.items()}
-        self.symbol = {}                            # security -> its latest symbol
-        for symbol, isin, day in sorted(rows, key=lambda r: r[2]):
-            self.symbol[self.of(symbol, isin)] = symbol
-
-    def _find(self, isin):
-        while self.root[isin] != isin:
-            isin = self.root[isin]
-        return isin
-
-    def of(self, symbol, isin=""):
-        isin = isin or self.isin.get(symbol)
-        return self._find(isin) if isin in self.root else isin or symbol
-
-    def __call__(self, x):
-        return self.of(x.symbol, x.isin)
 
 
 def same(a, b):
@@ -107,12 +65,12 @@ def _open(trades, lots, splits, key, end, over=None, size=None, at=None):
     first = lambda t: t.quantity > 0 and t.role in ("", "open")
     events = [((x.acquired, 0, 0), key(x), x) for x in lots if x.acquired < end]
     events += [((t.traded, 1, not first(t), t.seq), key(t), t) for t in trades if t.traded < end]
-    events += [((s.day, 2), key.of(s.new[1], s.new[0]), s) for s in splits if s.day < end]
+    events += [((s.day, 2), key.ends(s)[1], s) for s in splits if s.day < end]
     state = defaultdict(lambda: dict(held=ZERO, by=Counter(), short=defaultdict(lambda: ZERO), rows=[]))
     for _, security, x in sorted(events, key=lambda e: e[0]):
         s = state[security]
         if isinstance(x, Split):
-            old = key.of(x.old[1], x.old[0])
+            old, _ = key.ends(x)
             if old != security and (was := state.pop(old, None)):
                 s["held"], s["by"], s["rows"] = s["held"] + was["held"], _sum(s["by"], was["by"]), was["rows"] + s["rows"]
                 for platform, q in was["short"].items():
@@ -168,7 +126,7 @@ def in_own_shares(trades, lots, splits, key):
     size, questions = {id(x): x.quantity for x in lots}, []
     families = []                       # (securities that became one another, their splits)
     for s in sorted(splits, key=lambda s: s.day):
-        its = {key.of(symbol, isin) for isin, symbol in (s.old, s.new)}
+        its = {*key.ends(s)}
         joined = [f for f in families if f[0] & its]
         families = [f for f in families if f not in joined] + [({*its, *(k for f in joined for k in f[0])}, [*(x for f in joined for x in f[1]), s])]
     for its, own in families:
@@ -227,9 +185,9 @@ def _left(engine, key, lots, trades, splits, dividends):
     """What the app would have saved after these documents: security -> [purchase, its day in the list, shares left, their price, what they can still deduct or None without an
     exchange rate]. And the short positions that are still open: security -> sales, each with the shares still to buy back."""
     of, found, short = [*lots, *trades], defaultdict(list), defaultdict(list)
-    ids = lambda security: dict(symbol=security, isin=security if security in key.root else "")
+    ids = lambda security: dict(symbol=security, isin=security)
     tagged = [replace(x, source=str(n), **ids(key(x))) for n, x in enumerate(of)]
-    pairs = lambda s: ((ids(k := key.of(symbol, isin))["isin"], k) for isin, symbol in (s.old, s.new))
+    pairs = lambda s: ((k, k) for k in key.ends(s))
     rows, sold = engine.left(Records(lots=tagged[:len(lots)], earlier=tagged[len(lots):], splits=[replace(s, **dict(zip(("old", "new"), pairs(s)))) for s in splits],
                                      dividends=[replace(d, **ids(key(d))) for d in dividends]))
     for r in rows:
@@ -273,8 +231,8 @@ def _explains(left, own, engine):
 def _after(x, splits, key):
     """A purchase in the shares that it became in these splits."""
     for s in sorted(splits, key=lambda s: s.day):
-        if (x.acquired if isinstance(x, Lot) else x.traded) <= s.day and key(x) == key.of(s.old[1], s.old[0]):
-            x = replace(x, symbol=s.new[1], isin=s.new[0], quantity=x.quantity * s.new_for / s.old_for)
+        if (x.acquired if isinstance(x, Lot) else x.traded) <= s.day and key(x) == key.ends(s)[0]:
+            x = replace(x, symbol=s.new[1], isin=s.new[0] or key.isin(key.ends(s)[1]), quantity=x.quantity * s.new_for / s.old_for)
     return x
 
 
@@ -311,13 +269,14 @@ def _gaps(covered, listed, year):
         yield f"{listed[1]} says what you owned when {listed[0]} began. Add the statements of {', '.join(gap)}, or purchases and sales since then are missing."
 
 
-def merge(records, parts, entered, listed, year, engine):
+def merge(records, parts, entered, listed, year, engine, answers=None):
     """Adds to `records` what the year starts with, each purchase once.
 
     parts: what each document of an earlier year shows. entered: (name, rows, rows to count in any case) of each file with purchases that you typed in, the oldest first.
     listed: (year, file name, purchases) of the file that the app saved with an earlier return, or None. It holds what was left when
     `year` began, so documents from before that year add nothing to its securities.
     engine: works out what the app would have saved from the documents, with your choices.
+    answers: which securities you said are the same share, see Securities.
     """
     questions, new_year = [], date(year, 1, 1)
     typed = [x for _, rows, separate in entered for x in [*rows, *separate]]
@@ -325,7 +284,7 @@ def merge(records, parts, entered, listed, year, engine):
     key = Securities(Records(earlier=[*records.earlier, *(t for p in parts for t in [*p.earlier, *p.trades])], trades=records.trades,
                              holdings=[*records.holdings], dividends=[d for p in [records, *parts] for d in p.dividends],
                              lots=[*records.lots, *(x for p in parts for x in p.lots), *typed, *saved],
-                             splits=[s for p in [records, *parts] for s in p.splits]))
+                             splits=[s for p in [records, *parts] for s in p.splits], names={k: v for p in [*parts, records] for k, v in p.names.items()}), answers)
 
     trades, lots = defaultdict(lambda: defaultdict(list)), defaultdict(list)       # platform -> document -> trades, and document -> purchases
     for n, p in enumerate([records, *parts]):
@@ -398,8 +357,9 @@ def merge(records, parts, entered, listed, year, engine):
                 questions.append(Question(TOPIC, f"{_file(x.source)} shows a purchase of {symbol} on {min(_days(x))} that {name} doesn't list, because later sales used it up. It still counts for the "
                                           f"average price. {name} already has that if the return it comes from was made with this document. If not, make that return again with it, or the tax can be wrong.", name))
         for security, (held, events) in shown.items():
+            one = f"{key.symbol[security]} ({security})" if key.isin(security) else security
             if security not in listed_lots and security not in explained and held > 0 and not same(held, ZERO):
-                questions.append(Question(TOPIC, f"{name} doesn't have {key.symbol[security]}, but the older documents leave {round(held, 6).normalize():f} of them. "
+                questions.append(Question(TOPIC, f"{name} doesn't have {one}, but the older documents leave {round(held, 6).normalize():f} of them. "
                                           + (f"They also show more sold than bought, so the draft uses {name} and leaves them out. If you still owned them when {start} began, add them to {name}."
                                              if security in over else f"The draft counts them. If you had sold them all before {start}, a sale or an older statement is missing."), name))
         others = {id(x) for security, (_, events) in shown.items() if not (security in listed_lots or security in over or security in explained) for x in events}      # what became a listed security in a split is not among them
@@ -455,7 +415,7 @@ def merge(records, parts, entered, listed, year, engine):
     records.earlier = [t for t in old if id(t) in keep]
     records.lots = [x for x in lots if x.acquired >= new_year or id(x) in keep]
     records.splits = [s for s in splits if s.day >= new_year or id(s) in keep]
-    owned = {isin for isin in key.root if needed.get(key.of("", isin), (0, []))[1]}
+    owned = {isin for isin in key.isins if needed.get(key.of("", isin), (0, []))[1]}
     for p in parts:
         for q in p.questions:
             isins = set(re.findall(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b", q.text))
@@ -466,5 +426,8 @@ def merge(records, parts, entered, listed, year, engine):
                 questions.append(Question(TOPIC, f"{d.payer} paid {d.gross} {d.currency} on {d.paid}, and that can be a liquidation share. If you set the purchase price against it in that "
                                           "year's return, sales can't deduct that part again. The draft doesn't know about it.", d.source))
         records.covered += p.covered
-    records.questions += questions + [Question(TOPIC, text) for text in _gaps(records.covered, listed, year)]
+    for rows in (records.trades, records.earlier, records.dividends):           # an ISIN that only another document shows
+        rows[:] = [x if x.isin else replace(x, isin=key.isin(key(x))) for x in rows]
+    records.key = key
+    records.questions += [*key.questions(), *questions] + [Question(TOPIC, text) for text in _gaps(records.covered, listed, year)]
     return records

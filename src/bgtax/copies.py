@@ -105,16 +105,16 @@ def split(found, key):
     """Each split once, with the shares of all accounts that show it, and what to ask. found: [(account, Split)]"""
     groups = defaultdict(lambda: ([], []))
     for mine, s in sorted(found, key=lambda x: (not x[0], -x[1].before)):         # one without a number can be a copy of any other
-        kept, seen = groups[s.platforms, s.day, *(key.of(symbol, isin) for isin, symbol in (s.old, s.new)), s.new_for / s.old_for]
+        kept, seen = groups[s.platforms, s.day, *key.ends(s), s.new_for / s.old_for]
         if not any(mine and mine == number or not apart(mine, number) and (s.before, s.after) == (x.before, x.after) for number, x in seen):
             kept.append(s)
         seen.append((mine, s))
     out, questions = [], []
     says = lambda s: f"{s.new_for.normalize():f} for {s.old_for.normalize():f}"
     for s in sorted((_together(kept) for kept, _ in groups.values()), key=lambda s: (s.day, -s.before, s.platforms)):
-        its = {key.of(symbol, isin) for isin, symbol in (s.old, s.new)}
+        its = {*key.ends(s)}
         ratio = s.new_for / s.old_for
-        near = [x for x in out if x.platforms and s.platforms and not {*x.platforms} & {*s.platforms} and (s.day - x.day).days <= BOOKED and its & {key.of(symbol, isin) for isin, symbol in (x.old, x.new)}]
+        near = [x for x in out if x.platforms and s.platforms and not {*x.platforms} & {*s.platforms} and (s.day - x.day).days <= BOOKED and its & {*key.ends(x)}]
         if not near:
             out.append(s)
             continue

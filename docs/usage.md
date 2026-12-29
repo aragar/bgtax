@@ -21,6 +21,7 @@ rates = "rates.csv"                  # optional, instead of the rates in the app
 earlier = ["../2026"]                # optional, folders of earlier years, such as the one with the return that you filed in 2026. See "Shares bought in earlier years"
 opening_purchases = "purchases.csv"  # optional, purchases that you type in: symbol,acquired,quantity,cost,currency,source
 
+same_share = [["TST at Revolut", "DE000TEST001"]]       # optional, two names of one share, or different_shares. See "One ticker, two companies"
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
 [[documents]]
@@ -63,6 +64,20 @@ tax_withheld = "0"
 Two files that show the same count once, and the draft says so. Two accounts both count: the app tells them apart by the account number in the statement. If there is none and the files show some of the same rows or only totals, the app counts both and asks.
 
 Two different statements of one account and year are refused, because one of them is out of date or doesn't cover the whole year.
+
+## One ticker, two companies
+
+Two companies can have the same ticker, at two brokers or one after the other. What you paid for one must not lower the tax on the other. So the app joins two shares only in these cases:
+
+- They have the same ISIN.
+- A statement shows the split or the exchange that turned one into the other.
+- They have the same ticker at the same broker, and only one ISIN is known there, also from the list that the app saved last year.
+
+Otherwise it keeps them apart and asks if they are the same share. Answer on the review screen, or with `same_share` and `different_shares` in `profile.toml`, by the names that the question shows. The app can ask again next year.
+
+If a share changed both its ticker and its ISIN and no statement shows it, no question comes up, but a purchase is missing. Join the two under "Same share or not" on the review screen, where you can also undo an answer.
+
+In your own list of purchases, the ticker is enough while only one share has it. If two have it, write the ISIN in the column `symbol` or `isin`, or a name such as `TST at Revolut` in the column `symbol`. The file `Покупки за <year>.csv` says in the column `platform` where each share was, because a statement can leave out the ISIN of a share that you have sold. If that column is missing or empty, the app can ask where it wouldn't have to.
 
 ## Shares bought in earlier years
 

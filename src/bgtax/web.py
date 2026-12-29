@@ -227,7 +227,7 @@ class Session:
         s = json.loads(state)
         profile, types = self._profile(s)
         case = cli.open_case(self.folder / "in", profile, self.folder, self._text, self.mark)
-        ask = lambda *a: case.records.questions.append(Question(*a))
+        ask = lambda *a: case.more.append(Question(*a))
         for key in s["used"]:
             for t, what in USES.get(key, ("", {}, False))[1].items():
                 if t not in types and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
@@ -239,7 +239,8 @@ class Session:
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
-                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "settled": dict(saved.get("settled", {}))}
+                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "settled": dict(saved.get("settled", {}))}
+        case.join()
         self.case, case.page = case, True
         return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] else "")
 

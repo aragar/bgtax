@@ -8,9 +8,10 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
 
 from . import withheld
-from .history import Securities, in_cash, in_own_shares, same
+from .history import in_cash, in_own_shares, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
+from .securities import Securities
 
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
@@ -70,6 +71,7 @@ class Sale:
     kind: str = "stock"
     matches: list = field(default_factory=list)
     isin: str = ""
+    security: str = ""          # see securities.py
 
     @property
     def result(self):
@@ -211,7 +213,7 @@ class Engine:
         return out
 
     def _sales(self, records, out):
-        key = Securities(records)
+        key = records.key or Securities(records)
         # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs]
         book = defaultdict(list)
         earlier = {id(t) for t in records.earlier}      # they change what is owned, but belong to the returns of their own years
@@ -220,7 +222,7 @@ class Engine:
         for symbol, day in sorted(both):
             out.questions.append(Question("same day", f"{symbol} was bought and sold on {day}. "
                                           "The app assumes the purchase came first. Check the order."))
-        grouped, missing = {}, defaultdict(lambda: [ZERO, set(), ""])
+        grouped, missing = {}, defaultdict(lambda: [ZERO, set(), "", ""])
         short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade]
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
 
@@ -250,8 +252,8 @@ class Engine:
             """The shares held at a split change in number. What was paid for them doesn't, and neither do the purchase dates."""
             while splits and (until is None or splits[0].day < until):
                 s = splits.pop(0)
-                new = key.of(s.new[1], s.new[0])
-                olds = list(dict.fromkeys(key.of(symbol, isin) for isin, symbol in (s.old, s.new)))
+                _, new = key.ends(s)
+                olds = list(dict.fromkeys(key.ends(s)))
                 held = [x for k in olds for x in book.pop(k, [])]
                 quantity, ratio = sum((x[1] for x in held), ZERO), s.new_for / s.old_for
                 whole = quantity * s.new_for / s.old_for
@@ -381,9 +383,10 @@ class Engine:
             status, reason = venue_status(t, self.answers)
             if left:
                 decisions.append("no_cost")
-                missing[t.symbol][0] += left
-                missing[t.symbol][1].add(t.source)
-                missing[t.symbol][2] = t.platform
+                lacks = missing[key(t)]
+                lacks[0] += left
+                lacks[1].add(t.source)
+                lacks[2:] = t.platform, t.symbol
             if t.expired and self.choices["expired_option"] == "no_loss":
                 status, reason = "not counted", "The option expired. That is neither a sale nor an exchange"
             if t.delisted:
@@ -392,8 +395,8 @@ class Engine:
             decisions.append("delisted" if t.delisted else
                              {"taxable": "taxable_market", "not counted": "expired_option"}.get(status, "exempt_market"))
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
-                        sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin)
-            k = (t.symbol, t.traded, t.venue, status)
+                        sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t))
+            k = (key(t), t.symbol, t.traded, t.venue, status)
             if k in grouped:
                 g = grouped[k]
                 g.quantity += sale.quantity
@@ -422,11 +425,11 @@ class Engine:
             parts = [x[1] if self.choices["lots"] == "average" else paid_for(x, x[1]) for x in lots]
             whole, to_deduct = sum(parts, ZERO), pool[security][1] - repaid[security]
             for (day, quantity, unit, currency, source, _), part in zip(lots, parts):
-                out.purchases_left.append(dict(symbol=key.symbol.get(security, security), isin=security if security in key.root else "", acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),
+                out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),
                                                currency=currency, deductible=round(to_deduct * part / whole, 4) if whole else ZERO,
-                                               deductible_currency=self.rules["currency"], source=source))
-        for symbol, (left, sources, platform) in missing.items():
-            sold = sum((-t.quantity for t in records.trades if t.symbol == symbol and t.quantity < 0 and t.role != "open"), ZERO)
+                                               deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security)))
+        for security, (left, sources, platform, symbol) in missing.items():
+            sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open"), ZERO)
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "
                                           + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
         for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful"}):
@@ -490,7 +493,7 @@ class Engine:
             symbol, quantity = key.symbol[security], plain(-sum((t.quantity for t in found), ZERO))
             out.questions.append(Question("missing purchase", f"{quantity} {symbol}, sold by {max(t.traded for t in found)}, have no purchase on file. If you still owned older {symbol} after that, the purchase price "
                                           f"in the draft is wrong. {look_in(records.covered, found[0].platform, self.rules['year'])}", ", ".join(sorted({t.source for t in found}))))
-            if any(s.status in ("taxable", "doubtful") and key.of(s.symbol, s.isin) == security for s in out.sales):
+            if any(s.status in ("taxable", "doubtful") and s.security == security for s in out.sales):
                 out.unsure_price.append(symbol)
         options = {key(t) for t in records.trades if t.kind == "option"} | {key(t) for t in records.earlier if t.kind == "option"}
         rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | options]

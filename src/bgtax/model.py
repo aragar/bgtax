@@ -1,5 +1,6 @@
 """What the readers produce and the engine consumes. Every record names its source document."""
 import hashlib
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -37,6 +38,7 @@ class Lot:
     deductible: Decimal | None = None      # what later sales may still deduct, when earlier sales make it differ from the cost
     deductible_currency: str = ""
     isin: str = ""
+    platform: str = ""       # where the ticker means this share, if that is known. It can be more than one
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ class Dividend:
     source: str
     liquidating: bool = False   # paid by a company that may be closing down
     after_tax: bool = False     # `gross` is what was left after foreign tax, and the statement doesn't show the tax
+    platform: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,7 @@ class Holding:
     source: str
     fund: bool = False
     country: str = ""    # country code, when there is no ISIN to take it from
+    platform: str = ""
 
 
 @dataclass(frozen=True)
@@ -134,8 +138,13 @@ class Records:
     accounts: dict = field(default_factory=dict)   # file -> number of the account, if the statement prints it
     lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
 
+    key: object = None         # which symbols and ISINs are one security, once all years are together
+
+    def copy(self):
+        return Records(**{k: copy(v) for k, v in vars(self).items()})
+
     def add(self, other):
-        for name in self.__dataclass_fields__:
+        for name in self.__dataclass_fields__.keys() - {"key"}:
             mine, theirs = getattr(self, name), getattr(other, name)
             mine.update(theirs) if isinstance(mine, dict) else mine.extend(theirs)
         return self

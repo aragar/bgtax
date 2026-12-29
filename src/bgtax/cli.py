@@ -6,6 +6,7 @@ See docs/usage.md for an example.
 import argparse
 import csv
 import json
+import re
 import sys
 import tomllib
 from dataclasses import dataclass, field, replace
@@ -32,6 +33,7 @@ def rows(path):
 
 
 SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "revolut-securities": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
+BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM}
 
 
 def now():
@@ -72,6 +74,8 @@ def read(doc, path, year, source, text_for=text_for, mark=""):
         how = (f' Install the "pictures" part of the app to read it, or enter its purchases under '
                f'opening_purchases with the symbol "{amundi.SYMBOL}".') if doc["type"] == "amundi" else ""
         found.questions.append(Question("picture", f"Not read, because it is a picture: page {', '.join(map(str, pictures))}.{how}", source))
+    broker = BROKERS.get(doc["type"], "")
+    found.dividends, found.holdings = ([replace(x, platform=broker) for x in rows] for rows in (found.dividends, found.holdings))
     if platform := SHARES.get(doc["type"]):
         found.covered.append((platform, year))
     found.accounts[source] = copies.account(doc["type"], text)
@@ -85,8 +89,19 @@ def purchases(path, year):
     found = rows(path)
     if found and (lacks := [k for k in ("symbol", "acquired", "quantity", "cost", "currency") if k not in found[0]]):
         raise ValueError(f"{path.name} has no column {', '.join(lacks)}")
-    lot = lambda r: Lot(r["symbol"], date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]), r["currency"], r.get("source") or path.name,
-                        Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], r.get("isin") or "")
+
+    def lot(r):
+        symbol, isin, platform = r["symbol"], r.get("isin") or "", r.get("platform") or ""
+        for p in BROKERS.values():                    # the names in securities.py can stand instead of the ticker
+            if symbol.endswith(f" at {p}"):
+                symbol, platform = symbol.removesuffix(f" at {p}"), p
+        if re.fullmatch(ibkr.ISIN, symbol):
+            isin = isin or symbol
+        if "deductible" in r and "platform" not in r and not isin and symbol != amundi.SYMBOL:
+            platform = "an unknown platform"          # an older version of the app saved it without saying where the share was
+        return Lot(symbol, date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]), r["currency"], r.get("source") or path.name,
+                   Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], isin, platform)
+
     if found and "deductible" in found[0]:        # the app saved it. A purchase added there by hand can leave that column empty
         named = history.LIST.fullmatch(path.name)
         start = int(named[1]) if named else year
@@ -192,20 +207,26 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     parts, entered, lists, rate_files = before(base, folder, profile)
     for path in rate_files:
         case.rates.eur |= Rates.load(path).eur
-    history.merge(records, parts, entered, max(reversed(lists), key=lambda x: x[0], default=None), profile["year"], case.engine)       # the newest list, yours before one from a folder
-    amundi.finish(records)
-    case.with_tax()                  # stops here if the profile has a foreign tax that can't be right
-    records.questions = [q for q in records.questions if q.topic != "isin" or any(not x.isin for x in [*records.trades, *records.dividends] if x.source == q.source)]
-    typed = []
+    listed, typed = max(reversed(lists), key=lambda x: x[0], default=None), []          # the newest list, yours before one from a folder
     for m in profile.get("manual_income", []):
         if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):
             raise ValueError(f"manual_income, {m['platform']}: tax must be between 0 and the amount")
         typed.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date"),
                                      tax=Decimal(str(m.get("tax", 0))), taxed=Decimal(str(m["amount"])) if m.get("tax") else Decimal(0), country=m.get("country", "").upper()))
-    records.questions += copies.entered(typed, records)
-    records.income += typed
-    for name in profile.get("compare", []):
-        records.questions += compare.differences(base / name, records, profile["year"])
+
+    def join():
+        case.records = found = history.merge(records.copy(), parts, entered, listed, profile["year"], case.engine, case.answers)
+        amundi.finish(found)
+        found.questions = [q for q in found.questions if q.topic != "isin" or any(not x.isin for x in [*found.trades, *found.dividends] if x.source == q.source)]
+        found.questions += copies.entered(typed, found)
+        found.income += typed
+        for name in profile.get("compare", []):
+            found.questions += compare.differences(base / name, found, profile["year"])
+        found.questions += case.more
+
+    case.join = join
+    join()
+    case.with_tax()                  # stops here if the profile has a foreign tax that can't be right
     return case
 
 
@@ -218,10 +239,12 @@ class Case:
     rates: Rates
     documents: list
     saved: Path
-    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "settled": {}})
+    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
     page: bool = False           # made by the web page
+    more: list = field(default_factory=list)         # questions of the web page
+    join: object = None          # puts all years together again, after an answer about which shares are the same
 
     @property
     def engine(self):
@@ -229,6 +252,19 @@ class Case:
         answers = {(v["isin"], v["venue"]): v["segment"] for v in p.get("market_segments", [])}
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
         return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"])
+
+    @property
+    def answers(self):
+        """{names of two securities: if you said that they are the same share}"""
+        said = {}
+        for pair, same in [(pair, key == "same_share") for key in ("same_share", "different_shares") for pair in self.profile.get(key, [])]:
+            if not isinstance(pair, list) or [type(x) for x in pair] != [str, str] or pair[0] == pair[1] or tuple(sorted(pair)) in said:
+                raise ValueError(f"same_share and different_shares need two names in each pair, and each pair once: {pair}")
+            said[tuple(sorted(pair))] = same
+        for pair, says in self.review["shares"].items():
+            said.pop(k := tuple(sorted(pair.split("|"))), None)
+            said |= {k: says == "same"} if says in ("same", "different") and len(k) == 2 else {}
+        return said
 
     def with_tax(self):
         """The records, with the foreign tax that you entered."""

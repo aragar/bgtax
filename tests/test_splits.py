@@ -155,7 +155,8 @@ def test_two_securities_with_splits_do_not_mix():
 
 # The same split in two statements
 
-KEY = history.Securities(Records(trades=[trade(1, -1)]))
+# A and C don't print the ISIN, so you have said which share theirs is.
+KEY = history.Securities(Records(trades=[trade(1, -1)], splits=[at(p, 10, 20, old=("", "TST"), new=("", "TST")) for p in "AC"]), {(f"TST at {p}", ISIN): True for p in "AC"})
 
 
 @pytest.mark.parametrize("order", permutations([at("A", 10, 20), at("B", 5, 10, day=date(2026, 4, 3)), at("C", 12, 24, day=date(2026, 4, 11), old=("", "TST"), new=("", "TST"))]))
