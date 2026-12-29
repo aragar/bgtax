@@ -143,7 +143,7 @@ def test_from_ticks_to_download(tab, session, tmp_path):
     tab.locator("#statements").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in FILES.items()])
     tab.get_by_text("Not a statement the app knows").wait_for(timeout=90000)
     tab.locator("#wait").wait_for(state="hidden", timeout=60000)
-    assert tab.get_by_text("Missing", exact=True).count() == 0 and tab.get_by_text("Added", exact=True).count() == 4
+    assert tab.get_by_text("Missing", exact=True).count() == 0 and tab.get_by_text("Added", exact=True).count() == 4 and tab.locator(".read").count() == 4
     tab.get_by_role("button", name="What you used").click()
     tab.get_by_label("Bondora Go & Grow").uncheck()
     tab.get_by_role("button", name="Your files", exact=True).click()

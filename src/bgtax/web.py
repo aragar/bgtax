@@ -7,6 +7,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -67,7 +68,7 @@ def stand_ins():
 if sys.platform == "emscripten":
     stand_ins()
 
-from . import cli, example, recognise, screen, workbooks  # noqa: E402
+from . import cli, example, readback, recognise, screen, workbooks  # noqa: E402
 from .engine import load_rules  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import docx_text  # noqa: E402
@@ -95,7 +96,7 @@ class Session:
     """One visit: the files that were added, and the draft made from them."""
 
     def __init__(self, folder, mark=""):
-        self.folder, self.texts, self.case, self.mark = Path(folder), {}, None, mark
+        self.folder, self.texts, self.cards, self.case, self.mark = Path(folder), {}, {}, None, mark
         (self.folder / "in").mkdir(parents=True, exist_ok=True)
 
     def _path(self, name):
@@ -106,7 +107,7 @@ class Session:
         import pdfplumber
         data = data.to_bytes() if hasattr(data, "to_bytes") else data       # a browser array
         self._path(name).write_bytes(data)
-        self.texts = {k: v for k, v in self.texts.items() if k[0] != name}
+        self.texts, self.cards = ({k: v for k, v in kept.items() if k[0] != name} for kept in (self.texts, self.cards))
         found = {"id": hashlib.sha256(data).hexdigest(), "type": None, "why": ""}
         if data[:2] == b"PK":                        # a Word file
             try:
@@ -151,9 +152,24 @@ class Session:
         pictures += seen
         return text
 
-    def prepare(self, name, kind):
-        """Reads one file ahead of `draft`, so that the page can show progress."""
-        self._text(self._path(name), kind, [])
+    def _card(self, name, kind, year):
+        if (name, kind, year) not in self.cards:
+            try:
+                found, text, pictures = cli.read({"type": kind}, self._path(name), year, name, self._text, self.mark)
+                seen = {"card": readback.card(kind, text, found, year, pictures)}
+            except (cli.UnreadableStatement, ValueError, OSError) as err:
+                why = re.sub(rf"^{re.escape(name)} ", "It ", str(err)).removeprefix(f"{name}: ")
+                seen = {"why": why[:1].upper() + why[1:]}
+            except Exception as err:                                  # a file may hold something no reader expects
+                seen = {"why": f"The app could not read this file ({type(err).__name__})"}
+            self.cards[name, kind, year] = seen
+        return self.cards[name, kind, year]
+
+    def check(self, files, year):
+        """What was read from each file, or why it can't be used for this year. `files` is {name: kind} as text."""
+        seen = {name: dict(self._card(name, kind, int(year))) for name, kind in json.loads(files).items()}
+        said = readback.between({n: (json.loads(files)[n], c["card"]) for n, c in seen.items() if "card" in c})
+        return {name: c | {"notes": said.get(name, [])} for name, c in seen.items()}
 
     def _profile(self, s):
         used, files = set(s["used"]), s["files"]

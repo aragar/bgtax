@@ -1,0 +1,137 @@
+"""What the page shows about each file before any tax: every row is read, left out with a reason, or shown as not read. Invented data only."""
+import json
+from datetime import date
+
+import pytest
+
+import samples
+from bgtax import cli, readback, web
+from test_page import FILES, fits, pdf, tab  # noqa: F401
+
+
+def card(name, change=lambda text: text, year=2026):
+    kind = name.split("/")[0]
+    text = change(samples.text(name))
+    return readback.card(kind, text, cli.READERS[kind](text, year, "x"), year)
+
+
+@pytest.mark.parametrize("name", [n for n, _, refused in samples.layouts() if not refused])
+def test_nothing_is_called_unread_in_a_statement_that_is_read_in_full(name):
+    c = card(name)
+    assert not c["unread"] and not c["differs"]
+    assert bool(c["first"]) == (not name.startswith("amundi")) and (c["read"] or name.endswith("-empty"))
+
+
+PRIZES = [
+    ("iuvo/01-with-iuvosave", "{}\nOriginators", ["Loyalty prize 12.00 EUR", "Loyalty prize 12.00 EUR (gross)", "Loyalty prize 12.00 EUR *", "iuvoSAVE prize 12.00 EUR", "Total rewards from friends 12.00 EUR", "Bonus without fees 12.00 EUR",
+                                                    "Loyalty prize\n12.00 EUR", "Loyalty prize 12"]),
+    ("bondora/01-go-and-grow", None, ["Bonus income received from friends 12.00€", "Loyalty prize 12.00€ *"]),
+    ("robocash/01-tax-report", None, ["Invested bonus from friends €12.00", "Taxes withheld abroad €12.00", "Loyalty prize €12.00 *"]),
+    ("revolut-flexible-cash/01-one-currency", None, ["Loyalty prize 12.00 *", "Loyalty prize 12", "Loyalty prize €12"]),
+    ("mintos/01-with-income", "See detailed information in Annex No.4\n{}", ["Loyalty prize EUR 12.00 12.00"]),
+    ("mintos/01-with-income", "Reporting year: 2026\n{}", ["Loyalty prize EUR 12.00 12.00"]),
+    ("revolut-securities/01-several-years", None, ["16 Sept 2026 10:00:00 GMT BBB Dividend €20 €0 €0", "6 Aug 2026 10:00:00 GMT BBB Dividend €20 €0 €0", "16 Aug 2026 AAB Merger - Stock 4 €20",
+                                                    "2026-03-08 10:00:00 GMT BBB Dividend €5 €0 €0", "08 MAR 2026 10:00:00 GMT BBB Dividend €5 €0 €0", "Interest on cash €5 €0 €0"]),
+    ("mintos/01-with-income", "The amounts in the table above\n{}", ["the investor received the following campaign rewards:\nCashback EUR 12.00 12.00"]),
+    ("mintos/01-with-income", "Interest earned from investments in Claims:\n{}", ["the investor received the following campaign rewards:\nCashback EUR 12.00 12.00"]),
+    ("mintos/01-with-income", "From investments in\n{}", ["Referral bonus EUR 12", "Referral bonus 12,00 EUR"]),
+    ("revolut-flexible-cash/01-one-currency", None, ["Total Bonus Paid\n12.00", "Bonus Paid\n12.00", "Loyalty prize: 12"]),
+]
+
+
+@pytest.mark.parametrize("name, place, row", [(n, p, r) for n, p, rows in PRIZES for r in rows])
+def test_a_row_that_the_reader_passes_over_is_shown(name, place, row):
+    """The reader takes the statement without a word about this row, or the row is checked against what it read before."""
+    kind, text = name.split("/")[0], samples.text(name)
+    found = cli.READERS[kind](text, 2026, "x")
+    where = (place or "").replace("{}", "").strip()
+    assert where in text
+    more = text.replace(where, place.format(row), 1) if place else text.rstrip() + f"\n{row}\n"
+    unread = readback.card(kind, more, found, 2026)["unread"]
+    assert unread[0] == row.replace(":\n", ":@").rpartition("@")[2].replace("\n", " ") and (len(unread) == 1 or "Claims:" in place)          # below a new heading nothing is known
+
+
+def test_a_lender_in_a_robocash_statement_explains_the_interest_or_is_not_read():
+    text = samples.text("robocash/03-income-statement")
+    found = cli.READERS["robocash"](text, 2026, "x")
+    assert not readback.card("robocash", text, found, 2026)["unread"]
+    assert "Loyalty prize €12.00" in readback.card("robocash", text.replace("Lender Two", "Loyalty prize €12.00\nLender Two"), found, 2026)["unread"]
+
+
+def test_other_parts_of_an_activity_statement_are_not_positions():
+    text = samples.text("ibkr-activity/02-cash-rows")
+    without = text.replace("\nForex Balances\n", "\nTrades\nStocks\nXYZ 2026-03-02, 10:00:00 -3 5.00 5.00 15.00 -1.00 1.50 C\n")
+    assert without != text and not card("ibkr-activity/02-cash-rows", lambda _: without)["unread"]
+
+
+def test_a_trade_that_got_lost_is_noticed_twice():
+    text = samples.text("ibkr-trades/01-order-and-executions")
+    found = cli.READERS["ibkr-trades"](text, 2026, "x")
+    found.trades = [t for i, t in enumerate(t for t in found.trades if t.kind == "stock") if i] + [t for t in found.trades if t.kind != "stock"]
+    c = readback.card("ibkr-trades", text, found, 2026)
+    assert "1 more trades in the statement" in c["unread"][0] and c["differs"]
+
+
+def test_rows_that_are_left_out_have_a_reason():
+    c = card("lendermarket/01-itemised")
+    assert dict(c["left"])["a balance"] and all(why and rows for why, rows in c["left"])
+    assert ["Interest", ["100.00 EUR"]] == list(c["read"][0]) and c["matches"] == 1
+
+
+def test_letters_printed_twice_are_read_once():
+    assert readback._once("TToottaall 1100€€\nA hill 11€") == "Total 10€\nA hill 11€"
+
+
+def test_gaps_and_days_in_two_files_are_said():
+    def file(first, last, account="417", kind="ibkr-trades"):
+        return kind, {"first": first, "last": last, "account": account}
+    said = readback.between({"b": file("2026-07-02", "2026-12-31"), "a": file("2026-01-01", "2026-06-30")})
+    assert said == {"b": ["No file covers 1 Jul 2026 to 1 Jul 2026."]}
+    assert "same account" in readback.between({"a": file("2026-01-01", "2026-12-31"), "b": file("2026-12-31", "2026-12-31")})["b"][0]
+    assert "two accounts" in readback.between({"a": file("2026-01-01", "2026-12-31", ""), "b": file("2026-01-01", "2026-12-31", "")})["b"][0]
+    assert not readback.between({"a": file("2026-01-01", "2026-12-31"), "b": file("2026-01-01", "2026-12-31", "418"), "c": file(None, None), "d": file("2026-01-01", "2026-12-31", kind="iuvo")})
+    assert readback.period("mintos", "Reporting year: 2026") == (date(2026, 1, 1), date(2026, 12, 31))
+
+
+def test_a_file_can_be_wrong_for_one_year_and_right_for_another(tmp_path):
+    s = web.Session(tmp_path)
+    kind = s.add("iuvo.pdf", pdf(FILES["iuvo.pdf"]))["type"]
+    asked = json.dumps({"iuvo.pdf": kind})
+    assert s.check(asked, 2025)["iuvo.pdf"]["card"]["last"] == "2025-12-31"
+    wrong = s.check(asked, 2026)["iuvo.pdf"]
+    assert "card" not in wrong and "2026" in wrong["why"]
+
+
+def test_an_earlier_draft_for_another_year_checks_the_files_again(tab):  # noqa: F811
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_role("button", name="Next: your files").click()
+    tab.locator("#statements").set_input_files([{"name": "iuvo.pdf", "mimeType": "application/pdf", "buffer": pdf(FILES["iuvo.pdf"])}])
+    tab.get_by_text("All read").wait_for(timeout=90000)
+    tab.locator("#wait").wait_for(state="hidden")
+    tab.get_by_role("button", name="What you used", exact=True).click()
+    tab.get_by_text("Continue from an earlier draft").click()
+    tab.locator("#answers").set_input_files([{"name": "a.json", "mimeType": "application/json", "buffer": json.dumps({"year": 2026, "used": ["iuvo"]}).encode()}])
+    tab.get_by_text("Not used", exact=True).wait_for(timeout=60000)
+    assert tab.get_by_text("All read").count() == 0
+
+
+def test_it_is_on_the_page_before_the_tax(tab):  # noqa: F811
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_role("button", name="Next: your files").click()
+    odd, refused = "Loyalty prize 12.00 EUR", "16 Aug 2025 10:00:00 GMT AAB Merger - Stock 4 €20"
+    text = samples.text("revolut-securities/01-several-years").replace("2026", "2025").rstrip() + f"\n{refused}\n"
+    tab.locator("#statements").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in {"iuvo.pdf": FILES["iuvo.pdf"] + odd, "bondora.pdf": FILES["bondora.pdf"], "shares.pdf": text}.items()])
+    tab.get_by_text(refused).wait_for(timeout=90000)
+    tab.locator("#wait").wait_for(state="hidden")
+    assert tab.locator(".read").count() == 3 and tab.get_by_text("All read").count() == 1
+    assert sorted(tab.locator(".read.bad .tag").all_inner_texts()) == ["1 row not read", "Not used"] and tab.locator(".read.bad pre").first.inner_text() == odd
+    for d in tab.locator(".read details").all():
+        d.evaluate("d => d.open = true")
+    assert fits(tab)
+    tab.get_by_label("Income year").select_option("2026")
+    tab.wait_for_function("document.querySelectorAll('.read.bad').length === 3", timeout=60000)
+    tab.locator("#wait").wait_for(state="hidden")
+    assert tab.get_by_text("Not used", exact=True).count() == 3
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_text("All read").wait_for(timeout=60000)
+    assert tab.locator(".read").count() == 3 and tab.get_by_text("Not used", exact=True).count() == 1 and not tab.errors

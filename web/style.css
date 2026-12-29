@@ -20,3 +20,8 @@ button:disabled{opacity:.5}.example{background:var(--wait);color:var(--bg);borde
 .msg.bad{border-color:var(--wait)}#wait{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:12px max(16px,calc(50vw - 424px)) 18px;z-index:3}#wait .track{margin-top:8px}#bar{width:0;transition:width .3s}
 footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px;display:grid;gap:8px}[data-step]+.q{margin-top:12px}
 @media(max-width:560px){nav button{font-size:13px}}@media(prefers-reduced-motion:reduce){#bar{transition:none}}
+.need>.read{flex-basis:100%}.read{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:8px;padding:12px 14px}.read.bad{border:2px solid var(--wait)}
+.read header{display:flex;gap:10px;align-items:start}.read header div{flex:1;min-width:0}.read header b{display:block;font-weight:600;overflow-wrap:anywhere}
+.read dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:10px 0 6px;font-variant-numeric:tabular-nums}.read dt{color:var(--soft)}.read dd{margin:0;text-align:right;font-weight:600;white-space:pre-line}
+.read p{margin:6px 0}.read .ok{color:var(--soft)}.read pre{white-space:pre-wrap;background:var(--bg);border-left:4px solid var(--line);padding:8px 10px;margin:6px 0;font-size:13px;overflow-wrap:anywhere}.read.bad>pre{border-color:var(--wait)}
+.read summary{color:var(--soft);cursor:pointer;padding:6px 0}.read h4{font-size:14px;margin:10px 0 0}.read>button{margin-top:6px}

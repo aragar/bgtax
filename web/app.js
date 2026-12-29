@@ -57,6 +57,7 @@ const example = async () => {
     if (r.error) { await ask("leave"); return problem(r.error); }
     own = {entered: JSON.stringify(S), changed};
     Object.assign(S, JSON.parse(EMPTY), r.ok); stale = true; changed = false;
+    await check();
   });
   if (own) go("result");
 };
@@ -71,7 +72,7 @@ const touched = () => { stale = changed = true; };
 
 // ---- step 1
 $("year").append(...YEARS.map(y => make("option", {textContent: y, value: y})));
-$("year").onchange = (ev) => { S.year = Number(ev.target.value); S.review = {}; touched(); draw(); if (view === "result") work(); };
+$("year").onchange = async (ev) => { S.year = Number(ev.target.value); S.review = {}; touched(); draw(); await recheck(); if (view === "result") work(); };
 $("ticks").append(...[...Object.entries(USES).map(([k, u]) => [k, u.name]), ["salary", "Salary"], ["other", "Something else"]].map(([k, name]) => make("label", {className: "tick"}, make("input", {type: "checkbox", value: k, id: "use-" + k}), name)));
 $("ticks").onchange = (ev) => { const k = ev.target.value; S.used = ev.target.checked ? [...S.used, k] : S.used.filter(x => x !== k); touched(); draw(); };
 $("answers").onchange = async (ev) => {
@@ -81,12 +82,36 @@ $("answers").onchange = async (ev) => {
     if (!YEARS.includes(got.year)) throw 0;
     Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
       purchases: rows("purchases"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
-    touched(); go("files");
+    touched(); go("files"); recheck();
   } catch { problem('That is not an "Отговори" file from this app.'); }
   ev.target.value = "";
 };
 
 // ---- step 2
+const check = async () => {                // what was read from each file. A file that is refused for one year can be right for another
+  const kinds = Object.fromEntries(Object.entries(S.files).map(([n, f]) => [n, f.kind ??= f.type]).filter(([, k]) => k));
+  const r = await ask("check", [JSON.stringify(kinds), S.year]);
+  if (r.error) return problem(r.error);
+  for (const [n, c] of Object.entries(r.ok)) Object.assign(S.files[n], {type: c.card ? kinds[n] : null, why: c.why ?? "", card: c.card, notes: c.notes});
+};
+const recheck = async () => { if (Object.values(S.files).some(f => f.kind)) { await run(async () => { progress("Reading your files", .5); await check(); }); draw(); } };
+const day = (text) => new Date(text).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
+const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const drawCard = (name) => {
+  const {card: c, notes = []} = S.files[name], bad = c?.unread.length || c?.differs.length;
+  if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name})), make("span", {className: "tag no", textContent: "Not used"})), make("p", {textContent: S.files[name].why}), removeButton(name));
+  const left = c.left.reduce((n, [, rows]) => n + rows.length, 0), line = (text) => make("p", {textContent: text});
+  return make("div", {className: "read" + (bad ? " bad" : "")},
+    make("header", {}, make("div", {}, make("b", {textContent: name}), make("small", {textContent: [c.first && `${day(c.first)} to ${day(c.last)}`, c.account && `account …${c.account}`].filter(Boolean).join(", ")})),
+      make("span", {className: "tag" + (bad ? " no" : ""), textContent: c.unread.length ? plural(c.unread.length, "row") + " not read" : c.differs.length ? "Total differs" : c.rows ? "All read" : "Read"})),
+    c.read.length ? make("dl", {}, ...c.read.flatMap(([what, sums]) => [make("dt", {textContent: what}), make("dd", {textContent: sums.join("\n")})])) : line("Nothing to declare was found in it."),
+    ...(c.unread.length ? [line(c.unread.length === 1 ? "This is not in your draft:" : "These are not in your draft:"), make("pre", {textContent: c.unread.join("\n")})] : []),
+    ...c.differs.map(([what, read, printed]) => line(`${what}: the app read ${read}, the statement says ${printed}.`)),
+    ...(c.matches && !c.differs.length ? [make("p", {className: "ok", textContent: "✓ Matches the total" + (c.matches > 1 ? "s" : "") + " in the statement"})] : []),
+    ...notes.map(line),
+    ...(left ? [make("details", {}, make("summary", {textContent: plural(left, "row") + " left out"}), ...c.left.flatMap(([why, rows]) => [make("h4", {textContent: why[0].toUpperCase() + why.slice(1)}), make("pre", {textContent: rows.join("\n")})]))] : []),
+    removeButton(name));
+};
 const has = (type) => Object.values(S.files).some(f => f.type === type);
 const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what]) => ({type, what, name: u.name}))).map(n => {
   const [csv, c] = Object.entries(CSV).find(([k, c]) => has(k) && [...c.replaces, ...c.optional].includes(n.type)) ?? [];
@@ -97,15 +122,14 @@ const owner = (type) => Object.keys(USES).find(k => type in USES[k].files || CSV
 const removeButton = (name) => { const b = make("button", {type: "button", textContent: "Remove", ariaLabel: "Remove " + name}); b.dataset.remove = name; return b; };
 const drawFiles = () => {
   const files = Object.entries(S.files), out = needs().map(n => {
-    const mine = files.filter(([, f]) => f.type === n.type);
+    const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type);
     return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), make("br"), n.what + (n.optional && !mine.length ? ". Shows where each sale was made, which can lower the tax" : "")), make("span", {className: "tag" + (mine.length ? "" : " no"), textContent: mine.length ? "Added" : n.optional ? "Worth adding" : "Missing"}),
-      ...mine.map(([name]) => make("div", {style: "flex-basis:100%"}, make("small", {textContent: name + " "}), removeButton(name))),
-      ...(mine.length > 1 && n.type !== "amundi" ? [make("small", {textContent: "More than one file. Keep only those that don't repeat the same account and period."})] : []));
+      ...[...mine, ...refused].map(([name]) => drawCard(name)));
   });
   const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));       // its tick was taken off, but the file still counts
   if (more.length) out.push(make("h3", {textContent: "Also counted", style: "margin-top:24px"}), ...more.map(([name, f]) => make("div", {className: "need"},
-    make("div", {}, make("b", {textContent: USES[owner(f.type)]?.name ?? ""}), make("br"), make("small", {textContent: name})), make("span", {className: "tag", textContent: "Added"}), removeButton(name))));
-  const rest = files.filter(([, f]) => !f.type);
+    make("div", {}, make("b", {textContent: USES[owner(f.type)]?.name ?? ""})), make("span", {className: "tag", textContent: "Added"}), drawCard(name))));
+  const rest = files.filter(([, f]) => !f.type && !shown.includes(f.kind));
   if (rest.length) out.push(make("h3", {textContent: "Not used", style: "margin-top:24px"}), ...rest.map(([name, f]) => {
     const pick = make("select", {ariaLabel: "What is " + name}, make("option", {value: "", textContent: "Leave it out"}), ...(f.why.includes("picture") ? [make("option", {value: "amundi", textContent: "It is from Amundi"})] : []));
     pick.dataset.kind = name;
@@ -126,14 +150,14 @@ const add = (list) => run(async () => {
     S.files[name] = r.ok; touched();
     const k = owner(r.ok.type);
     if (k && !S.used.includes(k)) S.used.push(k);
-    if (r.ok.type) { const p = await ask("prepare", [name, r.ok.type]); if (p.error) { S.files[name] = {...r.ok, type: null, why: p.error}; } }
+    if (r.ok.type) await check();
     draw();
   }
 });
 $("statements").onchange = (ev) => { const list = [...ev.target.files]; ev.target.value = ""; add(list); };
 for (const [name, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) $("drop").addEventListener(name, (ev) => { ev.preventDefault(); $("drop").classList.toggle("over", over); if (name === "drop") add(ev.dataTransfer.files); });
-$("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { delete S.files[name]; ask("remove", [name]); touched(); draw(); } });
-$("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.kind; if (name && ev.target.value) { S.files[name] = {...S.files[name], type: ev.target.value}; const k = owner(ev.target.value); if (!S.used.includes(k)) S.used.push(k); touched(); draw(); } });
+$("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { delete S.files[name]; ask("remove", [name]); touched(); draw(); recheck(); } });
+$("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.kind; if (name && ev.target.value) { S.files[name].kind = S.files[name].type = ev.target.value; const k = owner(ev.target.value); if (!S.used.includes(k)) S.used.push(k); touched(); draw(); recheck(); } });
 
 // ---- step 3
 const num = {type: "number", inputMode: "decimal", min: 0, step: "any"};
