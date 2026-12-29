@@ -100,7 +100,7 @@ const day = (text) => new Date(text).toLocaleDateString("en-GB", {day: "numeric"
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const drawCard = (name) => {
   const {card: c, notes = []} = S.files[name], bad = c?.unread.length || c?.differs.length;
-  if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name})), make("span", {className: "tag no", textContent: "Not used"})), make("p", {textContent: S.files[name].why}), removeButton(name));
+  if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name})), make("span", {className: "tag no", textContent: "Not used"})), make("p", {textContent: S.files[name].why}), ...copyButton(name), removeButton(name));
   const left = c.left.reduce((n, [, rows]) => n + rows.length, 0), line = (text) => make("p", {textContent: text});
   return make("div", {className: "read" + (bad ? " bad" : "")},
     make("header", {}, make("div", {}, make("b", {textContent: name}), make("small", {textContent: [c.first && `${day(c.first)} to ${day(c.last)}`, c.account && `account …${c.account}`].filter(Boolean).join(", ")})),
@@ -121,6 +121,21 @@ const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).fla
 });
 const owner = (type) => Object.keys(USES).find(k => type in USES[k].files || CSV[type]?.replaces.some(t => t in USES[k].files));
 const removeButton = (name) => { const b = make("button", {type: "button", textContent: "Remove", ariaLabel: "Remove " + name}); b.dataset.remove = name; return b; };
+const copyButton = (name) => {              // only where there is text to copy
+  if (!S.files[name].text || own) return [];
+  const b = make("button", {type: "button", textContent: "Make a safe copy for a report"}); b.dataset.copy = name; return [b];
+};
+const safeCopy = (name) => run(async () => {
+  progress("Making the copy", .5);
+  const r = await ask("report", [name, S.files[name].kind ?? null, S.year]);
+  if (r.error) return problem(r.error);
+  $("copytext").value = r.ok.text;
+  $("same").textContent = !r.ok.known ? "The app doesn't know this statement. If a hidden word is a heading, type it back." : r.ok.same ? "✓ The copy fails in the same way, so it shows the problem." : "The copy fails in another way, because its amounts are invented. It still shows the layout. Say in the report what the app told you.";
+  $("copy").showModal(); $("copytext").scrollTop = 0;
+});
+$("copyclose").onclick = () => $("copy").close();
+$("copysave").onclick = () => run(() => give(new Blob([$("copytext").value], {type: "text/plain"}), "bgtax report.txt"));
+$("copy").addEventListener("close", () => { $("copytext").value = ""; });
 const drawFiles = () => {
   const files = Object.entries(S.files), out = needs().map(n => {
     const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type);
@@ -134,7 +149,7 @@ const drawFiles = () => {
   if (rest.length) out.push(make("h3", {textContent: "Not used", style: "margin-top:24px"}), ...rest.map(([name, f]) => {
     const pick = make("select", {ariaLabel: "What is " + name}, make("option", {value: "", textContent: "Leave it out"}), ...(f.why.includes("picture") ? [make("option", {value: "amundi", textContent: "It is from Amundi"})] : []));
     pick.dataset.kind = name;
-    return make("div", {className: "need"}, make("div", {}, name, make("br"), make("small", {textContent: f.why})), ...(f.why.includes("picture") ? [pick] : []), removeButton(name));
+    return make("div", {className: "need"}, make("div", {}, name, make("br"), make("small", {textContent: f.why})), ...(f.why.includes("picture") ? [pick] : []), ...copyButton(name), removeButton(name));
   }));
   if (!out.length) out.push(make("p", {className: "soft", textContent: "Nothing is ticked in the first step. The app will recognise the files you add."}));
   $("needed").replaceChildren(...out);
@@ -183,25 +198,28 @@ const show = (r) => {
 };
 const work = () => { $("result").replaceChildren(); return run(async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };
 $("result").addEventListener("submit", (ev) => { ev.preventDefault(); const form = Object.fromEntries(new FormData(ev.target)); run(async () => { changed = true; show(await ask("act", [JSON.stringify(form)])); }); });
+const give = async (file, name) => {      // false: the person chose not to save it
+  if (window.claude?.use) {
+    const downloads = await window.claude.use("downloads");
+    if (!downloads) throw new Error("This view can't save files. Open the page in a browser.");
+    try { await downloads.save({filename: name, data: file}); } catch (err) { if (err.code === "declined") return false; throw err; }
+  } else {
+    const a = make("a", {href: URL.createObjectURL(file), download: name}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  return true;
+};
 const save = () => run(async () => {
   progress("Making the folder", .5);
   const r = await ask("zip", [JSON.stringify(S)]), name = `${folder}.zip`;
   if (r.error) return problem(r.error);
-  const file = new Blob([r.ok], {type: "application/zip"});
-  if (window.claude?.use) {
-    const downloads = await window.claude.use("downloads");
-    if (!downloads) return problem("This view can't save files. Open the page in a browser.");
-    try { await downloads.save({filename: name, data: file}); } catch (err) { if (err.code === "declined") return; throw err; }
-  } else {
-    const a = make("a", {href: URL.createObjectURL(file), download: name}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  }
-  changed = false;
+  if (await give(new Blob([r.ok], {type: "application/zip"}), name)) changed = false;
 });
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.step) go(b.dataset.step);
   if (b.dataset.add) { S[b.dataset.add].push(b.dataset.add === "income" ? {code: "603", currency: "EUR"} : b.dataset.add === "purchases" ? {currency: "EUR"} : {}); touched(); drawRows(b.dataset.add); $(b.dataset.add).lastChild.querySelector("input").focus(); }
   if ("save" in b.dataset) save();
+  if (b.dataset.copy) safeCopy(b.dataset.copy);
   if (b.dataset.example) b.dataset.example === "open" ? example() : leave();
 });
 addEventListener("beforeunload", (ev) => { if (own ? own.changed : changed) ev.preventDefault(); });

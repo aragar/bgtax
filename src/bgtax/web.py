@@ -68,7 +68,7 @@ def stand_ins():
 if sys.platform == "emscripten":
     stand_ins()
 
-from . import cli, example, readback, recognise, screen, workbooks  # noqa: E402
+from . import __version__, cli, example, mask, readback, recognise, screen, workbooks  # noqa: E402
 from .engine import load_rules  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import docx_text  # noqa: E402
@@ -108,10 +108,10 @@ class Session:
         data = data.to_bytes() if hasattr(data, "to_bytes") else data       # a browser array
         self._path(name).write_bytes(data)
         self.texts, self.cards = ({k: v for k, v in kept.items() if k[0] != name} for kept in (self.texts, self.cards))
-        found = {"id": hashlib.sha256(data).hexdigest(), "type": None, "why": ""}
+        found = {"id": hashlib.sha256(data).hexdigest(), "type": None, "why": "", "text": False}       # text: a copy of it can be reported
         if data[:2] == b"PK":                        # a Word file
             try:
-                found["type"] = recognise.kind(docx_text(self._path(name)))
+                found["type"], found["text"] = recognise.kind(docx_text(self._path(name))), True
             except cli.UnreadableStatement:
                 pass
             return found | {"why": "" if found["type"] else "Not a statement the app knows"}
@@ -133,12 +133,17 @@ class Session:
             return found | {"why": "This is a picture, so its text can't be read here"}
         if example.NOTE in text and self.mark != "example":
             return found | {"why": "This is from the example, not a real statement"}
-        found["type"] = recognise.kind(text)
+        found["type"], found["text"] = recognise.kind(text), True
         return found | {"why": "" if found["type"] else "Not a statement the app knows"}
 
     def example(self):
         """Everything that an invented person entered. The page keeps it in a visit of its own, so it never meets the person's files."""
         return example.STATE | {"files": {name: self.add(name, data) for name, data in example.files().items()}}
+
+    def report(self, name, kind, year):
+        """A copy of a statement without anything about its owner, for the person to look at. It goes nowhere by itself."""
+        text, same = mask.copy(self._text(self._path(name), kind, []), kind, int(year), cli.READERS.get(kind), __version__)
+        return {"text": text, "same": same, "known": bool(kind)}
 
     def remove(self, name):
         self._path(name).unlink(missing_ok=True)

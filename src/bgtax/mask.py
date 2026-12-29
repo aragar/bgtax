@@ -1,0 +1,183 @@
+"""A copy of a statement that keeps its layout and nothing about its owner, for reporting one that the app can't read.
+
+Only words from the lists here stay. Every other word, number and date is replaced by an invented one of the same shape, so a word that
+nobody thought of is hidden and not leaked.
+"""
+import re
+import secrets
+import traceback
+import unicodedata
+from datetime import date
+
+from .readers import ibkr
+from .readers.pdf import UnreadableStatement
+
+MONTHS = ibkr.MONTHS
+# Without NOK, which is also the symbol of Nokia.
+CODES = "EUR USD GBP BGN PLN CHF SEK CZK DKK CAD AUD HKD JPY".split()
+UNIT = rf"(?:€|US\$|\$|£|(?:{'|'.join(CODES)})\b)"
+
+# Headings and names of rows. They stay wherever they stand, because two words in this order are not a person or a place.
+PHRASES = [line for line in """
+Trade Confirmation Report|Activity Statement|Interactive Brokers|Financial Instrument Information|Equity and Index Options|Open Positions|Cash Report|Cash rows|Base Currency Summary
+Change in Dividend Accruals|Corporate Actions|Forex Balances|Broker Interest Paid and Received|Withholding Tax|Other Fees|Transaction Fees|Sales Tax|Starting Cash|Ending Cash|Ending Settled Cash
+Cash Dividend|Ordinary Dividend|Bonus Dividend|Payment in Lieu of Dividend|Credit Interest for|Debit Interest for|per Share|US Tax|Total Securities Futures|Positions Value|Portfolio breakdown
+Trades (Sales)|Trades (Purchase)|Account Statement|Revolut Securities Europe UAB|Revolut Securities|Trade - Market|Trade - Limit|Stock split|Cash top-up|Cash withdrawal|Robo management fee|Custody fee
+Flexible Cash Funds Statement|Flexible Cash Funds|Total Earned Interest|Opening Balance|Closing Balance|Total Value purchased|Total Value sold|Total Withdrawn Interest|Total Reinvested Interest
+Total Fees|Service Fee Charged|Interest PAID|Interest Reinvested|Mintos Marketplace|Reporting year|Account statement|had the following account balance|Smart Cash|Direct bonds|Notes backed by
+In the period from|the investor received the below interest payments from investments|the investor received the following interest|the investor received the below capital gains
+the investor received the following capital gains|the investor received the below other income|the investor received the following other income|the investor has the below expenses
+Amounts below have been written-off|the following investments were classified as bad debt|Classified as bad debt|Deposits & Withdrawals|Please see Annex|See Annex|see Annex|See detailed information in Annex
+For Claims details|For Interest earned from investments in Claims detailed information|Interest earned from investments in Claims|From investments in|The amounts in the table above|This statement is prepared
+Go & Grow|Bonus income received on Bondora account|Grand Total|Income statement for period|Tax report for the year ended|Gross income for period|Deductions for period|Earned interest|Earned bonuses
+Earned income from bonuses|Total earned income|Taxes withheld|The interest, received from currently closed loans|Principal write-offs|Fees paid|Net income|Net profit|Total account value|Invested funds|Uninvested funds
+Tax statement for operations on Lendermarket from|generated on Lendermarket is|generated on iuvo marketplace is|Account value as of|Available funds as of|Available funds|Payments Received|Principal Amount
+Late Payment Fees|Campaign rewards and bonuses|Campaign rewards|Tax withheld|Interest income iuvoSAVE|Interest income|Your income for the period|Late fees|Secondary market gains|Secondary market losses
+Secondary market fees|Originators from|Early withdraw fees|Taxable income for the operations on PeerBerry for the|TAX STATEMENT|Total balance on|period starting|period from|received the following income in the period from
+CROWDESTOR platform|Interest received|Profit from secondary market|Loss from secondary market|Capital gains|Capital gain|Capital loss|Unreceived capital gains|Unreceived capital gain|Business capital loss
+Cashback/referrals|Cashback/referral|Total income|Account balance|from the investor account|to the investor account|Applies to the Secondary Market transactions. For example, if the price of the deal was
+Symbol Company ISIN Quantity Price Value % of Portfolio|Date Symbol Type Quantity Price Side Value Fees Commission|Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
+Symbol Date Ex Date Pay Date Quantity Tax Fee Gross Rate Gross Amount Net Amount Code|Portfolio Capital invested Capital withdrawn Withdrawal fees Profit realized Interest accrued Net profit
+Interest received Currency Amount Withholding tax Amount after tax|Income type Currency Amount|Launched on the|Change (€)|Employee shareholding account|SUBSCRIPTION FOR CAPITAL INCREASE|SUBSCRIPTIONFOR CAPITALINCREASE|CREDIT / SUBSCRIPTION|SUMMARY REPORT|SUMMARYREPORT|Amundi Group|Reference number of this transaction|All amounts are in
+""".strip().replace("\n", "|").split("|")]
+
+# Single words stay only in a row that has no other words, so next to a name they are hidden too. Words that are also usual surnames are left out.
+WORDS = set("""account accounts accrued acquired actions activity after amount amounts and annex are as asset at available balance balances basis before below bonus bonuses bought broker brokers buy by claims
+closing code commission commissions company corporate cost country credit credits currency currencies custody date debit deductions deposit deposits description details dividend dividends earned earnings
+end ending equity ex exchange expenses fee fees flexible for forex from fund funds futures gain gains general glossary holdings in income information instrument instruments interest invested investment investments isin
+is are this that been has have not or all each issuer late loan loans loss losses mult net notes number of on open opening operation operations option options order orders other paid pay payment payments per period portfolio positions principal
+proceeds profit purchase purchased purchases quantity realized received reference report reporting result rewards securities security sell settled share shares side sold statement statements
+stocks subscription sum summary symbol tax taxable taxes the to total totals trade trades transaction transactions transferred transfers type unrealized value values warrants was were withdrawal withdrawals withheld withholding
+year""".split())
+
+DAY = rf"(?<![\d.,/-])(?:\d{{4}}-\d\d-\d\d|\d\d?(?P<sep>[./])\d\d?(?P=sep)\d{{4}}|(?:{'|'.join(MONTHS)}) \d\d?,? \d{{4}}|\d\d? (?:Sept|{'|'.join(MONTHS)}|{'|'.join(m[:3] for m in MONTHS)}) \d{{4}})(?![\d/-])"
+KEPT = re.compile("|".join([rf"(?<!\w)(?:{'|'.join(re.escape(p).replace(chr(92) + ' ', r'\s+') for p in sorted(PHRASES, key=len, reverse=True))})(?!\w)",
+                            r"(?<=Annex No\.)\s?\d(?!\d)|(?<=Annex )No(?=\.)", rf"(?<!\w){UNIT}(?=\s?-?\d)|(?<=\d)\s?{UNIT}|(?<=\d )(?:Buy|Sell)(?= [€$£U]\S*\d)|(?<=:\d\d )GMT(?= )"]))
+# Words that stay only at their place in a row that has a date and a time.
+AT = re.compile(r"^.*\d{4}-\d\d-\d\d, \d\d:\d\d:\d\d (?:\d{4}-\d\d-\d\d )?\S+ (BUY|SELL) -?\d|^\d\d \w+ \d{4} \d\d:\d\d:\d\d GMT \S+ (Dividend) \S*\d|^(Dividends|Interest)\t[A-Z]{3}\t\d{4}-\d\d-\d\d\t")
+PARTS = re.compile(rf"(?P<day>{DAY})|(?P<time>\b\d\d:\d\d(?::\d\d)?\b)|(?P<number>\d+(?: \d{{3}}(?!\d)|[,.]\d+)*)(?![^\W_])|(?P<word>[^\W_]+)", re.S)
+
+
+def _listed(word):
+    """Never a word in capitals: it could be the symbol of a share, such as ALL or COST."""
+    return word.lower() in WORDS and (word.islower() or word.istitle()) or word in CODES
+
+
+class Mask:
+    """Replaces the same word by the same invented one everywhere, so that a symbol still fits the rows that belong to it."""
+
+    def __init__(self, year, pick=secrets.randbelow):
+        self.year, self.pick, self.known = year, pick, {}        # drawn again each time, a number on every page could be worked out from what it never becomes
+
+    def _other(self, char):
+        if char.isnumeric():
+            return str((int(unicodedata.numeric(char)) + 1 + self.pick(9)) % 10) if char.isdigit() and char.isascii() else str(self.pick(10))
+        letters = "абвгдежзиклмнопрстуфхц" if "CYRILLIC" in unicodedata.name(char, "") else "abcdefghijklmnopqrstuvwxyz"
+        letters = letters.replace(char.lower(), "")
+        new = letters[self.pick(len(letters))]
+        return new.upper() if char.isupper() else new
+
+    def _word(self, word):
+        """Words that differ only in their capitals stay the same word. Single letters don't: a name with spaces between its letters would be a riddle."""
+        if len(word) == 1 and word.isalpha():
+            new = self._other(word)
+            return new if self.pick(26) else word
+        if (new := self.known.get(word.lower())) is None:
+            while (new := "".join(map(self._other, word)).lower()) in WORDS:
+                pass
+            self.known[word.lower()] = new
+        return "".join(n.upper() if w.isupper() else n for w, n in zip(word, new))
+
+    def _number(self, text):
+        if not any(unicodedata.numeric(c) for c in text if c.isnumeric()):
+            return text                      # nothing is still nothing
+        figures = re.sub(r"\D", "", text)
+        if len(figures) < 4:                 # short ones say nothing by themselves, and can become themselves for the same reason
+            return "".join(str(self.pick(10)) if c.isdigit() else c for c in text)
+        if figures in self.known:
+            new = iter(self.known[figures])
+            return "".join(next(new) if c.isdigit() else c for c in text)
+        new = "".join(self._other(c) if c.isdigit() else c for c in text)
+        if new[0] == "0" and text[0] != "0" and len(new) > 1:
+            digits = [d for d in "123456789" if d != text[0]]
+            new = digits[self.pick(len(digits))] + new[1:]
+        self.known[figures] = re.sub(r"\D", "", new)
+        return new
+
+    def _day(self, text):
+        """Another day of the same form. The first and last day of the year stay, because every statement has them."""
+        a, sep, b, sep2, c = re.fullmatch(r"(\w+)(\W)(\w+)(\W+)(\w+)", text).groups()
+        year = int(a if len(a) == 4 and a.isdigit() else c)
+        name = next((x for x in (a, b) if x.isalpha()), "")
+        if year == self.year and re.fullmatch(r"\d{4}-01-01|\d{4}-12-31|0?1[./]0?1[./]\d{4}|31[./]12[./]\d{4}|12/31/\d{4}|January 1,? \d{4}|December 31,? \d{4}|0?1 Jan(?:uary)? \d{4}|31 Dec(?:ember)? \d{4}", text):
+            return text
+        if text in self.known:
+            return self.known[text]
+        while True:
+            new = date(self.year if year == self.year else self.year - 1, 1 + self.pick(12), 1 + self.pick(28))
+            month = MONTHS[new.month - 1] if name in MONTHS else MONTHS[new.month - 1][:3]
+            first, second = (new.year, new.month) if len(a) == 4 and a.isdigit() else (month, new.day) if a == name else (new.day, month) if name else (new.month, new.day) if sep == "/" else (new.day, new.month)
+            fit = lambda x, old: x if isinstance(x, str) else f"{x:0{2 if len(old) == 2 else 1}d}"
+            out = f"{fit(first, a)}{sep}{fit(second, b)}{sep2}{fit(new.day, c) if first == new.year else new.year}"
+            if not {x.lstrip("0") for x in re.findall(r"\w+", text)} & {x.lstrip("0") for x in re.findall(r"\w+", out)} - {str(self.year), str(self.year - 1)}:
+                self.known[text] = out
+                return out
+
+    def _plain(self, text, known):
+        def new(m):
+            if m["day"]:
+                return self._day(m["day"])
+            if m["time"]:
+                return ":".join(f"{self.pick(24 if not i else 60):02d}" for i in range(len(m["time"].split(":"))))
+            if m["number"]:
+                return self._number(m[0])
+            return m[0] if known and _listed(m[0]) else self._word(m[0])
+        return PARTS.sub(new, text)
+
+    def line(self, line):
+        line = re.sub(r"(?<!\S)(?:\d ){3,}\d(?!\S)", lambda m: re.sub(r"\d", lambda _: str(self.pick(10)), m[0]), line)          # a number with spaces between its figures
+        if re.fullmatch(r"(?:(\S)\1|\s)+", line) and line.strip():           # bold letters that are printed twice
+            return re.sub(r"(\S)", r"\1\1", self.line(re.sub(r"(\S)\1", r"\1", line)))
+        out, spans = [], [m.span() for m in KEPT.finditer(line)]
+        if at := AT.match(line) or re.search(rf"\b[Yy]ear:? ({self.year})(?![\w.,-])", line):
+            spans = sorted([*spans, at.span(at.lastindex)])
+        rest = [line[a:b] for a, b in zip([0, *(b for _, b in spans)], [*(a for a, _ in spans), len(line)])]
+        words = [w for part in rest for w in re.findall(r"[^\W\d_]+", re.sub(DAY, " ", part))]
+        known = all(map(_listed, words))
+        if known and (words or spans) and (m := re.match(r"\s*(?:\d{1,2}\. (?=[A-Z])|\d\.\d\. (?=(?:Profit|Loss|Capital|Unreceived|Deposits|Withdrawals|Wallet)\b))", line)):        # the number of a row
+            return m[0] + self.line(line[m.end():])
+        for (a, b), part in zip([*spans, (len(line), len(line))], rest):
+            out += [self._plain(part, known), line[a:b]]
+        return "".join(out)
+
+    def text(self, text):
+        def plain(c):               # letters in circles are letters
+            if unicodedata.category(c)[0] == "S" and " LETTER " in unicodedata.name(c, "") + " " and unicodedata.normalize("NFKC", c) == c:
+                return "x"
+            return unicodedata.normalize("NFKC", c) if unicodedata.category(c)[0] in "LNS" else c
+        text = "".join(c for c in "".join(map(plain, unicodedata.normalize("NFC", text))) if unicodedata.category(c) not in ("Mn", "Cf", "Co", "Cn"))
+        return "".join(self.line(line) for line in text.splitlines(True))
+
+
+def _fails(read, text, year):
+    """(where in the code, what it says) if the statement can't be read."""
+    try:
+        read(text, year, "statement")
+    except Exception as err:
+        last = [f for f in traceback.extract_tb(err.__traceback__) if "bgtax" in f.filename.replace("\\", "/").split("/")][-1]
+        return f"{last.filename.replace(chr(92), '/').rpartition('/')[2]}, line {last.lineno}", str(err) if isinstance(err, UnreadableStatement) else type(err).__name__
+
+
+def copy(text, kind, year, read=None, version="", tries=5):
+    """(the report, if its copy fails in the same way as the statement). `read` is the reader, or None for a statement that the app doesn't know."""
+    was = read and _fails(read, text, year)
+    for _ in range(tries):
+        new = Mask(year).text(text)
+        now = read and _fails(read, new, year)
+        if not was or now and now[0] == was[0]:
+            break
+    same = bool(was and now and now[0] == was[0])
+    said = f"{now[1]} ({now[0]})" if same else f"at {was[0]}" if was else "The app doesn't know this statement"
+    head = [f"bgtax {version}".strip(), f"Statement: {kind or 'unknown'}, income year {year}", f"Problem: {said}",
+            "Every name, number and date below is invented. Words that the app doesn't know are replaced by random letters."]
+    return "\n".join(head) + "\n\n" + new.strip() + "\n", same

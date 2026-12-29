@@ -1,0 +1,125 @@
+"""The safe copy for a report: nothing of the person is left in it, and the layout is. Every name and number here is invented."""
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+
+import samples
+from bgtax import __version__, cli, mask, recognise, web
+from test_page import FILES, fits, pdf, tab  # noqa: F401
+
+PRIVATE = {
+    "names": ["Ivana Testova", "ИВАНА ТЕСТОВА", "Ива́на Тестова", "Zoë O'Neill-Test", "TESTOVA IVANA", "Price", "Mark Cash", "May Day", "JOHN SELL", "Grace Bond", "Gross", "Trade Tester", "Total Testova", "Annex Hill"],
+    "places": ["12 Interest Hill Street", "бул. Тестов 15, ет. 4, ап. 27", "1504 Testgrad", "P.O. Box 7731", "Dividend Lane 48B"],
+    "numbers": ["7704159281", "BG80TEST96611020345678", "U123456", "+359 88 731 9042", "ivana.t@example.org", "9,731.55", "9 731.55", "9731,55", "15.04.1977", "April 15, 1977", "15 Apr 1977", "15 April 1977", "1977-04-15", "4/15/1977", "٧٧٣١٩", "½", "ID7731-904/55"],
+}
+PLACES = ["{0}\n{1}", "{1}\n{0}", "Account holder: {0}\n{1}", "{1}\nTotal {0} 12.00 EUR", "{1}\nInterest income {0}", "{1}\n{0} 01 Mar 2026 10:00:00 GMT", "{1}\nInterest\t{0}\tEUR"]
+
+
+def words(text):
+    return re.findall(r"[^\W_]+", re.sub("\u0301", "", text).lower())
+
+
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("name", ["iuvo/01-with-iuvosave", "ibkr-trades/01-order-and-executions", "revolut-securities/01-several-years"])
+def test_nothing_private_is_left(name, place):
+    text = samples.text(name)
+    for kind, values in PRIVATE.items():
+        for value in values:
+            before = place.format(value, text)
+            row = next(i for i, line in enumerate(before.splitlines()) if value in line)
+            after = mask.Mask(2026).text(before)
+            line = after.splitlines()[row]
+            assert value.lower() in text.lower() or value.lower() not in after.lower()
+            around = place.replace("{1}", "").strip().split("{0}")
+            hidden = line.removeprefix(around[0]) if line.startswith(around[0]) else line
+            left = [a for a, b in zip(words(value), words(hidden)) if a == b and len(a) > 1 and not re.fullmatch(r"\d{2,3}", a)]        # short numbers can become themselves
+            assert not left, (kind, value, line)
+
+
+def test_a_number_on_every_page_can_not_be_worked_out():
+    m = mask.Mask(2026)
+    pages = [m.text("Client number 7704159281 of 15.04.1977").split() for _ in range(30)]
+    assert len({(p[2], p[4]) for p in pages}) == 1
+
+
+def test_letters_with_spaces_between_them_are_no_riddle():
+    out = [mask.Mask(2026).text("I v a n a T e s t o v a 7 7 0 4").split() for _ in range(40)]
+    assert any(len({row[2], row[4], row[11]}) > 1 for row in out) and any(row[12] != row[13] for row in out)
+
+
+@pytest.mark.parametrize("line, gone", [("Total COST (Bought) 5 -50.00 -1.00 USD", "COST"), ("ALL 1,200 1 10.0 12,000.00", "ALL"), ("Total ON (Sold) 5 1.00 EUR", "ON"), ("Total A (Bought) 5 1.00 EUR", "XX"),
+                                        ("05 Mar 2026 10:00:00 GMT NET Trade - Market 3 €10 Buy €30 €0 €0", "NET"), ("Ivana\tStock", "Stock"), ("15.04. Interest income 12.00 EUR", "15.04"),
+                                        ("Amount 2026 EUR", "2026"), ("Total NOK (Bought) 100 4.50 -450.00 USD", "NOK"), ("NOK 1,200 1 10.0 12,000.00", "NOK"), ("🅘🅥🅐 5.00 EUR", "🅘"), ("ⒾⓋⒶⓃⒶ 5.00 EUR", "Ⓘ"), ("5.4. Interest income 12.00 EUR", "5.4."), ("Ivana\tInterest", "Ivana")])
+def test_ordinary_words_and_odd_places(line, gone):
+    for _ in range(20):
+        if gone not in mask.Mask(2026).text(line):
+            break
+    else:
+        raise AssertionError(line)
+    assert gone[0].isdigit() or not any(gone in mask.Mask(2026).text(line) for _ in range(20))
+
+
+def test_the_year_of_the_report_stays():
+    assert mask.Mask(2026).text("Reporting year: 2026") == "Reporting year: 2026" and "2025" not in mask.Mask(2026).text("Reporting year: 2025")
+
+
+def test_the_layout_stays():
+    text = samples.text("iuvo/01-with-iuvosave")
+    copy = mask.Mask(2026).text(text)
+    shape = lambda t: re.sub(r"\d", "9", t.replace("Bulgaria", "X" * 8))
+    for old, new in zip(shape(text).splitlines(), re.sub(r"(?<=from )\w+", "X" * 8, shape(copy)).splitlines()):
+        assert old == new
+    assert copy != text and "Interest income 100.00" not in copy and "2026-01-01 - 2026-12-31" in copy
+
+
+@pytest.mark.parametrize("name", [n for n, _, refused in samples.layouts() if not refused])
+def test_the_copy_is_still_the_same_type_of_statement(name):
+    text = samples.text(name)
+    assert recognise.kind(mask.Mask(2026).text(text)) == recognise.kind(text)
+
+
+def test_the_same_word_stays_the_same_word():
+    m = mask.Mask(2026)
+    a, b = m.text("TST 5\nTst 6").split("\n")
+    assert a.split()[0].lower() == b.split()[0].lower() != "tst"
+    assert m.text("Balance 0.00 EUR") == "Balance 0.00 EUR"
+
+
+def test_it_says_if_the_copy_shows_the_problem():
+    text = samples.text("peerberry/01-income") + "\nLoyalty prize 12.00 EUR\n"
+    report, same = mask.copy(text, "peerberry", 2026, cli.READERS["peerberry"], "1")
+    assert same and "there is a line the app doesn't know" in report and "Loyalty" not in report and "12.00" not in report.split("\n\n")[0]
+    wrong = samples.text("iuvo/01-with-iuvosave").replace("Late fees", "Late feez")
+    report, same = mask.copy(wrong, "iuvo", 2026, cli.READERS["iuvo"], "1")
+    assert "feez" not in report and "p2p.py, line" in report
+
+
+def test_the_report_has_no_file_name(tmp_path):
+    s = web.Session(tmp_path)
+    got = s.add("Ivana Testova.pdf", pdf(FILES["iuvo.pdf"]))
+    assert got["text"] and not s.add("x.pdf", b"%PDF cut")["text"]
+    r = s.report("Ivana Testova.pdf", "iuvo", 2026)
+    assert "Testova" not in r["text"] and str(tmp_path) not in r["text"] and f"bgtax {__version__}" in r["text"]
+    assert not s.report("Ivana Testova.pdf", None, 2026)["known"]
+    assert __version__ == tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]["version"]
+
+
+def test_the_person_reads_it_first_and_nothing_is_sent(tab):  # noqa: F811
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_role("button", name="Next: your files").click()
+    text = "Ivana Testova\n" + samples.text("peerberry/01-income").replace("2026", "2025") + "\nLoyalty prize 12.00 EUR\n"
+    tab.locator("#statements").set_input_files([{"name": "p.pdf", "mimeType": "application/pdf", "buffer": pdf("Tax statement on PeerBerry\n" + text)}])
+    tab.get_by_role("button", name="Make a safe copy for a report").click(timeout=90000)
+    tab.locator("#copy").wait_for()
+    shown = tab.locator("#copytext").input_value()
+    assert "Testova" not in shown and "Loyalty" not in shown and "Income" in shown and fits(tab)
+    assert "same way" in tab.locator("#same").inner_text()
+    tab.locator("#copytext").fill(shown + "changed")
+    with tab.expect_download() as got:
+        tab.get_by_role("button", name="Save the copy").click()
+    assert Path(got.value.path()).read_text("utf-8").endswith("changed")
+    tab.get_by_role("button", name="Close").click()
+    assert not tab.locator("#copy").is_visible() and not tab.errors
+    assert all(m == "GET" and u.startswith(("http://127.0.0.1:", "blob:http://127.0.0.1:")) for m, u in tab.asked)

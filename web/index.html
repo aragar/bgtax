@@ -51,6 +51,15 @@
 
   <section data-view="result" hidden><div id="result"></div></section>
 
+  <dialog id="copy" aria-labelledby="copyhead">
+    <h2 id="copyhead">Read this copy before you share it</h2>
+    <p>Every name, number and date in it is invented, and words the app doesn't know are random letters. <b>Reports are public</b>, so look for anything that is still yours. You can change the text here. How long each word and number was can still be seen.</p>
+    <p class="soft" id="same"></p>
+    <textarea id="copytext" aria-label="The safe copy" spellcheck="false"></textarea>
+    <div class="next"><button type="button" id="copyclose">Close</button><button type="button" class="go" id="copysave">Save the copy</button></div>
+    <p class="soft">Nothing was sent. To report it, save the copy and add it to <a href="https://github.com/aragar/bgtax/issues/new/choose" target="_blank" rel="noopener">a new report</a>.</p>
+  </dialog>
+
   <div id="wait" hidden role="status"><span id="doing"></span><div class="track"><i id="bar"></i></div></div>
   <footer>
     <p><b>Your files stay on this device.</b> The page reads them in your browser and sends them nowhere. Closing it forgets everything, so download the draft first.</p>

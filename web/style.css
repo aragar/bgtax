@@ -25,3 +25,5 @@ footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px;display
 .read dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:10px 0 6px;font-variant-numeric:tabular-nums}.read dt{color:var(--soft)}.read dd{margin:0;text-align:right;font-weight:600;white-space:pre-line}
 .read p{margin:6px 0}.read .ok{color:var(--soft)}.read pre{white-space:pre-wrap;background:var(--bg);border-left:4px solid var(--line);padding:8px 10px;margin:6px 0;font-size:13px;overflow-wrap:anywhere}.read.bad>pre{border-color:var(--wait)}
 .read summary{color:var(--soft);cursor:pointer;padding:6px 0}.read h4{font-size:14px;margin:10px 0 0}.read>button{margin-top:6px}
+dialog{width:min(760px,calc(100vw - 24px));max-width:none;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:18px}dialog::backdrop{background:#0008}dialog h2{margin-top:0}dialog p{margin:8px 0}
+#copytext{width:100%;height:min(46vh,420px);font:13px/1.45 ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}.read>button+button{margin-left:8px}

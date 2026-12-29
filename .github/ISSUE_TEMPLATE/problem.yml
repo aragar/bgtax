@@ -5,7 +5,7 @@ body:
     attributes:
       value: |
         **This page is public. Never attach a real statement, tax return or screenshot of one.** Don't write real amounts, dates, account numbers or names either.
-        Describe the problem with an invented example.
+        Describe the problem with an invented example. If the page refused a statement, you can add the safe copy it made. Read the copy first.
         Did a file leave your computer, or did you find personal data here? [Report it privately](https://github.com/aragar/bgtax/security/advisories/new) instead.
   - type: textarea
     id: what
