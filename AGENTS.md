@@ -96,6 +96,8 @@ If your user wants something that has no issue, let them open one first and wait
 - Commit with GitHub's no-reply address, because every commit is public for good: `git config user.email "ID+LOGIN@users.noreply.github.com"`. Your user finds theirs on [github.com/settings/emails](https://github.com/settings/emails). Ask for it before the first commit.
 - The commit message is one plain sentence that says what changed for the user, with the issue: `Read a split cut by a new page (#32)`.
 - Open a pull request and stop there. Only the maintainer merges, with git on their own computer. Never use GitHub's merge button or edit files on its site, because that can publish a private email address.
+- Bring a branch up to date with `git fetch origin` and `git rebase origin/main`, never by merging `main` into it. In a fork, bring its `main` up to date first. The history of `main` is one straight line. If the branch was already pushed, push it with `git push --force-with-lease`. A rebased commit is a new one, so the checks have to pass on it again.
+- After the maintainer has merged, whoever made the branch deletes it, on GitHub too: `git push origin --delete todo/12-short-name`.
 - Never weaken or skip a test or a check to make it pass.
 
 ## Recipes
@@ -117,6 +119,8 @@ If your user wants something that has no issue, let them open one first and wait
 **Change a tax rule.** See the next section.
 
 ## Tax changes
+
+What the law, the treaties and NAP say on each subject, with quotes and sources, is in [docs/law](docs/law/README.md). Read it first, and add what you find.
 
 - **A quote from the law.** Each rule is a `[decisions.<name>]` in the file of every year it applies to: the article, one plain sentence, the exact words in Bulgarian, and `basis` (`law`, `ruling`, `form` or `open`). A blog or a forum is never the basis, and neither is your memory.
 - **Check the quotes:** save [the law](https://lex.bg/laws/ldoc/2135538631) as text from a normal browser, then run `python3 tools/check_quotes.py law.txt`. For past years, add a file with the older wording after it.

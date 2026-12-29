@@ -1,0 +1,96 @@
+# Notes by subject
+
+Each note ends with what it means for the app. "Open" means the law does not settle it.
+
+## Sales of shares and funds
+
+**Tax-free sales.** ЗДДФЛ § 1, т. 11 lists what counts for the exemption in чл. 13, ал. 1, т. 3:
+
+- fund units, shares, rights and government securities, „извършени на регулиран пазар и/или на пазар за растеж“;
+- units bought back by the fund itself, „сключени при условията и по реда на обратно изкупуване от колективни инвестиционни схеми, допуснати за публично предлагане“ in Bulgaria, the EU or the EEA. No market is needed;
+- shares sold in a tender offer under Bulgarian law or a similar one in the EU or the EEA.
+
+**Which markets.** ЗКПО § 1, т. 70 and 70а point to ЗПФИ чл. 152 and 122. A foreign market counts when it is licensed as such under Directive 2014/65/ЕС: „която е лицензирана и функционира като пазар за растеж в съответствие с изискванията на Директива 2014/65/ЕС“. The Directive also applies in the EEA. So the test is the licence, not the EU. The register at ESMA shows it. UK markets have not counted since 2021 ([NAP № 20-28-1](https://bganaliz.com/nap/prilaganeto-na-zakona-za-danak-varhu-dohodite-na-fizicheskite-licza-zddfl-211/)). Growth markets counted until 2025 through § 80 of a transitional rule, and since 2026 directly.
+
+*App:* growth markets are missing (issue 60). It can't recognise a buy-back by the fund or a tender offer yet (issue 70).
+
+**What is not on the list.** Options, bonds of companies and certificates are not in § 1, т. 11. "Rights" means only rights to subscribe for new shares. „Пазар за растеж на МСП“ is a special kind of trading venue, so an ordinary multilateral trading facility does not count.
+
+**Inherited property.** Its sale is tax-free, чл. 13, ал. 1, т. 26: „имущество, придобито по наследство и завет“.
+
+*App:* it doesn't ask if shares were inherited yet (issue 70).
+
+**Purchase price in special cases**, чл. 33, ал. 6: zero for gifts and for shares received as a distribution of profit (т. 3), and the market price for something received in a swap (т. 6). The sale price includes payment in kind (ал. 5).
+
+**What is a financial asset.** ЗКПО § 1, т. 3 sends a private person to the international accounting standards. A [NAP letter from 2011](https://bganaliz.com/nap/oblagane-na-dohodi-ot-targoviya-s-aktsii-i/) quotes IAS 32: „договорно право да се получават парични средства“ is one.
+
+**Loans sold on a lending platform.** The [public summary of a NAP ruling](https://kik-info.com/stanovishta-na-nap/db4dea43983b8c2ae20d586bf3b41a2f) on trading through foreign platforms covers „р2р заеми“ under чл. 33, ал. 3 and 4 and sends the income to Appendix 5, table 2. The full text is for subscribers, and the summary doesn't name the code. In that table, 508 is the code for „други финансови активи“. Code 606 is only for income „които не са изрично посочени в ЗДДФЛ“.
+
+*App:* this supports 508 for the gains (choice `p2p_gains`, where 606 is the other option). The law doesn't say it outright, so the point stays open.
+
+**Company split (spin-off).** The new shares are not income: „за физическите лица не възниква доход“ (NAP № 23-22-1612/24.09.2019). How the purchase price is divided is open.
+
+**Share swap in a merger.** ЗДДФЛ чл. 38, ал. 5 to 7: a gain from a swap in a reorganisation under chapter 19, section II of ЗКПО is taxed at 10% in Appendix 8, code 815, not in Appendix 5. The market value then becomes the new purchase price. It covers only companies from Bulgaria and other EU states (ЗКПО чл. 135 to 137). When the tax is due is open. Чл. 67, ал. 3 puts it off until after a later sale: „в срок до края на месеца, следващ тримесечието, през което е извършена последваща продажба или замяна“. But for a swap of shares in foreign companies, чл. 50, ал. 1, т. 3 asks for „дължимия данък по чл. 67, ал. 4“ in the return, and that tax is due by 30 April. The instructions to Appendix 8 say the same for code 815. A swap in a merger of companies outside the EU is not covered. That it then counts as an ordinary sale under чл. 33, ал. 3 is an inference, no text was found that says so.
+
+*App:* a swap must be asked about, never read as a sale.
+
+**Trader or investor.** ТЗ чл. 1, ал. 1, т. 3 covers buying securities to sell them „по занятие“ (as an occupation). A NAP ruling, read as a public summary, says that the number of sales alone does not make a person a trader.
+
+## Dividends (Appendix 8)
+
+- Method code: 1 for any tax credit, 2 for exemption with progression, 3 when no method applies.
+- The credit columns (9 to 12) are filled in with a credit method. The credit is per row. ЗДДФЛ чл. 76, ал. 3 says „за всяка държава и за всеки вид доход поотделно“, but only for countries without a treaty.
+- Proof of the foreign tax is attached. It is not needed with exemption with progression.
+
+*Open:* the code when a treaty gives a credit but no tax was withheld. The app uses 3. The instructions would also allow 1 with a credit of zero. The tax is the same.
+
+## Interest (Appendix 6, code 603)
+
+**Tax-free interest**, ЗДДФЛ чл. 13, ал. 1:
+
+- т. 8: „доходите от лихви по влогове в установени в държава - членка на Европейския съюз“ or the EEA, in banks and bank branches. A deposit is a credit balance the bank must repay in full (ЗГВБ § 1, т. 1). Cash at a broker or an e-money company doesn't fit that, because neither is a bank. A broker that is a bank itself, or that keeps the money at a bank in its client's name, can be another case. Open.
+- т. 9: „лихвите и отстъпките от български държавни, общински и корпоративни облигации, както и от подобни облигации, емитирани съгласно законодателството на друга държава - членка на Европейския съюз“ or the EEA. What counts is the law under which the bond was issued, not the market. The words cover government, municipal and company bonds.
+
+*App:* it must tell bond coupons and bank deposits from other interest before taxing it (issue 68).
+
+**Lending platforms.** A [NAP ruling](https://kik-info.com/stanovishta-na-nap/93a14cf4999501a2cbf5b4f253e12b9a), read as a public summary: interest is code 603, and the money invested has the character of a loan, so Appendix 11 may apply.
+
+**Foreign tax on interest.** Appendix 9, part II, one row per country and code. Allowed credit (column 9) is the Bulgarian tax on that income. Recognised credit (column 10) is the smaller of that and the tax paid abroad: „записва по-малката от сумите в колони 8 и 9“. The total goes to row 6 of part IV of the main form. NAP's letter suggests that tax above the treaty limit is not credited, see [treaties](treaties.md). The rate and the day for converting the foreign tax are not settled. Tax withheld at source is taken on the day of the income, so there it makes no difference.
+
+**Money market fund income.** Still open (choice `fund_income`). A [NAP ruling](https://kik-info.com/stanovishta-na-nap/b838a599350d36fc72f88c547cda7d09) deals with a flexible savings account under interest. Only its summary is public, so it is a sign, not proof.
+
+## Loans given (Appendix 11)
+
+ЗДДФЛ чл. 50, ал. 1, т. 5: loans given in the year and not repaid by 31 December, above 10 000 лв. (5 112,92 EUR), and loans given in this and the five years before, above 40 000 лв. (20 451,68 EUR). NAP's page gives the euro amounts.
+
+## Crypto (issue 49)
+
+- A sale or swap falls under чл. 33, ал. 3: „и други финансови активи, включително криптоактиви“. The same 10% costs apply.
+- The code is **5082**, not 508. Both are in Appendix 5, table 2.
+- Gains and losses are totalled separately, „определени за всяка конкретна сделка“.
+- Crypto assets are not in the list of tax-free sales in § 1, т. 11.
+- Rewards and staking are open. NAP summaries discuss them, but the full texts are not public.
+
+## Currency and rounding
+
+- ЗДДФЛ чл. 10, ал. 3, since 2026: „по референтния валутен курс на еврото към съответната друга валута, публикуван от Българската народна банка“.
+- A price paid in leva before 2026 is divided by 1,95583, and the rate itself is not rounded (ЗВЕРБ чл. 12). The result is rounded to cents, half up (чл. 13).
+- The return for 2025 is in leva, the return for 2026 in euro.
+- The tax is rounded „към всяко пълно евро“ (чл. 48, ал. 8). The law does not say how, but the 2025 form's example rounds down: „Ако тази сума е 1000.95 лв., също се вписва 1000 лв.“
+- Trading currencies for their own sake is taxed together with sales, under code 509.
+
+*App:* it rounds down, as the form does.
+
+## Filing and paying
+
+- From 10 January to 30 April (чл. 53, ал. 1). Tax on dividends from abroad is due by 30 April too (чл. 67, ал. 4).
+- 5% off if the return is filed online by 31 March and the rest is paid by then, with no enforceable public debts, at most 500 лв. (255,65 EUR) (чл. 53, ал. 6).
+- One correction is allowed until 30 September (чл. 53, ал. 2). Before 30 April a new return replaces the old one.
+- Tax-free income may be declared but does not have to be (чл. 50а).
+- Keep documents for 5 years after the tax itself can no longer be collected (ДОПК чл. 38, ал. 1, т. 3). That limit is 5 years from 1 January of the year after the tax was due, and 10 years at most (чл. 171).
+
+## Other duties outside the return
+
+- **Health contributions.** Income from sales and interest counts only for people who pay their own health insurance under ЗЗО чл. 40, ал. 5, not for employees, the self-employed or pensioners. For those who pay, the contributions reduce the tax base (ЗДДФЛ чл. 34 and 36).
+- **Report to the central bank.** Наредба № 27, чл. 13: accounts abroad, loans to foreigners and securities bought without a Bulgarian broker, if together „равна на или надвишава 25 000 евро“ on 31 December. Due by 31 March. It is not part of the tax return.
+- **Tax avoidance.** ЗДДФЛ чл. 77 and ЗКПО чл. 16 let NAP ignore a deal made to avoid tax. The law has no fixed rule about selling at a loss and buying back.

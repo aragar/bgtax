@@ -1,0 +1,36 @@
+# Tax law notes
+
+What the law says on the points this app needs, with exact quotes. Checked on 2026-12-29 for income year 2026. The app's own rules, per year, are in `src/bgtax/rules`. These notes are the background, not tax advice.
+
+- [Notes by subject](notes.md)
+- [Tax treaties: how much foreign tax counts](treaties.md)
+
+## Sources
+
+| Source | What it settles | Read |
+|---|---|---|
+| [ЗДДФЛ](https://lex.bg/laws/ldoc/2135538631), Personal Income Tax Act | the tax itself | the articles these notes and the rules use, and the definitions |
+| [ЗКПО](https://kik-info.com/normativna-baza/zakoni/zkpo/), Corporate Tax Act | definitions of financial asset, regulated market and growth market, tax avoidance, company splits | § 1 (т. 3, 70, 70а), чл. 15, 16, 126 to 137 |
+| [ЗПФИ](https://kik-info.com/normativna-baza/zakoni/zpfi/), Markets in Financial Instruments Act | which markets are regulated or growth markets | чл. 122, 152, 189 |
+| [ДОПК](https://kik-info.com/normativna-baza/kodeksi/dopk/), Tax Procedure Code | corrections, time limits, keeping documents | чл. 38, 103, 104, 109, 135 to 137, 171, 175 |
+| [ЗЗО](https://kik-info.com/normativna-baza/zakoni/zzo/), Health Insurance Act | when investment income changes the health contribution | чл. 40 |
+| ЗГВБ, Bank Deposit Guarantee Act | what a deposit is | § 1, т. 1 |
+| [ТЗ](https://kik-info.com/normativna-baza/zakoni/tz/), Commerce Act | when trading makes you a trader | чл. 1 |
+| [ЗВЕРБ](https://fsc.bg/wp-content/uploads/2024/08/zverb.pdf), Euro Adoption Act | converting and rounding leva | чл. 11 to 13, § 5 |
+| [Наредба № 27 на БНБ](https://kik-info.com/normativna-baza/naredbi/0X2136149379/) | the yearly report to the central bank | чл. 13 |
+| [Tax treaties](https://kik-info.com/normativna-baza/siddo/) | the limit on foreign tax | dividends, interest and double tax articles of all of them |
+| [NAP form for 2025](https://nra.bg/wps/portal/nra/documents/documents_priority/0db5e77f-4b35-419e-85ce-99927af497fb) | codes, columns, instructions | Appendices 5, 6, 8, 9 |
+| [NAP on dividends](https://nra.bg/wps/portal/nra/taxes/okonchatelen-danak-varhu-dohodi/dividenti), [interest](https://nra.bg/wps/portal/nra/taxes/okonchatelen-danak-varhu-dohodi/dohodi-ot-lihvi), [loans](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/zaemi), [crypto](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/virtualni-valuti) | how NAP reads the law | whole pages |
+| [ЗДДФЛ manual for 2026](https://kik-info.com/danatsi/naruchnik-zddfl/) | examples and changes for 2026 | sheets I.8, II.III.10, III.I.2, VI.2 |
+
+EU acts that these laws point to, not read in full: Directive 2014/65/EU (markets), Regulation 2023/1114 (crypto assets).
+
+## Not found or not settled
+
+- The form for 2026 is not published yet. NAP's page for 2026 still holds the 2025 form. Check again in January 2027.
+- The full texts of newer NAP rulings on kik-info.com are for subscribers. Only their public summaries were read, and the notes say so.
+- NAP's position on the treaty with Russia (see the treaties page) was not found.
+
+## Checking again
+
+Laws change several times a year. lex.bg and nra.bg open only in a normal browser. Save a page as text, then run `python3 tools/check_quotes.py law.txt law_old.txt` for the quotes in the rules. The second file is the law with the wording of the past years.
