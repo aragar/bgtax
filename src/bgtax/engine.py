@@ -163,7 +163,7 @@ class Engine:
         # A liquidation share is taxed only above the purchase price, so that part of the price can't be used again later.
         pending = sorted((d for d in records.dividends if d.liquidating), key=lambda d: d.paid) \
             if self.choices["liquidating_payment"] == "liquidation" else []
-        repaid, out.liquidation_cost = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
+        repaid, out.liquidation_cost = defaultdict(lambda: ZERO), {}
 
         def liquidate(until):
             while pending and (until is None or pending[0].paid <= until):
@@ -171,7 +171,7 @@ class Engine:
                 k = d.isin or key(d.symbol)
                 used = min(pool[k][1] - repaid[k], self.money(d.gross, d.currency, d.paid))
                 repaid[k] += used
-                out.liquidation_cost[k] += used
+                out.liquidation_cost[k] = out.liquidation_cost.get(k, ZERO) + used
 
         for t in sorted(records.trades, key=lambda t: (t.traded, t.quantity < 0, t.seq)):
             liquidate(t.traded)
@@ -314,7 +314,7 @@ class Engine:
                 row["decision"].append("liquidating_payment")
         for (security, share), row in rows.items():
             if share:
-                row["cost"] = cents(out.liquidation_cost[security])
+                row["cost"] = cents(out.liquidation_cost.get(security, ZERO))
             row["gross"], row["foreign_tax"] = cents(row["gross"]), cents(row["foreign_tax"])
             due = cents(max(row["gross"] - row["cost"], ZERO) * rate)
             row["method"] = "1" if row["foreign_tax"] else "3"
