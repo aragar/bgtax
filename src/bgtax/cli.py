@@ -32,15 +32,22 @@ def rows(path):
 
 
 def load(folder, profile_path):
+    return read(folder, tomllib.loads(profile_path.read_text("utf-8")), profile_path.parent)
+
+
+def text_for(path, kind, pictures):
+    """The text of a statement, the way the reader of this type needs it."""
+    return text_of(path, pictures, recognise=kind == "amundi", rows=ibkr.cash_rows if kind == "ibkr-activity" else None)
+
+
+def read(folder, profile, base, text_for=text_for):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
-    profile = tomllib.loads(profile_path.read_text("utf-8"))
     rules, records, documents = load_rules(profile["year"]), Records(), []
     for doc in profile.get("documents", []):
         if doc["type"] not in READERS:
             raise ValueError(f"Unknown document type {doc['type']}. Known types: {', '.join(READERS)}")
         path, pictures, label = folder / doc["file"], [], None
-        text = text_of(path, pictures, recognise=doc["type"] == "amundi",
-                       rows=ibkr.cash_rows if doc["type"] == "ibkr-activity" else None)
+        text = text_for(path, doc["type"], pictures)
         if text:
             found = READERS[doc["type"]](text, profile["year"], doc["file"])
         elif doc["type"] == "amundi":
@@ -48,8 +55,8 @@ def load(folder, profile_path):
         else:
             raise UnreadableStatement(f"{path.name} has no readable text. It is a picture.")
         if pictures:
-            how = (f' Install the "pictures" part of the app to read it, or enter its purchases under '
-                   f'opening_purchases with the symbol "{amundi.SYMBOL}".') if doc["type"] == "amundi" else ""
+            how = (f' Enter its purchases by hand with the symbol "{amundi.SYMBOL}" (opening_purchases in profile.toml, '
+                   'or install the "pictures" part of the app to read it).') if doc["type"] == "amundi" else ""
             found.questions.append(Question("picture", f"Not read, because it is a picture: page {', '.join(map(str, pictures))}.{how}", doc["file"]))
         if doc["type"] == "amundi":
             years = {x.acquired.year for x in found.lots}
@@ -59,11 +66,10 @@ def load(folder, profile_path):
         documents.append((doc["type"], path, label))
         records.add(found)
     if "employment" not in profile:
-        records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
-    base = profile_path.parent
+        records.questions.append(Question("employment", "No salary is entered. If you had one, add it from your employer's certificate ([employment] in profile.toml)."))
     if name := profile.get("opening_purchases"):
         records.lots += [Lot(r["symbol"], date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]),
-                             r["currency"], r["source"]) for r in rows(base / name)]
+                             r["currency"], r["source"]) for r in (rows(base / name) if isinstance(name, str) else name)]
     amundi.finish(records)
     isins = profile.get("isins", {})
     for items in (records.trades, records.dividends):
@@ -73,7 +79,7 @@ def load(folder, profile_path):
         records.income.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date")))
     for name in profile.get("compare", []):
         records.questions += compare.differences(base / name, records, profile["year"])
-    rates = Rates.load(base / profile["rates"]) if "rates" in profile else Rates()
+    rates = Rates.load(base / profile["rates"]) if "rates" in profile else Rates.official()
     case = Case(profile, rules, records, rates, documents, base / "review.json")
     if case.saved.exists():
         case.review |= json.loads(case.saved.read_text("utf-8"))

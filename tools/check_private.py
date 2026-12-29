@@ -16,6 +16,7 @@ from pathlib import Path
 
 BLOCKED = {".pdf", ".xls", ".xlsx", ".docx", ".zip", ".png", ".jpg", ".jpeg", ".csv", ".p12", ".pfx"}
 ALLOWED_CSV_DIR = "src/bgtax/data/"
+RATES = "src/bgtax/data/rates.csv"      # official exchange rates, which are in every real document too
 WEIGHTS = (2, 4, 8, 5, 10, 9, 7, 3, 6)
 
 
@@ -91,6 +92,8 @@ def problems(name, data, terms=(), real=()):
     low = text.casefold()
     if any(t.casefold() in low for t in terms):
         found.append("contains a term from your private list")
+    if name == RATES and re.fullmatch(r"date(,[A-Z]{3})+\n(\d{4}-\d\d-\d\d(,(\d{1,4}(\.\d{1,6})?)?)+\n)+", text):
+        real = ()                       # nothing but dates and rates
     if hits := sorted(distinctive(text) & set(real)) if real else []:
         found.append(f"has {len(hits)} values from your real documents, such as {hits[0]}")
     return [f"{name}: {f}" for f in found]

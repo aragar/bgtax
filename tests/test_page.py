@@ -1,0 +1,190 @@
+"""The web page: the same draft as the installed app, and nothing sent anywhere. Invented data only."""
+import functools
+import http.server
+import json
+import os
+import threading
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from bgtax import cli, recognise, web
+from test_readers import ACTIVITY, IUVO, MINTOS, TRADES
+
+BONDORA = "Report 01/01/2026 - 12/31/2026\nGo & Grow 0€ 0€ 0€ 5.00€ 7.00€ 5.00€\nBonus income received on Bondora account* 0€\n"
+FILES = {"trades.pdf": "Interactive Brokers\nTrade Confirmation Report\n" + TRADES, "activity.pdf": "Interactive Brokers\nActivity Statement\n" + ACTIVITY,
+         "iuvo.pdf": IUVO + "\ngenerated on iuvo\n", "bondora.pdf": BONDORA, "other.pdf": "A letter about something else, with enough words to be read.\n"}
+FILES = {n: t.replace("2026", "2025") for n, t in FILES.items()}      # the app comes with every exchange rate of 2025
+
+
+def pdf(text):
+    """A plain PDF with these lines, one under the other."""
+    pages = [text.splitlines()[i:i + 60] for i in range(0, len(text.splitlines()), 60)]
+    objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count %d/Kids[%s]>>" % (len(pages), b" ".join(b"%d 0 R" % (4 + 2 * i) for i in range(len(pages)))),
+               b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"]
+    for i, lines in enumerate(pages):
+        body = b"BT /F1 6 Tf 20 800 Td 12 TL " + b"".join(b"(%s) Tj T* " % x.encode("cp1252", "replace").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") for x in lines) + b"ET"
+        objects += [b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 900 840]/Resources<</Font<</F1 3 0 R>>>>/Contents %d 0 R>>" % (5 + 2 * i), b"<</Length %d>>stream\n%s\nendstream" % (len(body), body)]
+    out, places = b"%PDF-1.4\n", []
+    for n, o in enumerate(objects, 1):
+        places.append(len(out))
+        out += b"%d 0 obj%s endobj\n" % (n, o)
+    start = len(out)
+    return out + b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % p for p in places) + b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (len(objects) + 1, start)
+
+
+def state(files=None, **more):
+    return {"year": 2025, "used": ["ibkr", "iuvo", "bondora"], "files": files or {}, "salary": {}, "purchases": [], "income": [], "isins": [], "review": {}} | more
+
+
+@pytest.fixture
+def session(tmp_path):
+    s = web.Session(tmp_path)
+    s.files = {n: s.add(n, pdf(t)) for n, t in FILES.items()}
+    return s
+
+
+BOUGHT = [{"symbol": "TST", "acquired": "2022-06-15", "quantity": "3", "cost": "12", "currency": "EUR"}]
+
+
+def test_every_statement_is_recognised(session):
+    assert [f["type"] for f in session.files.values()] == ["ibkr-trades", "ibkr-activity", "iuvo", "bondora", None]
+    assert recognise.kind(IUVO + "\ngenerated on iuvo\n" + BONDORA) is None      # two at once is not a guess
+    assert recognise.kind("Mintos Marketplace\n" + MINTOS) == "mintos"
+    assert "can't be opened" in session.add("x.pdf", b"not a pdf")["why"]
+
+
+def test_same_draft_as_the_installed_app(session, tmp_path):
+    session.draft(json.dumps(state(session.files, purchases=BOUGHT, used=["ibkr", "iuvo", "bondora", "salary"], salary={"taxable": 1000, "tax_withheld": "100"})))
+    folder = tmp_path / "in"
+    (folder / "p.csv").write_text("symbol,acquired,quantity,cost,currency,source\nTST,2022-06-15,3,12,EUR,entered by you\n")
+    (folder / "profile.toml").write_text('year = 2025\nopening_purchases = "p.csv"\nemployment = {taxable = "1000", tax_withheld = "100"}\n' + "".join(
+        f'[[documents]]\ntype = "{f["type"]}"\nfile = "{n}"\n' for n, f in session.files.items() if f["type"]))
+    app = cli.load(folder, folder / "profile.toml").draft()
+    here = session.case.draft()
+    assert here.totals == app.totals and here.totals["employment"] == 1000 and here.dividends == app.dividends
+    assert {q.id for q in app.questions} <= {q.id for q in here.questions}
+
+
+def test_what_is_missing_is_said(session):
+    del session.files["trades.pdf"]
+    html = session.draft(json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "salary", "other"])))["html"]
+    for part in ("the Trade Confirmation Report for 2025 is missing", "other.pdf: Not a statement the app knows", "No salary is entered", "Add its income by hand"):
+        assert part in html
+    assert "profile.toml" not in html
+    assert "No salary" not in session.draft(json.dumps(state(session.files)))["html"]        # not ticked means none
+
+
+@pytest.mark.parametrize("change", [{"purchases": [BOUGHT[0] | {"acquired": ""}]}, {"purchases": [BOUGHT[0] | {"quantity": "-1"}]}, {"purchases": [BOUGHT[0] | {"cost": ""}]},
+                                    {"income": [{"platform": "P", "code": "fund", "amount": "1", "currency": "EUR"}]}, {"income": [{"platform": "P", "code": "603", "amount": "x", "currency": "EUR"}]}])
+def test_a_wrong_entry_is_refused(session, change):
+    assert "error" in json.loads(web.call(session, "draft", json.dumps(state(session.files, **change))))
+
+
+def test_two_yearly_reports_are_refused(session):
+    session.files["again.pdf"] = session.add("again.pdf", pdf(FILES["iuvo.pdf"]))
+    assert "keep only one" in json.loads(web.call(session, "draft", json.dumps(state(session.files))))["error"]
+
+
+def test_the_download_and_the_answers_in_it(session, tmp_path):
+    asked = state(session.files, purchases=BOUGHT, review={"settled": {}, "choices": {"lots": "fifo", "unknown": "x"}, "segments": {}})
+    session.draft(json.dumps(asked))
+    (tmp_path / "y.zip").write_bytes(session.zip(json.dumps(asked)))
+    with zipfile.ZipFile(tmp_path / "y.zip") as z:
+        names, kept = z.namelist(), json.loads(z.read("2026/Отговори 2025.json"))
+    assert all(n.startswith("2026/") for n in names) and len([n for n in names if n.endswith(".xlsx")]) == 4 and "2026/Чернова 2025.html" in names
+    assert kept["purchases"] == BOUGHT and kept["review"]["choices"] == {"lots": "fifo"} and "files" not in kept
+
+
+# ---- in a real browser, with the built page
+
+SITE = Path(os.environ.get("BGTAX_SITE", "site"))
+
+
+@pytest.fixture(params=[(1200, 800), (360, 740)], ids=["computer", "phone"])
+def tab(request, tmp_path):
+    api = pytest.importorskip("playwright.sync_api")
+    if not (SITE / "index.html").exists():
+        pytest.skip("build the page first: python tools/build_page.py site")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(SITE))
+    handler.log_message = lambda *_: None
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with api.sync_playwright() as p:
+        path = os.environ.get("BGTAX_CHROME")
+        browser = p.chromium.launch(executable_path=path) if path else p.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width": request.param[0], "height": request.param[1]})
+        page.asked, page.errors = [], []
+        page.on("request", lambda r: page.asked.append((r.method, r.url)))
+        page.on("console", lambda m: page.errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda err: page.errors.append(str(err)))
+        page.goto(f"http://127.0.0.1:{server.server_port}/")
+        yield page
+        browser.close()
+    server.shutdown()
+    server.server_close()
+
+
+def fits(page):
+    return page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_from_ticks_to_download(tab, session, tmp_path):
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_label("Interactive Brokers").check()
+    tab.get_by_label("Salary").check()
+    assert fits(tab)
+    tab.get_by_role("button", name="Next: your files").click()
+    assert tab.get_by_text("Missing", exact=True).count() == 2
+    tab.locator("#pdfs").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in FILES.items()])
+    tab.get_by_text("Not a statement the app knows").wait_for(timeout=90000)
+    tab.locator("#wait").wait_for(state="hidden", timeout=60000)
+    assert tab.get_by_text("Missing", exact=True).count() == 0 and tab.get_by_text("Added", exact=True).count() == 4
+    assert fits(tab)
+    tab.get_by_role("button", name="Next: anything else").click()
+    tab.get_by_label("Taxable income").fill("1000")
+    tab.get_by_label("Tax withheld").fill("100")
+    tab.get_by_role("button", name="Add a purchase").click()
+    for label, value in (("Symbol", "TST"), ("Bought on", "2022-06-15"), ("Quantity", "3"), ("Total price paid", "12")):
+        tab.get_by_label(label).fill(value)
+    assert fits(tab)
+    tab.get_by_role("button", name="Work out the tax").click()
+    tab.locator("#result h1").wait_for(timeout=60000)
+    session.draft(json.dumps(state(session.files, purchases=BOUGHT, used=["ibkr", "iuvo", "bondora", "salary"], salary={"taxable": 1000, "tax_withheld": "100"})))
+    t = session.case.draft().totals
+    assert tab.locator("#result h1").inner_text() == f"{t['due'] + t['dividend_tax_due']} BGN"
+    for group in tab.locator("#result details").all():
+        group.evaluate("d => d.open = true")
+    assert fits(tab)
+    left = tab.locator("#result .left").inner_text()
+    tab.get_by_role("button", name="Settled").first.click()
+    tab.wait_for_function("t => document.querySelector('#result .left').innerText !== t", arg=left)
+    with tab.expect_download() as got:
+        tab.get_by_role("button", name="Download").click()
+    with zipfile.ZipFile(got.value.path()) as z:
+        assert "2026/Чернова 2025.html" in z.namelist()
+        answers = z.read("2026/Отговори 2025.json")
+    tab.get_by_role("button", name="What you used").click()
+    tab.reload()
+    tab.get_by_text("Continue from an earlier draft").click()
+    tab.locator("#answers").set_input_files([{"name": "a.json", "mimeType": "application/json", "buffer": answers}])
+    tab.get_by_role("button", name="Anything else", exact=True).click()
+    assert tab.get_by_label("Symbol").first.input_value() == "TST" and tab.get_by_label("Taxable income").input_value() == "1000"
+    assert not tab.errors
+    assert all(m == "GET" and u.startswith(("http://127.0.0.1:", "blob:http://127.0.0.1:")) for m, u in tab.asked)
+
+
+def test_the_browser_blocks_sending_anything_out(tab):
+    assert tab.evaluate("fetch('https://example.com/', {method: 'POST', body: 'x'}).then(() => 'sent', () => 'blocked')") == "blocked"
+
+
+def test_a_rate_that_is_not_out_yet_is_never_guessed():
+    from datetime import date, timedelta
+    from decimal import Decimal
+    from bgtax.rates import MissingRate, Rates
+    rates = Rates.official()
+    assert rates.convert(Decimal(10), "USD", rates.until, "EUR") > 0
+    with pytest.raises(MissingRate, match="Update the app"):
+        rates.convert(Decimal(10), "USD", rates.until + timedelta(days=1), "EUR")
+    assert round(rates.convert(Decimal(1), "USD", date(2025, 12, 30), "BGN"), 5) == Decimal("1.66355")      # as the BNB published it

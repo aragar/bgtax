@@ -1,5 +1,6 @@
 """Invented data only."""
 from datetime import date
+from dataclasses import replace
 from decimal import Decimal as D
 
 import pytest
@@ -47,8 +48,14 @@ def test_unclear_reports_are_refused(text):
         amundi.transactions(text, 2026, "a.pdf")
 
 
-def test_same_transaction_twice_is_refused():
+def test_same_transaction_in_two_files_counts_once():
     r = amundi.transactions(page(), 2026, "a.pdf").add(amundi.transactions(page(), 2026, "b.pdf"))
+    amundi.finish(r)
+    once = amundi.transactions(page(), 2026, "a.pdf")
+    amundi.finish(once)
+    assert r.holdings == once.holdings and r.lots == once.lots
+    r = amundi.transactions(page(), 2026, "a.pdf").add(amundi.transactions(page(), 2026, "b.pdf"))
+    r.lots[-1] = replace(r.lots[-1], cost=r.lots[-1].cost + 1)
     with pytest.raises(UnreadableStatement):
         amundi.finish(r)
 

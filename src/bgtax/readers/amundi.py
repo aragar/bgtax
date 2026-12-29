@@ -75,11 +75,18 @@ def finish(records):
     lots = [x for x in records.lots if x.symbol == SYMBOL]
     if not lots:
         return
-    seen = {}
+    seen = {}                                        # transaction -> file -> its lots. One report can repeat another
     for x in lots:
         file, _, ref = x.source.rpartition(", ")
-        if ref.startswith("O-") and seen.setdefault(ref, file) != file:
-            raise UnreadableStatement(f"Amundi transaction {ref} is in both {seen[ref]} and {file}. Keep one of them in the profile")
+        if ref.startswith("O-"):
+            seen.setdefault(ref, {}).setdefault(file, []).append(x)
+    for ref, copies in seen.items():
+        (first, kept), *others = copies.items()
+        for file, again in others:
+            if [(x.acquired, x.quantity, x.cost) for x in again] != [(x.acquired, x.quantity, x.cost) for x in kept]:
+                raise UnreadableStatement(f"Amundi transaction {ref} is different in {first} and {file}. Keep the right one")
+            lots = [x for x in lots if x not in again]
+    records.lots[:] = [x for x in records.lots if x.symbol != SYMBOL] + lots
     total = sum((x.quantity for x in lots), Decimal(0))
     records.holdings.append(Holding(SYMBOL, "", "Amundi, employee share plan", total, "EUR", "Amundi subscriptions", True, "FR"))
     records.questions.append(Question("amundi", f"The subscriptions add up to {total} Amundi units. Confirm on the Amundi site "

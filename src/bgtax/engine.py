@@ -268,7 +268,7 @@ class Engine:
             shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in out.sales if (s.venue, s.reason) == venue}))
             known = any(v["code"] == venue[0] and v["status"] == "mixed" for v in _table("venues.csv"))
             how = (" Search the ISIN in ESMA's instrument register (registers.esma.europa.eu, FIRDS). If it lists only one of these "
-                   "segments, enter that one under market_segments.") if known else ""
+                   "segments, choose that one (market_segments in profile.toml).") if known else ""
             out.questions.append(Question("market", f"{shares}: sold on {venue[0] or 'an unknown venue'}. {venue[1]}. "
                                           f"Counted as taxable until the market segment is confirmed.{how}"))
         return book

@@ -1,0 +1,156 @@
+{
+const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
+const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const YEARS = /*years*/[2026], USES = /*uses*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, WORKER = /*worker*/"";
+const STEPS = {used: "What you used", files: "Your files", extra: "Anything else", result: "Your tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
+const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], income: [], isins: [], review: {}};
+let view = "used", stale = true, busy = false, changed = false;
+
+// ---- the Python side
+let worker, waiting = {}, count = 0, ready;
+const ask = (fn, args = [], move = []) => new Promise(done => { waiting[++count] = done; worker.postMessage({id: count, fn, args}, move); });
+const start = () => ready ??= (async () => {
+  worker = new Worker(URL.createObjectURL(new Blob([WORKER], {type: "text/javascript"})), {type: "module"});
+  worker.onmessage = ({data}) => { if (data.progress) { if (starting) progress("Starting the app. The first time takes a little longer.", data.progress); return; } waiting[data.id]?.(data.value); delete waiting[data.id]; };
+  worker.onerror = (err) => { for (const done of Object.values(waiting)) done({error: "The app could not start in this browser. " + (err.message || "")}); waiting = {}; };
+  const r = await ask("start", [PYODIDE, PACKAGES, S.year]);
+  if (r.error) { ready = null; worker.terminate(); }
+  return r;
+})();
+let starting = false;
+const run = async (work) => {              // one thing at a time, with its problems shown on the page
+  if (busy) return;
+  busy = true; problem("");
+  try {
+    starting = true;
+    const r = await start(); starting = false;
+    if (r.error) problem(r.error); else await work();
+  } catch (err) { problem(String(err.message || err)); }
+  starting = busy = false; $("wait").hidden = true;
+};
+const progress = (text, part) => { $("wait").hidden = false; $("doing").textContent = text; $("bar").style.width = Math.round(100 * part) + "%"; };
+const problem = (text) => { $("error").textContent = text; $("error").hidden = !text; if (text) $("error").scrollIntoView({block: "center"}); };
+
+// ---- steps
+const go = (to) => {
+  if (busy) return;
+  view = to; problem("");
+  all("[data-view]").forEach(s => s.hidden = s.dataset.view !== to);
+  draw(); scrollTo(0, 0);
+  if (to === "result" && stale) work();
+};
+const draw = () => {
+  const names = Object.keys(STEPS), at = names.indexOf(view);
+  $("steps").replaceChildren(...names.map((k, i) => { const b = make("button", {type: "button", textContent: STEPS[k], className: i < at ? "done" : ""}); b.dataset.step = k; if (k === view) b.ariaCurrent = "step"; return b; }));
+  all(".y").forEach(n => n.textContent = S.year);
+  $("year").value = S.year; $("salary").hidden = !S.used.includes("salary");
+  all("#ticks input").forEach(b => b.checked = S.used.includes(b.value));
+  $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? "";
+  drawFiles(); for (const k of Object.keys(ROWS)) drawRows(k);
+};
+const touched = () => { stale = changed = true; };
+
+// ---- step 1
+$("year").append(...YEARS.map(y => make("option", {textContent: y, value: y})));
+$("year").onchange = (ev) => { S.year = Number(ev.target.value); S.review = {}; touched(); draw(); if (view === "result") work(); };
+$("ticks").append(...[...Object.entries(USES).map(([k, u]) => [k, u.name]), ["salary", "Salary"], ["other", "Something else"]].map(([k, name]) => make("label", {className: "tick"}, make("input", {type: "checkbox", value: k, id: "use-" + k}), name)));
+$("ticks").onchange = (ev) => { const k = ev.target.value; S.used = ev.target.checked ? [...S.used, k] : S.used.filter(x => x !== k); touched(); draw(); };
+$("answers").onchange = async (ev) => {
+  try {
+    const got = JSON.parse(await ev.target.files[0].text()), rows = (k) => (Array.isArray(got[k]) ? got[k] : []).map(r => Object.fromEntries(ROWS[k].map(f => [f.key, String(r[f.key] ?? "")])));
+    if (!YEARS.includes(got.year)) throw 0;
+    Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
+      purchases: rows("purchases"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
+    touched(); go("files");
+  } catch { problem('That is not an "Отговори" file from this app.'); }
+  ev.target.value = "";
+};
+
+// ---- step 2
+const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what]) => ({type, what, name: u.name})));
+const owner = (type) => Object.keys(USES).find(k => type in USES[k].files);
+const removeButton = (name) => { const b = make("button", {type: "button", textContent: "Remove", ariaLabel: "Remove " + name}); b.dataset.remove = name; return b; };
+const drawFiles = () => {
+  const files = Object.entries(S.files), out = needs().map(n => {
+    const mine = files.filter(([, f]) => f.type === n.type);
+    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), make("br"), n.what), make("span", {className: "tag" + (mine.length ? "" : " no"), textContent: mine.length ? "Added" : "Missing"}),
+      ...mine.map(([name]) => make("div", {style: "flex-basis:100%"}, make("small", {textContent: name + " "}), removeButton(name))),
+      ...(mine.length > 1 && n.type !== "amundi" ? [make("small", {textContent: "More than one file. Keep only those that don't repeat the same account and period."})] : []));
+  });
+  const rest = files.filter(([, f]) => !f.type);
+  if (rest.length) out.push(make("h3", {textContent: "Not used", style: "margin-top:24px"}), ...rest.map(([name, f]) => {
+    const pick = make("select", {ariaLabel: "What is " + name}, make("option", {value: "", textContent: "Leave it out"}), ...(f.why.includes("picture") ? [make("option", {value: "amundi", textContent: "It is from Amundi"})] : []));
+    pick.dataset.kind = name;
+    return make("div", {className: "need"}, make("div", {}, name, make("br"), make("small", {textContent: f.why})), ...(f.why.includes("picture") ? [pick] : []), removeButton(name));
+  }));
+  if (!out.length) out.push(make("p", {className: "soft", textContent: "Nothing is ticked in the first step. The app will recognise the files you add."}));
+  $("needed").replaceChildren(...out);
+};
+const add = (list) => run(async () => {
+  const pdfs = [...list].filter(f => /\.pdf$/i.test(f.name)), other = list.length - pdfs.length;
+  for (const [i, f] of pdfs.entries()) {
+    progress(`Reading ${f.name}`, i / pdfs.length);
+    let name = f.name;
+    for (let n = 2; name in S.files; n++) name = f.name.replace(/\.pdf$/i, ` (${n}).pdf`);
+    const bytes = new Uint8Array(await f.arrayBuffer()), r = await ask("add", [name, bytes], [bytes.buffer]);
+    if (r.error) { problem(r.error); continue; }
+    if (Object.values(S.files).some(x => x.id === r.ok.id)) { await ask("remove", [name]); continue; }      // the same file twice
+    S.files[name] = r.ok; touched();
+    const k = owner(r.ok.type);
+    if (k && !S.used.includes(k)) S.used.push(k);
+    if (r.ok.type) { const p = await ask("prepare", [name, r.ok.type]); if (p.error) { S.files[name] = {...r.ok, type: null, why: p.error}; } }
+    draw();
+  }
+  if (other) problem(`${other === 1 ? "One file is" : other + " files are"} not a PDF, so nothing was read from there.`);
+});
+$("pdfs").onchange = (ev) => { const list = [...ev.target.files]; ev.target.value = ""; add(list); };
+for (const [name, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) $("drop").addEventListener(name, (ev) => { ev.preventDefault(); $("drop").classList.toggle("over", over); if (name === "drop") add(ev.dataTransfer.files); });
+$("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { delete S.files[name]; ask("remove", [name]); touched(); draw(); } });
+$("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.kind; if (name && ev.target.value) { S.files[name] = {...S.files[name], type: ev.target.value}; const k = owner(ev.target.value); if (!S.used.includes(k)) S.used.push(k); touched(); draw(); } });
+
+// ---- step 3
+const num = {type: "number", inputMode: "decimal", min: 0, step: "any"};
+const ROWS = {
+  purchases: [{key: "symbol", label: "Symbol"}, {key: "acquired", label: "Bought on", type: "date"}, {key: "quantity", label: "Quantity", ...num}, {key: "cost", label: "Total price paid", ...num}, {key: "currency", label: "Currency", options: MONEY}],
+  income: [{key: "platform", label: "Platform"}, {key: "code", label: "Kind", options: [["603", "Interest (603)"], ["606", "Other (606)"]]}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY}, {key: "date", label: "Date, if not in euro", type: "date"}],
+  isins: [{key: "symbol", label: "Symbol"}, {key: "isin", label: "ISIN"}],
+};
+const drawRows = (k) => $(k).replaceChildren(...S[k].map((row, i) => make("div", {className: "entry"}, ...ROWS[k].map(({key, label, options, ...props}) => {
+  const field = options ? make("select", {}, ...options.map(o => make("option", {value: [o].flat()[0], textContent: [o].flat().at(-1)}))) : make("input", props);
+  field.value = row[key] ?? ""; field.oninput = () => { row[key] = field.value; touched(); };
+  return make("label", {}, label, field);
+}), make("button", {type: "button", textContent: "Remove", onclick: () => { S[k].splice(i, 1); touched(); drawRows(k); }}))));
+for (const [id, key] of [["taxable", "taxable"], ["withheld", "tax_withheld"]]) $(id).oninput = (ev) => { S.salary[key] = ev.target.value; touched(); };
+
+// ---- step 4
+const show = (r) => {
+  if (r.error) return problem(r.error);
+  const open = new Set(all("#result details[open] > summary h3").map(h => h.textContent));
+  S.review = r.ok.review; $("result").innerHTML = r.ok.html;        // made by the app, with every value from a file escaped
+  all("#result summary h3").forEach(h => { if (open.has(h.textContent)) h.closest("details").open = true; });
+};
+const work = () => { $("result").replaceChildren(); return run(async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };
+$("result").addEventListener("submit", (ev) => { ev.preventDefault(); const form = Object.fromEntries(new FormData(ev.target)); run(async () => { changed = true; show(await ask("act", [JSON.stringify(form)])); }); });
+const save = () => run(async () => {
+  progress("Making the folder", .5);
+  const r = await ask("zip", [JSON.stringify(S)]), name = `${S.year + 1}.zip`;
+  if (r.error) return problem(r.error);
+  const file = new Blob([r.ok], {type: "application/zip"});
+  if (window.claude?.use) {
+    const downloads = await window.claude.use("downloads");
+    if (!downloads) return problem("This view can't save files. Open the page in a browser.");
+    try { await downloads.save({filename: name, data: file}); } catch (err) { if (err.code === "declined") return; throw err; }
+  } else {
+    const a = make("a", {href: URL.createObjectURL(file), download: name}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  changed = false;
+});
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.step) go(b.dataset.step);
+  if (b.dataset.add) { S[b.dataset.add].push(b.dataset.add === "income" ? {code: "603", currency: "EUR"} : b.dataset.add === "purchases" ? {currency: "EUR"} : {}); touched(); drawRows(b.dataset.add); $(b.dataset.add).lastChild.querySelector("input").focus(); }
+  if ("save" in b.dataset) save();
+});
+addEventListener("beforeunload", (ev) => { if (changed) ev.preventDefault(); });
+draw();
+}

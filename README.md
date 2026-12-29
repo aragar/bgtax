@@ -9,6 +9,15 @@ Prepares a draft of the Bulgarian annual personal tax return (ГДД, чл. 50 �
 
 **Status: early version.** Check the result against the official form before you file. This is not tax advice.
 
+## As a web page
+
+The same app also runs inside a browser, on a computer or a phone. You tick what you used, add your PDFs and download the year folder. Python runs in the page itself, so your files stay on the device, and the browser blocks the page from connecting to any other site. Pictures can't be read there.
+
+```
+python tools/build_page.py site        # needs npm
+python -m http.server -d site          # any web host for plain files works
+```
+
 ## Review screen
 
 ```
@@ -38,7 +47,7 @@ Put a `profile.toml` next to the statements:
 
 ```toml
 year = 2026
-rates = "rates.csv"                  # BNB rates: date,base,quote,units,rate
+rates = "rates.csv"                  # optional, instead of the rates in the app: date,base,quote,units,rate
 opening_purchases = "purchases.csv"  # symbol,acquired,quantity,cost,currency,source
 
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
@@ -70,6 +79,10 @@ lots = "average"                     # average or fifo
 taxable = "0"
 tax_withheld = "0"
 ```
+
+## Exchange rates
+
+The app comes with the European Central Bank's reference rates (`src/bgtax/data/rates.csv`). Since 2026 the BNB publishes the same ones. Until 2025 it published leva, worked out from them. A day after the last rate in the app stops with a message instead of a guess.
 
 ## Licence
 

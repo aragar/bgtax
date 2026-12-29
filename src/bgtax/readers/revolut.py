@@ -99,7 +99,7 @@ def statement(text, year, source):
         ask("foreign tax", "Revolut doesn't show if tax was withheld from these dividends. They are entered as paid, without a credit.")
     unknown = sorted({x.symbol for x in [*r.trades, *r.dividends] if not x.isin})
     if unknown:
-        ask("isin", f"The statement gives no ISIN for {', '.join(unknown)}, because you no longer owned them at its end. Add them under [isins] in profile.toml.")
+        ask("isin", f"The statement gives no ISIN for {', '.join(unknown)}, because you no longer owned them at its end. Add them by hand ([isins] in profile.toml).")
     if fees:
         ask("fees", f"Revolut charged {', '.join(f'{a} {c}' for c, a in fees.items())} in fees. They are not deducted.")
     return r
