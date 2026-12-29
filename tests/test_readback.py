@@ -24,7 +24,7 @@ def test_nothing_is_called_unread_in_a_statement_that_is_read_in_full(name):
 
 PRIZES = [
     ("iuvo/01-with-iuvosave", "{}\nOriginators", ["Loyalty prize 12.00 EUR", "Loyalty prize 12.00 EUR (gross)", "Loyalty prize 12.00 EUR *", "iuvoSAVE prize 12.00 EUR", "Total rewards from friends 12.00 EUR", "Bonus without fees 12.00 EUR",
-                                                    "Loyalty prize\n12.00 EUR", "Loyalty prize 12"]),
+                                                    "Loyalty prize\n12.00 EUR", "Loyalty prize 12", "Loyalty prize\n12", "Loyalty prize 1 200", "Loyalty prize 120 15", "Interest earned at fixed rate\n120"]),
     ("bondora/01-go-and-grow", None, ["Bonus income received from friends 12.00€", "Loyalty prize 12.00€ *"]),
     ("robocash/01-tax-report", None, ["Invested bonus from friends €12.00", "Taxes withheld abroad €12.00", "Loyalty prize €12.00 *"]),
     ("revolut-flexible-cash/01-one-currency", None, ["Loyalty prize 12.00 *", "Loyalty prize 12", "Loyalty prize €12"]),
@@ -33,9 +33,9 @@ PRIZES = [
     ("revolut-securities/01-several-years", None, ["16 Sept 2026 10:00:00 GMT BBB Dividend €20 €0 €0", "6 Aug 2026 10:00:00 GMT BBB Dividend €20 €0 €0", "16 Aug 2026 AAB Merger - Stock 4 €20",
                                                     "2026-03-08 10:00:00 GMT BBB Dividend €5 €0 €0", "08 MAR 2026 10:00:00 GMT BBB Dividend €5 €0 €0", "Interest on cash €5 €0 €0"]),
     ("mintos/01-with-income", "The amounts in the table above\n{}", ["the investor received the following campaign rewards:\nCashback EUR 12.00 12.00"]),
-    ("mintos/01-with-income", "Interest earned from investments in Claims:\n{}", ["the investor received the following campaign rewards:\nCashback EUR 12.00 12.00"]),
+    ("mintos/01-with-income", "Interest earned from investments in Claims:\n{}", ["Campaign rewards received:\nCashback EUR 12.00 12.00", "Other:\nCashback EUR 12.00 12.00", "the investor received the following campaign rewards:\nCashback EUR 12.00 12.00"]),
     ("mintos/01-with-income", "From investments in\n{}", ["Referral bonus EUR 12", "Referral bonus 12,00 EUR"]),
-    ("revolut-flexible-cash/01-one-currency", None, ["Total Bonus Paid\n12.00", "Bonus Paid\n12.00", "Loyalty prize: 12"]),
+    ("revolut-flexible-cash/01-one-currency", None, ["Total Bonus Paid\n12.00", "Bonus Paid\n12.00", "Loyalty prize: 12", "Bonus Value\n12.00", "Other income\n12"]),
     ("iuvo/01-with-iuvosave", None, ["Bonus for the year: 12", "Prize of the year 300", "Referral code bonus: 15", "Bonus issued: 25", "Income with no tax: 12", "VAT: 12", "Date bonus 12", "Loyalty prize: 1234567", "Cashback 03/2026: 12"]),
     ("mintos/01-with-income", "The amounts in the table above\n{}", ["The Investor earned the following campaign rewards:\nCashback EUR 12.00 12.00", "Campaign rewards received by the investor:\nCashback EUR 12.00 12.00"]),
 ]
@@ -58,8 +58,8 @@ FUND, MINTOS = "revolut-flexible-cash/01-one-currency", "mintos/01-with-income"
 
 @pytest.mark.parametrize("name, old, new", [
     *((FUND, "", f"{line}\n") for line in ("Testgrad\n1000", "Ivana Testova\n12", "Revolut Securities Europe UAB\n2")),
-    *((n, None, line) for n in (FUND, "iuvo/01-with-iuvosave", "bondora/01-go-and-grow", "robocash/03-income-statement") for line in ("Page: 2", "Phone: 0888123456", "Generated: 05.01.2027", "Year: 2026", "Customer ID: 123456", "Company code: 305799582")),
-    *((FUND, None, line) for line in ("Testgrad\n1000", "Ivana Testova\n12", "Date Description Value\n12.00", "Interest PAID\n0.50", "Units\n12.00")),
+    *((n, None, line) for n in (FUND, "iuvo/01-with-iuvosave", "bondora/01-go-and-grow", "robocash/03-income-statement") for line in ("Page: 2", "Phone: 0888123456", "Generated: 05.01.2027", "Year: 2026", "Customer ID: 123456", "Interest rate 12%", "Support 0700 12 345", "Phone: 088 812 3456", "Tax ID\n1234567", "Company code: 305799582")),
+    *((FUND, None, line) for line in ("Testgrad\n1000", "Ivana Testova\n12", "Date Description Value\n12.00", "Date Description Value, EUR Units\n12.00", "Sept 2026, 08:00:00\n4 BUY EUR Class R\nIE000TEST012\n100.00 1.00 100.00", "Interest PAID\n0.50", "Units\n12.00")),
     (MINTOS, "From investments in\n", "From investments in\nLoans, of which:\n"), (MINTOS, "Bonus EUR", "Including:\nBonus EUR"), (MINTOS, None, "Annex No.2\nPayments received from borrowers:\nLoan 123 EUR 4.00 4.00"),
     (MINTOS, None, "Deposits & Withdrawals\nIn the period from 01.01.2026 to 31.12.2026 the investor made the following transfers:\n01.01.2026 – 31.12.2026 EUR 5.00 Deposit"),
     (MINTOS, None, "Deposits & Withdrawals\nAmounts received:\nDeposits EUR 500.00 500.00")])

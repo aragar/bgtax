@@ -177,13 +177,15 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             ends.append(days[1])
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
-    early = base / "review preliminary.json"
-    case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, early if mark == "preliminary" else base / "review.json",
+    saved, other = base / "review.json", base / "review preliminary.json"
+    if mark == "preliminary":
+        saved, other = other, saved
+    case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, saved,
                 mark=mark, held=held_on(ends) if mark == "preliminary" else report.YEAR_END)
     if case.saved.exists():
         case.review |= json.loads(case.saved.read_text("utf-8"))
-    elif early.exists():             # a question settled before the year was over is asked again
-        case.review |= json.loads(early.read_text("utf-8")) | {"settled": {}}
+    elif other.exists():             # a question settled before the year was over, or the other way round, is asked again
+        case.review |= json.loads(other.read_text("utf-8")) | {"settled": {}}
     identified(records, profile.get("isins", {}))
     parts, entered, lists, rate_files = before(base, folder, profile)
     for path in rate_files:
@@ -213,6 +215,7 @@ class Case:
     review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
+    page: bool = False           # made by the web page
 
     @property
     def engine(self):
@@ -235,8 +238,8 @@ class Case:
         result = self.draft()
         folder = workbooks.write_year(out, self.documents, result, self.records, self.rates, country_of, replace, self.mark, self._says())
         page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
-        page.write_text(report.as_html(result, self.rules, self.mark, self.held), "utf-8")
-        page.with_suffix(".json").write_text(report.as_json(result, self.rules, self.mark, self.held), "utf-8")
+        page.write_text(report.as_html(result, self.rules, self.mark, self.held, self.page), "utf-8")
+        page.with_suffix(".json").write_text(report.as_json(result, self.rules, self.mark, self.held, self.page), "utf-8")
         phone.save_pdf(page)
         return folder, result
 

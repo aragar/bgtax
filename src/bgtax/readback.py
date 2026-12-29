@@ -14,6 +14,7 @@ ZERO = Decimal(0)
 READ, UNKNOWN = "read", "unknown"
 BALANCE, MOVED, SUM, FEE = "a balance", "money you moved in or out", "a total", "a fee or a loss that can't be deducted"
 PART, NOTHING, ASKED, WORDS, DAYS = "a part of a figure above it", "zero", "a loss that the app asks about", "a sentence that explains a figure", "the days behind the yearly figures"
+DETAILS = "the details of the figures above"
 UNIT = r"(?:€|EUR|USD|GBP|BGN|PLN|CHF|SEK|CZK|DKK|NOK|RON|\$|£)"
 AMOUNT = rf"[+-]?{UNIT}?\s?-?\d[\d ,]*(?:\.\d+)?\s?(?:{UNIT}(?![A-Za-z]))?"
 REVOLUT_SUMS = r"(?:Positions Value|Cash value\*?|Total|Portfolio value)(?: -?(?:US\$|\$|€|£)-?[\d,.]+)+(?: [\d.]+%)?"
@@ -24,7 +25,10 @@ MONTHS = ibkr.MONTHS
 FUND_DAY = r"\d{1,2} [A-Z][a-z]{2,3} \d{4}"
 FUND_WORDS = r"(?:Class|BUY|SELL|Interest PAID|Interest Reinvested|Service Fee Charged|Date|Description|Value|Units|Quantity|Price)"
 # Lines at the top or the bottom of a page, by their whole name: "Bonus for the year: 12" is money.
-FOOTER = r"(?i:^(?:page|phone|tel\.?|fax|year|(?:(?:generated|issued|printed)(?: on)?|date)|(?:customer|client|company|registration|account) (?:id|code|no\.?|number)):? \+?\d[\d.,]*$)|\d{1,2}\.\d\d\.\d{4}$|\d [A-Z][a-z]{2,8} \d{4}$"
+FOOTER = r"(?i:^(?:page|phone|tel\.?|fax|year|(?:(?:generated|issued|printed)(?: on)?|date)|(?:customer|client|company|registration|account) (?:id|code|no\.?|number)):? \+?\d[\d., ]*$)|\d{1,2}\.\d\d\.\d{4}$|\d [A-Z][a-z]{2,8} \d{4}$"
+
+# A whole number alone on a line is money only below a name with one of these words. Otherwise it is from an address, or the number of a page.
+EARNED = r"(?i)^(?!(?:\w+ )?(?:id|code|no|number|rate)\W*$)\D*\b(?:income|interest|bonus|bonuses|rewards?|prizes?|cashback|gains?|profits?|dividends?|refunds?|paid|received|earned|fees?|tax|taxes|loss|losses)\b\D*$"
 
 # The whole name of a row and what it is, by document type. A row with any other name is one that was not read.
 RULES = {
@@ -112,14 +116,15 @@ def _rows(kind, text):
             explains = bool(re.match("Applies to the Secondary Market transactions. For example,", line, re.I) or explains and not above.endswith("."))
             what = WORDS if explains else what
         if kind == "revolut-flexible-cash" and re.fullmatch(rf"(?:{FUND_DAY},? \d\d:\d\d(?::\d\d)?:? ?)?(?:(?:BUY|SELL|Interest PAID|Interest Reinvested|Service Fee Charged) {UNIT} Class.*|{AMOUNTS})", line):
-            what = what or (UNKNOWN if alone and _amounts(line) and re.fullmatch(r"[A-Z][A-Za-z ]+", above) and not re.search(rf"\b{FUND_WORDS}\b", above) else DAYS)
+            below = re.search(rf"^{FUND_DAY}|\b(?:BUY|SELL|Interest PAID|Interest Reinvested|Service Fee Charged) {UNIT} Class|^{ibkr.ISIN}$|^{FUND_WORDS}(?:\W+(?:{UNIT} )?{FUND_WORDS})*$", above)       # a row of a day, or the headings of the columns
+            what = what or (UNKNOWN if alone and not below and (_amounts(line) or table and re.search(EARNED, above)) else DAYS)
         if kind == "revolut-flexible-cash" and re.fullmatch(rf"{ibkr.ISIN} {UNIT}{AMOUNTS}", line):
             what = BALANCE
         if not what and len(line.split()) > 14:
             what = WORDS
         what = PART if line in lenders else what
         table = table or what not in (None, DAYS)
-        if what or _amounts(line) or table and re.search(r"(?:[A-Za-z]\)?|:) -?\d[\d.,]*$", line) and not re.search(FOOTER, line):
+        if what or _amounts(line) or table and (alone and re.search(EARNED, above) or re.search(r"(?:[A-Za-z]\)?|:) -?(?!0\d)\d[\d.,]*(?: \d[\d.,]*)*$", line) and not re.search(FOOTER, line)):
             yield name, NOTHING if what == ASKED and not re.search(r"[1-9]", name.rsplit("loss", 1)[1]) else what or (UNKNOWN if re.search(r"[1-9]", line) else NOTHING)
         if not alone:
             above = line
@@ -128,11 +133,12 @@ def _rows(kind, text):
 def _mintos(text):
     """The same for Mintos. Its sections are the ones that the reader took."""
     parts = [(m.start(1), m.end(1), FEE if topic == "write-offs" else READ) for topic, (start, end) in p2p.MINTOS.items() if (m := re.search(rf"{start}(.*?){end}", text, re.S | re.M))]
-    others = [(r".*had the following account balance:$", BALANCE), (r"^(?:Expenses|EExxppeennsseess)$|.*has the below expenses:$", FEE), (r"^(?:Deposits & Withdrawals$|.*deposited/withdrawn)", MOVED), (r"^(?:Annex No\.? ?\d$|Interest earned from investments in Claims.*:$)", "the details of the figures above")]
-    at, now, strange = 0, None, None
+    others = [(r".*had the following account balance:$", BALANCE), (r"^(?:Expenses|EExxppeennsseess)$|.*has the below expenses:$", FEE), (r"^(?:Deposits & Withdrawals$|.*deposited/withdrawn)", MOVED), (r"^(?:Annex No\.? ?\d$|Interest earned from investments in Claims.*:$)", DETAILS)]
+    at, now, strange, annex = 0, None, None, False
     for line in text.splitlines(True):
         heading = bool(re.search(r"(?i)^(?=.*\binvestor\b).*\b(?:received|earned)\b.*:$", line.strip()))
-        now = next((what for sign, what in others if re.match(sign, line.strip())), None if heading or now == FEE and line.strip().endswith(":") else now)
+        annex = annex or bool(re.match(r"Annex No\.? ?\d$", line.strip()))          # from here on there are only details
+        now = next((what for sign, what in others if re.match(sign, line.strip())), None if heading or (now == FEE or now == DETAILS and not annex) and line.strip().endswith(":") else now)
         inside = next((p for p in parts if p[0] <= at < p[1]), None)
         strange = inside if heading and inside else strange            # a new kind of section in the middle of one that the app knows
         what = now if not inside else inside[2] if inside is not strange else None

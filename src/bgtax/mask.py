@@ -17,7 +17,7 @@ MONTHS = ibkr.MONTHS
 CODES = "EUR USD GBP BGN PLN CHF SEK CZK DKK CAD AUD JPY".split()
 _CODE = rf"(?:{'|'.join(CODES)})"
 SYMBOL = re.compile(rf"(?<=^Total ){_CODE}(?= \((?:Bought|Sold)\))|(?<=\d\d:\d\d:\d\d ){_CODE}(?= [A-Z])|(?<=\d\d:\d\d:\d\d GMT ){_CODE}(?= [A-Z])|(?<=\d\d:\d\d:\d\d \d{{4}}-\d\d-\d\d ){_CODE}(?= [A-Z])"
-                    rf"|\b{_CODE}(?=\()|^(?!EUR){_CODE}(?=(?: -?[\d,]+(?:\.\d+)?){{4,}}|\s\d{{4}}-\d\d-\d\d)")
+                    rf"|\b{_CODE}(?=\()|(?<![\w.])(?<!Currency ){_CODE}(?= \d{{4}}-\d\d-\d\d, \d\d:\d\d:\d\d | \d\d[A-Z]{{3}}\d\d )|^(?!EUR){_CODE}(?=(?: -?[\d,]+(?:\.\d+)?){{4,}}|\s\d{{4}}-\d\d-\d\d)")
 HIDDEN = "\ue000"                             # no statement has it, because `text` takes such signs out
 UNIT = rf"(?:€|US\$|\$|£|(?:{'|'.join(CODES)})\b)"
 
@@ -185,7 +185,7 @@ def copy(text, kind, year, read=None, version="", tries=5):
         if not was or now and now[0] == was[0]:
             break
     same = bool(was and now and now[0] == was[0])
-    said = f"{now[1]} ({now[0]})" if same else f"at {was[0]}" if was else "The app doesn't know this statement"
+    said = f"{now[1]} ({now[0]})" if same else f"at {was[0]}" if was else "The app reads it" if read else "The app doesn't know this statement"
     head = [f"bgtax {version}".strip(), f"Statement: {kind or 'unknown'}, income year {year}", f"Problem: {said}",
             "Every name, number and date below is invented. Words that the app doesn't know are replaced by random letters."]
     return "\n".join(head) + "\n\n" + new.strip() + "\n", same

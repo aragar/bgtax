@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -44,6 +45,15 @@ def packages():
     return out, notices
 
 
+def python_from(page, pyodide):
+    """The page says so when Python doesn't come with it."""
+    host, here = urlsplit(pyodide).hostname, "sends them nowhere."
+    if not host:
+        sys.exit("--pyodide needs a full address, such as https://example.com/pyodide/")
+    assert page.count(here) == 1
+    return page.replace(here, f"{here} Python itself is loaded from {host}.")
+
+
 def build(out, pyodide=None):
     from bgtax import cli, web                       # noqa: F401
     web_files = {p.name: p.read_text("utf-8") for p in (ROOT / "web").iterdir()}
@@ -71,7 +81,7 @@ def build(out, pyodide=None):
     for mark, value in (("/*years*/[2026]", years), ("/*uses*/{}", web.about(years[0])["uses"]), ("/*csv*/{}", web.about(years[0])["csv"]), ('/*pyodide*/"pyodide/"', pyodide or "pyodide/"), ('/*runtime*/""', "runtime.json" if pyodide else ""), ('/*worker*/""', web_files["worker.js"])):
         assert js.count(mark) == 1, mark
         js = js.replace(mark, inside(value))
-    page = web_files["index.html"]
+    page = python_from(web_files["index.html"], pyodide) if pyodide else web_files["index.html"]
     policy = "" if pyodide else f'<meta http-equiv="Content-Security-Policy" content="{POLICY}">'
     for mark, value in (("<!--policy-->", policy), ("/*css*/", CSS + web_files["style.css"]), ("/*js*/", js)):
         assert page.count(mark) == 1, mark

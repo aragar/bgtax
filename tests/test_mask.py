@@ -62,10 +62,12 @@ def test_ordinary_words_and_odd_places(line, gone):
 
 
 @pytest.mark.parametrize("line, code", [("Total HKD (Bought) 100 4.50 -450.00 USD", "HKD"), ("Total USD (Bought) 100 4.50 -450.00 EUR", "USD"), ("Total CAD (Sold) 100 4.50 450.00 EUR", "CAD"), ("USD 1,200 1 10.0 12,000.00 10.5", "USD"),
-                                        ("2026-03-05, 10:00:00 AUD BUY 5 4.50", "AUD"), ("05 Mar 2026 10:00:00 GMT USD Dividend €5 €0 €0", "USD"), ("USD(TEST) Cash Dividend 0.10 per Share", "USD")])
+                                        ("2026-03-05, 10:00:00 AUD BUY 5 4.50", "AUD"), ("05 Mar 2026 10:00:00 GMT USD Dividend €5 €0 €0", "USD"), ("USD(TEST) Cash Dividend 0.10 per Share", "USD"),
+                                        ("U" + "0" * 7 + " USD 2026-03-02, 10:00:00 2026-03-04 IBIS BUY 5 4.50", "USD"), ("U" + "0" * 7 + " USD 16JAN26 200 C 2026-03-02, 10:00:00 2026-03-04 CBOE BUY 1 4.50", "USD")])
 def test_a_currency_that_stands_for_a_share_is_hidden(line, code):
     m = mask.Mask(2026)
     assert code not in m.text(line).split("Bought")[0] and m.text(f"{line}\n{code} TESTCO") and code not in m.text(f"{code} TESTCO")
+    assert " EUR 2026" in mask.Mask(2026).text("Base Currency EUR 2026-01-01, 10:00:00") and ".USD 2" in mask.Mask(2026).text("EUR.USD 2026-03-02, 10:00:00 BUY 5 4.50")
     assert mask.Mask(2026).text("Interest income 0.00 USD") == "Interest income 0.00 USD" and re.fullmatch(r"Total EUR \d\d\.\d\d", mask.Mask(2026).text("Total EUR 12.00"))
 
 

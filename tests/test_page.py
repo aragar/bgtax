@@ -3,6 +3,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import threading
 import zipfile
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 import samples
 from bgtax import cli, recognise, web
+from tools import build_page
 from test_readers import ACTIVITY, IUVO, MINTOS, TRADES
 
 BONDORA = "Report 01/01/2026 - 12/31/2026\nGo & Grow 0€ 0€ 0€ 5.00€ 7.00€ 5.00€\nBonus income received on Bondora account* 0€\n"
@@ -99,6 +101,27 @@ def test_the_download_and_the_answers_in_it(session, tmp_path):
         names, kept = z.namelist(), json.loads(z.read("2026/Отговори 2025.json"))
     assert all(n.startswith("2026/") for n in names) and len([n for n in names if n.endswith(".xlsx")]) == 4 and "2026/Чернова 2025.html" in names
     assert kept["purchases"] == BOUGHT and kept["review"]["choices"] == {"lots": "fifo"} and "files" not in kept
+
+
+def test_the_page_never_names_what_only_the_installed_app_has(session, tmp_path):
+    """A sale without its purchase, a share without an ISIN, no salary, and a choice that is not the advisable one."""
+    session.files["mintos.pdf"] = session.add("mintos.pdf", pdf("Mintos Marketplace\n" + samples.text("mintos/01-with-income").replace("2026", "2025").replace("5% 5.00 95.00 95.00", "10% 10.00 90.00 90.00")))
+    asked = json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "mintos", "salary"], income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2025-02-08"}], isins=[{"symbol": "AAA", "isin": ""}]))
+    session.draft(asked)
+    isin = next(q for q in session.case.draft().questions if q.topic in ("isin", "employment"))
+    shown = session.act(json.dumps({"action": "settle", "id": isin.id, "note": "done"}))["html"]
+    (tmp_path / "y.zip").write_bytes(session.zip(asked))
+    with zipfile.ZipFile(tmp_path / "y.zip") as z:
+        draft, figures = (z.read(f"2026/Чернова 2025.{end}").decode() for end in ("html", "json"))
+    installed = session.case.draft()
+    assert "earlier documents" in " ".join(q.text for q in installed.questions) and "To switch, open your answers on the page" in draft
+    for html in (shown, draft, figures):
+        assert "by hand" in html and not re.search(r"profile|toml|review screen|\[choices\]|earlier documents|market_segments", html)
+    assert build_page.python_from("in your browser and sends them nowhere. Bye", "https://example.com/py/").endswith("nowhere. Python itself is loaded from example.com. Bye")
+    with pytest.raises(SystemExit):
+        build_page.python_from("sends them nowhere.", "./py/")
+    late = json.loads(web.call(session, "draft", json.dumps(state(income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2031-02-08"}]))))
+    assert late["error"].endswith("Update the app")
 
 
 # ---- in a real browser, with the built page
@@ -204,14 +227,3 @@ def test_a_choice_that_is_not_advisable_is_said_at_the_top(tab):
 
 def test_the_browser_blocks_sending_anything_out(tab):
     assert tab.evaluate("fetch('https://example.com/', {method: 'POST', body: 'x'}).then(() => 'sent', () => 'blocked')") == "blocked"
-
-
-def test_a_rate_that_is_not_out_yet_is_never_guessed():
-    from datetime import date, timedelta
-    from decimal import Decimal
-    from bgtax.rates import MissingRate, Rates
-    rates = Rates.official()
-    assert rates.convert(Decimal(10), "USD", rates.until, "EUR") > 0
-    with pytest.raises(MissingRate, match="Update the app"):
-        rates.convert(Decimal(10), "USD", rates.until + timedelta(days=1), "EUR")
-    assert round(rates.convert(Decimal(1), "USD", date(2025, 12, 30), "BGN"), 5) == Decimal("1.66355")      # as the BNB published it

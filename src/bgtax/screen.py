@@ -3,7 +3,6 @@
 Only this computer can open it. The address holds a random key, and nothing is loaded from elsewhere.
 """
 import json
-import re
 import secrets
 import webbrowser
 from html import escape as e
@@ -59,16 +58,9 @@ def _form(action, hidden, inside, button, attrs=""):
     return f"<form method=post><input type=hidden name=action value={action}>{fields}{inside}<button {attrs}>{button}</button></form>"
 
 
-def _on_the_page(text):
-    """The web page has no profile.toml. What the installed app writes there is entered in its steps."""
-    text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter")
-    text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
-    return re.sub(r" under \[?(?:isins|employment|manual_income|opening_purchases)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
-
-
 def _questions(result, add=None):
     groups = {}
-    words = _on_the_page if add is not None else str
+    words = report.on_the_page if add is not None else str
     for q in result.questions:
         groups.setdefault(GROUPS.get(q.topic, OTHER), []).append(q)
     out = []
@@ -123,7 +115,7 @@ def body(case, result, message, save, where, add=None):
         parts.append(("Dividends", gross))
     most = max((v for _, v in parts), default=1)
     bars = "".join(f"<div class=row><span>{n}</span><span class=track><i style='width:{max(1, round(100 * v / most))}%'></i></span><b>{v}</b></div>" for n, v in parts)
-    words = _on_the_page if add is not None else str
+    words = report.on_the_page if add is not None else str
     settled = "".join(f"<div class=q>{e(words(q.text))} <small>{e(note)}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
     return (f"<div class=top><div>{f'<b class=mark>{e(report.MARKS[case.mark][0])}</b>' if case.mark else ''}<small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
             f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"

@@ -97,7 +97,7 @@ python -m http.server -d site          # any web host for plain files works
 
 ## Exchange rates
 
-The app comes with the European Central Bank's reference rates (`src/bgtax/data/rates.csv`). Since 2026 the BNB publishes the same ones. Until 2025 it published leva, worked out from them. A day after the last rate in the app stops with a message instead of a guess.
+The app comes with the European Central Bank's reference rates (`src/bgtax/data/rates.csv`). Since 2026 the BNB publishes the same ones. Until 2025 it published leva, worked out from them. A row is empty when the BNB published nothing, mostly on Bulgarian holidays: the last rate before that day counts. For a day after the end of the table the app stops with a message instead of a guess.
 
 ## Points the law leaves open
 

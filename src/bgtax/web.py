@@ -68,7 +68,7 @@ def stand_ins():
 if sys.platform == "emscripten":
     stand_ins()
 
-from . import __version__, cli, example, mask, readback, recognise, screen, workbooks  # noqa: E402
+from . import __version__, cli, example, mask, readback, recognise, report, screen, workbooks  # noqa: E402
 from .engine import load_rules  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import docx_text  # noqa: E402
@@ -240,7 +240,7 @@ class Session:
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
                        "segments": dict(saved.get("segments", {})), "settled": dict(saved.get("settled", {}))}
-        self.case = case
+        self.case, case.page = case, True
         return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] else "")
 
     def show(self, message=""):
@@ -276,7 +276,7 @@ def call(session, name, *args):
     try:
         return json.dumps({"ok": getattr(session, name)(*args)}, ensure_ascii=False)
     except (cli.UnreadableStatement, cli.MissingRate, ValueError, OSError) as err:
-        return json.dumps({"error": str(err)}, ensure_ascii=False)
+        return json.dumps({"error": report.on_the_page(str(err))}, ensure_ascii=False)
     except Exception as err:                                          # a file may hold something no reader expects
         return json.dumps({"error": f"The app could not finish this step ({type(err).__name__}: {err})"}, ensure_ascii=False)
 

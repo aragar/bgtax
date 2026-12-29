@@ -1,6 +1,7 @@
 """Writes the result as a readable page and as data for later use."""
 import json
-from dataclasses import asdict
+import re
+from dataclasses import asdict, replace
 from html import escape
 
 LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax_base"),
@@ -27,7 +28,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.q{background:#fff6
 details summary{cursor:pointer;color:#1f5fa8}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:3px solid #b9c4d0}.scroll{overflow-x:auto}small{color:#566273}"""
 
 
-def as_json(result, rules, mark="", held=YEAR_END):
+def as_json(result, rules, mark="", held=YEAR_END, page=False):
+    if page:
+        said = lambda q: replace(q, text=on_the_page(q.text))
+        result = replace(result, questions=[said(q) for q in result.questions], settled=[(said(q), note) for q, note in result.settled])
     data = asdict(result) | {"held_on": held, "law": rules["law"], "law_checked": rules["law_checked"], "decisions": rules["decisions"]} | ({"mark": MARKS[mark][0]} if mark else {})
     return json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
@@ -74,9 +78,19 @@ def marked(mark):
     return f"<b>{escape(MARKS[mark][0])}.</b> {escape(MARKS[mark][1])}" if mark else ""
 
 
-def as_html(result, rules, mark="", held=YEAR_END):
+def on_the_page(text):
+    """The web page has no profile.toml. What the installed app writes there is entered in its steps."""
+    text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter").replace("add them as earlier documents", "add the purchases by hand").replace(", or add your own rates", "").replace("Keep one of them in the profile", "Keep one of them")
+    text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
+    return re.sub(r" under \[?(?:isins|employment|manual_income|opening_purchases)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
+
+
+def as_html(result, rules, mark="", held=YEAR_END, page=False):
+    """The draft. `page`: it is made by the web page, where nothing is written in a profile."""
+    words = on_the_page if page else str
+    switch = lambda p: "open your answers on the page that made this draft" if page else f"use the review screen, or write <code>{escape(p['name'])} = &quot;{escape(p['other'])}&quot;</code> under [choices] in your profile"
     e, cur = escape, result.currency
-    risky = [f"<p class=q><b>{e(rules['choices'][p['name']]['title'])}.</b> {said} To switch, use the review screen, or write <code>{e(p['name'])} = &quot;{e(p['other'])}&quot;</code> under [choices] in your profile.</p>"
+    risky = [f"<p class=q><b>{e(rules['choices'][p['name']]['title'])}.</b> {said} To switch, {switch(p)}.</p>"
              for p in result.open_points if (said := risks(result, rules).get(p["name"]))]
     out = [f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>"
            f"<title>{MARKS[mark][0] + ': ' if mark else ''}Tax return {result.year}</title><style>{CSS}</style><h1>Tax return for {result.year} income</h1>"
@@ -84,12 +98,12 @@ def as_html(result, rules, mark="", held=YEAR_END):
            f"<p>Draft, amounts in {cur}. Form: {e(rules['form'])}. Law checked on {rules['law_checked']}: "
            f"<a href='{rules['law']}'>lex.bg</a>.</p>{f'<p class=q>{missing}</p>' if (missing := warning(result)) else ''}"
            f"{''.join(risky)}<h2>Questions to settle ({len(result.questions)})</h2>"]
-    out += [f"<div class=q>{e(q.text)} <small>{e(q.source)}</small></div>" for q in result.questions]
+    out += [f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small></div>" for q in result.questions]
     if result.settled:
         out += ["<h2>Settled questions</h2>", _table(["Question", "Your note"],
-                [[e(q.text), e(note)] for q, note in result.settled])]
+                [[e(words(q.text)), e(note)] for q, note in result.settled])]
     if result.open_points:
-        out += ["<h2>Points the law leaves open</h2><p>You can change these on the review screen, or under [choices] in your profile.</p>",
+        out += ["<h2>Points the law leaves open</h2><p>You can change these on " + ("the page that made this draft." if page else "the review screen, or under [choices] in your profile.") + "</p>",
                 _table(["Point", "Used here", "Alternative", f"#Tax with the alternative, {cur}", "What others say"],
                        [[e(rules["choices"][p["name"]]["title"]), e(rules["choices"][p["name"]]["options"][p["chosen"]]),
                          e(rules["choices"][p["name"]]["options"][p["other"]]), f"{p['tax_change']:+}",
