@@ -17,11 +17,12 @@ from . import compare, phone, report, screen, workbooks
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
-from .readers import amundi, ibkr, p2p, revolut
+from .readers import amundi, ibkr, loans, p2p, revolut
 from .readers.pdf import UnreadableStatement, text_of
 
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
-           "bondora": p2p.bondora, "robocash": p2p.robocash, "revolut-flexible-cash": p2p.revolut_flexible_cash,
+           "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
+           "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
            "revolut-securities": revolut.statement, "amundi": amundi.transactions}
 
 
