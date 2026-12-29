@@ -1,0 +1,245 @@
+"""The app inside a web page. Python runs in the browser there, so the files stay on the device.
+
+The page keeps what the person entered and passes it in whole each time. This module turns it into the same
+profile the installed app reads, so both work out the same draft.
+"""
+import csv
+import hashlib
+import io
+import json
+import shutil
+import sys
+import zipfile
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+USES = {   # what the person ticks: (name, the files it needs, whether a second file of the same type counts twice)
+    "ibkr": ("Interactive Brokers", {"ibkr-activity": "Activity Statement", "ibkr-trades": "Trade Confirmation Report"}, False),
+    "revolut": ("Revolut investing or robo-advisor", {"revolut-securities": "Account Statement"}, False),
+    "flexible": ("Revolut Flexible Cash", {"revolut-flexible-cash": "Flexible Cash Funds Statement"}, False),
+    "amundi": ("Amundi employee plan", {"amundi": "Subscription reports, one for each purchase you still own"}, False),
+    "iuvo": ("iuvo", {"iuvo": "Yearly tax report"}, True),
+    "mintos": ("Mintos", {"mintos": "Yearly tax report"}, True),
+    "bondora": ("Bondora Go & Grow", {"bondora": "Yearly tax report"}, True),
+    "robocash": ("Robocash", {"robocash": "Yearly tax report"}, True),
+    "lendermarket": ("Lendermarket", {"lendermarket": "Yearly tax statement"}, True),
+    "peerberry": ("PeerBerry", {"peerberry": "Yearly tax statement"}, True),
+    "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
+}
+ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
+       "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
+       "missing file": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
+ANSWERS, PURCHASES = "Отговори {}.json", "purchases.csv"
+
+
+def stand_ins():
+    """pdfplumber imports drawing and decryption libraries that the browser doesn't have. Text extraction doesn't use them."""
+    from types import ModuleType
+
+    class Missing:
+        def __init__(self, *_, **__):
+            raise RuntimeError("This file is locked with a password")
+
+    def module(name, **names):
+        sys.modules[name] = m = ModuleType(name)
+        m.__path__ = []
+        m.__dict__.update(names)
+        parent, _, last = name.rpartition(".")
+        if parent:
+            setattr(sys.modules[parent], last, m)
+
+    module("PIL")
+    module("PIL.Image", Image=Missing, Resampling=Missing)
+    module("PIL.ImageDraw", ImageDraw=Missing)
+    module("pypdfium2", PdfDocument=Missing)
+    module("charset_normalizer", detect=lambda data: {"encoding": "utf-8"})
+    module("cryptography")
+    module("cryptography.hazmat")
+    module("cryptography.hazmat.backends", default_backend=Missing)
+    module("cryptography.hazmat.primitives")
+    module("cryptography.hazmat.primitives.ciphers", Cipher=Missing)
+    module("cryptography.hazmat.primitives.ciphers.algorithms", AES=Missing, ARC4=Missing)
+    module("cryptography.hazmat.primitives.ciphers.modes", CBC=Missing, ECB=Missing)
+
+
+if sys.platform == "emscripten":
+    stand_ins()
+
+from . import cli, recognise, screen  # noqa: E402
+from .engine import load_rules  # noqa: E402
+from .model import Question  # noqa: E402
+from .readers.pdf import docx_text  # noqa: E402
+
+CSV = {k: v for k, v in {      # what it replaces, and what is then optional
+    "ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",)),
+}.items() if k in cli.READERS}
+
+
+def about(year):
+    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "csv": {k: {"what": w, "replaces": r, "optional": o} for k, (w, r, o) in CSV.items()}, "form": load_rules(year)["form"]}
+
+
+def _amount(value, what):
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation:
+        number = None
+    if number is None or not number.is_finite() or number < 0:
+        raise ValueError(f"{what}: enter an amount, such as 1234.56")
+    return number
+
+
+class Session:
+    """One visit: the files that were added, and the draft made from them."""
+
+    def __init__(self, folder):
+        self.folder, self.texts, self.case = Path(folder), {}, None
+        (self.folder / "in").mkdir(parents=True, exist_ok=True)
+
+    def _path(self, name):
+        return self.folder / "in" / Path(name).name
+
+    def add(self, name, data):
+        """Keeps the file and says what it is. A file that can't be used says why, in words for the person."""
+        import pdfplumber
+        data = data.to_bytes() if hasattr(data, "to_bytes") else data       # a browser array
+        self._path(name).write_bytes(data)
+        self.texts = {k: v for k, v in self.texts.items() if k[0] != name}
+        found = {"id": hashlib.sha256(data).hexdigest(), "type": None, "why": ""}
+        if data[:2] == b"PK":                        # a Word file
+            try:
+                found["type"] = recognise.kind(docx_text(self._path(name)))
+            except cli.UnreadableStatement:
+                pass
+            return found | {"why": "" if found["type"] else "Not a statement the app knows"}
+        if b"%PDF" not in data[:1024]:               # a phone can rename or relabel a file, so only what is in it counts
+            try:
+                found["type"] = recognise.kind(data[:5000].decode("utf-8-sig", "ignore"))
+                data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                found["type"] = None
+            if found["type"] not in CSV:
+                return found | {"type": None, "why": "Not a PDF or a Word file" + "".join(f", and not an {what}" for what, _, _ in CSV.values())}
+            return found
+        try:
+            with pdfplumber.open(self._path(name)) as pdf:
+                text = pdf.pages[0].extract_text() or "" if pdf.pages else ""
+        except Exception as err:                                      # a damaged or locked file can fail in many ways
+            return found | {"why": "This PDF is locked with a password" if "password" in repr(err).lower() else "This PDF can't be opened"}
+        if not text.strip():
+            return found | {"why": "This is a picture, so its text can't be read here"}
+        found["type"] = recognise.kind(text)
+        return found | {"why": "" if found["type"] else "Not a statement the app knows"}
+
+    def remove(self, name):
+        self._path(name).unlink(missing_ok=True)
+
+    def _text(self, path, kind, pictures):
+        key = path.name, kind
+        if key not in self.texts:
+            seen = []
+            self.texts[key] = cli.text_for(path, kind, seen), seen
+        text, seen = self.texts[key]
+        pictures += seen
+        return text
+
+    def prepare(self, name, kind):
+        """Reads one file ahead of `draft`, so that the page can show progress."""
+        self._text(self._path(name), kind, [])
+
+    def _profile(self, s):
+        used, files = set(s["used"]), s["files"]
+        profile = {"year": int(s["year"]), "documents": [{"type": f["type"], "file": n} for n, f in files.items() if f["type"]]}
+        types = [d["type"] for d in profile["documents"]]
+        for name, needs, once in USES.values():
+            for t in [*needs, *(c for c, (_, replaced, _) in CSV.items() if set(replaced) & set(needs))]:
+                if once and types.count(t) > 1:
+                    raise ValueError(f"There are {types.count(t)} {name} files. Each covers the whole year, so keep only one")
+        if "salary" not in used:
+            profile["employment"] = {}
+        elif str(s["salary"].get("taxable") or "").strip():
+            profile["employment"] = {"taxable": str(_amount(s["salary"]["taxable"], "Salary")), "tax_withheld": str(_amount(s["salary"].get("tax_withheld") or 0, "Tax withheld"))}
+        typed = []
+        for r in s["purchases"]:
+            symbol = r["symbol"].strip()
+            try:
+                date.fromisoformat(r["acquired"])
+            except ValueError:
+                raise ValueError(f"Purchase of {symbol or 'a security'}: enter its date") from None
+            if not symbol or not _amount(r["quantity"], f"Quantity of {symbol}"):
+                raise ValueError("Each purchase needs a symbol and a quantity")
+            typed.append({"symbol": symbol, "acquired": r["acquired"], "currency": r["currency"], "quantity": str(_amount(r["quantity"], "Quantity")), "cost": str(_amount(r["cost"], f"Price paid for {symbol}")),
+                          "source": "entered by you"})
+        if typed:
+            with open(self.folder / PURCHASES, "w", encoding="utf-8", newline="") as f:
+                table = csv.DictWriter(f, list(typed[0]))
+                table.writeheader()
+                table.writerows(typed)
+            profile["opening_purchases"] = PURCHASES
+        profile["manual_income"] = [{"platform": r["platform"].strip() or "Other", "code": str(r["code"]), "amount": str(_amount(r["amount"], "Income")), "currency": r["currency"],
+                                     "source": "entered by you"} | ({"date": date.fromisoformat(r["date"])} if r.get("date") else {}) for r in s["income"]]
+        if any(i["code"] not in ("603", "606") for i in profile["manual_income"]):
+            raise ValueError("Income needs the code 603 or 606")
+        profile["isins"] = {r["symbol"].strip(): r["isin"].strip().upper() for r in s["isins"] if r["symbol"].strip() and r["isin"].strip()}
+        return profile, types
+
+    def draft(self, state):
+        """The result page for everything entered so far."""
+        s = json.loads(state)
+        profile, types = self._profile(s)
+        case = cli.open_case(self.folder / "in", profile, self.folder, self._text)
+        ask = lambda *a: case.records.questions.append(Question(*a))
+        for key in s["used"]:
+            for t, what in USES.get(key, ("", {}, False))[1].items():
+                if t not in types and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
+                    ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.")
+        if "other" in s["used"] and not s["income"]:
+            ask("other", "You used something the app can't read. Add its income by hand.")
+        for name, f in s["files"].items():
+            if not f["type"]:
+                ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
+        known, saved = case.rules["choices"], s.get("review") or {}
+        case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
+                       "segments": dict(saved.get("segments", {})), "settled": dict(saved.get("settled", {}))}
+        self.case = case
+        return self.show()
+
+    def show(self, message=""):
+        result = self.case.draft()
+        save = "<button type=button class=go data-save>Download</button>"
+        where = f"The download is one zip with the folder {result.year + 1}: the draft, four workbooks and your statements."
+        return {"html": screen.body(self.case, result, message, save, where, ADD), "review": self.case.review, "left": len(result.questions)}
+
+    def act(self, form):
+        """One change on the result page, the same ones the review screen of the installed app takes."""
+        form = json.loads(form)
+        if form.get("action") == "write":
+            raise ValueError("That change was not understood")
+        return self.show(screen.apply(self.case, self.folder, {k: [v] for k, v in form.items()}))
+
+    def zip(self, state):
+        """The year folder as one file. The answers in it can be opened again on the page."""
+        out, s = self.folder / "out", json.loads(state)
+        shutil.rmtree(out, ignore_errors=True)
+        folder, result = self.case.write(out)
+        kept = {k: s[k] for k in ("year", "used", "salary", "purchases", "income", "isins")} | {"review": self.case.review}
+        (folder / ANSWERS.format(result.year)).write_text(json.dumps(kept, ensure_ascii=False, indent=2), "utf-8")
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:
+            for path in sorted(folder.iterdir()):
+                z.write(path, f"{folder.name}/{path.name}")
+        return data.getvalue()
+
+
+def call(session, name, *args):
+    """Runs one step for the page. An expected problem comes back as words, never as a crash."""
+    try:
+        return json.dumps({"ok": getattr(session, name)(*args)}, ensure_ascii=False)
+    except (cli.UnreadableStatement, cli.MissingRate, ValueError, OSError) as err:
+        return json.dumps({"error": str(err)}, ensure_ascii=False)
+    except Exception as err:                                          # a file may hold something no reader expects
+        return json.dumps({"error": f"The app could not finish this step ({type(err).__name__}: {err})"}, ensure_ascii=False)
+
+
+__all__ = ["Session", "about", "call"]

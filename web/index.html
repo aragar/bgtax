@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!--policy-->
+<title>bgtax: Bulgarian tax return</title>
+<meta name="claude:search" content="A tool that prepares a draft of the Bulgarian annual personal tax return from broker and platform statements. A person ticks what they used, adds the statements, settles the questions and downloads the draft. Everything is worked out in the browser.">
+<style>/*css*/</style>
+</head>
+<body>
+<header class="band"><div class="in">
+  <div><h1>Your Bulgarian tax return</h1><p>Add your statements and get a draft with every figure explained.</p></div>
+  <label class="year">Income year <select id="year"></select></label>
+</div></header>
+<main>
+  <nav id="steps" aria-label="Steps"></nav>
+  <p class="msg bad" id="error" role="alert" hidden></p>
+
+  <section data-view="used">
+    <h2>What did you use in <span class="y"></span>?</h2>
+    <div class="ticks" id="ticks"></div>
+    <div class="next"><button type="button" class="go" data-step="files">Next: your files</button></div>
+    <details class="group"><summary><h3>Continue from an earlier draft</h3></summary>
+      <p class="soft">Open the folder you downloaded and pick the file "Отговори". Then add your statements again.</p>
+      <label class="file">Pick the file<input type="file" id="answers"></label></details>
+  </section>
+
+  <section data-view="files" hidden>
+    <h2>Add your files</h2>
+    <label class="drop" id="drop"><input type="file" id="statements" multiple><b>Choose files</b><span>or drop them here, all at once</span></label>
+    <p class="soft">Statements in English, for 1 January to 31 December <span class="y"></span>. PDF files, or a Word file for Robocash.</p>
+    <div id="needed"></div>
+    <div class="next"><button type="button" data-step="used">Back</button><button type="button" class="go" data-step="extra">Next: anything else</button></div>
+  </section>
+
+  <section data-view="extra" hidden>
+    <h2>Not in your statements</h2>
+    <div class="card" id="salary" hidden><h3>Salary</h3><p class="soft">From your employer's certificate.</p>
+      <div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label>Tax withheld<input id="withheld" type="number" inputmode="decimal" min="0" step="any"></label></div></div>
+    <div class="card"><h3>Purchases from earlier years</h3><p class="soft">Shares you sold or still own that you bought before <span class="y"></span>. Without them, their cost counts as zero.</p><div id="purchases"></div>
+      <button type="button" data-add="purchases">Add a purchase</button></div>
+    <div class="card"><h3>Other income</h3><p class="soft">From a platform the app can't read.</p><div id="income"></div><button type="button" data-add="income">Add income</button></div>
+    <details class="group" id="isinbox"><summary><h3>Missing ISINs</h3></summary><p class="soft">Only if the draft asks for one.</p><div id="isins"></div><button type="button" data-add="isins">Add an ISIN</button></details>
+    <div class="next"><button type="button" data-step="files">Back</button><button type="button" class="go" data-step="result">Work out the tax</button></div>
+  </section>
+
+  <section data-view="result" hidden><div id="result"></div></section>
+
+  <div id="wait" hidden role="status"><span id="doing"></span><div class="track"><i id="bar"></i></div></div>
+  <footer>
+    <p><b>Your files stay on this device.</b> The page reads them in your browser and sends them nowhere. Closing it forgets everything, so download the draft first.</p>
+    <p class="soft">This is a draft and not tax advice. Check it against the official form before you file. <a href="https://github.com/aragar/bgtax">Source code</a></p>
+  </footer>
+</main>
+<script>/*js*/</script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 Only this computer can open it. The address holds a random key, and nothing is loaded from elsewhere.
 """
 import json
+import re
 import secrets
 import webbrowser
 from html import escape as e
@@ -22,9 +23,12 @@ GROUPS = {   # question topic: (title, what to do)
     "earlier years": ("Purchases from earlier years", "Two sources disagree, or a year is missing."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market."),
+    "market report": ("Trade Confirmation Report", "It can lower the tax."),
+    "transfer": ("Shares moved between accounts", "Moving them is not a sale."),
     "corporate action": ("Splits and spin-offs", "Enter the new purchases by hand."),
     "not_recognised": ("Files not recognised", "Nothing from them is in the draft."),
     "employment": ("Salary", "Copy it from your employer's certificate."),
+    "missing file": ("Files still missing", "Nothing from them is in the draft."),
 }
 OTHER = ("Other things to check", "")
 
@@ -54,15 +58,25 @@ def _form(action, hidden, inside, button, attrs=""):
     return f"<form method=post><input type=hidden name=action value={action}>{fields}{inside}<button {attrs}>{button}</button></form>"
 
 
-def _questions(result):
+def _on_the_page(text):
+    """The web page has no profile.toml. What the installed app writes there is entered in its steps."""
+    text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter")
+    text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
+    return re.sub(r" under \[?(?:isins|employment|manual_income|opening_purchases)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
+
+
+def _questions(result, add=None):
     groups = {}
+    words = _on_the_page if add is not None else str
     for q in result.questions:
         groups.setdefault(GROUPS.get(q.topic, OTHER), []).append(q)
     out = []
     for (title, hint), found in sorted(groups.items(), key=lambda g: -len(g[1])):
         out.append(f"<details class=group><summary><h3>{title}</h3><span class=count>{len(found)}</span></summary><p class=soft>{hint}</p>")
+        if button := (add or {}).get(found[0].topic):
+            out.append(f"<button type=button data-step={button[0]}>{e(button[1])}</button>")
         for q in found:
-            out.append(f"<div class=q>{e(q.text)} <small>{e(q.source)}</small>" + _form("settle", {"id": q.id},
+            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + _form("settle", {"id": q.id},
                        "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled") + "</div>")
         out.append("</details>")
     return "".join(out)
@@ -100,26 +114,32 @@ def _markets(case, result):
             "and pick the segment it lists.</p>" + "".join(rows) + "</details>") if rows else ""
 
 
-def page(case, result, out, message=""):
+def body(case, result, message, save, where, add=None):
+    """The inside of the page. `add` maps a question topic to a button that leads to where it can be answered."""
     t, cur, left, done = result.totals, result.currency, len(result.questions), len(result.settled)
     parts = [(name, t[k]) for name, k in (("Salary", "employment"), ("Sales", "taxable_sales"), ("Interest", "603"), ("Other income", "606")) if t[k]]
     if gross := sum(d["gross"] for d in result.dividends):
         parts.append(("Dividends", gross))
     most = max((v for _, v in parts), default=1)
     bars = "".join(f"<div class=row><span>{n}</span><span class=track><i style='width:{max(1, round(100 * v / most))}%'></i></span><b>{v}</b></div>" for n, v in parts)
-    saved = (out / str(result.year + 1) / f"Чернова {result.year}.html").exists()
-    save = _form("write", {"replace": "on"} if saved else {}, "", "Save again" if saved else "Save", "class=go")
-    where = f"{'Replaces the draft and workbooks in' if saved else 'Saves to'} {e(str(out / str(result.year + 1)))}"
-    settled = "".join(f"<div class=q>{e(q.text)} <small>{e(note)}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
-    return (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Tax return {result.year}</title><style>{CSS}</style><main>"
-            f"<div class=top><div><small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
+    words = _on_the_page if add is not None else str
+    settled = "".join(f"<div class=q>{e(words(q.text))} <small>{e(note)}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
+    return (f"<div class=top><div><small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
             f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is not the advisable one. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
-            + (f"<h2>To settle</h2>{_questions(result)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
+            + (f"<h2>To settle</h2>{_questions(result, add)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
             + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
-            + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules)}</details><p class=soft>{where}</p></main></html>")
+            + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules)}</details><p class=soft>{where}</p>")
+
+
+def page(case, result, out, message=""):
+    saved = (out / str(result.year + 1) / f"Чернова {result.year}.html").exists()
+    save = _form("write", {"replace": "on"} if saved else {}, "", "Save again" if saved else "Save", "class=go")
+    where = f"{'Replaces the draft and workbooks in' if saved else 'Saves to'} {e(str(out / str(result.year + 1)))}"
+    return (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Tax return {result.year}</title><style>{CSS}</style><main>"
+            + body(case, result, message, save, where) + "</main></html>")
 
 
 def apply(case, out, form):

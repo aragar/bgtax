@@ -2,6 +2,7 @@
 import csv
 from datetime import date, timedelta
 from decimal import Decimal
+from importlib.resources import files
 
 LEV_PER_EURO = Decimal("1.95583")
 
@@ -12,7 +13,7 @@ class MissingRate(Exception):
 
 class Rates:
     def __init__(self, rows=()):
-        self.eur = {}
+        self.eur, self.until = {}, None
         for r in rows:
             units, rate = Decimal(r["units"]), Decimal(r["rate"])
             if r["base"] == "EUR":                      # published since 2026: euro to other currency
@@ -28,6 +29,22 @@ class Rates:
         with open(path, encoding="utf-8-sig", newline="") as f:
             return cls(csv.DictReader(f))
 
+    @classmethod
+    def official(cls):
+        """The rates that come with the app: ECB reference rates, which the BNB publishes unchanged since 2026.
+        Until 2025 the BNB published leva: the fixed rate divided by the ECB one, to five decimals for these currencies."""
+        self = cls()
+        with (files("bgtax") / "data" / "rates.csv").open(encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                day = self.until = date.fromisoformat(r.pop("date"))
+                for cur, per_euro in r.items():
+                    if per_euro:
+                        value = 1 / Decimal(per_euro)
+                        if day.year < 2026 and cur in ("USD", "GBP", "CHF", "CAD", "AUD"):
+                            value = round(LEV_PER_EURO * value, 5) / LEV_PER_EURO
+                        self.eur[cur, day] = value
+        return self
+
     def convert(self, amount, currency, day, to):
         """No rate is published on days off, so the last one before them applies."""
         if currency == to:
@@ -36,6 +53,8 @@ class Rates:
             euro = amount
         elif currency == "BGN":
             euro = amount / LEV_PER_EURO
+        elif self.until and day > self.until:
+            raise MissingRate(f"The exchange rates in the app end on {self.until}, and {day} is needed. Update the app, or add your own rates")
         else:
             for back in range(6):
                 value = self.eur.get((currency, day - timedelta(days=back)))

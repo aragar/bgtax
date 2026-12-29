@@ -51,7 +51,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 
 | File in `src/bgtax` | What it does | Its tests |
 |---|---|---|
-| `cli.py` | reads `profile.toml`, picks a reader for each document (`READERS`), writes the results | `test_people.py`, `test_whole_return.py` |
+| `cli.py` | reads `profile.toml`, picks a reader for each document (`READERS`), writes the results | `test_people.py`, `test_whole_return.py`, `test_preliminary.py` |
 | `readers/pdf.py` | text and numbers from PDF and Word files | `test_readers.py`, `test_loans.py`, `test_statements.py` |
 | `readers/ibkr.py` | Interactive Brokers | `test_readers.py`, `test_statements.py` |
 | `readers/p2p.py` | iuvo, Mintos, Bondora, Robocash, Revolut Flexible Cash | `test_readers.py`, `test_statements.py` |
@@ -62,15 +62,20 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
 | `history.py` | what was already owned when the year began, from earlier years | `test_history.py` |
 | `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_people.py`, `test_whole_return.py` |
-| `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_engine.py` |
-| `data/` | trading venues and their market segments | `test_engine.py` |
+| `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_rates.py`, `test_engine.py` |
+| `data/` | trading venues with their market segments, and exchange rates | `test_engine.py` |
 | `report.py` | writes the draft | `test_engine.py`, `test_whole_return.py` |
 | `workbooks.py` | the year folder and its Excel workbooks | `test_workbooks.py` |
 | `screen.py` | the review screen in the browser | `test_screen.py`, `test_browser.py` |
+| `web.py` | the same app inside a web page, whose own files are in `web/` | `test_page.py` |
+| `recognise.py` | says what type of statement a file is, for the page | `test_page.py` |
+| `example.py` | the invented return that people can try on the page | `test_example.py` |
+| `readback.py` | what was read from each file, compared with the text again. It never changes a figure | `test_readback.py` |
+| `mask.py` | a copy of a statement without anything about its owner, for a report | `test_mask.py` |
 | `compare.py` | cross-check with a Portfolio Performance file | `test_compare.py` |
 | `phone.py` | the draft as a PDF | `test_phone.py` |
 
-`tools/` is for development only: `check_private.py` (personal data), `check_quotes.py` (law quotes), `break_calculation.py` (finds mistakes in the calculation that no test notices), `read_issue.py` (issues you may work on), `triage.py` (gives new issues a priority).
+`tools/` is for development only: `check_private.py` (personal data), `check_quotes.py` (law quotes), `build_page.py` (the web page), `break_calculation.py` (finds mistakes in the calculation that no test notices), `read_issue.py` (issues you may work on), `triage.py` (gives new issues a priority).
 
 While you work, run only the tests of the part you change, for example `pytest tests/test_engine.py`, or `pytest tests/test_statements.py -k iuvo` for one platform. Run all of them before you push.
 

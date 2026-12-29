@@ -15,7 +15,7 @@ Put a `profile.toml` next to the statements:
 
 ```toml
 year = 2026
-rates = "rates.csv"                  # BNB rates: date,base,quote,units,rate
+rates = "rates.csv"                  # optional, instead of the rates in the app: date,base,quote,units,rate
 earlier = ["../2026"]                # optional, folders of earlier years, such as the one with the return that you filed in 2026. See "Shares bought in earlier years"
 opening_purchases = "purchases.csv"  # optional, purchases that you type in: symbol,acquired,quantity,cost,currency,source
 
@@ -68,7 +68,7 @@ type = "ibkr-trades"                 # also ibkr-activity (for splits), revolut-
 file = "2025/trades.pdf"
 ```
 
-Only purchases, sales and splits of shares are taken from them. Their income and their sales stay in the returns of their own years. Add every year since the purchase, because a sale in between lowers what is left. The exchange rates of the purchase days have to be in `rates`.
+Only purchases, sales and splits of shares are taken from them. Their income and their sales stay in the returns of their own years. Add every year since the purchase, because a sale in between lowers what is left. If you use your own `rates`, the days of these purchases have to be in it.
 
 A purchase that two sources show counts once. If they disagree, the app asks. Type in a purchase as it was made: the sales in the earlier statements are taken off. A typed purchase that has to count next to one that a statement shows needs `yes` in a column named `separate`.
 
@@ -83,6 +83,19 @@ bgtax "path/to/statements" --out "path/to/results" --review
 ```
 
 This opens the draft in your browser. You can settle each question with a note, confirm market segments and change the open points, and the tax is worked out again right away. Settling a question only records your note. It doesn't change any figure. Your answers are kept in `review.json` next to `profile.toml`. If a figure in a settled question changes, the question opens again. Only your own computer can open the page.
+
+## As a web page
+
+The same app also runs inside a browser, on a computer or a phone. You tick what you used, add your files and download the year folder. Python runs in the page itself, so your files stay on the device, and the browser blocks the page from connecting to any other site (built as below). Pictures can't be read there.
+
+```
+python tools/build_page.py site        # needs npm
+python -m http.server -d site          # any web host for plain files works
+```
+
+## Exchange rates
+
+The app comes with the European Central Bank's reference rates (`src/bgtax/data/rates.csv`). Since 2026 the BNB publishes the same ones. Until 2025 it published leva, worked out from them. A day after the last rate in the app stops with a message instead of a guess.
 
 ## Points the law leaves open
 

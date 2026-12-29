@@ -34,13 +34,17 @@ def rows(path):
 SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "revolut-securities": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
 
 
-def read(doc, path, year, source):
+def text_for(path, kind, pictures):
+    """The text of a statement, the way the reader of this type needs it."""
+    return text_of(path, pictures, recognise=kind == "amundi", rows=ibkr.cash_rows if kind == "ibkr-activity" else None)
+
+
+def read(doc, path, year, source, text_for=text_for):
     """What one document shows, its text, and if some of its pages are pictures."""
     if doc["type"] not in READERS:
         raise ValueError(f"Unknown document type {doc['type']}. Known types: {', '.join(READERS)}")
     pictures = []
-    text = text_of(path, pictures, recognise=doc["type"] == "amundi",
-                   rows=ibkr.cash_rows if doc["type"] == "ibkr-activity" else None)
+    text = text_for(path, doc["type"], pictures)
     if text:
         found = READERS[doc["type"]](text, year, source)
     elif doc["type"] == "amundi":
@@ -131,12 +135,15 @@ def before(base, folder, profile, seen=()):
 
 
 def load(folder, profile_path):
+    return open_case(folder, tomllib.loads(profile_path.read_text("utf-8")), profile_path.parent)
+
+
+def open_case(folder, profile, base, text_for=text_for):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
-    profile = tomllib.loads(profile_path.read_text("utf-8"))
     rules, records, documents = load_rules(profile["year"]), Records(), []
     for doc in profile.get("documents", []):
         path, label = folder / doc["file"], None
-        found, text, pictures = read(doc, path, profile["year"], doc["file"])
+        found, text, pictures = read(doc, path, profile["year"], doc["file"], text_for)
         if doc["type"] == "amundi":
             years = {x.acquired.year for x in found.lots}
             label = f"_{years.pop()}_transaction" if len(years) == 1 and not pictures else "" if text else None
@@ -146,8 +153,7 @@ def load(folder, profile_path):
         records.add(found)
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
-    base = profile_path.parent
-    case = Case(profile, rules, records, Rates(), documents, base / "review.json")
+    case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, base / "review.json")
     if case.saved.exists():
         case.review |= json.loads(case.saved.read_text("utf-8"))
     identified(records, profile.get("isins", {}))

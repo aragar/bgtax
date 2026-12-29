@@ -23,4 +23,5 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]" playwright      # uses the Chrome that is already on the runner
+      - run: python tools/build_page.py site
       - run: python -m pytest -q
