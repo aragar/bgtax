@@ -289,3 +289,67 @@ def test_robocash_income_statement():
     for wrong in (("€11.00", "€12.00"), ("€8.50", "€8.00"), ("Lender One €6.00\n", "Total €3.00\n")):
         with pytest.raises(UnreadableStatement):
             p2p.robocash(ROBOCASH.replace(*wrong), 2026, "r")
+
+
+def test_a_trade_report_starts_and_ends_on_a_business_day():
+    from datetime import date
+    for year, period, fine in ((2026, "January 2, 2026 - December 31, 2026", True), (2023, "January 3, 2023 - December 29, 2023", True), (2023, "January 2, 2023 - December 29, 2023", True),
+                               (2026, "January 5, 2026 - December 31, 2026", False), (2026, "January 2, 2026 - December 30, 2026", False), (2023, "January 3, 2023 - December 28, 2023", False)):
+        text = TRADES.replace("January 1, 2026 - December 31, 2026", period)
+        if fine:
+            assert ibkr.trades(text, year, "t").trades[0].traded >= date(2026, 1, 1)
+        else:
+            with pytest.raises(UnreadableStatement):
+                ibkr.trades(text, year, "t")
+
+
+def test_an_empty_bondora_report_is_zero():
+    text = "Report 01/01/2026 - 12/31/2026\nGo & Grow Interest Fees\n0€ 0€\nBonus income received on Bondora account* 0€\n"
+    assert p2p.bondora(text, 2026, "b").income == []
+    with pytest.raises(UnreadableStatement):
+        p2p.bondora(text.replace("0€ 0€", "0€ 0.40€"), 2026, "b")
+    with pytest.raises(UnreadableStatement):
+        p2p.bondora(text, 2025, "b")
+
+
+OTHER = "OTH(US0000TEST01) Cash Dividend USD 1.00 per Share"
+
+
+def test_a_cancelled_and_rebooked_dividend_keeps_the_others():
+    text = rows(("Dividends", "USD", "2026-05-20", "OTH(0000TEST0) Cash Dividend USD 1.00 per Share (Ordinary Dividend)", "4.00"),
+                ("Dividends", "USD", "2026-05-21", "Cancel " + OTHER + " (Ordinary Dividend)", "-4.00"),
+                ("Dividends", "USD", "2026-05-21", OTHER + " (Ordinary Dividend)", "4.00"), PAID, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"))
+    r = ibkr.activity(text.replace("Dividends 10.00 10.00 0.00", "Dividends 14.00 14.00 0.00"), 2026, "a")
+    assert sorted((d.isin, d.gross) for d in r.dividends) == [("DE000TEST001", 10), ("US0000TEST01", 4)]
+    assert not {"dividend total", "dividend row"} & {q.topic for q in r.questions}
+
+
+def test_one_unreadable_dividend_row_is_asked_about():
+    text = rows(("Dividends", "USD", "2026-05-20", "Something new", "4.00"), PAID, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"))
+    r = ibkr.activity(text.replace("Dividends 10.00 10.00 0.00", "Dividends 14.00 14.00 0.00"), 2026, "a")
+    assert [d.gross for d in r.dividends] == [10] and "Something new, 4.00 USD" in next(q.text for q in r.questions if q.topic == "dividend row")
+    r = ibkr.activity(rows((*PAID[:3], "NEW(0000TEST0) Cash Dividend USD 1.00 per Share", "10.00"), ("Withholding Tax", "USD", "2026-06-01", "NEW(0000TEST0) Cash Dividend USD 1.00 per Share - US Tax", "-1.00")), 2026, "a")
+    assert (r.dividends[0].isin, r.dividends[0].tax) == ("", 1) and "isin" in [q.topic for q in r.questions]
+
+
+def splitted(*lines):
+    return ACTIVITY.replace("Corporate Actions | Glossary\n", "Corporate Actions | Glossary\nStocks\nUSD\n" + "\n".join(
+        f"2026-08-20 2026-08-19, 20:25:00 {x} 0.00 0.00 0.00" for x in lines) + "\n")
+
+
+def test_reverse_split_is_one_question():
+    out, into = "OLD(US0000TEST01) Split 1 for 10 (OLD.OLD, OLD CORP, US0000TEST01) {}", "OLD(US0000TEST01) Split 1 for 10 (OLD, OLD CORP, US0000TEST19) {}"
+    r = ibkr.activity(splitted(out.format("-100"), into.format("10"), out.format("100"), out.format("-100")), 2026, "a")
+    s, = r.splits
+    assert (s.before, s.new_for, s.old_for, s.new) == (100, 1, 10, ("US0000TEST19", "OLD")) and [q.topic for q in r.questions if q.topic in ("split", "corporate action")] == ["split"]
+    r = ibkr.activity(splitted(out.format("-105"), into.format("10")), 2026, "a")
+    assert "fraction" in next(q.text for q in r.questions if q.topic == "split")
+    r = ibkr.activity(splitted(out.format("-100"), into.format("9")), 2026, "a")         # does not follow the ratio
+    assert not r.splits and [q.topic for q in r.questions].count("corporate action") == 2
+    r = ibkr.activity(splitted("NEW(US0000TEST01) Split 4 for 1 (NEW, NEW CORP, US0000TEST01) 30"), 2026, "a")
+    assert (r.splits[0].before, r.splits[0].new_for) == (10, 4)
+
+
+def test_tax_withheld_from_a_sale_is_asked_about():
+    r = ibkr.activity(ACTIVITY.replace("Forex Balances", "Transaction Fees\n2026-03-03 LP US Tax Withheld @ 10% on Trade Proceeds -7.00\nForex Balances"), 2026, "a")
+    assert any("Trade Proceeds -7.00" in q.text for q in r.questions)

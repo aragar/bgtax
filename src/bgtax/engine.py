@@ -173,7 +173,31 @@ class Engine:
                 repaid[k] += used
                 out.liquidation_cost[k] = out.liquidation_cost.get(k, ZERO) + used
 
+        splits = sorted(records.splits, key=lambda s: s.day)
+
+        def split(until):
+            """The shares held at a split change in number. What was paid for them doesn't, and neither do the purchase dates."""
+            while splits and (until is None or splits[0].day < until):
+                s = splits.pop(0)
+                new = key(s.new[0])
+                olds = list(dict.fromkeys(key(x) for x in (*s.old, *s.new)))
+                held = [x for k in olds for x in book.pop(k, [])]
+                # Purchases entered by hand can already be in new shares.
+                ratio = s.new_for / s.old_for if sum((x[1] for x in held), ZERO) != s.before * s.new_for / s.old_for else 1
+                book[new] = sorted(([d, q * ratio, unit / ratio, cur, source] for d, q, unit, cur, source in held), key=lambda x: x[0])
+                quantity, cost = (sum((pool[k][i] for k in olds), ZERO) for i in (0, 1))
+                whole = s.before * s.new_for / s.old_for
+                if s.after != whole and quantity * ratio == whole:      # the fraction leaves with its part of the price
+                    kept = s.after / whole
+                    book[new] = [[d, round(q * kept, 8), unit, cur, source] for d, q, unit, cur, source in book[new]]
+                    quantity, cost = quantity * kept, cost * kept
+                back = sum((repaid[k] for k in olds), ZERO)
+                for k in olds:
+                    pool.pop(k, None), repaid.pop(k, None)
+                pool[new], repaid[new] = [quantity * ratio, cost], back
+
         for t in sorted(records.trades, key=lambda t: (t.traded, t.quantity < 0, t.seq)):
+            split(t.traded)
             liquidate(t.traded)
             lots, stock, day = book[key(t.symbol)], pool[key(t.symbol)], day_of(t)
             if t.quantity > 0:
@@ -234,6 +258,7 @@ class Engine:
                 g.decisions = list(dict.fromkeys(g.decisions + decisions))
             else:
                 grouped[k] = sale
+        split(None)
         liquidate(None)
         out.sales = list(grouped.values())
         for symbol, (left, sources) in missing.items():

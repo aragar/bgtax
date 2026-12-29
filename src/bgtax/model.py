@@ -82,6 +82,19 @@ class Holding:
 
 
 @dataclass(frozen=True)
+class Split:
+    """`old_for` old shares became `new_for` new ones after the close of that day. The total price paid stays the same."""
+    day: date
+    old: tuple              # ISIN and symbol
+    new: tuple
+    new_for: Decimal
+    old_for: Decimal
+    before: Decimal         # shares taken away
+    after: Decimal          # new shares received. A missing fraction of one is paid in cash
+    source: str
+
+
+@dataclass(frozen=True)
 class Question:
     """Something the app will not decide by itself."""
     topic: str
@@ -102,6 +115,7 @@ class Records:
     gains: list = field(default_factory=list)
     dividends: list = field(default_factory=list)
     holdings: list = field(default_factory=list)
+    splits: list = field(default_factory=list)
     questions: list = field(default_factory=list)
     notes: list = field(default_factory=list)      # left out of the draft on purpose
     names: dict = field(default_factory=dict)      # symbol -> company name

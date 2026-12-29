@@ -76,6 +76,9 @@ def _robocash_statement(text, source):
 def bondora(text, year, source):
     if f"12/31/{year}" not in text and f"1122//3311//{''.join(c * 2 for c in str(year))}" not in text:
         raise UnreadableStatement(f"{source} is not for {year}")
+    amounts = [a or b for a, b in re.findall(rf"{NUM} ?€|€ ?{NUM}", text)]
+    if "Go & Grow" in text and amounts and not any(map(number, amounts)):       # an empty report: every amount in it is zero
+        return Records()
     row = re.search(r"^Go & Grow " + " ".join([rf"{NUM}€"] * 6), text, re.M)
     if not row:
         raise UnreadableStatement(f"{source}: Go & Grow row not found")

@@ -1,4 +1,5 @@
 """All names, securities and amounts here are invented."""
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
 
@@ -169,3 +170,23 @@ def test_costs_on_sales_start_in_2024():
     for year, taxable in ((2023, 50), (2024, 45)):
         r = run(year=year, trades=[sale(-1, 100, "NYSE", kind="option", cur="BGN", day=date(year, 8, 9))], lots=[lot(1, 50, cur="BGN")])
         assert r.totals["taxable_sales"] == taxable and r.currency == "BGN"
+
+
+def test_a_split_keeps_the_price_paid():
+    from bgtax.model import Holding, Split
+    split = Split(date(2026, 5, 1), ("US0000TEST01", "OLD.OLD"), ("US0000TEST19", "OLD"), D(1), D(10), D(100), D(10), "a")
+    for symbol, quantity in (("OLD", 100), ("OLD.OLD", 100), ("OLD", 10)):           # entered under either name, or already in new shares
+        lots = [Lot(symbol, date(2024, 1, 5), D(quantity), D(500), "EUR", "s")]
+        held = Holding("OLD", "US0000TEST19", "OLD CORP", D(6), "EUR", "a")
+        gone = Trade("Interactive Brokers", "OLD", "stock", date(2026, 8, 3), date(2026, 8, 4), "NYSE", D(-4), D(300), "EUR", "t", "US0000TEST19", 1)
+        for choice in ("average", "fifo"):
+            r = Engine(load_rules(2026), RATES, choices={"lots": choice}).run(Records(trades=[gone], lots=lots, holdings=[held], splits=[split]))
+            assert (r.sales[0].cost, r.holdings[0]["quantity"], r.holdings[0]["cost"]) == (200, 6, 300)
+            assert r.holdings[0]["acquired"] == date(2024, 1, 5) and "holding" not in [q.topic for q in r.questions]
+    before = Trade("Interactive Brokers", "OLD.OLD", "stock", date(2026, 4, 1), date(2026, 4, 2), "NYSE", D(-50), D(300), "EUR", "t", "US0000TEST01", 1)
+    r = Engine(load_rules(2026), RATES).run(Records(trades=[before], lots=[Lot("OLD.OLD", date(2024, 1, 5), D(100), D(500), "EUR", "s")],
+                                                    holdings=[Holding("OLD", "US0000TEST19", "OLD CORP", D(5), "EUR", "a")], splits=[replace(split, before=D(50), after=D(5))]))
+    assert (r.sales[0].cost, r.holdings[0]["quantity"], r.holdings[0]["cost"]) == (250, 5, 250)
+    r = Engine(load_rules(2026), RATES).run(Records(lots=[Lot("OLD", date(2024, 1, 5), D(105), D(500), "EUR", "s")], splits=[replace(split, before=D(105))],
+                                                    holdings=[Holding("OLD", "US0000TEST19", "OLD CORP", D(10), "EUR", "a")]))
+    assert (round(r.holdings[0]["quantity"], 8), r.holdings[0]["cost"]) == (10, D("476.19"))       # 500 x 10 / 10.5

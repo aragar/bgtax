@@ -1,8 +1,9 @@
 """Interactive Brokers PDF reports: Trade Confirmation Report and Activity Statement."""
 import re
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 
-from ..model import Dividend, Holding, Income, Question, Records, Trade
+from ..model import Dividend, Holding, Income, Question, Records, Split, Trade
 from .pdf import UnreadableStatement, number
 
 NUM = r"-?[\d,]+(?:\.\d+)?"
@@ -13,11 +14,27 @@ TRADE = re.compile(rf"^\S+ (?P<sym>.+?) (?P<day>\d{{4}}-\d\d-\d\d)(?:, [\d:]+)? 
                    rf"(?P<venue>\S+) (?P<side>BUY|SELL) (?P<qty>{NUM}) {NUM} (?P<amount>{NUM}) ")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
 ISIN = r"[A-Z]{2}[A-Z0-9]{9}\d"
+MONTHS = "January February March April May June July August September October November December".split()
 
 
 def _whole_year(text, year, title):
     if title not in text or f"January 1, {year} - December 31, {year}" not in text:
         raise UnreadableStatement(f"Expected a {title} for the whole of {year}")
+
+
+def _trading_year(text, year, title):
+    """A trade report prints its first and last business day. Only weekends and the New Year holiday may be missing."""
+    day = rf"({'|'.join(MONTHS)}) (\d+), {year}"
+    found = re.search(rf"{day} - {day}", text)
+    if title in text and found:
+        first, last = (date(year, MONTHS.index(found[i]) + 1, int(found[i + 1])) for i in (1, 3))
+        # When 1 January is a Sunday, the exchanges close on Monday the 2nd instead.
+        closed = lambda d: d.weekday() > 4 or (d.month, d.day) == (1, 1) or ((d.month, d.day) == (1, 2) and d.weekday() == 0)
+        missing = [date(year, 1, 1) + timedelta(n) for n in range((first - date(year, 1, 1)).days)]
+        missing += [last + timedelta(n) for n in range(1, (date(year, 12, 31) - last).days + 1)]
+        if all(map(closed, missing)):
+            return
+    raise UnreadableStatement(f"Expected a {title} for the whole of {year}")
 
 
 def _instruments(text):
@@ -38,7 +55,7 @@ def _instruments(text):
 
 def trades(text, year, source):
     """One record per execution, because the venue can differ within an order."""
-    _whole_year(text, year, "Trade Confirmation Report")
+    _trading_year(text, year, "Trade Confirmation Report")
     isins, r = _instruments(text), Records()
     r.names = {symbol: i[1] for symbol, i in isins.items() if i[1]}
     kind = currency = None
@@ -144,31 +161,37 @@ def cash_rows(pages):
 
 
 def _paid(text, cur, names, source, lines):
-    """The dividends that reached the account, or nothing when the rows don't add up to the cash report."""
+    """The dividends that reached the account, and the rows that can't be read. Nothing when the rows don't add up to the cash report."""
     rows = [x.split("\t") for x in text.split(CASH, 1)[1].splitlines()] if CASH in text else []
     rows = [(t, date.fromisoformat(d), what, number(a)) for t, c, d, what, a in rows if c == cur]
     lieu = [x for x in rows if x[0] == "Dividends" and re.search("in lieu", x[2], re.I)]
     gross = [x for x in rows if x[0] == "Dividends" and x not in lieu]
     taxes = [x for x in rows if x[0] == "Withholding Tax"]
     if not gross or sum(x[3] for x in gross) != lines.get("Dividends", 0) or sum(x[3] for x in taxes) != lines.get("Withholding Tax", 0):
-        return []
+        return [], []
     known = {i[0]: (symbol, i[1]) for symbol, i in names.items()}
+
+    # A row can show the 9 characters inside the ISIN (the CUSIP) instead of all 12.
+    full = {isin[2:11]: isin for isin in [*known, *re.findall(rf"\(({ISIN})\)", "\n".join(x[2] for x in rows))]}
 
     def security(what):
         """isin and the text that a payment and its tax share, or None for something that is not a dividend"""
-        m = re.match(rf"^(\S+?) ?\(({ISIN})\) (.*)$", what)
-        return m and (m[2], re.sub(r" - [A-Z]{2} Tax\b.*$| ?\([^()]*\)", "", m[3]).strip(), m[1])
+        m = re.match(rf"^(?:Cancel )?(\S+?) ?\(({ISIN}|[A-Z0-9]{{9}})\) (.*)$", what)
+        return m and (full.get(m[2], m[2]), re.sub(r" - [A-Z]{2} Tax\b.*$| ?\([^()]*\)", "", m[3]).strip(), m[1])
 
-    paid = {}                               # (isin, text, day) -> [symbol, gross, tax, liquidating]
+    paid, unread = {}, []                   # (isin, text, day) -> [symbol, gross, tax, liquidating]
     for _, day, what, amount in sorted(gross, key=lambda x: (x[1], x[3] < 0)):
         found = security(what)
         if not found:
-            return []
+            unread.append((day, what, amount))
+            continue
         isin, same, symbol = found
         if amount < 0:                      # a correction takes back an earlier payment
-            day = day if (isin, same, day) in paid else max((k[2] for k in paid if k[:2] == (isin, same)), default=None)
-            if day is None:
-                return []
+            of = day if (isin, same, day) in paid else max((k[2] for k in paid if k[:2] == (isin, same)), default=None)
+            if of is None:
+                unread.append((day, what, amount))
+                continue
+            day = of
         entry = paid.setdefault((isin, same, day), [symbol, 0, 0, False])
         entry[1] += amount
         entry[3] |= bool(re.search(r"bonus|liquidat", what, re.I))
@@ -180,8 +203,44 @@ def _paid(text, cur, names, source, lines):
             day = max((k[2] for k in paid if k[:2] == found[:2] and k[2] <= day), default=None)
         if day:
             paid[found[:2] + (day,)][2] -= amount
-    return [Dividend(known.get(isin, (symbol,))[0], isin, known.get(isin, (0, ""))[1] or symbol, day, g, t, cur, source, closing)
-            for (isin, _, day), (symbol, g, t, closing) in paid.items() if g or t]
+    return [Dividend(known.get(isin, (symbol,))[0], isin if re.fullmatch(ISIN, isin) else "", known.get(isin, (0, ""))[1] or symbol, day, g, t, cur, source, closing)
+            for (isin, _, day), (symbol, g, t, closing) in paid.items() if g or t], unread
+
+
+def _splits(rows, source):
+    """rows: (day, text). Returns the splits and the rows that belong to none. One split takes several rows: the old shares go
+    out, the new ones come in, and a row can be cancelled and booked again."""
+    groups, rest = {}, []
+    for day, text in rows:
+        m = re.match(rf"^(\S*?) ?\(({ISIN})\) Split (\d+) for (\d+) ?\((\S+), (.*), ({ISIN})\) ({NUM}) ", text)
+        if not m:
+            rest.append((day, text))
+            continue
+        g = groups.setdefault((m[2], m[3], m[4]), dict(day=day, net={}, rows=[]))
+        g["day"] = min(day, g["day"])
+        symbol, n = g["net"].get(m[7], (m[5], 0))
+        g["net"][m[7]] = m[5], n + number(m[8])
+        g["rows"].append((day, text))
+    found = []
+    for (isin, new_for, old_for), g in groups.items():
+        new_for, old_for = Decimal(new_for), Decimal(old_for)
+        out = [(i, s, -n) for i, (s, n) in g["net"].items() if n < 0]
+        into = [(i, s, n) for i, (s, n) in g["net"].items() if n > 0]
+        if len(out) == len(into) == 1:
+            (old, old_symbol, before), (new, symbol, after) = out[0], into[0]
+        elif len(into) == 1 and not out and new_for > old_for and into[0][0] == isin:       # the same ISIN: only the extra shares are booked
+            (new, symbol, extra), (old, old_symbol) = into[0], (isin, into[0][1])
+            before = extra * old_for / (new_for - old_for)
+            after = before + extra
+        else:
+            rest += g["rows"]
+            continue
+        # Less than one new share can be missing, because a fraction is paid in cash.
+        if not 0 <= before * new_for / old_for - after < 1:
+            rest += g["rows"]
+            continue
+        found.append((Split(g["day"], (old, old_symbol), (new, symbol), new_for, old_for, before, after, source), after))
+    return found, rest
 
 
 def _accrued(text, cur, names, source):
@@ -207,7 +266,15 @@ def activity(text, year, source):
     r.names = {symbol: i[1] for symbol, i in names.items() if i[1]}
 
     for cur, lines in cash.items():
-        read = _paid(text, cur, names, source, lines) or _accrued(text, cur, names, source)
+        read, unread = _paid(text, cur, names, source, lines)
+        if not read and not unread:
+            read = _accrued(text, cur, names, source)
+        for day, what, amount in unread:
+            r.questions.append(Question("dividend row", f"This dividend row could not be read, so it is not in the draft: {day}, {what}, {amount} {cur}.", source))
+        for d in read:
+            if not d.isin and CASH in text:
+                r.questions.append(Question("isin", f"The ISIN of {d.symbol} is not in the statement. Add it by hand ([isins] in profile.toml), because "
+                                            "the country of the dividend depends on it.", source))
         r.dividends += read
         gross, tax = sum(d.gross for d in read), sum(d.tax for d in read)
         if gross != lines.get("Dividends", 0):
@@ -232,7 +299,7 @@ def activity(text, year, source):
                                             "A bonus or referral payment is usually income under code 606.", source))
     part = text.split("\nCorporate Actions", 1)
     if len(part) == 2:
-        currency = None
+        currency, changes = None, []
         for n, line in enumerate(part[1].split("\nWithholding Tax", 1)[0].splitlines()):
             line = line.strip()
             if CURRENCY.match(line):
@@ -249,8 +316,20 @@ def activity(text, year, source):
                                             "Are you still in the company's share register on 31 December? If yes, add them to "
                                             "Appendix 8, part I.", source))
                 continue
-            r.questions.append(Question("corporate action", f"{m.group(1)}: {m.group(2)}. Splits and spin-offs change the "
+            changes.append((date.fromisoformat(m.group(1)), m.group(2)))
+        splits, changes = _splits(changes, source)
+        for s, after in splits:
+            r.splits.append(s)
+            r.questions.append(Question("split", f"{s.new[1]}: {s.new_for} for {s.old_for} split on {s.day}. {s.before.normalize():f} shares became "
+                                        f"{after.normalize():f}. The price you paid carries over. Check the number of shares."
+                                        + (" A fraction of a share was left over. Cash paid for it is a sale that is not in the draft yet, and its part of the price is left out."
+                                           if after != s.before * s.new_for / s.old_for else ""), source))
+        for day, what in changes:
+            r.questions.append(Question("corporate action", f"{day}: {what}. Splits and spin-offs change the "
                                         "purchase price, so enter the new purchases by hand.", source))
+    for line in sorted(set(re.findall(r"^.*\bTax Withheld\b.*Trade Proceeds.*$", text, re.M | re.I))):
+        r.questions.append(Question("foreign tax", f"Tax was withheld from a sale: {line.strip()}. It is not credited in the draft. Check if "
+                                    "Appendix 9 or the tax treaty allows a credit.", source))
     part = text.split("\nOpen Positions\n", 1)
     if len(part) == 2:
         kind = currency = None
