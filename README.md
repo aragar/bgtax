@@ -79,7 +79,7 @@ tax_withheld = "0"
 
 ```
 pip install -e ".[dev]"
-git config core.hooksPath .githooks   # blocks tax documents and personal data before each commit and push
+python tools/check_private.py --install   # blocks tax documents and personal data before each commit and push
 pytest
 python tools/check_private.py --history
 python tools/check_quotes.py law.txt  # law.txt is a saved copy of the law

@@ -1,7 +1,9 @@
 """Refuse tax documents and personal data in the repository.
 
 --staged  checks what is about to be committed
---history checks every file version and commit message in the history
+--history checks every file version and commit message in the history of the current branch
+--pushed  checks the same for each branch and tag that git is about to push, whatever is checked out
+--install puts the check into .git/hooks, so that it also runs when an older branch is checked out. Repeat it when the check changes
 --text    checks what comes in on standard input, for example an issue before it is posted
 Extra terms (your name, address, employer) go one per line in private-terms.txt,
 which is git-ignored, or in the file named by `git config bgtax.terms`.
@@ -106,27 +108,74 @@ def staged():
             yield name, git("show", f":{name}")
 
 
-def history():
-    for line in git("rev-list", "HEAD", "--objects").decode().splitlines():
-        sha, _, name = line.partition(" ")
-        kind = git("cat-file", "-t", sha).decode().strip()
+def history(*commits):
+    """Every file version, file name, commit message and tag message that the commits lead to."""
+    lines = git("rev-list", "--objects", *commits, "--").decode("utf-8", "replace").split("\n")[:-1]
+    names = dict(line.partition(" ")[::2] for line in lines)
+    out = subprocess.run(["git", "cat-file", "--batch"], input="\n".join(names).encode(), check=True, capture_output=True).stdout
+    while out:
+        head, _, rest = out.partition(b"\n")
+        sha, kind, size = head.decode().split()
+        data, out = rest[:int(size)], rest[int(size) + 1:]
         if kind == "blob":
-            yield name, git("cat-file", "blob", sha)
-        elif kind == "commit":
-            yield f"commit {sha[:8]}", git("cat-file", "commit", sha)
+            yield names[sha], data
+        elif kind == "tree":
+            while data:         # "mode name", a zero byte and the 20 bytes of the object's id
+                entry, _, data = data.partition(b"\0")
+                data, entry = data[20:], entry.partition(b" ")[2]
+                yield f"{names[sha]}/{entry.decode('utf-8', 'replace')}".lstrip("/"), entry
+        else:
+            yield f"{kind} {sha[:8]}", data
+
+
+def pushed(lines):
+    """What git tells the hook: local name, local id, remote name and remote id of everything that is pushed."""
+    for line in lines:
+        _, sha, remote, _ = line.rsplit(" ", 3)
+        if sha.strip("0"):              # all zeros: a branch is deleted
+            yield "the name of the branch or tag", remote.encode()
+            yield from history(sha)
+
+
+def shared():
+    """The .git folder. All worktrees of a clone share it."""
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").decode().strip())
+
+
+def install():
+    """Copies the hooks and this file next to each other. A hook in the checked-out files would change with the branch."""
+    root, target = Path(__file__).resolve().parents[1], shared() / "hooks"
+    for hook in (root / ".githooks").iterdir():
+        if (target / hook.name).exists() and "check_private.py" not in (target / hook.name).read_text("utf-8", "replace"):
+            sys.exit(f"{target / hook.name} is a hook of your own. Move it away first. Nothing was installed.")
+    target.mkdir(exist_ok=True)
+    (target / "check_private.py").write_bytes(Path(__file__).read_bytes())
+    for hook in (root / ".githooks").iterdir():
+        (target / hook.name).write_text(hook.read_text("utf-8").replace("tools/check_private.py", f'"{(target / "check_private.py").as_posix()}"'), "utf-8", newline="\n")
+        (target / hook.name).chmod(0o755)
+    # Without a setting git uses this folder. A path in the setting would be wrong, and no hook would run, once the clone is moved.
+    subprocess.run(["git", "config", "--unset-all", "core.hooksPath"])
+    if subprocess.run(["git", "config", "core.hooksPath"], capture_output=True).stdout:
+        sys.exit("Your git settings name another folder for hooks (core.hooksPath), so this check would not run. Remove that setting first.")
 
 
 def main():
+    if "--install" in sys.argv:
+        install()
+        return 0
     setting = lambda name: subprocess.run(["git", "config", f"bgtax.{name}"], capture_output=True, text=True).stdout.strip()
-    path = Path(setting("terms") or "private-terms.txt")
+    lines = sys.stdin.buffer.read().decode("utf-8", "replace").splitlines() if "--pushed" in sys.argv else []
+    if "--pushed" in sys.argv and not lines:
+        return 0
+    path = Path(setting("terms") or shared().parent / "private-terms.txt")
     if setting("terms") and not path.exists():
         sys.exit(f"{path} is missing, so personal terms can't be checked. Nothing is pushed.")
     real = real_values(setting("records")) if setting("records") else ()
     if setting("records") and not real:
         sys.exit("No values were found in the real documents, so the comparison can't work. Nothing is pushed.")
-    terms = [t.strip() for t in path.read_text("utf-8").splitlines() if t.strip()] if path.exists() else []
-    source = [("text", sys.stdin.buffer.read())] if "--text" in sys.argv else history() if "--history" in sys.argv else staged()
-    found = [p for name, data in source for p in problems(name, data, terms, real)]
+    terms = [t.strip() for t in path.read_text("utf-8-sig").splitlines() if t.strip()] if path.exists() else []
+    source = [("text", sys.stdin.buffer.read())] if "--text" in sys.argv else pushed(lines) if "--pushed" in sys.argv else history("HEAD") if "--history" in sys.argv else staged()
+    found = list(dict.fromkeys(p for name, data in source for p in problems(name, data, terms, real)))
     for p in found:
         print("BLOCKED", p, file=sys.stderr)
     return 1 if found else 0
