@@ -22,6 +22,7 @@ class Trade:
     expired: bool = False   # an option that ended without being used or sold
     sec_type: str = ""   # as printed by the platform, for example COMMON or ETF
     delisted: bool = False  # shares the platform removed without paying for them
+    role: str = ""       # "open", "close" or "both", when the platform prints it. A sale that opens is a short sale or a written option
 
 
 @dataclass(frozen=True)

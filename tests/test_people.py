@@ -17,7 +17,7 @@ def orders(*rows, isins=()):
     lines = []
     for currency, symbol, day, market, quantity, amount in rows:
         settled = day[:-1] + str(int(day[-1]) + 2)
-        side, end = ("BUY" if quantity > 0 else "SELL"), f"{abs(amount / quantity):.4f} {amount}.00 -1.00 0.00 LMT O"
+        side, end = ("BUY" if quantity > 0 else "SELL"), f"{abs(amount / quantity):.4f} {amount}.00 -1.00 0.00 LMT {'O' if quantity > 0 else 'C'}"
         lines += [currency, f"X000 {symbol} {day}, 10:00:00 {settled} - {side} {quantity} {end}", f"X000 {symbol} {day}, 10:00:00 {settled} {market} {side} {quantity} {end}"]
     return ("Trade Confirmation Report\nJanuary 1, 2026 - December 31, 2026\nTrades\nStocks\n" + "\n".join(lines) + "\nFinancial Instrument Information\nStocks\n"
             + "\n".join(f"{s} {s} COMPANY 12345 {i} {s} NYSE 1 COMMON" for s, i in isins) + "\n")

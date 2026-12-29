@@ -102,6 +102,12 @@ def test_ibkr_dividend_mismatch_is_a_question():
     assert "dividend total" in [q.topic for q in r.questions]
 
 
+def test_ibkr_codes_say_if_a_trade_opens_or_closes_a_position():
+    assert [t.role for t in ibkr.trades(TRADES, 2026, "t").trades] == ["close", "close", "open"]
+    for codes, role in (("C;O;P", "both"), ("AFx;C;P", "close"), ("IA;O", "open"), ("Ep;C", "close"), ("Ep", "close"), ("0.00", ""), ("CP", "")):
+        assert ibkr._role(f"X000 TST 2026-03-02 IBIS SELL -1 10.0000 10.00 -3.00 0.00 LMT {codes}") == role
+
+
 def test_wrong_year_is_refused():
     for read, text in ((ibkr.trades, TRADES), (ibkr.activity, ACTIVITY), (p2p.iuvo, IUVO)):
         with pytest.raises(UnreadableStatement):

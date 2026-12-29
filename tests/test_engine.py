@@ -260,3 +260,116 @@ def test_a_split_keeps_the_price_paid():
     r = Engine(load_rules(2026), RATES).run(Records(lots=[Lot("OLD", date(2024, 1, 5), D(105), D(500), "EUR", "s")], splits=[replace(split, before=D(105))],
                                                     holdings=[Holding("OLD", "US0000TEST19", "OLD CORP", D(10), "EUR", "a")]))
     assert (round(r.holdings[0]["quantity"], 8), r.holdings[0]["cost"]) == (10, D("476.19"))       # 500 x 10 / 10.5
+
+
+def opens(q, amount, day, role="open", **k):
+    return replace(sale(q, amount, "NYSE", day=day), role=role, **k)
+
+
+MARCH, MAY = date(2026, 3, 2), date(2026, 5, 4)
+
+
+def about(r, topic="short sale"):
+    return [q.text for q in r.questions if q.topic == topic]
+
+
+@pytest.mark.parametrize("lots", ["average", "fifo"])
+def test_a_short_sale_is_matched_with_the_purchase_that_closes_it(lots):
+    for paid, gains, losses in ((800, 200, 0), (1300, 0, 300)):
+        r = run(choices={"lots": lots}, trades=[opens(-10, 1000, MARCH), opens(10, -paid, MAY, "close")])
+        assert (r.totals["gains"], r.totals["losses"]) == (gains, losses) and not r.purchases_left and not about(r) and not about(r, "missing purchase")
+        assert [(m["day"], m["quantity"], m["amount"]) for m in r.sales[0].matches] == [(MAY, 10, paid)]
+    # The first sale is bought back first.
+    r = run(choices={"lots": lots}, trades=[opens(-10, 1000, MARCH), opens(-10, 500, date(2026, 4, 1)), opens(15, -900, MAY, "close")])
+    assert [s.cost for s in r.sales] == [600, 300] and about(r)[0].startswith("5 TST, sold short on 2026-04-01")
+
+
+def test_a_short_sale_in_dollars_uses_the_rate_of_each_day():
+    rates = Rates([dict(date=d, base="EUR", quote="USD", units="1", rate=x) for d, x in (("2026-03-02", "1.25"), ("2026-05-04", "1.40"))])
+    trades = [replace(opens(-10, 1000, MARCH), currency="USD"), replace(opens(10, -700, MAY, "close"), currency="USD", source="closing.pdf")]
+    r = Engine(load_rules(2026), rates).run(Records(trades=trades))
+    assert (r.sales[0].proceeds, r.sales[0].cost) == (800, 500) and r.sales[0].sources == ["closing.pdf", "test.pdf"]
+
+
+def test_a_short_sale_is_closed_only_on_the_same_platform():
+    r = run(trades=[opens(-10, 1000, MARCH), replace(opens(10, -800, MAY, "close"), platform="Other")])
+    assert r.totals["gains"] == 1000 and len(about(r)) == 2
+
+
+def test_a_purchase_that_closes_before_a_new_short_sale_on_the_same_day():
+    r = run(trades=[replace(opens(10, -800, MAY, "close"), seq=1), replace(opens(-10, 1000, MAY), seq=2)], holdings=[Holding("TST", "DE000TEST001", "Test", D(-10), "EUR", "s")])
+    assert r.totals["gains"] == 1000 and [x.split(" ")[2] for x in about(r)] == ["bought", "sold"] and not about(r, "same day")
+
+
+def test_a_day_with_trades_that_close_and_open():
+    """Such trades keep the order of the document."""
+    day = lambda *found: [replace(opens(q, a, MAY, role), seq=n) for n, (q, a, role) in enumerate(found)]
+    r = run(trades=day((10, -800, "close"), (5, -400, "open"), (-15, 1500, "both")))
+    assert r.totals["gains"] == 1100 and "bought on 2026-05-04 for 800 EUR" in about(r)[0] and about(r)[-1].startswith("10 TST, sold short")
+    r = run(trades=[opens(-10, 1000, MARCH), *day((15, -1200, "both"), (-5, 450, "close"))])
+    assert r.totals["gains"] == 250 and not r.purchases_left and not about(r) and not about(r, "missing purchase")
+
+
+def test_short_positions_on_two_platforms():
+    held = Holding("TST", "DE000TEST001", "Test", D(-10), "EUR", "s")
+    r = run(trades=[opens(-10, 1000, MARCH), replace(opens(-10, 1000, MARCH), platform="Other")], holdings=[held, held])
+    assert len(about(r)) == 2 and not [x for x in about(r) if "The statement shows" in x]
+
+
+def test_short_positions_that_the_trades_do_not_explain():
+    r = run(holdings=[Holding("TST", "DE000TEST001", "Test", D(-10), "EUR", "s")])
+    assert "shows 10 TST sold short on 31 December, but the trades on file leave 0 open" in about(r)[0]
+    r = run(trades=[opens(15, -1200, MARCH, "both"), sale(-5, 450, day=MAY)])
+    assert "The purchase of 15 TST" in about(r)[0]
+
+
+def test_a_short_sale_bought_back_around_new_year():
+    r = run(trades=[opens(-10, 1000, MARCH), replace(opens(10, -800, date(2026, 12, 30), "close"), settled=date(2027, 1, 4))])
+    assert "bought back on 2026-12-30" in about(r, "year end")[0]
+
+
+def test_a_short_sale_still_open_on_31_december():
+    r = run(trades=[opens(-10, 1000, MARCH), opens(4, -320, MAY, "close")], holdings=[Holding("TST", "DE000TEST001", "Test", D(-6), "EUR", "s")])
+    assert r.totals["gains"] == 680 and "no_cost" in r.sales[0].decisions and not r.holdings and not r.purchases_left
+    assert [q.topic for q in r.questions] == ["short sale", "market"] and about(r)[0].startswith("6 TST, sold short on 2026-03-02, was still open on 31 December")
+
+
+def test_the_purchase_that_closes_last_years_short_sale_is_not_a_holding():
+    r = run(trades=[opens(10, -800, MAY, "close")])
+    assert not r.purchases_left and not r.sales and about(r)[0].startswith("10 TST, bought on 2026-05-04 for 800 EUR")
+
+
+def test_written_options():
+    option = dict(symbol="OPT", isin="", kind="option")
+    r = run(trades=[opens(-1, 100, MARCH, **option), opens(1, -300, MAY, "close", **option)])
+    assert (r.totals["gains"], r.totals["losses"]) == (0, 200) and not r.purchases_left and not r.questions
+    r = run(trades=[opens(-1, 100, MARCH, **option), opens(1, 0, MAY, "close", expired=True, **option)])      # expired: the premium is the gain
+    assert r.totals["gains"] == 100 and not r.questions
+    assert "written on" in about(run(trades=[opens(-1, 100, MARCH, **option)]))[0]
+
+
+def test_a_short_sale_leaves_shares_owned_elsewhere_alone():
+    own = replace(sale(10, -100, day=date(2026, 1, 5)), platform="Other")
+    r = run(trades=[own, opens(-10, 1000, MARCH), opens(10, -800, MAY, "close")])
+    assert r.totals["gains"] == 200 and [(x["quantity"], x["cost"], x["deductible"]) for x in r.purchases_left] == [(10, 100, 100)]
+
+
+def test_a_sale_that_closes_and_opens():
+    r = run(lots=[lot(4, 40)], trades=[opens(-10, 1000, MARCH, "both"), opens(8, -640, MAY, "both")])
+    assert r.totals["gains"] == 1000 - 40 - 480 and [(x["quantity"], x["cost"], x["deductible"]) for x in r.purchases_left] == [(2, 160, 160)]
+    assert len(about(r)) == 1 and "cover 4, so the app takes the other 6 as sold short" in about(r)[0]
+
+
+def test_a_short_sale_closed_on_the_same_day_and_one_with_a_split():
+    r = run(trades=[replace(opens(-10, 1000, MARCH), seq=1), replace(opens(10, -800, MARCH, "close"), seq=2)])
+    assert r.totals["gains"] == 200 and [q.topic for q in r.questions] == ["market"]
+    r = run(trades=[opens(-10, 1000, MARCH, "open"), opens(10, -900, MARCH, "")])                     # an ordinary purchase on that day
+    assert about(r) and r.totals["gains"] == 1000 and [x["quantity"] for x in r.purchases_left] == [10]
+    split = Split(date(2026, 4, 1), ("DE000TEST001", "TST"), ("DE000TEST001", "TST"), D(2), D(1), D(0), D(0), "s")
+    r = run(trades=[opens(-10, 1000, MARCH), opens(20, -800, MAY, "close")], splits=[split])
+    assert r.totals["gains"] == 200 and [q.topic for q in r.questions] == ["market"] and not r.purchases_left
+
+
+def test_a_sale_without_a_code_still_asks_for_the_purchase():
+    r = run(trades=[opens(-10, 1000, MARCH, ""), opens(10, -800, MAY, "")])
+    assert r.totals["gains"] == 1000 and about(r, "missing purchase") and [x["quantity"] for x in r.purchases_left] == [10]

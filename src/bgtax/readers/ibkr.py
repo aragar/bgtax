@@ -53,6 +53,12 @@ def _instruments(text):
     return found
 
 
+def _role(line):
+    """The codes at the end of a trade: O opens a position, C closes one, and so does Ep, an option that expired."""
+    codes = line.split()[-1].split(";")
+    return {(True, False): "open", (False, True): "close", (True, True): "both"}.get(("O" in codes, "C" in codes or "Ep" in codes), "")
+
+
 def trades(text, year, source):
     """One record per execution, because the venue can differ within an order."""
     _trading_year(text, year, "Trade Confirmation Report")
@@ -87,7 +93,7 @@ def trades(text, year, source):
             r.trades.append(Trade("Interactive Brokers", m["sym"], KINDS[kind], day,
                                   date.fromisoformat(m["settle"] or m["day"]), "" if m["venue"] == "--" else m["venue"],
                                   qty, amount, currency, source, isins.get(m["sym"], ("",))[0], n, bool(re.search(r"\bEp\b", line)),
-                                  isins.get(m["sym"], ("",) * 3)[2]))
+                                  isins.get(m["sym"], ("",) * 3)[2], role=_role(line)))
     for cur, amounts in conversions.items():
         r.notes.append(Question("currency_conversion", f"{len(amounts)} conversions between euro and {cur}, {sum(amounts)} {cur} in total.", source))
     for key in orders.keys() | fills.keys():

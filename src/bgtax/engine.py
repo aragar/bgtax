@@ -154,8 +154,7 @@ class Engine:
 
     def _run(self, records):
         out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=records.notes)
-        stock = self._sales(records, out)
-        self._holdings(records, stock, out)
+        self._holdings(records, *self._sales(records, out), out)
         self._other(records, out)
         self._dividends(records, out)
         out.totals = self._totals(out, {"taxable", "doubtful"})
@@ -173,12 +172,13 @@ class Engine:
             known = lot.isin and lot.isin in names.values()      # the ticker can change while the ISIN stays, and the other way round
             book[lot.isin if known else key(lot.symbol)].append([lot.acquired, lot.quantity, lot.cost / lot.quantity, lot.currency, lot.source,
                                           None if lot.deductible is None else self.money(lot.deductible, lot.deductible_currency, lot.acquired) / lot.quantity])
-        both = {(t.symbol, t.traded) for t in records.trades if t.quantity > 0} & \
-               {(t.symbol, t.traded) for t in records.trades if t.quantity < 0}
+        both = {(t.symbol, t.traded) for t in records.trades if t.quantity > 0 and t.role != "close"} & \
+               {(t.symbol, t.traded) for t in records.trades if t.quantity < 0 and t.role != "open"}
         for symbol, day in sorted(both):
             out.questions.append(Question("same day", f"{symbol} was bought and sold on {day}. "
                                           "The app assumes the purchase came first. Check the order."))
         grouped, missing = {}, defaultdict(lambda: [ZERO, set()])
+        short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale, trade]
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
 
         def paid_for(lot, quantity):
@@ -225,6 +225,9 @@ class Engine:
                 for k in olds:
                     pool.pop(k, None), repaid.pop(k, None)
                 pool[new], repaid[new] = [quantity * ratio, cost], back
+                for platform in {p for p, k in short if k in olds}:
+                    sold = [x for k in olds for x in short.pop((platform, k), [])]
+                    short[platform, new] = sorted(([q * s.new_for / s.old_for, *rest] for q, *rest in sold), key=lambda x: (x[2].traded, x[2].seq))
 
         def spread(lots, kept):
             """Each purchase loses the same part of its shares, so what is left cost the average price as well."""
@@ -237,24 +240,57 @@ class Engine:
                 largest[1] += kept - sum((x[1] for x in lots), ZERO)
             lots[:] = [[x[0], plain(x[1]), *x[2:]] for x in lots if x[1]]
 
-        for t in sorted(records.trades, key=lambda t: (t.traded, t.quantity < 0, t.seq)):
+        def buy_back(t, day):
+            """A purchase that closes a short position is the purchase price of that sale. Returns what is left of it."""
+            left, sold = t.quantity, short[t.platform, key(t.symbol)]
+            while left and sold:
+                used, sale = min(left, sold[0][0]), sold[0][1]
+                amount = -t.amount * used / t.quantity
+                paid = self.money(amount, t.currency, day)
+                sale.cost += paid
+                sale.matches.append(dict(day=day, quantity=used, amount=amount, currency=t.currency, base=paid))
+                sale.sources = sorted({*sale.sources, t.source})
+                left -= used
+                sold[0][0] -= used
+                if not sold[0][0]:
+                    sold.pop(0)
+            return left
+
+        # On one day: ordinary purchases first, then sales and purchases that close a short position, in the order of the document.
+        order = lambda t: not (t.quantity > 0 and t.role in ("", "open"))
+        for t in sorted(records.trades, key=lambda t: (t.traded, order(t), t.seq)):
             split(t.traded)
             liquidate(t.traded)
             lots, stock, day = book[key(t.symbol)], pool[key(t.symbol)], day_of(t)
             if t.quantity > 0:
-                lots.append([day, t.quantity, -t.amount / t.quantity, t.currency, t.source, None])
-                stock[0] += t.quantity
-                stock[1] += self.money(-t.amount, t.currency, day)
+                bought = buy_back(t, day) if t.role in ("close", "both") else t.quantity
+                if t.role in ("close", "both") and t.settled.year != t.traded.year:
+                    out.questions.append(Question("year end", f"{t.symbol} was bought back on {t.traded} and settled on {t.settled}. Decide in which year the "
+                                                  "short position was closed. The law doesn't say.", t.source))
+                if bought and t.role == "close":
+                    out.questions.append(Question("short sale", f"{plain(bought)} {t.symbol}, bought on {t.traded} for {plain(-t.amount * bought / t.quantity)} {t.currency}, closed a position "
+                                                  "whose sale is not in these documents, for example from last year. The purchase is not in the draft. Check in which year the sale "
+                                                  "was declared, and add its gain or loss by hand if it is missing. If you declared the sale with a purchase price of zero, "
+                                                  "this purchase was never deducted.", t.source))
+                elif bought:
+                    if t.role == "both" and bought == t.quantity:
+                        out.questions.append(Question("short sale", f"The purchase of {plain(bought)} {t.symbol} on {t.traded} closed a short position and bought more. The sale that "
+                                                      "it closed is not in these documents, so the app counts all of them as shares you own. That is too many. Enter by hand how many you kept.", t.source))
+                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None])
+                    stock[0] += bought
+                    stock[1] += self.money(-t.amount * bought / t.quantity, t.currency, day)
                 continue
             left, cost, sources, matches = -t.quantity, ZERO, {t.source}, []
+            opened = left if t.role == "open" else ZERO     # sold without owning it, so the purchases on file stay as they are
+            left -= opened
             decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"]
             average = stock[1] / stock[0] if stock[0] else ZERO
             if self.choices["lots"] == "average":
-                sources |= {x[4] for x in lots}
-                if self.choices["shares_left"] == "spread" and lots:
+                sources |= {x[4] for x in lots} if left else set()
+                if self.choices["shares_left"] == "spread" and lots and left:
                     held = sum((x[1] for x in lots), ZERO)
-                    left = plain(max(left - held, ZERO))
-                    spread(lots, max(held + t.quantity, ZERO))
+                    left, kept = plain(max(left - held, ZERO)), max(held - left, ZERO)
+                    spread(lots, kept)
             while left and lots:
                 lot = lots[0]
                 used = min(left, lot[1])
@@ -267,7 +303,11 @@ class Engine:
                 left -= used
                 if not lot[1]:
                     lots.pop(0)
-            covered = -t.quantity - left
+            covered = -t.quantity - opened - left
+            if t.role == "both" and left:
+                opened, left = left, ZERO
+                out.questions.append(Question("short sale", f"One sale of {t.symbol} on {t.traded} closed what you owned and opened a short position. The purchases on file cover "
+                                              f"{plain(covered)}, so the app takes the other {plain(opened)} as sold short. Check that no purchase is missing.", t.source))
             if self.choices["lots"] == "average" and covered:
                 cost = average * covered
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
@@ -306,9 +346,16 @@ class Engine:
                 g.decisions = list(dict.fromkeys(g.decisions + decisions))
             else:
                 grouped[k] = sale
+            if opened:
+                short[t.platform, key(t.symbol)].append([opened, grouped[k], t])
         split(None)
         liquidate(None)
         out.sales = list(grouped.values())
+        for quantity, sale, t in (x for found in short.values() for x in found):
+            sale.decisions = list(dict.fromkeys([*sale.decisions, "no_cost"]))
+            what = "written" if t.kind == "option" else "sold short"
+            out.questions.append(Question("short sale", f"{plain(quantity)} {t.symbol}, {what} on {t.traded}, was still open on 31 December. The draft counts the sale this year with a "
+                                          "purchase price of zero, so the gain is probably too high. The law doesn't say if you can declare it in the year you close it.", t.source))
         symbols = {isin: symbol for symbol, isin in names.items()} | {h.isin: h.symbol for h in records.holdings if h.isin}
         for security, lots in book.items():
             # What is still to deduct can differ from the prices in the list, so next year needs both.
@@ -328,10 +375,20 @@ class Engine:
                    "segments, enter that one under market_segments.") if known else ""
             out.questions.append(Question("market", f"{shares}: sold on {venue[0] or 'an unknown venue'}. {venue[1]}. "
                                           f"Counted as taxable until the market segment is confirmed.{how}"))
-        return book
+        still_short = defaultdict(lambda: ZERO)
+        for (_, security), found in short.items():
+            still_short[security] += sum((x[0] for x in found), ZERO)
+        return book, still_short
 
-    def _holdings(self, records, book, out):
+    def _holdings(self, records, book, still_short, out):
         for h in records.holdings:
+            if h.quantity < 0:          # sold short, so not owned
+                left = still_short.get(h.isin) or still_short.get(h.symbol) or ZERO
+                shown = -sum(x.quantity for x in records.holdings if x.quantity < 0 and (x.isin, x.symbol) == (h.isin, h.symbol))     # on all platforms
+                if left != shown:
+                    out.questions.append(Question("short sale", f"The statement shows {plain(shown)} {h.symbol} sold short on 31 December, but the trades on file leave {plain(left)} "
+                                                  "open. Check if a trade is missing, or if you sold them in an earlier year.", h.source))
+                continue
             lots = book.get(h.isin) or book.get(h.symbol) or []
             if sum((x[1] for x in lots), ZERO) != h.quantity:
                 out.questions.append(Question("holding", f"The purchases on file for {h.symbol} do not add up to the "

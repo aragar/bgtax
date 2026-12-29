@@ -19,6 +19,7 @@ HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-stor
 GROUPS = {   # question topic: (title, what to do)
     "missing purchase": ("Missing purchases", "Until you add them, their cost counts as zero."),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
+    "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market."),
     "corporate action": ("Splits and spin-offs", "Enter the new purchases by hand."),
     "not_recognised": ("Files not recognised", "Nothing from them is in the draft."),
