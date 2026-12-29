@@ -94,7 +94,7 @@ def test_ibkr_activity():
     r = ibkr.activity(ACTIVITY, 2026, "a")
     assert (r.dividends[0].gross, r.dividends[0].tax, r.dividends[0].currency) == (10, 1, "USD")
     assert r.income[0].amount == 2 and r.holdings[0].quantity == 1200
-    assert [q.topic for q in r.questions] == ["other income"]
+    assert [q.topic for q in r.questions] == ["interest", "other income"]          # without the rows of the Interest table
 
 
 def test_ibkr_dividend_mismatch_is_a_question():
@@ -199,6 +199,62 @@ def test_dividends_come_from_the_cash_rows_when_they_add_up():
     assert [(d.gross, d.tax) for d in r.dividends] == [(10, 1)]
 
 
+def interest(net, *lines):
+    text = rows(*(("Interest", "USD", day, what, amount) for day, what, amount in lines)) if lines else ACTIVITY
+    r = ibkr.activity(text.replace("Received 2.00 2.00 0.00", f"Received {net} {net} 0.00"), 2026, "a")
+    return [i.amount for i in r.income], [q.topic for q in r.questions if q.topic.startswith("interest")], " ".join(q.text for q in r.questions if q.topic.startswith("interest"))
+
+
+def test_interest_paid_is_not_taken_off_the_interest_received():
+    credit, debit = ("2026-02-04", "USD Credit Interest for Jan-2026", "100.00"), ("2026-02-04", "USD Debit Interest for Jan-2026", "-40.00")
+    income, topics, text = interest("60.00", credit, debit)
+    assert income == [100] and topics == ["interest paid"] and "40.00 USD" in text
+    assert interest("-20.00", credit, debit[:2] + ("-120.00",))[:2] == ([100], ["interest paid"])           # more paid than received
+    assert interest("0.00", credit, debit[:2] + ("-100.00",))[:2] == ([100], ["interest paid"])
+    assert interest("-40.00", debit)[:2] == ([], ["interest paid"])
+    assert interest("100.00", credit)[:2] == ([100], [])
+    # A correction has the same description. A refund of interest paid isn't income.
+    assert interest("70.00", credit, ("2026-03-04", credit[1], "-30.00"))[:2] == ([70], ["interest correction"])
+    assert interest("65.00", credit, debit, ("2026-03-04", debit[1], "5.00"))[:2] == ([100], ["interest paid"])
+    income, topics, text = interest("0.00", credit, ("2026-03-04", credit[1], "-100.00"))
+    assert income == [] and topics == ["interest correction"] and "Jan-2026, 100.00 USD" in text and "add 100.00 USD" in text
+    income, topics, text = interest("30.00", credit, ("2026-03-04", credit[1], "-120.00"), ("2026-03-04", "USD Credit Interest for Feb-2026", "50.00"))
+    assert income == [50] and topics == ["interest paid", "interest correction"] and "20.00 USD of interest you paid" in text and "add 100.00 USD" in text
+    assert interest("104.00", credit, ("2026-03-04", "USD borrow fees for Feb-2026", "4.00"))[:2] == ([100], ["interest paid"])
+    income, topics, text = interest("5.00", debit[:2] + ("5.00",))
+    assert income == [] and topics == ["interest paid"] and "5.00 USD is a refund" in text and "-5" not in text
+    assert interest("97.00", credit, ("2026-03-04", "USD Borrow Fees for Feb-2026", "-7.00"), ("2026-03-04", "USD IBKR Managed Securities (SYEP) Interest for Feb-2026", "4.00"))[0] == [104]
+    assert interest("99.00", credit, ("2026-03-04", "USD Credit Interest for Feb-2026", "-1.00"))[0] == [100]     # a negative rate
+
+
+def test_interest_in_two_currencies():
+    text = rows(*(("Interest", cur, "2026-02-04", f"{cur} {side} Interest for Jan-2026", amount) for cur, side, amount in
+                  (("USD", "Credit", "100.00"), ("USD", "Debit", "-40.00"), ("PLN", "Credit", "7.00"))))
+    text = text.replace("Withholding Tax -1.00 -1.00 0.00\n", "").replace("Received 2.00 2.00 0.00", "Received 60.00 60.00 0.00").replace("Open Positions", "PLN\nBroker Interest Paid and Received 7.00 7.00 0.00\nOpen Positions", 1)
+    assert [(i.currency, i.amount) for i in ibkr.activity(text, 2026, "a").income] == [("USD", 100), ("PLN", 7)]
+    r = ibkr.activity(text.replace("Dividends 10.00 10.00", "Dividends 11.00 11.00") + "\n" + "\t".join(PAID[:4] + ("11.00",)), 2026, "a")
+    assert [i.amount for i in r.income] == [100, 7] and [d.gross for d in r.dividends] == [11]          # from the rows, not from the accruals
+
+
+def test_a_dividend_without_an_isin_is_asked_about():
+    text = ACTIVITY.replace("TST TEST COMPANY 12345 DE000TEST001 TST IBIS 1 COMMON\n", "")
+    asked = lambda *found: "isin" in [q.topic for q in ibkr.activity(text + ibkr.CASH + "\n".join("\t".join(x) for x in found), 2026, "a").questions]
+    other = ("Interest", "USD", "2026-02-04", "USD Credit Interest for Jan-2026", "2.00")
+    assert asked(other, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00")) and asked(("Dividends", "EUR", *PAID[2:])) and not asked(other)
+
+
+def test_interest_that_cannot_be_split_is_not_declared_without_a_warning():
+    credit = ("2026-02-04", "USD Credit Interest for Jan-2026", "100.00")
+    for net, lines, income in (("60.00", (), [60]), ("60.00", (credit,), [60]), ("-60.00", (), []), ("-60.00", (credit,), [])):
+        found, topics, text = interest(net, *lines)
+        assert found == income and topics == ["interest"] and f"{net} USD" in text and "too low" in text
+    assert interest("0.00")[:2] == ([], [])
+    r = ibkr.activity(ACTIVITY.replace("Received 2.00 2.00 0.00", "Received 0.00 0.00 0.00") + "2026-02-04 USD Credit Interest for Jan-2026 100.00\n", 2026, "a")
+    assert "interest" in [q.topic for q in r.questions]
+    r = ibkr.activity(ACTIVITY.replace("Received 2.00 2.00 0.00", "Received 0.00 0.00 0.00") + "2026-02-04 USD Borrow Fees for Jan-2026 -5.00\n", 2026, "a")
+    assert "interest" in [q.topic for q in r.questions]
+
+
 def test_a_payment_taken_back_and_paid_again_counts_once():
     again = [("Dividends", "USD", "2026-07-01", PAID[3], a) for a in ("-10.00", "10.00")]
     r = ibkr.activity(rows(PAID, *again, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00")), 2026, "a")
@@ -225,6 +281,14 @@ def test_delisted_shares():
 def test_a_name_printed_around_its_line():
     text = ACTIVITY.replace("TST TEST COMPANY 12345", "A VERY LONG COMPANY-\nTST 12345").replace("1 COMMON\n", "1 COMMON\nCL A\n")
     assert ibkr.activity(text, 2026, "a").holdings[0].name == "A VERY LONG COMPANY- CL A"
+
+
+def test_interest_rows_next_to_the_notes():
+    def words(top, *found):
+        return [dict(text=t, x0=x, x1=x + 5 * len(t), top=top) for x, t in found]
+    page = (words(42, (414, "Interest")) + words(57, (412, "Date"), (482, "Description"), (730, "Amount")) + words(68, (412, "USD"))
+            + words(79, (38, "Notes"), (412, "2026-02-04"), (482, "USD"), (500, "Debit"), (530, "Interest"), (730, "-40.00")) + words(95, (418, "Total"), (730, "-40.00")))
+    assert ibkr.cash_rows([page]) == ["Interest\tUSD\t2026-02-04\tUSD Debit Interest\t-40.00"]
 
 
 def test_cash_rows_of_two_tables_side_by_side():

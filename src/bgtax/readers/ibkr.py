@@ -117,11 +117,12 @@ NOT_INCOME = {"Starting Cash", "Ending Cash", "Ending Settled Cash", "Commission
 
 
 CASH = "\nCash rows\n"
-TITLES = ("Dividends", "Withholding Tax")
+INTEREST = "Broker Interest Paid and Received"
+TITLES = ("Dividends", "Withholding Tax", "Interest")
 
 
 def cash_rows(pages):
-    """The Dividends and Withholding Tax tables as plain rows. They can stand side by side, and a description can take
+    """The Dividends, Withholding Tax and Interest tables as plain rows. They can stand side by side, and a description can take
     several lines around its date, so the position of each word on the page is needed. A page is a list of words."""
     out, currency = [], {}
     for words in pages:
@@ -160,10 +161,28 @@ def cash_rows(pages):
     return out
 
 
+def _rows(text, cur):
+    rows = [x.split("\t") for x in text.split(CASH, 1)[1].splitlines()] if CASH in text else []
+    return [(t, date.fromisoformat(d), what, number(a)) for t, c, d, what, a in rows if c == cur]
+
+
+def _interest(text, cur, net):
+    """Interest received, interest paid, and the corrections taken off the interest received. The cash report prints only the difference, but interest paid can't be deducted.
+    None when the rows can't be read or don't add up to the cash report."""
+    rows = [x for x in _rows(text, cur) if x[0] == "Interest"]
+    if sum(x[3] for x in rows) != net or not rows and (net or re.search(rf"\d{{4}}-\d\d-\d\d {cur} .*(?:Interest|Borrow)", text)):
+        return None
+    same = {}                               # a correction has the same description as the interest it takes back
+    for _, _, what, amount in rows:
+        same.setdefault(what, []).append(amount)
+    credits = {what: a for what, a in same.items() if not re.search(r"\bDebit\b|\bBorrow", what, re.I)}
+    received = sum(max(sum(a), 0) for a in credits.values())
+    return received, received - net, {what: min(sum(x for x in a if x > 0), -sum(x for x in a if x < 0)) for what, a in credits.items() if max(a) > 0 > min(a)}
+
+
 def _paid(text, cur, names, source, lines):
     """The dividends that reached the account, and the rows that can't be read. Nothing when the rows don't add up to the cash report."""
-    rows = [x.split("\t") for x in text.split(CASH, 1)[1].splitlines()] if CASH in text else []
-    rows = [(t, date.fromisoformat(d), what, number(a)) for t, c, d, what, a in rows if c == cur]
+    rows = _rows(text, cur)
     lieu = [x for x in rows if x[0] == "Dividends" and re.search("in lieu", x[2], re.I)]
     gross = [x for x in rows if x[0] == "Dividends" and x not in lieu]
     taxes = [x for x in rows if x[0] == "Withholding Tax"]
@@ -315,7 +334,7 @@ def activity(text, year, source):
         for day, what, amount in unread:
             r.questions.append(Question("dividend row", f"This dividend row could not be read, so it is not in the draft: {day}, {what}, {amount} {cur}.", source))
         for d in read:
-            if not d.isin and CASH in text:
+            if not d.isin and re.search(rf"{CASH}(?:.*\n)*?(?:Dividends|Withholding Tax)\t", text):
                 r.questions.append(Question("isin", f"The ISIN of {d.symbol} is not in the statement. Add it by hand ([isins] in profile.toml), because "
                                             "the country of the dividend depends on it.", source))
         r.dividends += read
@@ -332,12 +351,27 @@ def activity(text, year, source):
         if extra:
             r.questions.append(Question("foreign tax", f"{extra} {cur} of tax was withheld on something other than a "
                                         "dividend of this year, such as interest. It is not credited.", source))
+        net = lines.get(INTEREST, 0)
+        received, paid, corrected = _interest(text, cur, net) or (max(net, 0), None, {})
+        if received:
+            r.income.append(Income("Interactive Brokers", "603", received, cur, source))
+        if paid is None:
+            r.questions.append(Question("interest", f"The cash report shows interest of {net} {cur}, after taking off any interest you paid for borrowed money. "
+                                        "The app could not read the single payments. Interest paid can't be deducted, so if you paid any, the interest "
+                                        f"in the draft ({received} {cur}) and the tax are too low. The Interest section of the statement shows what you received. Add the missing part under manual_income in profile.toml.", source))
+        elif paid > 0:
+            r.questions.append(Question("interest paid", f"The statement also shows {paid} {cur} of interest you paid, borrowing fees or corrections of interest from "
+                                        f"earlier years. The law doesn't allow interest paid to be deducted, so the draft declares {received} {cur}.", source))
+        elif paid < 0:
+            r.questions.append(Question("interest paid", f"{-paid} {cur} is a refund of interest or fees that you had paid. The app doesn't count it as income.", source))
+        if corrected:
+            r.questions.append(Question("interest correction", "Negative amounts with the same description were taken off the interest received: "
+                                        f"{'; '.join(f'{what}, {x} {cur}' for what, x in corrected.items())}. Check that they correct it. Only if you paid them for borrowed "
+                                        f"money, they can't be deducted: then add {sum(corrected.values())} {cur}, as a positive amount, under manual_income in profile.toml.", source))
         for label, amount in lines.items():
-            if label in NOT_INCOME or label in ("Dividends", "Withholding Tax") or not amount:
+            if label in NOT_INCOME or label in ("Dividends", "Withholding Tax", INTEREST) or not amount:
                 continue
-            if label == "Broker Interest Paid and Received" and amount > 0:
-                r.income.append(Income("Interactive Brokers", "603", amount, cur, source))
-            elif amount > 0:
+            if amount > 0:
                 r.questions.append(Question("other income", f"The cash report shows {label}: {amount} {cur}. "
                                             "A bonus or referral payment is usually income under code 606.", source))
     part = text.split("\nCorporate Actions", 1)
