@@ -240,12 +240,12 @@ def activity(text, year, source):
             m = re.match(r"^\d{4}-\d\d-\d\d (\d{4}-\d\d-\d\d), [\d:]+ (.+)$", line)
             if not m:
                 continue
-            gone = re.match(rf"^(\S+?) ?\(({ISIN})\) .*Delisted.*\) (-{NUM[2:]}) ({NUM}) {NUM} {NUM}", m.group(2), re.I)
-            if gone and not number(gone.group(4)):
-                symbol, isin, day = gone.group(1), gone.group(2), date.fromisoformat(m.group(1))
-                r.trades.append(Trade("Interactive Brokers", symbol, "stock", day, day, "", number(gone.group(3)), number("0"),
+            gone = re.match(rf"^(\S*?) ?\(({ISIN})\) .*?Delisted ?\((\S+?),.*\) (-{NUM[2:]}) ({NUM}) {NUM} {NUM}", m.group(2), re.I)
+            if gone and not number(gone.group(5)):
+                symbol, isin, day = gone.group(1) or gone.group(3), gone.group(2), date.fromisoformat(m.group(1))
+                r.trades.append(Trade("Interactive Brokers", symbol, "stock", day, day, "", number(gone.group(4)), number("0"),
                                       currency, source, isin, 10**6 + n, sec_type="COMMON", delisted=True))
-                r.questions.append(Question("delisted", f"{symbol}: {-number(gone.group(3))} shares were removed on {day} without a payment. "
+                r.questions.append(Question("delisted", f"{symbol}: {-number(gone.group(4))} shares were removed on {day} without a payment. "
                                             "Are you still in the company's share register on 31 December? If yes, add them to "
                                             "Appendix 8, part I.", source))
                 continue

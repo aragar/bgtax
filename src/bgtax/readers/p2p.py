@@ -37,6 +37,8 @@ def iuvo(text, year, source):
 def robocash(text, year, source):
     whole = re.findall(r"Income statement for period 01\.01\.(\d{4}) ?[-–] ?31\.12\.(\d{4})", text)
     year_check(year, re.findall(r"Tax report for the year ended 31\.12\.(\d{4})", text) + [a for a, b in whole if a == b], source)
+    if whole and re.search(r"^Gross income for period", text, re.M):
+        return _robocash_statement(text, source)
     r = Records()
     interest = one(rf"^Earned interest €{NUM}", text, "Earned interest")
     bonus = one(rf"^Earned income from bonuses €{NUM}", text, "bonuses")
@@ -45,6 +47,29 @@ def robocash(text, year, source):
     if one(rf"^Taxes withheld €{NUM}", text, "Taxes withheld"):
         r.questions.append(Question("foreign tax", "Robocash withheld tax. Appendix 9 may give a credit for it.", source))
     r.income += [Income("Robocash", "603", interest, "EUR", source), Income("Robocash", "606", bonus, "EUR", source)]
+    return r
+
+
+def _robocash_statement(text, source):
+    """The "Income statement for period" layout. It has no line for withheld tax."""
+    parts = re.search(r"^Gross income for period(.*?)^Deductions for period(.*?)^Net income €" + NUM, text, re.S | re.M)
+    if not parts:
+        raise UnreadableStatement(f"{source}: the income statement could not be read")
+    income, less, net = parts[1], parts[2], number(parts[3])
+    closed = one(rf"^The interest, received from currently closed loans €{NUM}", income, "interest")
+    bonus = one(rf"^Earned bonuses €{NUM}", income, "bonuses")
+    total, taken = one(rf"^Total €{NUM}", income, "Total"), one(rf"^Total €{NUM}", less, "Total deductions")
+    lost, fees = one(rf"^Principal write-offs €{NUM}", less, "write-offs"), one(rf"^Fees paid €{NUM}", less, "fees")
+    named = ("The interest, received", "Earned bonuses", "Total")
+    lenders = sum((number(v) for name, v in re.findall(rf"^(.+?) €{NUM}$", income, re.M) if not name.startswith(named)), Decimal(0))
+    # The lines per loan originator either explain the interest above them or add to it. The printed total tells which.
+    if total not in (closed + bonus, closed + bonus + lenders) or lost + fees != taken or total - taken != net:
+        raise UnreadableStatement(f"{source}: the parts do not add up to the printed totals")
+    r = Records()
+    r.income += [Income("Robocash", "603", total - bonus, "EUR", source), Income("Robocash", "606", bonus, "EUR", source)]
+    if taken:
+        r.questions.append(Question("write-offs", f"Robocash shows {lost} EUR of write-offs and {fees} EUR of fees. They are not deducted, "
+                                    "because the app has no rule that allows it.", source))
     return r
 
 
@@ -62,9 +87,9 @@ def bondora(text, year, source):
     return r
 
 
-MINTOS = {"interest": (r"received (?:the )?[^:\n]*\binterest\b[^:\n]*:", r"^(?:Please see|For Claims details)"),
+MINTOS = {"interest": (r"received (?:the )?[^:\n]*\binterest\b[^:\n]*:", r"^(?:Please see|For Claims details|For Interest earned from investments in Claims detailed)"),
           "capital gains": (r"received the (?:below|following) capital gains:", r"^(?:Please see|See detailed)"),
-          "other income": (r"received the (?:below|following) other income:", r"^Expenses$"),
+          "other income": (r"received the (?:below|following) other income:", r"^(?:Expenses|EExxppeennsseess)$"),
           "write-offs": (r"^(?:Amounts below have been written-off|.*were classified as bad debt).*:$", r"^The amounts in the table")}
 
 

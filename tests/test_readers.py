@@ -253,3 +253,39 @@ def test_flexible_cash_account_opened_during_the_year():
     assert [q.topic for q in p2p.revolut_flexible_cash(text, 2026, "f").questions] == ["account start"]
     with pytest.raises(UnreadableStatement):
         p2p.revolut_flexible_cash(text.replace("5 Apr 2026", "5 Apr 2025"), 2026, "f")
+
+
+def test_delisted_shares_without_a_ticker_in_front():
+    line = "Corporate Actions | Glossary\nStocks\nUSD\n2026-08-20 2026-08-19, 20:25:00 (US0000TEST01) Delisted (OLD, OLD CORP, US0000TEST01) -30 0.00 0.00 -30.00\n"
+    r = ibkr.activity(ACTIVITY.replace("Corporate Actions | Glossary\n", line), 2026, "a")
+    assert [(t.symbol, t.quantity, t.delisted) for t in r.trades] == [("OLD", -30, True)] and "corporate action" not in [q.topic for q in r.questions]
+
+
+def test_mintos_with_other_section_ends():
+    text = MINTOS.replace("For Claims details, see Annex No.2", "For Interest earned from investments in Claims detailed information see Annex").replace("\nExpenses\n", "\nEExxppeennsseess\n")
+    assert [i.amount for i in p2p.mintos(text, 2026, "m").income] == [110, 7]
+
+
+ROBOCASH = """Income statement for period 01.01.2026 - 31.12.2026
+Gross income for period
+The interest, received from currently closed loans €10.00
+Lender One €6.00
+Lender Two €4.00
+Earned bonuses €1.00
+Total €11.00
+Deductions for period
+Principal write-offs €2.00
+Fees paid €0.50
+Total €2.50
+Net income €8.50
+"""
+
+
+def test_robocash_income_statement():
+    r = p2p.robocash(ROBOCASH, 2026, "r")
+    assert [(i.code, i.amount) for i in r.income] == [("603", 10), ("606", 1)] and [q.topic for q in r.questions] == ["write-offs"]
+    added = ROBOCASH.replace("€11.00", "€21.00").replace("€8.50", "€18.50")
+    assert [i.amount for i in p2p.robocash(added, 2026, "r").income] == [20, 1]
+    for wrong in (("€11.00", "€12.00"), ("€8.50", "€8.00"), ("Lender One €6.00\n", "Total €3.00\n")):
+        with pytest.raises(UnreadableStatement):
+            p2p.robocash(ROBOCASH.replace(*wrong), 2026, "r")
