@@ -112,7 +112,9 @@ def figures(result, rules):
                                              [_why(rules, [d] if d else [])] for k, label, d in LABELS])]
     out += ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
             [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
-              f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales])]
+              f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales] +
+            [[f"{e(g['platform'])}, sold loans", "whole year", "", f"{g['gains']:.2f}", f"{g['losses']:.2f}", f"{g['gains'] - g['losses']:.2f}",
+              f"<b>taxable</b><br><small>gains and losses, not prices</small>{_why(rules, [g['decision']])}", e(g["source"])] for g in result.platform_gains if g["gains"] or g["losses"]])]
     out += ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],
             [[e(i["platform"]), i["code"], f"{i['original']} {i['currency']}", f"{i['amount']:.2f}", _why(rules, [i["decision"]]), e(i["source"])] for i in result.income])]
     if result.credits:

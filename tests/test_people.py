@@ -76,12 +76,14 @@ def test_a_new_investor_without_a_salary(draft):
 
 def test_a_lender_on_four_platforms(draft):
     t, made = draft({"lendermarket": LENDERMARKET, "peerberry": PEERBERRY, "crowdestor": CROWDESTOR, "iuvo": IUVO}, salary=(20000, 2000))
-    # Late fees count as interest and loan sales as other income without their losses. Both are the cautious reading.
+    # Late fees count as interest, and sold loans as sales.
     assert t["603"] == D("1424.50")                 # Lendermarket 100 + 10, PeerBerry 1200.50, Crowdestor 10, iuvo 103 + 1
-    assert t["606"] == 18                           # Lendermarket 1, Crowdestor 5 + 5, iuvo 2 + 5
-    assert t["base"] == D("21442.50")
-    assert t["tax"] == D("2144.25") and t["left_to_pay"] == D("144.25")
-    assert t["discount"] == D("7.21") and t["due"] == 137           # 137.04 in whole euro
+    assert t["606"] == 8                            # Lendermarket 1, Crowdestor 5, iuvo 2
+    assert (t["gains"], t["losses"]) == (10, D("1.50"))             # Crowdestor 3 + 2 and 1, iuvo 5 and 0.50
+    assert t["taxable_sales"] == D("7.65")          # 8.50 less 10% costs
+    assert t["base"] == D("21440.15")
+    assert t["tax"] == D("2144.02") and t["left_to_pay"] == D("144.02")
+    assert t["discount"] == D("7.20") and t["due"] == 136           # 136.82 in whole euro
     assert any("4.00 EUR of lost principal" in q["text"] for q in made["questions"])
 
 

@@ -38,15 +38,16 @@ def draft(tmp_path, monkeypatch):
 
 def test_every_line_of_the_return(draft):
     t = {k: D(str(v)) for k, v in draft[0]["totals"].items()}
-    assert t["gains"] == 12                     # 2 sold on gettex for 20, bought for 4 each. The one sold on Xetra is exempt
-    assert t["taxable_sales"] == D("10.80")     # 12 less 10% costs
+    assert t["gains"] == 17                     # 2 sold on gettex for 20, bought for 4 each. The one sold on Xetra is exempt. And 5 from loans sold on iuvo
+    assert t["losses"] == D("0.50")             # iuvo
+    assert t["taxable_sales"] == D("14.85")     # 16.50 less 10% costs
     assert t["603"] == D("227.60")              # iuvo 103 + 1 late fees, Robocash 10, Bondora 5 + 7, Flexible Cash 100, broker 2 USD = 1.60
-    assert t["606"] == 8                        # iuvo rewards 2 + loan sales 5 (losses not deducted), Robocash bonus 1
-    assert t["base"] == D("1246.40")            # salary 1000 + 10.80 + 227.60 + 8
-    assert t["tax"] == D("124.64")
-    assert t["left_to_pay"] == D("24.64")       # 100 already withheld
+    assert t["606"] == 3                        # iuvo rewards 2, Robocash bonus 1
+    assert t["base"] == D("1245.45")            # salary 1000 + 14.85 + 227.60 + 3
+    assert t["tax"] == D("124.55")
+    assert t["left_to_pay"] == D("24.55")       # 100 already withheld
     assert t["discount"] == D("1.23")           # 5%
-    assert t["due"] == 23                       # 23.41 in whole euro
+    assert t["due"] == 23                       # 23.32 in whole euro
     assert t["dividend_tax_due"] == 0
 
 

@@ -518,6 +518,8 @@ class Engine:
                                    amount=self.money(i.amount, i.currency, i.on or end),
                                    decision=decision, source=i.source))
         for g in records.gains:
+            if g.currency not in ("EUR", "BGN") and (g.gains or g.losses and self.choices["p2p_gains"] == "508"):
+                out.questions.append(Question("rate", f"{g.platform}: gains and losses from sold loans in {g.currency} have no date, so the rate of 31 December is used. With the rate of each day the tax can differ.", g.source))
             if self.choices["p2p_gains"] == "606":
                 if g.gains:
                     out.income.append(dict(platform=f"{g.platform}, sales of loans", code="606", original=g.gains, currency=g.currency,
@@ -526,6 +528,11 @@ class Engine:
             out.platform_gains.append(dict(platform=g.platform, currency=g.currency, net=g.gains - g.losses, gains=self.money(g.gains, g.currency, end),
                                            losses=self.money(g.losses, g.currency, end),
                                            decision="p2p_gains", source=g.source))
+            if g.gains or g.losses:
+                out.questions.append(Question("loan prices", f"{g.platform} shows only the gains ({g.gains} {g.currency}) and losses ({g.losses} {g.currency}) from sold loans, not their prices. The draft puts the gains in the place "
+                                              "of the sale price and the losses in the place of the purchase price, so the difference stays the same. The form asks for the real totals. Take them from the platform's "
+                                              "list of transactions, and write them in Appendix 5, table 2, code 508, in place of these. Check there that the loans were sold. "
+                                              "A loan that you bought below its value and that was then repaid wasn't sold, so its gain may belong under code 606.", g.source))
 
     def _interest_credit(self, records, out):
         """Foreign tax on interest, set against the Bulgarian tax on interest from the same country."""

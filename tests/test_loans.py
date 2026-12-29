@@ -151,7 +151,8 @@ def test_a_word_file_without_text_or_nested_without_end_is_refused(tmp_path):
 
 def test_a_capital_loss_on_crowdestor_is_a_question():
     r = loans.crowdestor(CROWDESTOR.replace("Capital loss\n0.00", "Capital loss\n2.00").replace("19.00", "17.00"), 2026, "c")
-    assert r.gains[0].losses == 3 and "2.00 EUR of capital loss" in r.questions[0].text
+    assert r.gains[0].losses == 1                   # it can be lost principal, so it is part of the printed total but isn't deducted
+    assert "2.00 EUR of capital loss. The app doesn't deduct it" in r.questions[0].text
 
 
 @pytest.mark.parametrize("start", [b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"%PDF-1.7 broken", b"just text"])

@@ -62,7 +62,7 @@ basis = "open"
 
 [decisions.p2p_gains]
 article = "чл. 33, ал. 3 или чл. 35, т. 6"
-explain = "The law does not say whether selling a loan on a lending platform is a sale of a financial asset (508) or other income (606)."
+explain = "The law does not name loans sold on a lending platform. NAP's public summary of a ruling puts them with the sales of financial assets, in Appendix 5, table 2. The summary doesn't name the code. In that table, 508 is the code for other financial assets. Code 606 is only for income that the law doesn't name, and losses don't count there."
 quote = "и други финансови активи"
 basis = "open"
 
@@ -174,8 +174,8 @@ explain = "5% off the tax left to pay if you file online and pay by 31 March, up
 quote = "ползват отстъпка 5 на сто"
 basis = "law"
 
-# Points that the law leaves open. "cautious" is the reading NAP is least likely to dispute,
-# "alternative" is the other common reading. A profile can override each one.
+# Points that the law leaves open. "cautious" is the reading that is least likely to make NAP ask for more tax,
+# "alternative" is the other common reading. "start" is another default that the maintainer picked. A profile can override each one.
 [choices.rate_date]
 title = "Exchange rate date for sales and purchases"
 cautious = "trade"
@@ -234,7 +234,12 @@ options = { "dividend" = "a dividend, all of it taxed", "liquidation" = "a liqui
 title = "Gains from selling loans on a lending platform"
 cautious = "606"
 alternative = "508"
+start = "508"
 options = { "606" = "other income (606), losses not deducted", "508" = "sale of a financial asset (508)" }
+
+[[choices.p2p_gains.sources]]
+says = "NAP's public summary of a ruling puts trading in P2P loans in Appendix 5, table 2. It doesn't name the code, and the full text is for subscribers"
+url = "https://kik-info.com/stanovishta-na-nap/db4dea43983b8c2ae20d586bf3b41a2f"
 
 [[choices.p2p_gains.sources]]
 says = "FinOro lists both readings and says that the law does not settle it"

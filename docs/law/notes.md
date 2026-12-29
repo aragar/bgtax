@@ -26,7 +26,7 @@ Each note ends with what it means for the app. "Open" means the law does not set
 
 **Loans sold on a lending platform.** The [public summary of a NAP ruling](https://kik-info.com/stanovishta-na-nap/db4dea43983b8c2ae20d586bf3b41a2f) on trading through foreign platforms covers „р2р заеми“ under чл. 33, ал. 3 and 4 and sends the income to Appendix 5, table 2. The full text is for subscribers, and the summary doesn't name the code. In that table, 508 is the code for „други финансови активи“. Code 606 is only for income „които не са изрично посочени в ЗДДФЛ“.
 
-*App:* this supports 508 for the gains (choice `p2p_gains`, where 606 is the other option). The law doesn't say it outright, so the point stays open.
+*App:* it starts with 508 for the gains, and 606 is the alternative (choice `p2p_gains`). The law doesn't say it outright, so the point stays open. The platforms print only gains and losses, so the draft says that the total prices, which the form wants, are missing.
 
 **Company split (spin-off).** The new shares are not income: „за физическите лица не възниква доход“ (NAP № 23-22-1612/24.09.2019). How the purchase price is divided is open.
 

@@ -240,7 +240,8 @@ def p2p(result):
                 if rate:
                     s.formula(row, ord(col) - 64, f"={col}{row - 1}{rate}", f'#,##0.00 "{base}"', head=True)
                 else:                    # another currency: the amounts were converted by their dates
-                    s.put(row, ord(col) - 64, sum((i["amount"] for i in result.income if i["currency"] == currency and i["code"] == code), Decimal(0)), MONEY, head=True)
+                    s.put(row, ord(col) - 64, sum((i["amount"] for i in result.income if i["currency"] == currency and i["code"] == code), Decimal(0))
+                          + sum((g["gains"] - g["losses"] for g in result.platform_gains if g["currency"] == currency and code == "508"), Decimal(0)), MONEY, head=True)
         totals.append(row)
         row += 2
     if len(totals) > 1:

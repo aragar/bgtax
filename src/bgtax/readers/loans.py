@@ -99,9 +99,9 @@ def crowdestor(text, year, source):
     interest, back = get("Interest received"), get("Cashback/referrals?")
     profit, gain, capital = get("Profit(?: from secondary market)?"), get("Capital gains?"), abs(get("Capital loss"))
     _none_negative((interest, back, profit, gain), source)
-    gains, losses = profit + gain, abs(get("Loss(?: from secondary market)?")) + capital
+    gains, losses = profit + gain, abs(get("Loss(?: from secondary market)?"))
     total = re.match(rf"\s+{NUM} ?€?$", parts[1], re.M)
-    if not total or interest + back + gains - losses != number(total[1]):
+    if not total or interest + back + gains - losses - capital != number(total[1]):
         raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
     lost = get("Business capital loss") if "Business capital loss" in parts[0] else get("Capital loss", parts[1])
     r = Records()
@@ -109,8 +109,8 @@ def crowdestor(text, year, source):
     if gains or losses:
         r.gains.append(Gain("Crowdestor", gains, losses, "EUR", source))
     if capital:
-        r.questions.append(Question("write-offs", f"Crowdestor shows {capital} EUR of capital loss. It counts only if you choose to report sold loans "
-                                    "as sales. Check that it isn't lost principal, which can't be deducted.", source))
+        r.questions.append(Question("write-offs", f"Crowdestor shows {capital} EUR of capital loss. The app doesn't deduct it, because the statement doesn't say whether it comes "
+                                    "from sold loans or is lost principal, which can't be deducted. If it comes from sold loans and you declare those under code 508, add it to the losses there.", source))
     if lost:
         r.questions.append(Question("write-offs", f"Crowdestor shows {abs(lost)} EUR of lost principal. It is not deducted, because the app has no rule that allows it.", source))
     return r

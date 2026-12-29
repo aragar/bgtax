@@ -223,9 +223,58 @@ def test_expired_option_and_other_open_points():
     records = dict(trades=[t], lots=[Lot("OPT", DAY, D(1), D(200), "EUR", "o")], gains=[Gain("P2P", D(100), D(40), "EUR", "p")],
                    income=[Income("P2P", "accrued", D(30), "EUR", "p"), Income("F", "fund", D(1000), "EUR", "f", isin="IE000TEST001")])
     r = Engine(load_rules(2026), RATES).run(Records(**records))
-    assert r.totals["losses"] == 0 and r.totals["606"] == 100 and r.totals["603"] == 1030
+    assert (r.totals["gains"], r.totals["losses"], r.totals["606"], r.totals["603"]) == (100, 40, 0, 1030)       # 508 is the start for sold loans
+    r = Engine(load_rules(2026), RATES, policy="cautious").run(Records(**records))
+    assert (r.totals["gains"], r.totals["losses"], r.totals["606"]) == (0, 0, 100)
     r = Engine(load_rules(2026), RATES, policy="alternative", choices={"fund_income": "8141"}).run(Records(**records))
     assert (r.totals["losses"], r.totals["606"], r.totals["603"], r.totals["dividend_tax_due"]) == (240, 0, 0, 50)
+
+
+@pytest.mark.parametrize("year, sales, tax", [(2023, 60, 6), (2024, 54, D("5.40")), (2025, 54, D("5.40")), (2026, 54, D("5.40"))])
+def test_sold_loans_are_sales_of_a_financial_asset(year, sales, tax):
+    """Gains of 100 less losses of 40, and since 2024 less 10% costs. Under 606 all 100 are taxed. The platform prints no prices, so the app asks for them."""
+    rules = load_rules(year)
+    gains = [Gain("P2P", D(100), D(40), rules["currency"], "p.pdf")]
+    r = Engine(rules, RATES).run(Records(gains=gains))
+    assert (r.totals["sale_price"], r.totals["cost"], r.totals["taxable_sales"], r.totals["606"], r.totals["tax"]) == (100, 40, sales, 0, tax)
+    assert [(p["other"], p["tax_change"]) for p in r.open_points if p["name"] == "p2p_gains"] == [("606", 10 - tax)]
+    asked, = [q for q in r.questions if q.topic == "loan prices"]
+    assert "The form asks for the real totals" in asked.text and "Check there that the loans were sold" in asked.text and f"gains (100 {rules['currency']}) and losses (40 {rules['currency']})" in asked.text
+    r = Engine(rules, RATES, choices={"p2p_gains": "606"}).run(Records(gains=gains))
+    assert (r.totals["taxable_sales"], r.totals["606"], r.totals["tax"]) == (0, 100, 10) and not [q for q in r.questions if q.topic == "loan prices"]
+    none = Engine(rules, RATES).run(Records(gains=[Gain("P2P", D(0), D(0), "EUR", "p.pdf")]))
+    assert not none.questions and "sold loans" not in as_html(none, rules).split("<h2>Totals</h2>")[1]
+
+
+def test_the_draft_lists_sold_loans_under_sales():
+    """A loss on its own is listed too, with the reason for the code."""
+    rules = load_rules(2026)
+    gains = [Gain("P2P", D(100), D(40), "EUR", "p.pdf"), Gain("Other", D(0), D(7), "EUR", "o.pdf")]
+    r = Engine(rules, RATES).run(Records(gains=gains))
+    sales = as_html(r, rules).split("<h2>Sales</h2>")[1].split("<h2>")[0]
+    assert "P2P, sold loans</td><td>whole year</td><td></td><td class=n>100.00</td><td class=n>40.00</td><td class=n>60.00</td>" in sales
+    assert "Other, sold loans" in sales and "<td class=n>-7.00</td>" in sales and "o.pdf" in sales
+    assert "In that table, 508 is the code for other financial assets" in sales and "gains and losses, not prices" in sales
+    assert len([q for q in r.questions if q.topic == "loan prices"]) == 2
+    other = as_html(Engine(rules, RATES, choices={"p2p_gains": "606"}).run(Records(gains=gains)), rules)
+    assert "sold loans</td>" not in other and "P2P, sales of loans" in other
+
+
+def test_losses_from_sold_loans_count_against_other_sales():
+    """150 for shares that cost 50, less 40 lost on loans: 60, less 10%. A loss that is left over doesn't lower the interest."""
+    r = run(trades=[sale(-1, 150)], lots=[lot(1, 50)], gains=[Gain("P2P", D(0), D(40), "EUR", "p")], choices={"p2p_gains": "508"})
+    assert r.totals["taxable_sales"] == 54
+    r = run(income=[Income("P2P", "603", D(50), "EUR", "p")], gains=[Gain("P2P", D(5), D(40), "EUR", "p")], choices={"p2p_gains": "508"})
+    assert r.totals["taxable_sales"] == 0 and r.totals["base"] == 50
+
+
+@pytest.mark.parametrize("code", ["508", "606"])
+def test_gains_in_another_currency_have_no_day(code):
+    rates = Rates([dict(date="2026-12-31", base="EUR", quote="USD", units="1", rate="1.25")])
+    r = Engine(load_rules(2026), rates, choices={"p2p_gains": code}).run(Records(gains=[Gain("P2P", D(125), D(0), "USD", "p")]))
+    assert r.totals["base"] == (90 if code == "508" else 100) and any(q.topic == "rate" and "31 December" in q.text for q in r.questions)
+    r = Engine(load_rules(2026), rates, choices={"p2p_gains": code}).run(Records(gains=[Gain("P2P", D(0), D(125), "USD", "p")]))
+    assert any(q.topic == "rate" for q in r.questions) == (code == "508")       # losses aren't converted under 606
 
 
 def test_unknown_choice_is_refused():
@@ -418,13 +467,19 @@ def test_foreign_tax_on_interest(income, treaty, full):
 
 
 @pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
+def test_only_the_owner_picks_another_default(year):
+    points = load_rules(year)["choices"]
+    assert {n: (p["cautious"], p["start"]) for n, p in points.items() if "start" in p} == {"interest_credit": ("treaty", "full"), "p2p_gains": ("606", "508")}
+    assert [n for n, p in points.items() if "warnings" in p] == ["interest_credit"]
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
 def test_the_full_credit_is_the_default_every_year_and_comes_with_a_warning(year):
     rules = load_rules(year)
     assert Engine(rules, RATES).choices["interest_credit"] == "full"
     assert Engine(rules, RATES, policy="cautious").choices["interest_credit"] == "treaty"
     for name, point in rules["choices"].items():
         assert point.get("start", point["cautious"]) in point["options"]
-        assert ("start" in point) == ("warnings" in point) and (name == "interest_credit") == ("start" in point)
     # 200 withheld in Ireland on 1000: the treaty allows 5%, so 50. The Bulgarian tax is 100, and all of it is covered.
     r = Engine(rules, RATES).run(Records(income=[abroad(1000, 200, cur=rules["currency"])]))
     assert r.totals["foreign_credit"] == 100 and r.totals["left_to_pay"] == 0

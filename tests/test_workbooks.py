@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from bgtax.engine import Engine, country_of, load_rules
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade
 from bgtax.rates import Rates
-from bgtax.workbooks import write_year
+from bgtax.workbooks import p2p, write_year
 
 DAY = date(2026, 3, 2)
 RATES = Rates([dict(date="2026-03-02", base="EUR", quote="USD", units="1", rate="1.25")])
@@ -44,3 +44,10 @@ def test_year_folder(tmp_path):
     (folder / "P2P_iuvo_EUR_603_508_606.pdf").write_bytes(b"kept")
     write_year(*args, replace=True)
     assert (folder / "P2P_iuvo_EUR_603_508_606.pdf").read_bytes() == b"kept"
+
+
+def test_sold_loans_in_another_currency_reach_the_total():
+    """Gains of 125 USD less losses of 25 USD, at 1.25: 80 euro under code 508."""
+    rates = Rates([dict(date="2026-12-31", base="EUR", quote="USD", units="1", rate="1.25")])
+    ws = p2p(Engine(load_rules(2026), rates).run(Records(gains=[Gain("P2P", D(125), D(25), "USD", "p")]))).active
+    assert [ws["C3"].value, ws["C5"].value] == [100, 80]
