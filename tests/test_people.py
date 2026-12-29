@@ -8,15 +8,17 @@ from bgtax import cli
 from test_loans import CROWDESTOR, LENDERMARKET, PEERBERRY
 from test_readers import IUVO
 
-RATES = "date,base,quote,units,rate\n2026-03-02,EUR,USD,1,1.28\n2026-05-04,EUR,USD,1,1.20\n2026-06-01,EUR,USD,1,1.25\n2026-12-31,EUR,USD,1,1.60\n"
+# Each trade settles on a day with a rate of 2, so that the rate of the wrong day changes every figure.
+RATES = "date,base,quote,units,rate\n2026-03-04,EUR,USD,1,2\n2026-05-06,EUR,USD,1,2\n2026-06-03,EUR,USD,1,2\n2026-03-02,EUR,USD,1,1.28\n2026-05-04,EUR,USD,1,1.20\n2026-06-01,EUR,USD,1,1.25\n2026-12-31,EUR,USD,1,1.60\n"
 
 
 def orders(*rows, isins=()):
     """rows: currency, symbol, day, market, quantity, amount. A sale has a negative quantity and a positive amount."""
     lines = []
     for currency, symbol, day, market, quantity, amount in rows:
+        settled = day[:-1] + str(int(day[-1]) + 2)
         side, end = ("BUY" if quantity > 0 else "SELL"), f"{abs(amount / quantity):.4f} {amount}.00 -1.00 0.00 LMT O"
-        lines += [currency, f"X000 {symbol} {day}, 10:00:00 {day} - {side} {quantity} {end}", f"X000 {symbol} {day}, 10:00:00 {day} {market} {side} {quantity} {end}"]
+        lines += [currency, f"X000 {symbol} {day}, 10:00:00 {settled} - {side} {quantity} {end}", f"X000 {symbol} {day}, 10:00:00 {settled} {market} {side} {quantity} {end}"]
     return ("Trade Confirmation Report\nJanuary 1, 2026 - December 31, 2026\nTrades\nStocks\n" + "\n".join(lines) + "\nFinancial Instrument Information\nStocks\n"
             + "\n".join(f"{s} {s} COMPANY 12345 {i} {s} NYSE 1 COMMON" for s, i in isins) + "\n")
 
@@ -66,7 +68,7 @@ def test_a_new_investor_without_a_salary(draft):
     assert sorted(D(str(d["due"])) for d in made["dividends"]) == [0, 2] and t["dividend_tax_due"] == 2
     assert {d["payer"]: (d["gross"], d["foreign_tax"], d["credit"]) for d in made["dividends"]} == {
         "ABC COMPANY": ("80.00", "8.00", "4.00"), "DEF COMPANY": ("40.00", "0.00", "0.00")}
-    # The holdings list each purchase with what it cost. The 800 sold come off the oldest one.
+    # What the app does today: the 800 sold come off the oldest purchase. Issue 37 checks that against the law.
     assert [(h["quantity"], h["acquired"], h["cost_base"]) for h in made["holdings"]] == [
         ("200", "2026-03-02", "2000.00"), ("3000", "2026-05-04", "37500.00")]
     assert not [q for q in made["questions"] if q["topic"] in ("missing purchase", "holding", "market")]
@@ -93,7 +95,8 @@ def test_someone_who_sold_at_a_loss(draft):
     assert t["gains"] == 1000                       # 1375 / 1.25 = 1100, less 100
     assert t["losses"] == 3000                      # 2560 / 1.28 = 2000, less 5000. The loss of 90 on the regulated market stays out
     assert t["taxable_sales"] == 0                  # a yearly loss is not taxed, and it doesn't lower other income
-    assert t["603"] == D("62.50")                   # 100 / 1.60, the rate of the last day
+    assert t["603"] == D("62.50")                   # 100 / 1.60. The report gives no day of receipt, so the app takes 31 December and asks
+    assert [q for q in made["questions"] if q["topic"] == "rate"]
     assert t["base"] == D("10062.50")
     assert t["tax"] == D("1006.25") and t["left_to_pay"] == D("6.25")
     assert t["discount"] == D("0.31") and t["due"] == 5             # 5.94 in whole euro
@@ -105,3 +108,10 @@ def test_a_year_in_leva(draft):
     assert t["603"] == D("1955.83")                 # 1000 euro at the fixed rate
     assert t["tax"] == D("195.58") and t["discount"] == D("9.78")
     assert t["due"] == 185                          # 185.80 in whole leva
+
+
+def test_the_discount_has_a_limit(draft):
+    bondora = "Report 01/01/2026 - 12/31/2026\nGo & Grow 0€ 0€ 0€ 60,000.00€ 0€ 60,000.00€\nBonus income received on Bondora account* 0€\n"
+    t, _ = draft({"bondora": bondora})
+    assert t["tax"] == 6000 and t["discount"] == D("255.65")        # 5% would be 300, but the law stops at 500 leva
+    assert t["due"] == 5744                         # 5744.35 in whole euro
