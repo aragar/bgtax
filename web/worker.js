@@ -14,9 +14,23 @@ self.onmessage = async ({data: {id, fn, args}}) => {
   }
 };
 let py;
-async function start(pyodide, packages, year) {
+// Some hosts let a page load scripts from elsewhere but not data. There the runtime's data comes with the page, as text.
+async function carried(pyodide, address) {
+  const r = await fetch(address);
+  if (!r.ok) throw new Error("The app could not be loaded");
+  const files = await r.json(), plain = self.fetch;
+  self.fetch = (what, ...rest) => {
+    const url = String(what.url ?? what), text = url.startsWith(pyodide) ? files[url.slice(pyodide.length)] : undefined;
+    if (text === undefined) return plain(what, ...rest);
+    const raw = atob(text), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return Promise.resolve(new Response(bytes, {headers: {"Content-Type": url.endsWith(".wasm") ? "application/wasm" : "application/octet-stream"}}));
+  };
+}
+async function start(pyodide, packages, runtime, year) {
   const say = (part) => postMessage({progress: part});
   say(.05);
+  if (runtime) await carried(pyodide, runtime);
   const [{loadPyodide}, files] = await Promise.all([import(pyodide + "pyodide.mjs"), fetch(packages).then(r => { if (!r.ok) throw new Error("The app could not be loaded"); return r.json(); })]);
   say(.2);
   py = await loadPyodide({indexURL: pyodide});

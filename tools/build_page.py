@@ -1,9 +1,11 @@
 """Builds the web page: python tools/build_page.py <out> [--pyodide URL]
 
-The result is a folder of plain files that any web host can serve. With --pyodide the page loads the Python runtime
-from that address. Without it, the runtime is copied in, and the browser then blocks every connection to other hosts.
+The result is a folder of plain files that any web host can serve. The Python runtime is copied in, and the browser then
+blocks every connection to other hosts. With --pyodide only the runtime's data is copied in, as text, and its scripts load
+from that address. That is for hosts that don't serve such files.
 """
 import argparse
+import base64
 import json
 import shutil
 import subprocess
@@ -50,20 +52,23 @@ def build(out, pyodide=None):
     out.mkdir(parents=True)
     files, notices = packages()
     (out / "packages.json").write_text(json.dumps(files, ensure_ascii=False, separators=(",", ":")).replace('","', '",\n"'), "utf-8")
-    if not pyodide:
-        with tempfile.TemporaryDirectory() as folder:
-            subprocess.run(["npm", "pack", "--silent", f"pyodide@{PYODIDE}"], cwd=folder, check=True, capture_output=True)
-            (out / "pyodide").mkdir()
-            with tarfile.open(next(Path(folder).glob("*.tgz"))) as t:
-                for name in RUNTIME:
-                    (out / "pyodide" / name).write_bytes(t.extractfile(f"package/{name}").read())
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(["npm", "pack", "--silent", f"pyodide@{PYODIDE}"], cwd=folder, check=True, capture_output=True)
+        with tarfile.open(next(Path(folder).glob("*.tgz"))) as t:
+            runtime = {name: t.extractfile(f"package/{name}").read() for name in RUNTIME}
+    if pyodide:
+        (out / "runtime.json").write_text(json.dumps({n: base64.b64encode(b).decode() for n, b in runtime.items() if not n.endswith(".mjs")}))
+    else:
+        (out / "pyodide").mkdir()
+        for name, data in runtime.items():
+            (out / "pyodide" / name).write_bytes(data)
     notices.append(f"Pyodide {PYODIDE} (https://pyodide.org), Mozilla Public License 2.0: https://github.com/pyodide/pyodide\n"
                    "It includes CPython, Python Software Foundation License: https://docs.python.org/3/license.html")
     (out / "notices.txt").write_text("\n\n----\n\n".join(notices), "utf-8")
     years = sorted((int(p.stem) for p in (ROOT / "src/bgtax/rules").glob("*.toml")), reverse=True)
     inside = lambda value: json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
     js = web_files["app.js"]
-    for mark, value in (("/*years*/[2026]", years), ("/*uses*/{}", web.about(years[0])["uses"]), ('/*pyodide*/"pyodide/"', pyodide or "pyodide/"), ('/*worker*/""', web_files["worker.js"])):
+    for mark, value in (("/*years*/[2026]", years), ("/*uses*/{}", web.about(years[0])["uses"]), ('/*pyodide*/"pyodide/"', pyodide or "pyodide/"), ('/*runtime*/""', "runtime.json" if pyodide else ""), ('/*worker*/""', web_files["worker.js"])):
         assert js.count(mark) == 1, mark
         js = js.replace(mark, inside(value))
     page = web_files["index.html"]

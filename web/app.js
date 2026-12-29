@@ -1,7 +1,7 @@
 {
 const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const YEARS = /*years*/[2026], USES = /*uses*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, WORKER = /*worker*/"";
+const YEARS = /*years*/[2026], USES = /*uses*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {used: "What you used", files: "Your files", extra: "Anything else", result: "Your tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], income: [], isins: [], review: {}};
 let view = "used", stale = true, busy = false, changed = false;
@@ -13,7 +13,7 @@ const start = () => ready ??= (async () => {
   worker = new Worker(URL.createObjectURL(new Blob([WORKER], {type: "text/javascript"})), {type: "module"});
   worker.onmessage = ({data}) => { if (data.progress) { if (starting) progress("Starting the app. The first time takes a little longer.", data.progress); return; } waiting[data.id]?.(data.value); delete waiting[data.id]; };
   worker.onerror = (err) => { for (const done of Object.values(waiting)) done({error: "The app could not start in this browser. " + (err.message || "")}); waiting = {}; };
-  const r = await ask("start", [PYODIDE, PACKAGES, S.year]);
+  const r = await ask("start", [PYODIDE, PACKAGES, RUNTIME && new URL(RUNTIME, document.baseURI).href, S.year]);
   if (r.error) { ready = null; worker.terminate(); }
   return r;
 })();
