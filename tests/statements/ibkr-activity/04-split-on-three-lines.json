@@ -1,0 +1,30 @@
+{
+ "layout": "the same split with the description around the line of its dates, cut by a new page",
+ "year": 2026,
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "2", "currency": "USD"}
+ ],
+ "dividends": [
+  {"symbol": "TST", "isin": "DE000TEST001", "payer": "TEST COMPANY", "paid": "2026-06-01", "gross": "10", "tax": "1", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "TST", "isin": "DE000TEST001", "name": "TEST COMPANY", "quantity": "1200", "currency": "EUR"}
+ ],
+ "names": {"TST": "TEST COMPANY"},
+ "splits": [
+  {
+   "day": "2026-08-19",
+   "old": ["US0000TEST01", "OLD.OLD"],
+   "new": ["US0000TEST19", "OLD"],
+   "new_for": "1",
+   "old_for": "10",
+   "before": "100",
+   "after": "10"
+  }
+ ],
+ "questions": [
+  {"topic": "interest", "says": ["2.00 USD"]},
+  {"topic": "other income", "says": ["50.00 USD"]},
+  {"topic": "split", "says": ["OLD", "10"]}
+ ]
+}

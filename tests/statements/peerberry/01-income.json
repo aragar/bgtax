@@ -1,0 +1,7 @@
+{
+ "layout": "Income and the balance",
+ "year": 2026,
+ "income": [
+  {"platform": "PeerBerry", "code": "603", "amount": "1200.5", "currency": "EUR"}
+ ]
+}

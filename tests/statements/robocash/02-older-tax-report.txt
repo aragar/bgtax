@@ -1,0 +1,5 @@
+Income statement for period 01.01.2026 – 31.12.2026
+Earned interest €10.00
+Earned income from bonuses €1.00
+Total earned income 31.12.2026 €11.00
+Taxes withheld €2.00

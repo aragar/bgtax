@@ -4,6 +4,7 @@ from decimal import Decimal as D
 
 import pytest
 
+import samples
 from bgtax.engine import Engine, load_rules
 from bgtax.model import Lot
 from bgtax.rates import Rates
@@ -63,23 +64,7 @@ def test_numbers(text, value):
     assert amundi._number(text) == D(value)
 
 
-PICTURE = """[read from a picture]
-01/02/2023,10:00 Employee shareholding account
-SUBSCRIPTIONFOR CAPITALINCREASE
-1,300.00 毛
-Launched on the June 15, 2022
-Reference number of this transaction : : 0-555
-D0NE on June 15, 2022
-SUMMARYREPORT
-PLAN A
-06/15/2022
-+ 1,200.00 E
-+ 96.0000
-PLAN A
-06/15/2022
-+ 100.00 
-+ 8.0000
-1/2"""
+PICTURE = samples.text("amundi/02-picture")
 
 
 def test_page_read_from_a_picture():

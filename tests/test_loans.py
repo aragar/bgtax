@@ -4,63 +4,15 @@ from decimal import Decimal as D
 
 import pytest
 
+import samples
 from bgtax.readers import loans, p2p
 from bgtax.readers.pdf import UnreadableStatement, text_of
 
-LENDERMARKET = """Tax statement for operations on Lendermarket from 01.01.2026 - 31.12.2026
-Account value as of 31.12.2026 1 300.00 €
-Available funds as of 31.12.2026 20.00 €
-Deposits 300.00 €
-Withdrawals 0.00 €
-Invested funds 1 280.00 €
-Payments Received 1 111.01 €
-- Principal Amount 1 000.00 €
-- Interest 100.00 €
-- Late Payment Fees 10.00 €
-- Campaign rewards and bonuses 1.00 €
-"""
-OLDER = "Tax statement for operations on Lendermarket from 1.01.2026 - 31.12.2026\nAll amounts are in EUR.\nInterest income EUR 1 100.00\nCampaign rewards EUR 00.00\n"
-PEERBERRY = "TAX STATEMENT\nTaxable income for the operations on PeerBerry for the\nperiod from 2026-01-01 to 2026-12-31 is:\nIncome: 1 200.50 EUR.\nTotal balance on 2026-12-31: 7.00 EUR.\n"
-CROWDESTOR = """received the following income in the period from 01/01/2026 to 31/12/2026
-Account balance
-01/01/2026 (€) 31/12/2026 (€) Change (€)
-Invested funds 1 090.00 1 095.00 5.00
-1. Interest received 10.00
-2.1. Profit
-3.00
-2.2. Loss
-1.00
-2.3. Capital gain
-2.00
-2.4. Capital loss
-0.00
-2.5. Unreceived capital gain
-50.00
-3. Business capital loss
-4.00
-5. Cashback/referrals 5.00
-6. Total income
-19.00
-1 + 2.1 + 2.2 + 2.3 + 2.4 + 5
-"""
-FIRST = """received the following income in the period from 01/01/2026 to 31/12/2026
-Interest received 10.00€
-Profit from secondary market
-0.00€
-Loss from secondary market
-0.00€
-Capital gains
-0.00€
-Applies to the Secondary Market transactions. For example, if the price of the deal was 100€
-and you received 110€, then the gain is 10€
-and this line of the example shows it.
-Capital loss
-0.00€
-Cashback/referral 0.00€
-Total income 10.00€
-Capital loss
-4.00€
-"""
+LENDERMARKET = samples.text("lendermarket/01-itemised")
+OLDER = samples.text("lendermarket/02-older")
+PEERBERRY = samples.text("peerberry/01-income")
+CROWDESTOR = samples.text("crowdestor/01-numbered")
+FIRST = samples.text("crowdestor/02-first")
 
 
 def amounts(r):

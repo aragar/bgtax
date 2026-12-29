@@ -1,0 +1,10 @@
+{
+ "layout": "an order row with '-' as its market, then one row per market; stocks, options and an empty currency section",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-03-02", "settled": "2026-03-04", "venue": "IBIS", "quantity": "-1", "amount": "10", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "close"},
+  {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-03-02", "settled": "2026-03-04", "venue": "GETTEX", "quantity": "-2", "amount": "20", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "close"},
+  {"platform": "Interactive Brokers", "symbol": "TST 18DEC26 7 C", "kind": "option", "traded": "2026-05-02", "settled": "2026-05-03", "venue": "CBOE", "quantity": "2", "amount": "-300", "currency": "USD", "role": "open"}
+ ],
+ "names": {"TST": "TEST COMPANY", "TSX": "TEST COMPANY"}
+}

@@ -88,6 +88,8 @@ python tools/check_private.py --history
 python tools/check_quotes.py law.txt  # law.txt is a saved copy of the law
 ```
 
+To add a statement layout, add two files to [tests/statements](tests/statements/README.md).
+
 Use invented data only in code, tests, commit messages and issues. That means invented amounts, dates and securities, not real ones with the names changed. If you keep real statements on the same computer, let the hooks compare every commit with them:
 
 ```

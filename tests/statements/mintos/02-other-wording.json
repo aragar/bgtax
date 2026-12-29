@@ -1,0 +1,16 @@
+{
+ "layout": "other headings and section ends, and a heading printed twice over itself",
+ "year": 2026,
+ "income": [
+  {"platform": "Mintos", "code": "603", "amount": "110", "currency": "EUR"},
+  {"platform": "Mintos", "code": "606", "amount": "7", "currency": "EUR"}
+ ],
+ "gains": [
+  {"platform": "Mintos", "gains": "4", "losses": "3", "currency": "EUR"}
+ ],
+ "questions": [
+  {"topic": "foreign tax", "says": ["5.00"]},
+  {"topic": "mintos", "says": ["gains or losses"]},
+  {"topic": "mintos", "says": ["7.00 EUR", "Bonus"]}
+ ]
+}

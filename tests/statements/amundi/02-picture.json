@@ -1,0 +1,14 @@
+{
+ "layout": "a page read from a picture, with the usual slips of text recognition",
+ "year": 2026,
+ "lots": [
+  {"symbol": "AMUNDI", "acquired": "2022-06-15", "quantity": "96", "cost": "1200", "currency": "EUR"},
+  {"symbol": "AMUNDI", "acquired": "2022-06-15", "quantity": "8", "cost": "100", "currency": "EUR"}
+ ],
+ "holdings": [
+  {"symbol": "AMUNDI", "isin": "", "name": "Amundi, employee share plan", "quantity": "104", "currency": "EUR", "fund": true, "country": "FR"}
+ ],
+ "questions": [
+  {"topic": "amundi", "says": ["104"]}
+ ]
+}

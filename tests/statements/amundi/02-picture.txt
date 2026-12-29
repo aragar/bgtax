@@ -1,0 +1,17 @@
+[read from a picture]
+01/02/2023,10:00 Employee shareholding account
+SUBSCRIPTIONFOR CAPITALINCREASE
+1,300.00 毛
+Launched on the June 15, 2022
+Reference number of this transaction : : 0-555
+D0NE on June 15, 2022
+SUMMARYREPORT
+PLAN A
+06/15/2022
++ 1,200.00 E
++ 96.0000
+PLAN A
+06/15/2022
++ 100.00 
++ 8.0000
+1/2

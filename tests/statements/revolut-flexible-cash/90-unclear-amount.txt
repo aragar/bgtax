@@ -1,0 +1,5 @@
+Period 1 Jan 2026 - 31 Dec 2026
+Value, EUR
+Total Earned Interest 1.234,00
+Closing Balance 5.00
+IE000TEST012

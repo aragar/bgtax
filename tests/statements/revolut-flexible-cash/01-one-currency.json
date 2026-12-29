@@ -1,0 +1,10 @@
+{
+ "layout": "amounts in one currency, with a space between thousands",
+ "year": 2026,
+ "income": [
+  {"platform": "Revolut Flexible Cash", "code": "fund", "amount": "1234", "currency": "EUR", "isin": "IE000TEST012"}
+ ],
+ "questions": [
+  {"topic": "fund units", "says": ["12,000.50 EUR", "IE000TEST012"]}
+ ]
+}

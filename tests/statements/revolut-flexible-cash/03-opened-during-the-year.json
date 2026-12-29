@@ -1,0 +1,10 @@
+{
+ "layout": "the period starts later, and nothing is left",
+ "year": 2026,
+ "income": [
+  {"platform": "Revolut Flexible Cash", "code": "fund", "amount": "100", "currency": "EUR", "isin": "IE000TEST012"}
+ ],
+ "questions": [
+  {"topic": "account start", "says": ["5 Apr 2026"]}
+ ]
+}

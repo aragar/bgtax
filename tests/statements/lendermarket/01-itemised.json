@@ -1,0 +1,9 @@
+{
+ "layout": "payments received, split into parts",
+ "year": 2026,
+ "income": [
+  {"platform": "Lendermarket", "code": "603", "amount": "100", "currency": "EUR"},
+  {"platform": "Lendermarket", "code": "late_fee", "amount": "10", "currency": "EUR"},
+  {"platform": "Lendermarket", "code": "606", "amount": "1", "currency": "EUR"}
+ ]
+}

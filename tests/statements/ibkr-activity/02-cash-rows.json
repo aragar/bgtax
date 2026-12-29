@@ -1,0 +1,18 @@
+{
+ "layout": "tables of dividends, withheld tax and interest, added to the text as tab-separated rows",
+ "year": 2026,
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "5", "currency": "USD"}
+ ],
+ "dividends": [
+  {"symbol": "TST", "isin": "DE000TEST001", "payer": "TEST COMPANY", "paid": "2026-06-01", "gross": "10", "tax": "1", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "TST", "isin": "DE000TEST001", "name": "TEST COMPANY", "quantity": "1200", "currency": "EUR"}
+ ],
+ "names": {"TST": "TEST COMPANY"},
+ "questions": [
+  {"topic": "interest paid", "says": ["3.00 USD"]},
+  {"topic": "other income", "says": ["50.00 USD"]}
+ ]
+}

@@ -1,0 +1,12 @@
+{
+ "layout": "interest from iuvoSAVE, an amount on the line below its name",
+ "year": 2026,
+ "income": [
+  {"platform": "iuvo", "code": "603", "amount": "103", "currency": "EUR"},
+  {"platform": "iuvo", "code": "late_fee", "amount": "1", "currency": "EUR"},
+  {"platform": "iuvo", "code": "606", "amount": "2", "currency": "EUR"}
+ ],
+ "gains": [
+  {"platform": "iuvo", "gains": "5", "losses": "0.5", "currency": "EUR"}
+ ]
+}

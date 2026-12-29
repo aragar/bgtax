@@ -1,0 +1,14 @@
+{
+ "layout": "a page with text; a decimal comma and a decimal point on the same page",
+ "year": 2026,
+ "lots": [
+  {"symbol": "AMUNDI", "acquired": "2022-06-15", "quantity": "10.1234", "cost": "1100.5", "currency": "EUR"},
+  {"symbol": "AMUNDI", "acquired": "2022-06-15", "quantity": "1", "cost": "100", "currency": "EUR"}
+ ],
+ "holdings": [
+  {"symbol": "AMUNDI", "isin": "", "name": "Amundi, employee share plan", "quantity": "11.1234", "currency": "EUR", "fund": true, "country": "FR"}
+ ],
+ "questions": [
+  {"topic": "amundi", "says": ["11.1234"]}
+ ]
+}

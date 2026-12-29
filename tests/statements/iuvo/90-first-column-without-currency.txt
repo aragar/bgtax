@@ -1,0 +1,12 @@
+Your income for the period 2026-01-01 - 2026-12-31, generated on iuvo marketplace is:
+Interest income 9.99 100.00 EUR
+Originators from Bulgaria 9.99 100.00 EUR
+Late fees 9.99 1.00 EUR
+Secondary market gains 9.99 5.00 EUR
+Campaign rewards
+9.99 2.00 EUR
+Interest income iuvoSAVE 9.99 3.00 EUR
+Total 9.99 111.00 EUR
+Secondary market fees 9.99 -0.10 EUR
+Secondary market losses 9.99 -0.50 EUR
+Total 9.99 -0.60 EUR

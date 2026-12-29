@@ -4,72 +4,15 @@ from decimal import Decimal as D
 
 import pytest
 
+import samples
 from bgtax.readers import ibkr, p2p
 from bgtax.readers.pdf import UnreadableStatement, number, text_of
 
-TRADES = """Trade Confirmation Report
-January 1, 2026 - December 31, 2026
-Trades
-Stocks
-EUR
-X000 TST 2026-03-02, 10:00:00 2026-03-04 - SELL -3 10.0000 30.00 -3.00 0.00 LMT C;P
-X000 TST 2026-03-02, 10:00:00 2026-03-04 IBIS SELL -1 10.0000 10.00 -3.00 0.00 LMT C;P
-X000 TST 2026-03-02, 10:00:01 2026-03-04 GETTEX SELL -2 10.0000 20.00 0.00 0.00 LMT C;P
-Total TST (Sold) -3 10.0000 30.00 -3.00 0.00
-Equity and Index Options
-USD
-X000 TST 18DEC26 7 C 2026-05-02, 10:00:00 2026-05-03 - BUY 2 1.5000 -300.00 -1.00 0.00 LMT O
-X000 TST 18DEC26 7 C 2026-05-02, 10:00:00 2026-05-03 CBOE BUY 2 1.5000 -300.00 -1.00 0.00 LMT O
-Forex
-USD
-X000 EUR.USD 2026-05-02, 10:00:00 2026-05-03 - BUY 5 1.1000 -5.50 0.00 0.00 MKT AFx
-Financial Instrument Information
-Stocks
-TST, TSX TEST COMPANY 12345 DE000TEST001 TST IBIS 1 COMMON
-"""
+TRADES = samples.text("ibkr-trades/01-order-and-executions")
 
-ACTIVITY = """Activity Statement
-January 1, 2026 - December 31, 2026
-Cash Report
-Total Securities Futures
-Base Currency Summary
-Dividends 9.00 9.00 0.00
-USD
-Dividends 10.00 10.00 0.00
-Broker Interest Paid and Received 2.00 2.00 0.00
-Other Fees 50.00 50.00 0.00
-Commissions -1.00 -1.00 0.00
-Withholding Tax -1.00 -1.00 0.00
-Open Positions
-Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
-Stocks
-EUR
-TST 1,200 1 10.0 12,000.00 11.0000 13,200.00 1,200.00
-Forex Balances
-Corporate Actions | Glossary
-Withholding Tax Dividends
-Change in Dividend Accruals
-Stocks
-USD
-TST 2026-05-01 2026-05-02 2026-06-01 10 1.00 0.00 1.00 10.00 9.00 Po
-TST 2026-06-01 2026-05-02 2026-06-01 10 -1.00 0.00 1.00 -10.00 -9.00 Re
-Financial Instrument Information
-TST TEST COMPANY 12345 DE000TEST001 TST IBIS 1 COMMON
-"""
+ACTIVITY = samples.text("ibkr-activity/01-accruals-only")
 
-IUVO = """Your income for the period 2026-01-01 - 2026-12-31, generated on iuvo marketplace is:
-Interest income 100.00 EUR
-Originators from Bulgaria 100.00 EUR
-Late fees 1.00 EUR
-Secondary market gains 5.00 EUR
-Campaign rewards
-2.00 EUR
-Interest income iuvoSAVE 3.00 EUR
-Total 111.00 EUR
-Secondary market fees -0.10 EUR
-Secondary market losses -0.50 EUR
-Total -0.60 EUR
-"""
+IUVO = samples.text("iuvo/01-with-iuvosave")
 
 
 def test_ibkr_trades_split_by_market():
@@ -122,58 +65,7 @@ def test_iuvo():
         p2p.iuvo(IUVO.replace("Late fees 1.00", "Late fees 9.00"), 2026, "i")
 
 
-def test_robocash():
-    text = ("Tax report for the year ended 31.12.2026\nEarned interest €10.00\nEarned income from bonuses €1.00\n"
-            "Total earned income 31.12.2026 €11.00\nTaxes withheld €0.00\n")
-    assert [i.amount for i in p2p.robocash(text, 2026, "r").income] == [10, 1]
-
-
-def test_bondora_accrued_interest_is_kept_apart():
-    text = "Report 01/01/2026 - 12/31/2026\nGo & Grow 0€ 0€ 0€ 5.00€ 7.00€ 5.00€\nBonus income received on Bondora account* 0€\n"
-    r = p2p.bondora(text, 2026, "b")
-    assert [(i.code, i.amount) for i in r.income] == [("603", 5), ("606", 0), ("accrued", 7)]
-
-
-def test_currency_conversions_are_listed_and_not_counted():
-    fill = "X000 EUR.USD 2026-05-02, 10:00:00 2026-05-03 IDEALFX BUY 5 1.1000 -5.50 0.00 0.00 MKT AFx\n"
-    r = ibkr.trades(TRADES.replace("Financial Instrument Information", fill + "Financial Instrument Information"), 2026, "t.pdf")
-    assert [n.topic for n in r.notes] == ["currency_conversion"] and "5.50 USD" in r.notes[0].text and len(r.questions) == 0
-
-
-MINTOS = """Reporting year: 2026
-Interest
-In the period from 01.01.2026 to 31.12.2026, the investor received the following interest:
-Interest received Currency Amount Withholding tax Amount after tax EUR
-From investments in
-EUR 10.00 - - 10.00 10.00
-Claims
-Notes EUR 100.00 5% 5.00 95.00 95.00
-For Claims details, see Annex No.2
-Income
-the investor received the following capital gains:
-Income type Currency Amount EUR
-Loans EUR -3.00 -3.00
-Notes EUR 4.00 4.00
-See detailed information in Annex No.4
-the investor received the following other income:
-Income type Currency Amount EUR
-Bonus EUR 7.00 7.00
-Expenses
-the following investments were classified as bad debt:
-Type Currency Amount EUR
-- - - -
-The amounts in the table above
-Interest earned from investments in Claims:
-Total 4.00 4.00
-Total 10.00
-This statement is prepared
-"""
-
-
-def test_mintos_with_income():
-    r = p2p.mintos(MINTOS, 2026, "m.pdf")
-    assert [(i.code, i.amount) for i in r.income] == [("603", 110), ("606", 7)] and (r.gains[0].gains, r.gains[0].losses) == (4, 3)
-    assert [q.topic for q in r.questions] == ["foreign tax", "mintos", "mintos"] and "5.00" in r.questions[0].text
+MINTOS = samples.text("mintos/01-with-income")
 
 
 @pytest.mark.parametrize("change", [("\nTotal 10.00", "\nTotal 210.00"), ("Loans EUR -3.00 -3.00", "Loans EUR -3.00 abc"),
@@ -277,13 +169,6 @@ def test_bonus_dividend_without_an_accrual():
     assert "liquidating payment" in [q.topic for q in r.questions]
 
 
-def test_delisted_shares():
-    line = "Corporate Actions | Glossary\nStocks\nUSD\n2026-08-20 2026-08-19, 20:25:00 OLD(US0000TEST01) Delisted (OLD, OLD CORP, US0000TEST01) -1,010 0.00 0.00 -500.00\n"
-    r = ibkr.activity(ACTIVITY.replace("Corporate Actions | Glossary\n", line), 2026, "a")
-    assert [(t.symbol, t.quantity, t.amount, t.currency, t.delisted) for t in r.trades] == [("OLD", -1010, 0, "USD", True)]
-    assert "delisted" in [q.topic for q in r.questions] and "corporate action" not in [q.topic for q in r.questions]
-
-
 def test_a_name_printed_around_its_line():
     text = ACTIVITY.replace("TST TEST COMPANY 12345", "A VERY LONG COMPANY-\nTST 12345").replace("1 COMMON\n", "1 COMMON\nCL A\n")
     assert ibkr.activity(text, 2026, "a").holdings[0].name == "A VERY LONG COMPANY- CL A"
@@ -305,18 +190,6 @@ def test_cash_rows_of_two_tables_side_by_side():
             + words(79, (38, "2026-06-01"), (90, "AAA(X)"), (120, "Tax"), (335, "-1.00"), (482, "AAA(X)"), (520, "Cash"))
             + words(83, (412, "2026-06-01"), (735, "10.00")) + words(87, (482, "(Ordinary"), (530, "Dividend)")) + words(95, (44, "Total"), (335, "-1.00")))
     assert ibkr.cash_rows([page]) == ["Withholding Tax\tUSD\t2026-06-01\tAAA(X) Tax\t-1.00", "Dividends\tUSD\t2026-06-01\tAAA(X) Cash (Ordinary Dividend)\t10.00"]
-
-
-def test_older_layouts():
-    old = IUVO.replace("Interest income iuvoSAVE 3.00 EUR\n", "").replace("Total 111.00", "Total 108.00").replace("-0.10", "0.10").replace("-0.50", "0.50").replace("-0.60", "0.60")
-    r = p2p.iuvo(old, 2026, "i")
-    assert [i.amount for i in r.income] == [100, 1, 2] and r.gains[0].losses == D("0.50")
-    text = "Income statement for period 01.01.2026 – 31.12.2026\nEarned interest €10.00\nEarned income from bonuses €1.00\nTotal earned income 31.12.2026 €11.00\nTaxes withheld €0.00\n"
-    assert [i.amount for i in p2p.robocash(text, 2026, "r").income] == [10, 1]
-    with pytest.raises(UnreadableStatement):
-        p2p.robocash(text.replace("01.01.2026", "01.01.2025"), 2026, "r")
-    text = MINTOS.replace("received the following interest:", "received the below interest payments from investments:")
-    assert [i.amount for i in p2p.mintos(text, 2026, "m").income] == [110, 7]
 
 
 def test_a_space_between_thousands_is_read_in_full_or_refused():
@@ -380,30 +253,7 @@ def test_flexible_cash_account_opened_during_the_year():
         p2p.revolut_flexible_cash(text.replace("5 Apr 2026", "5 Apr 2025"), 2026, "f")
 
 
-def test_delisted_shares_without_a_ticker_in_front():
-    line = "Corporate Actions | Glossary\nStocks\nUSD\n2026-08-20 2026-08-19, 20:25:00 (US0000TEST01) Delisted (OLD, OLD CORP, US0000TEST01) -30 0.00 0.00 -30.00\n"
-    r = ibkr.activity(ACTIVITY.replace("Corporate Actions | Glossary\n", line), 2026, "a")
-    assert [(t.symbol, t.quantity, t.delisted) for t in r.trades] == [("OLD", -30, True)] and "corporate action" not in [q.topic for q in r.questions]
-
-
-def test_mintos_with_other_section_ends():
-    text = MINTOS.replace("For Claims details, see Annex No.2", "For Interest earned from investments in Claims detailed information see Annex").replace("\nExpenses\n", "\nEExxppeennsseess\n")
-    assert [i.amount for i in p2p.mintos(text, 2026, "m").income] == [110, 7]
-
-
-ROBOCASH = """Income statement for period 01.01.2026 - 31.12.2026
-Gross income for period
-The interest, received from currently closed loans €10.00
-Lender One €6.00
-Lender Two €4.00
-Earned bonuses €1.00
-Total €11.00
-Deductions for period
-Principal write-offs €2.00
-Fees paid €0.50
-Total €2.50
-Net income €8.50
-"""
+ROBOCASH = samples.text("robocash/03-income-statement")
 
 
 def test_robocash_income_statement():

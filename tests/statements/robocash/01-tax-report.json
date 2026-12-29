@@ -1,0 +1,8 @@
+{
+ "layout": "a tax report for the year",
+ "year": 2026,
+ "income": [
+  {"platform": "Robocash", "code": "603", "amount": "10", "currency": "EUR"},
+  {"platform": "Robocash", "code": "606", "amount": "1", "currency": "EUR"}
+ ]
+}

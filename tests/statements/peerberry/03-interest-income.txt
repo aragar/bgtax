@@ -1,0 +1,5 @@
+TAX STATEMENT
+Taxable income for the operations on PeerBerry for the
+period from 2026-01-01 to 2026-12-31 is:
+Interest income: 1 200.50 EUR.
+Total balance on 2026-12-31: 7.00 EUR.

@@ -1,0 +1,22 @@
+{
+ "layout": "shares removed from the market",
+ "year": 2026,
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "2", "currency": "USD"}
+ ],
+ "dividends": [
+  {"symbol": "TST", "isin": "DE000TEST001", "payer": "TEST COMPANY", "paid": "2026-06-01", "gross": "10", "tax": "1", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "TST", "isin": "DE000TEST001", "name": "TEST COMPANY", "quantity": "1200", "currency": "EUR"}
+ ],
+ "names": {"TST": "TEST COMPANY"},
+ "questions": [
+  {"topic": "interest", "says": ["2.00 USD"]},
+  {"topic": "other income", "says": ["50.00 USD"]},
+  {"topic": "delisted", "says": ["OLD", "1010"]}
+ ],
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "OLD", "kind": "stock", "traded": "2026-08-19", "settled": "2026-08-19", "venue": "", "quantity": "-1010", "amount": "0", "currency": "USD", "isin": "US0000TEST01", "sec_type": "COMMON", "delisted": true}
+ ]
+}

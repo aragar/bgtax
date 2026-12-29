@@ -1,0 +1,14 @@
+{
+ "layout": "numbered lines and lost principal",
+ "year": 2026,
+ "income": [
+  {"platform": "Crowdestor", "code": "603", "amount": "10", "currency": "EUR"},
+  {"platform": "Crowdestor", "code": "606", "amount": "5", "currency": "EUR"}
+ ],
+ "gains": [
+  {"platform": "Crowdestor", "gains": "5", "losses": "1", "currency": "EUR"}
+ ],
+ "questions": [
+  {"topic": "write-offs", "says": ["4.00 EUR", "lost principal"]}
+ ]
+}

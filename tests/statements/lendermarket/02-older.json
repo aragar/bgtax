@@ -1,0 +1,8 @@
+{
+ "layout": "two lines, with the currency in front",
+ "year": 2026,
+ "income": [
+  {"platform": "Lendermarket", "code": "603", "amount": "1100", "currency": "EUR"},
+  {"platform": "Lendermarket", "code": "606", "amount": "0", "currency": "EUR"}
+ ]
+}
