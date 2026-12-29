@@ -11,6 +11,8 @@ bgtax "path/to/statements" --out "path/to/results"
 
 This creates `<filing year>/` in the results folder with renamed copies of the statements, the draft, and four workbooks: dividends, sales, holdings and platform income. Their formulas show how each figure was calculated. If the computer has Chrome or Edge, the draft is also saved as a PDF to read on a phone. `--replace` writes the draft and the workbooks again, but never the statements. Without it, existing files are never overwritten.
 
+Until the year is over in Bulgaria, the draft is preliminary: the folder, the files and the draft itself say so. Make it again in January, with statements up to 31 December.
+
 Put a `profile.toml` next to the statements:
 
 ```toml

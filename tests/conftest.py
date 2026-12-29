@@ -1,4 +1,16 @@
+"""The tests don't depend on the day they run: for them the invented years are over."""
+from datetime import datetime
+
+import pytest
 from hypothesis import settings
+
+from bgtax import cli
+
+
+@pytest.fixture(autouse=True)
+def after_the_year(monkeypatch):
+    monkeypatch.setattr(cli, "now", lambda: datetime(2027, 3, 1))
+
 
 # quick: the same returns each time (derandomize), so that a push doesn't fail by chance. deadline=None: no time limit for one
 # return, because a busy computer is slow. database=None: no files of its own in the folder.

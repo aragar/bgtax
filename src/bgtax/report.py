@@ -16,7 +16,10 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
 
 MARKS = {   # a draft that can't be filed says so everywhere, also in the name of its folder and files: (title, what it means)
     "example": ("Example, not a return", "All the data in it is invented."),
+    "preliminary": ("Preliminary, don't file it", "The year wasn't over when this was made. Make the draft again in January, with statements up to 31 December."),
 }
+
+YEAR_END = "31 December"
 
 CSS = """body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:2rem auto;padding:0 1rem;color:#1c2430;background:#fff}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 2rem}th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #d9dee5;vertical-align:top}
@@ -24,8 +27,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.q{background:#fff6
 details summary{cursor:pointer;color:#1f5fa8}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:3px solid #b9c4d0}.scroll{overflow-x:auto}small{color:#566273}"""
 
 
-def as_json(result, rules, mark=""):
-    data = asdict(result) | {"law": rules["law"], "law_checked": rules["law_checked"], "decisions": rules["decisions"]} | ({"mark": MARKS[mark][0]} if mark else {})
+def as_json(result, rules, mark="", held=YEAR_END):
+    data = asdict(result) | {"held_on": held, "law": rules["law"], "law_checked": rules["law_checked"], "decisions": rules["decisions"]} | ({"mark": MARKS[mark][0]} if mark else {})
     return json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
 
@@ -71,7 +74,7 @@ def marked(mark):
     return f"<b>{escape(MARKS[mark][0])}.</b> {escape(MARKS[mark][1])}" if mark else ""
 
 
-def as_html(result, rules, mark=""):
+def as_html(result, rules, mark="", held=YEAR_END):
     e, cur = escape, result.currency
     risky = [f"<p class=q><b>{e(rules['choices'][p['name']]['title'])}.</b> {said} To switch, use the review screen, or write <code>{e(p['name'])} = &quot;{e(p['other'])}&quot;</code> under [choices] in your profile.</p>"
              for p in result.open_points if (said := risks(result, rules).get(p["name"]))]
@@ -93,7 +96,7 @@ def as_html(result, rules, mark=""):
                          "<br>".join(f"<a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in rules["choices"][p["name"]].get("sources", []))] for p in result.open_points])]
         out += [f"<h3>{e(rules['choices'][p['name']]['title'])}</h3>{more}" for p in result.open_points
                 if (more := lists(p, rules["choices"][p["name"]], cur))]
-    return "".join(out) + figures(result, rules) + "</html>"
+    return "".join(out) + figures(result, rules, held) + "</html>"
 
 
 def lists(point, about, cur):
@@ -111,7 +114,7 @@ def lists(point, about, cur):
     return "".join(out) + f"<p><small>{escape(about['note'])}</small></p>"
 
 
-def figures(result, rules):
+def figures(result, rules, held=YEAR_END):
     """Every figure with its source and reason."""
     e, cur, two, out = escape, result.currency, bool(result.if_exempt), []
     if result.notes:
@@ -137,6 +140,6 @@ def figures(result, rules):
                        "This is the app's reading, not an instruction from NAP. You can choose to count all of it.</small></p>")
     out += ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Code", "Method", "#Gross", "#Purchase price", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
             [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "", d["foreign_tax"], d["allowed_credit"], d["credit"], d["due"], _why(rules, d["decision"])] for d in result.dividends])]
-    out += ["<h2>Foreign holdings on 31 December (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
+    out += [f"<h2>Foreign holdings on {held} (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
             [[e(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"]])] for h in result.holdings])]
     return "".join(out)

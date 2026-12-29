@@ -9,11 +9,11 @@ import json
 import sys
 import tomllib
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from . import compare, example, history, phone, report, screen, workbooks
+from . import compare, example, history, phone, readback, report, screen, workbooks
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
@@ -32,6 +32,21 @@ def rows(path):
 
 
 SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "revolut-securities": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
+
+
+def now():
+    """The time in Bulgaria when a year ends: in winter it is two hours ahead of UTC."""
+    return datetime.now(timezone(timedelta(hours=2)))
+
+
+def running(year):
+    """If the year isn't over yet, so that its draft can only be preliminary."""
+    return now().year <= year
+
+
+def held_on(days):
+    """The day that the list of shares is about, from the last day of each statement that can show shares."""
+    return readback.long(now().date()) if not days else readback.long(max(days)) if len(set(days)) == 1 else "the last day of each statement"
 
 
 def text_for(path, kind, pictures):
@@ -144,7 +159,8 @@ def load(folder, profile_path):
 
 def open_case(folder, profile, base, text_for=text_for, mark=""):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
-    rules, records, documents = load_rules(profile["year"]), Records(), []
+    rules, records, documents, ends = load_rules(profile["year"]), Records(), [], []
+    mark = mark or ("preliminary" if running(profile["year"]) else "")
     for doc in profile.get("documents", []):
         path, label = folder / doc["file"], None
         found, text, pictures = read(doc, path, profile["year"], doc["file"], text_for, mark)
@@ -155,11 +171,19 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             label = found.income[0].currency
         documents.append((doc["type"], path, label))
         records.add(found)
+        if not mark and (short := readback.missing(doc["type"], text, profile["year"])):
+            records.questions.append(Question("missing days", f"{short} Download one that covers the whole year.", doc["file"]))
+        if mark == "preliminary" and doc["type"] in SHARES and (days := readback.period(doc["type"], text)):
+            ends.append(days[1])
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
-    case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, base / "review.json", mark=mark)
+    early = base / "review preliminary.json"
+    case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, early if mark == "preliminary" else base / "review.json",
+                mark=mark, held=held_on(ends) if mark == "preliminary" else report.YEAR_END)
     if case.saved.exists():
         case.review |= json.loads(case.saved.read_text("utf-8"))
+    elif early.exists():             # a question settled before the year was over is asked again
+        case.review |= json.loads(early.read_text("utf-8")) | {"settled": {}}
     identified(records, profile.get("isins", {}))
     parts, entered, lists, rate_files = before(base, folder, profile)
     for path in rate_files:
@@ -188,6 +212,7 @@ class Case:
     saved: Path
     review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
+    held: str = report.YEAR_END  # the day of the list of shares
 
     @property
     def engine(self):
@@ -202,12 +227,16 @@ class Case:
         result.questions = [q for q in result.questions if q.id not in self.review["settled"]]
         return result
 
+    def _says(self):
+        title, what = report.MARKS.get(self.mark, ("", ""))
+        return title, what + (f" The shares are the ones held on {self.held}." if self.mark == "preliminary" else "")
+
     def write(self, out, replace=False):
         result = self.draft()
-        folder = workbooks.write_year(out, self.documents, result, self.records, self.rates, country_of, replace, self.mark, report.MARKS.get(self.mark, ("", "")))
+        folder = workbooks.write_year(out, self.documents, result, self.records, self.rates, country_of, replace, self.mark, self._says())
         page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
-        page.write_text(report.as_html(result, self.rules, self.mark), "utf-8")
-        page.with_suffix(".json").write_text(report.as_json(result, self.rules, self.mark), "utf-8")
+        page.write_text(report.as_html(result, self.rules, self.mark, self.held), "utf-8")
+        page.with_suffix(".json").write_text(report.as_json(result, self.rules, self.mark, self.held), "utf-8")
         phone.save_pdf(page)
         return folder, result
 

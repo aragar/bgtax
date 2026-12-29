@@ -30,7 +30,7 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
 }
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
-       "missing file": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
+       "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
 ANSWERS, PURCHASES = "Отговори {}.json", "purchases.csv"
 
@@ -152,14 +152,22 @@ class Session:
         pictures += seen
         return text
 
+    def _short(self, name, kind, year):
+        """What to do about a statement that ends before the year does."""
+        try:
+            gone = readback.missing(kind, self._text(self._path(name), kind, []), year)
+        except (cli.UnreadableStatement, ValueError, OSError):
+            return ""
+        return gone and gone + (" Download it again in January." if cli.running(year) else " Download one that covers the whole year.")
+
     def _card(self, name, kind, year):
         if (name, kind, year) not in self.cards:
             try:
                 found, text, pictures = cli.read({"type": kind}, self._path(name), year, name, self._text, self.mark)
-                seen = {"card": readback.card(kind, text, found, year, pictures)}
+                seen = {"card": readback.card(kind, text, found, year, pictures), "short": self._short(name, kind, year)}
             except (cli.UnreadableStatement, ValueError, OSError) as err:
                 why = re.sub(rf"^{re.escape(name)} ", "It ", str(err)).removeprefix(f"{name}: ")
-                seen = {"why": why[:1].upper() + why[1:]}
+                seen = {"why": self._short(name, kind, year) or why[:1].upper() + why[1:]}
             except Exception as err:                                  # a file may hold something no reader expects
                 seen = {"why": f"The app could not read this file ({type(err).__name__})"}
             self.cards[name, kind, year] = seen
@@ -169,7 +177,7 @@ class Session:
         """What was read from each file, or why it can't be used for this year. `files` is {name: kind} as text."""
         seen = {name: dict(self._card(name, kind, int(year))) for name, kind in json.loads(files).items()}
         said = readback.between({n: (json.loads(files)[n], c["card"]) for n, c in seen.items() if "card" in c})
-        return {name: c | {"notes": said.get(name, [])} for name, c in seen.items()}
+        return {name: c | {"notes": [n for n in (c.get("short"), *said.get(name, [])) if n]} for name, c in seen.items()}
 
     def _profile(self, s):
         used, files = set(s["used"]), s["files"]
@@ -247,7 +255,7 @@ class Session:
         out, s = self.folder / "out", json.loads(state)
         shutil.rmtree(out, ignore_errors=True)
         folder, result = self.case.write(out)
-        kept = {k: s[k] for k in ("year", "used", "salary", "purchases", "income", "isins")} | {"review": self.case.review} | ({"example": True} if self.mark == "example" else {})
+        kept = {k: s[k] for k in ("year", "used", "salary", "purchases", "income", "isins")} | {"review": self.case.review | ({"settled": {}} if self.case.mark == "preliminary" else {})} | ({"example": True} if self.mark == "example" else {})
         (folder / workbooks.named(ANSWERS.format(result.year), self.case.mark)).write_text(json.dumps(kept, ensure_ascii=False, indent=2), "utf-8")
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:

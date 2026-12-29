@@ -282,14 +282,23 @@ def between(files):
             if until and first <= until:
                 out.setdefault(name, []).append(f"It covers some of the same days as {before}" + (", for the same account. Keep only one." if number else ". Keep both only if they are two accounts."))
             elif until and first > until + timedelta(days=1):
-                out.setdefault(name, []).append(f"No file covers {_long(until + timedelta(days=1))} to {_long(first - timedelta(days=1))}.")
+                out.setdefault(name, []).append(f"No file covers {long(until + timedelta(days=1))} to {long(first - timedelta(days=1))}.")
             if not until or last > until:
                 until, before = last, name
     return out
 
 
-def _long(day):
+def long(day):
     return f"{day.day} {day:%b %Y}"
+
+
+def missing(kind, text, year):
+    """The days at the end of the year that a statement doesn't cover, in words. A weekend at the end is no gap: nothing is traded then."""
+    days, end = period(kind, text), date(year, 12, 31)
+    if not days or not date(year, 1, 1) <= days[1] < end or kind == "ibkr-trades" and all((days[1] + timedelta(n)).weekday() > 4 for n in range(1, (end - days[1]).days + 1)):
+        return ""
+    first = days[1] + timedelta(days=1)
+    return f"It ends on {long(days[1])}, so {f'{long(first)} to {long(end)} are' if first < end else f'{long(end)} is'} missing."
 
 
 def card(kind, text, found, year, pictures=()):
@@ -311,4 +320,4 @@ def card(kind, text, found, year, pictures=()):
             "left": [[why, found] for why, found in left.items()], "unread": unread}
 
 
-__all__ = ["between", "card", "period"]
+__all__ = ["between", "card", "long", "missing", "period"]

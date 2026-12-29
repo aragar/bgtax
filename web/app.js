@@ -44,6 +44,7 @@ const draw = () => {
   const names = Object.keys(STEPS), at = names.indexOf(view);
   $("steps").replaceChildren(...names.map((k, i) => { const b = make("button", {type: "button", textContent: STEPS[k], className: i < at ? "done" : ""}); b.dataset.step = k; if (k === view) b.ariaCurrent = "step"; return b; }));
   $("example").hidden = !own; $("year").disabled = busy || !!own; all("[data-own]").forEach(n => n.hidden = !!own);
+  $("early").hidden = !!own || view === "result" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
   all(".y").forEach(n => n.textContent = S.year);
   $("year").value = S.year; $("salary").hidden = !S.used.includes("salary");
   all("#ticks input").forEach(b => b.checked = S.used.includes(b.value));

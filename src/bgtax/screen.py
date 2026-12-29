@@ -26,7 +26,8 @@ GROUPS = {   # question topic: (title, what to do)
     "market report": ("Trade Confirmation Report", "It can lower the tax."),
     "transfer": ("Shares moved between accounts", "Moving them is not a sale."),
     "corporate action": ("Splits and spin-offs", "Enter the new purchases by hand."),
-    "not_recognised": ("Files not recognised", "Nothing from them is in the draft."),
+    "missing days": ("Statements that end early", "Something is missing at the end of the year."),
+    "not_recognised": ("Files not used", "Nothing from them is in the draft."),
     "employment": ("Salary", "Copy it from your employer's certificate."),
     "missing file": ("Files still missing", "Nothing from them is in the draft."),
 }
@@ -126,12 +127,13 @@ def body(case, result, message, save, where, add=None):
     settled = "".join(f"<div class=q>{e(words(q.text))} <small>{e(note)}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
     return (f"<div class=top><div>{f'<b class=mark>{e(report.MARKS[case.mark][0])}</b>' if case.mark else ''}<small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
             f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
+            + (f"<p class='msg warn'>{e(report.MARKS[case.mark][1])}</p>" if case.mark == "preliminary" else "")
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is not the advisable one. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + (f"<h2>To settle</h2>{_questions(result, add)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
             + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
-            + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules)}</details><p class=soft>{where}</p>")
+            + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
 
 
 def page(case, result, out, message=""):
