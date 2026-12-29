@@ -69,12 +69,23 @@ def amounts(r):
 
 def test_lendermarket():
     assert amounts(loans.lendermarket(LENDERMARKET, 2026, "l")) == [("603", 100), ("late_fee", 10), ("606", 1)]
-    assert amounts(loans.lendermarket(OLDER, 2026, "l")) == [("603", 1100), ("606", 0)]
+    assert amounts(loans.lendermarket(OLDER, 2026, "l")) == [("603", 1100), ("606", 0)] == amounts(loans.lendermarket(OLDER.replace("31.12.2026", "31.12.2026. "), 2026, "l"))
 
 
 def test_peerberry():
     assert amounts(loans.peerberry(PEERBERRY, 2026, "p")) == [("603", D("1200.50"))]
     assert amounts(loans.peerberry("period starting 2026-01-01\nending 2026-12-31 is:\nIncome – 5.00 EUR.\n", 2026, "p")) == [("603", 5)]
+    assert amounts(loans.peerberry(PEERBERRY.replace("the\nperiod from", "the period\nfrom").replace("Income:", "Interest income:"), 2026, "p")) == [("603", D("1200.50"))]
+
+
+@pytest.mark.parametrize("read, text, heading", [
+    (loans.lendermarket, LENDERMARKET, "operations on Lendermarket from 01.01.2026 - 31.12.2026"), (loans.lendermarket, OLDER, "operations on Lendermarket from 1.01.2026 - 31.12.2026"),
+    (loans.peerberry, PEERBERRY, "period from 2026-01-01 to 2026-12-31"), (loans.crowdestor, CROWDESTOR, "received the following income in the period from 01/01/2026 to 31/12/2026"),
+    (loans.crowdestor, FIRST, "received the following income in the period from 01/01/2026 to 31/12/2026")])
+def test_a_heading_can_break_at_any_space(read, text, heading):
+    whole, words = amounts(read(text, 2026, "x")), heading.split(" ")
+    for n in range(1, len(words)):
+        assert amounts(read(text.replace(heading, " ".join(words[:n]) + "\n" + " ".join(words[n:])), 2026, "x")) == whole
 
 
 def test_crowdestor():
@@ -96,7 +107,9 @@ def test_crowdestor():
     *[(loans.crowdestor, FIRST.replace("Cashback", line + "\nCashback")) for line in ("Tax withheld\n3.00€", "Tax withheld 3.00 EUR", "Tax withheld €3.00", "Tax withheld $3", "Tax withheld 3.00€ (5%)", "Tax withheld 3.00€*", "Tax withheld (3.00€)", "Tax withheld 3.00 CHF", "Tax withheld\n+ 3.00", "Tax withheld\n3.00 3.00")],
     (loans.crowdestor, FIRST.replace("shows it.\n", "shows it.\nTax withheld 3.00€\n")), (loans.crowdestor, FIRST.replace("100€\nand", "100€\nTax withheld 3.00€\nand")),
     (loans.crowdestor, CROWDESTOR.replace("5. Cash", "4.3. Tax withheld 3.00\n5. Cash")), (loans.crowdestor, CROWDESTOR.replace("5. Cash", "4.3. Tax withheld\n3.00\n5. Cash")), (loans.peerberry, PEERBERRY.replace("1 200.50", "-3.00")), (loans.peerberry, PEERBERRY.replace("1 200.50", "0,125")),
-    (loans.peerberry, PEERBERRY + PEERBERRY.replace("2026", "2025")), (loans.crowdestor, CROWDESTOR.replace("Profit\n3.00", "Profit\n-3.00").replace("19.00", "13.00")),
+    (loans.peerberry, PEERBERRY + PEERBERRY.replace("2026", "2025")), (loans.peerberry, PEERBERRY + "Interest income: 5.00 EUR.\n"), (loans.peerberry, PEERBERRY + "Interest income: 1 200.50 EUR.\n"),
+    (loans.peerberry, "period from 2026-03-01 to 2026-06-30 is:\nTax withheld: 3.00 EUR.\n" + PEERBERRY), (loans.crowdestor, CROWDESTOR.split("\n")[0].replace("01/01", "01/03") + "\nTax withheld 3.00\n" + CROWDESTOR),
+    (loans.lendermarket, LENDERMARKET.split("\n")[0].replace("31.12", "30.11") + "\n" + LENDERMARKET), (loans.crowdestor, CROWDESTOR.replace("Profit\n3.00", "Profit\n-3.00").replace("19.00", "13.00")),
     (loans.crowdestor, CROWDESTOR.replace("19.00", "18.00")), (loans.crowdestor, CROWDESTOR.replace("31/12/2026", "21/03/2026")), (loans.crowdestor, CROWDESTOR.replace("2.2. Loss\n1.00\n", ""))])
 def test_a_statement_that_does_not_fit_is_refused(read, text):
     with pytest.raises(UnreadableStatement):

@@ -8,15 +8,26 @@ from .pdf import UnreadableStatement, number, one
 NUM = r"(-?\d[\d, ]*(?:\.[\d,]+)?)"       # a thousand can be printed as 1 000.00
 
 CURRENCY = r"(?:EUR|USD|GBP|[€$£])"
-HEADING = r"operations on Lendermarket from [\d. -]+\n(?:.*? generated on Lendermarket is:)?"
+
+def _words(text):
+    """A pattern for a heading. The line can break at any space."""
+    return text.replace(" ", r"\s+")
+
+
+DAY = r"(\d{1,2}[./]\d\d[./]\d{4}|\d{4}-\d\d-\d\d)"
+LENDERMARKET = _words(f"operations on Lendermarket from {DAY} - {DAY}")
+PEERBERRY = _words(f"period (?:starting|from) {DAY} (?:ending|to) {DAY}")
+CROWDESTOR = _words(f"received the following income in the period from {DAY} to {DAY}")
+HEADING = LENDERMARKET + r"[. ]*\n(?:.*? generated on Lendermarket is:)?"
 LABELS = (r"Account balance as of [\d/]{10}|Invested funds|Available funds|Total|(?:Deposits|Withdrawals)(?: (?:to|from) the investor account)?|Interest received|Business Secondary Market"
           r"|(?:Profit|Loss)(?: from secondary market)?|(?:Unreceived c|C)apital (?:gains?|loss)|Business capital loss|Wallet|Cashback/referrals?|Total income|\d(?:\.\d)?(?: \+ \d(?:\.\d)?)+ \+"
           r"|(?:Invested funds|Available funds|Total) [-\d., ]+")
 
 
 def _whole_year(found, year, source):
-    """found: every period in the text. A second one for another year means that two statements are in one file."""
-    if not found or {y for pair in found for y in pair} != {str(year)}:
+    """found: the first and last day of every period in the text. A second, different one means that two statements are in one file."""
+    days = lambda pair: [sorted(map(int, re.split(r"[./-]", day))) for day in pair]
+    if not found or any(days(pair) != [[1, 1, year], [12, 31, year]] for pair in found):
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
 
 
@@ -34,7 +45,7 @@ def _none_negative(amounts, source):
 
 
 def lendermarket(text, year, source):
-    _whole_year(re.findall(r"operations on Lendermarket from 0?1\.01\.(\d{4}) - 31\.12\.(\d{4})", text), year, source)
+    _whole_year(re.findall(LENDERMARKET, text), year, source)
     r = Records()
     if re.search(r"^Interest income EUR", text, re.M):                      # the older layout
         _known(text, source, HEADING, rf"(?:Interest income|Campaign rewards) EUR {NUM}")
@@ -54,9 +65,11 @@ def lendermarket(text, year, source):
 
 
 def peerberry(text, year, source):
-    _whole_year(re.findall(r"period (?:starting|from) (\d{4})-01-01\s+(?:ending|to) (\d{4})-12-31", text), year, source)
-    _known(text, source, r"period (?:starting|from) [\d-]{10}\s+(?:ending|to) [\d-]{10}", rf"Income ?[–:-] {NUM} EUR\.?", rf"Total balance on [\d-]{{10}} ?[–:-] {NUM} EUR\.?")
-    interest = one(rf"^Income ?[–:-] {NUM} EUR\.?$", text, "Income")
+    _whole_year(re.findall(PEERBERRY, text), year, source)
+    _known(text, source, PEERBERRY, rf"(?:Interest i|I)ncome ?[–:-] {NUM} EUR\.?", rf"Total balance on [\d-]{{10}} ?[–:-] {NUM} EUR\.?")
+    interest = one(rf"^(?:Interest i|I)ncome ?[–:-] {NUM} EUR\.?$", text, "Income")
+    if len(set(re.findall(r"^(?:Interest i|I)ncome\b", text, re.M))) > 1:
+        raise UnreadableStatement(f"{source}: it shows both Income and Interest income")
     _none_negative((interest,), source)
     r = Records()
     r.income.append(Income("PeerBerry", "603", interest, "EUR", source))
@@ -64,10 +77,9 @@ def peerberry(text, year, source):
 
 
 def crowdestor(text, year, source):
-    _whole_year(re.findall(r"in the period from 01/01/(\d{4}) to 31/12/(\d{4})", text), year, source)
-    _, heading, body = text.partition("received the following income in the period")
+    _whole_year(re.findall(CROWDESTOR, text), year, source)
     above, explained, money = "", False, rf"{CURRENCY}? ?{NUM} ?{CURRENCY}?\.?"
-    for line in map(str.strip, body.splitlines()[1:]):
+    for line in map(str.strip, re.split(CROWDESTOR, text, maxsplit=1)[-1].splitlines()):
         if re.fullmatch(money, line):               # its name stands on the line above
             line = f"{above} {line}"
         label = re.fullmatch(rf"(?:\d[\d.]*\. )(.+?)(?: {money})?|(.*?) {money}", line)
