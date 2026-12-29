@@ -350,6 +350,26 @@ def test_reverse_split_is_one_question():
     assert (r.splits[0].before, r.splits[0].new_for) == (10, 4)
 
 
+def wrapped(first, middle, figures, last):
+    return f"{first}\n2026-08-20 2026-08-19, 20:25:00 {middle}{figures} 0.00 0.00 0.00\n{last}\n"
+
+
+def test_a_split_printed_on_three_lines():
+    old, new = ("OLD(US0000TEST01) Split 1 for 10 (OLD.OLD, OLD CORP,", "OLD(US0000TEST01) Split 1 for 10 (OLD, OLD CORP,")
+    rows = [wrapped(old, "", "-50", "US0000TEST01)"), wrapped(old, "", "-50", "US0000TEST01)"), wrapped(new, "", "5", "US0000TEST19)"), wrapped(new, "", "5", "US0000TEST19)")]
+    text = lambda *x: ACTIVITY.replace("Corporate Actions | Glossary\n", "Corporate Actions | Glossary\nReport Date Date/Time Description Quantity\nStocks\nUSD\n" + "".join(x) + "Total 0.00 0.00 0.00\n")
+    topics = lambda r: [q.topic for q in r.questions if q.topic in ("split", "corporate action")]
+    r = ibkr.activity(text(*rows), 2026, "a")
+    s, = r.splits
+    assert (s.before, s.after, s.new, topics(r)) == (100, 10, ("US0000TEST19", "OLD"), ["split"])
+    r = ibkr.activity(text(wrapped("OLD(US0000TEST01) Split 1 for 10", "(OLD.OLD, OLD ", "-100", "CORP, US0000TEST01)"), *rows[2:]), 2026, "a")
+    assert len(r.splits) == 1 and topics(r) == ["split"]
+    r = ibkr.activity(text(wrapped("OLD(US0000TEST01) Split 1 for 10 (OLD,", "", "-100", "something else")), 2026, "a")       # never guessed
+    assert not r.splits
+    cut = "EUR\n(US0000TEST01) Delisted (GONE, GONE\n2026-08-20 2026-08-19, 20:25:00 HOLDING -7 0.00 0.00 0.00\nPage: 7\nAG, US0000TEST01)\n"
+    assert not ibkr.activity(text(cut), 2026, "a").trades                       # a line of another kind is no part of the name
+
+
 def test_tax_withheld_from_a_sale_is_asked_about():
     r = ibkr.activity(ACTIVITY.replace("Forex Balances", "Transaction Fees\n2026-03-03 LP US Tax Withheld @ 10% on Trade Proceeds -7.00\nForex Balances"), 2026, "a")
     assert any("Trade Proceeds -7.00" in q.text for q in r.questions)

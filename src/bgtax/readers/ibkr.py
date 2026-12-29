@@ -207,6 +207,30 @@ def _paid(text, cur, names, source, lines):
             for (isin, _, day), (symbol, g, t, closing) in paid.items() if g or t], unread
 
 
+def _unwrapped(lines):
+    """A long corporate action is printed on several lines, with its dates and figures in the middle one. This puts each on one line."""
+    lines, used = [x.strip() for x in lines], set()
+    whole = lambda text: re.match(rf"^\S*? ?\({ISIN}\) ", text) and text.count("(") == text.count(")")
+    apart = lambda text: re.match(r"\d{4}-\d\d-\d\d |Total\b|Page\b", text) or CURRENCY.match(text) or text in KINDS        # never a part of a description
+    out = dict(enumerate(lines))
+    for n, line in enumerate(lines):
+        m = re.match(rf"^(\d{{4}}-\d\d-\d\d \d{{4}}-\d\d-\d\d, [\d:]+) ?(.*?) ?((?:{NUM} ){{3}}{NUM}(?: [A-Za-z;]+)?)$", line)
+        if not m or whole(m[2]):
+            continue
+        for size in (1, 2):
+            around = [*range(n - size, n), *range(n + 1, n + size + 1)]
+            if around[0] < 0 or around[-1] >= len(lines) or used & set(around) or any(apart(lines[i]) for i in around):
+                break
+            text = " ".join(filter(None, (*(lines[i] for i in around[:size]), m[2], *(lines[i] for i in around[size:]))))
+            if whole(text):
+                out[n] = f"{m[1]} {text} {m[3]}"
+                used |= {n, *around}
+                for i in around:
+                    del out[i]
+                break
+    return list(out.values())
+
+
 def _splits(rows, source):
     """rows: (day, text). Returns the splits and the rows that belong to none. One split takes several rows: the old shares go
     out, the new ones come in, and a row can be cancelled and booked again."""
@@ -300,7 +324,7 @@ def activity(text, year, source):
     part = text.split("\nCorporate Actions", 1)
     if len(part) == 2:
         currency, changes = None, []
-        for n, line in enumerate(part[1].split("\nWithholding Tax", 1)[0].splitlines()):
+        for n, line in enumerate(_unwrapped(part[1].split("\nWithholding Tax", 1)[0].splitlines())):
             line = line.strip()
             if CURRENCY.match(line):
                 currency = line
