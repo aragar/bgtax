@@ -251,21 +251,40 @@ def p2p(result):
     return s.book
 
 
-def write_year(out, documents, result, records, rates, country_of, replace=False):
-    """Create `<out>/<filing year>/`. Nothing that is already there is overwritten unless asked."""
-    folder, year = out / str(result.year + 1), result.year
+def named(name, mark):
+    """`Чернова 2026.html` becomes `Чернова 2026 example.html`, so the file says what it is after it leaves its folder."""
+    stem, dot, end = name.rpartition(".")
+    return f"{stem} {mark}{dot}{end}" if mark else name
+
+
+def folder_name(year, mark=""):
+    return f"{year + 1} {mark}".strip()
+
+
+def write_year(out, documents, result, records, rates, country_of, replace=False, mark="", says=("", "")):
+    """Create `<out>/<filing year>/`. Nothing that is already there is overwritten unless asked. mark: a word for a draft that can't be filed."""
+    folder, year = out / folder_name(result.year, mark), result.year
     names = {h.symbol: h.name for h in records.holdings} | records.names
     books = {"P2P Обобщение.xlsx": p2p(result), f"Дивиденти {year}.xlsx": dividends(result, records, rates, country_of),
              f"Капиталови Продажби {year}.xlsx": sales(result, rates, names),
              f"Притежавани Акции и Дялове {year}.xlsx": holdings(result, records, rates)}
-    left = f"Покупки за {year + 1}.csv"      # opening_purchases of the next year
+    for book in books.values() if mark else ():
+        first = book.create_sheet(mark.upper(), 0)
+        first["A1"], first["A2"] = says
+        first["A1"].font = Font(bold=True, size=20, color="B00020")
+        first.sheet_properties.tabColor = "B00020"
+        for sheet in book:
+            sheet.sheet_view.tabSelected = sheet is first
+        book.active = 0
+    books = {named(name, mark): book for name, book in books.items()}
+    left = named(f"Покупки за {year + 1}.csv", mark)      # opening_purchases of the next year, which doesn't take one with a mark
     there = [n for n in (*books, left) if (folder / n).exists()]
     if there and not replace:
         raise FileExistsError(f"{folder} already has {', '.join(there)}. Use --replace to write them again.")
     folder.mkdir(parents=True, exist_ok=True)
     for kind, path, label in documents:
         name = NAMES[kind].format(cur=label or "EUR", label=label, year=year) + path.suffix.lower()
-        target = folder / (path.name if kind == "amundi" and label is None else name)
+        target = folder / named(path.name if kind == "amundi" and label is None else name, mark if mark == "example" else "")      # a real statement keeps its name
         if not target.exists():          # an original document is never overwritten
             shutil.copy2(path, target)
     for name, book in books.items():

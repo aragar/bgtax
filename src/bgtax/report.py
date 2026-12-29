@@ -14,14 +14,18 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
           ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"),
           ("dividend_tax_due", "Appendix 8, part III: tax on dividends", "dividend_credit")]
 
+MARKS = {   # a draft that can't be filed says so everywhere, also in the name of its folder and files: (title, what it means)
+    "example": ("Example, not a return", "All the data in it is invented."),
+}
+
 CSS = """body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:2rem auto;padding:0 1rem;color:#1c2430;background:#fff}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 2rem}th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #d9dee5;vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.q{background:#fff6dd;padding:.6rem 1rem;margin:.5rem 0;border-radius:6px}
 details summary{cursor:pointer;color:#1f5fa8}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:3px solid #b9c4d0}.scroll{overflow-x:auto}small{color:#566273}"""
 
 
-def as_json(result, rules):
-    data = asdict(result) | {"law": rules["law"], "law_checked": rules["law_checked"], "decisions": rules["decisions"]}
+def as_json(result, rules, mark=""):
+    data = asdict(result) | {"law": rules["law"], "law_checked": rules["law_checked"], "decisions": rules["decisions"]} | ({"mark": MARKS[mark][0]} if mark else {})
     return json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
 
@@ -63,12 +67,17 @@ def risks(result, rules):
     return out
 
 
-def as_html(result, rules):
+def marked(mark):
+    return f"<b>{escape(MARKS[mark][0])}.</b> {escape(MARKS[mark][1])}" if mark else ""
+
+
+def as_html(result, rules, mark=""):
     e, cur = escape, result.currency
     risky = [f"<p class=q><b>{e(rules['choices'][p['name']]['title'])}.</b> {said} To switch, use the review screen, or write <code>{e(p['name'])} = &quot;{e(p['other'])}&quot;</code> under [choices] in your profile.</p>"
              for p in result.open_points if (said := risks(result, rules).get(p["name"]))]
     out = [f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-           f"<title>Tax return {result.year}</title><style>{CSS}</style><h1>Tax return for {result.year} income</h1>"
+           f"<title>{MARKS[mark][0] + ': ' if mark else ''}Tax return {result.year}</title><style>{CSS}</style><h1>Tax return for {result.year} income</h1>"
+           f"{f'<p class=q>{marked(mark)}</p>' if mark else ''}"
            f"<p>Draft, amounts in {cur}. Form: {e(rules['form'])}. Law checked on {rules['law_checked']}: "
            f"<a href='{rules['law']}'>lex.bg</a>.</p>{f'<p class=q>{missing}</p>' if (missing := warning(result)) else ''}"
            f"{''.join(risky)}<h2>Questions to settle ({len(result.questions)})</h2>"]

@@ -10,7 +10,7 @@ from html import escape as e
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
-from . import report
+from . import report, workbooks
 from .engine import _table as data, segments
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
@@ -38,7 +38,7 @@ CSS = """:root{color-scheme:light dark;--bg:light-dark(#f3f4f1,#11161b);--card:l
 main{max-width:880px;margin:auto;padding:0 16px 64px}h1,h2,h3,p{margin:0}h2{font-size:20px;margin:36px 0 12px}h3{font-size:17px}
 .top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 0;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
 .top h1{font-size:30px;line-height:1.1}.top form{margin-left:auto}.left{flex:1 1 90px;color:var(--soft);font-size:14px}
-.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
+.mark{display:block;width:fit-content;background:var(--wait);color:var(--bg);border-radius:6px;padding:1px 10px;font-size:14px}.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
 button,input,select{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;max-width:100%}
 button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(--on);border-color:transparent}:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
 .msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--go)}.warn{border-color:var(--wait)}small,.soft{color:var(--soft);font-size:14px}
@@ -124,7 +124,7 @@ def body(case, result, message, save, where, add=None):
     bars = "".join(f"<div class=row><span>{n}</span><span class=track><i style='width:{max(1, round(100 * v / most))}%'></i></span><b>{v}</b></div>" for n, v in parts)
     words = _on_the_page if add is not None else str
     settled = "".join(f"<div class=q>{e(words(q.text))} <small>{e(note)}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
-    return (f"<div class=top><div><small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
+    return (f"<div class=top><div>{f'<b class=mark>{e(report.MARKS[case.mark][0])}</b>' if case.mark else ''}<small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
             f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is not the advisable one. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
@@ -135,9 +135,10 @@ def body(case, result, message, save, where, add=None):
 
 
 def page(case, result, out, message=""):
-    saved = (out / str(result.year + 1) / f"Чернова {result.year}.html").exists()
+    folder = out / workbooks.folder_name(result.year, case.mark)
+    saved = (folder / workbooks.named(f"Чернова {result.year}.html", case.mark)).exists()
     save = _form("write", {"replace": "on"} if saved else {}, "", "Save again" if saved else "Save", "class=go")
-    where = f"{'Replaces the draft and workbooks in' if saved else 'Saves to'} {e(str(out / str(result.year + 1)))}"
+    where = f"{'Replaces the draft and workbooks in' if saved else 'Saves to'} {e(str(folder))}"
     return (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Tax return {result.year}</title><style>{CSS}</style><main>"
             + body(case, result, message, save, where) + "</main></html>")
 

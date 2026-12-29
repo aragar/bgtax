@@ -7,6 +7,8 @@ nav button[aria-current]{border-color:var(--go);color:var(--ink)}nav button.done
 .ticks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}
 .tick{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:56px;cursor:pointer;font-weight:600}
 .tick:has(:checked){border-color:var(--go);box-shadow:inset 0 0 0 1px var(--go)}.tick input,.pickone input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--go)}
+button:disabled{opacity:.5}.example{background:var(--wait);color:var(--bg);border-radius:10px;margin:14px 0;padding:10px 14px;display:flex;gap:6px 14px;align-items:center}.example span{flex:1}.example button{flex:none}.example button{background:none;color:inherit;border-color:currentColor}
+.try{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-bottom:14px;color:var(--soft)}
 .next{display:flex;gap:10px;justify-content:flex-end;margin:22px 0}.next button:first-child:not(:only-child){margin-right:auto}
 .drop{display:grid;place-items:center;gap:2px;border:2px dashed var(--go);border-radius:12px;background:var(--card);padding:30px 16px;margin-bottom:8px;cursor:pointer;text-align:center}.drop b{font-size:19px}.drop.over{background:color-mix(in srgb,var(--go) 14%,var(--card))}
 .drop input,.file input{position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0}.drop:focus-within,.file:focus-within{outline:3px solid var(--wait);outline-offset:2px}

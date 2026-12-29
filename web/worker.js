@@ -1,9 +1,11 @@
 // Runs the Python app away from the page, so that the page stays responsive.
-let session, call;
+let session, call, own;           // own: the person's visit, while the example is open
 self.onmessage = async ({data: {id, fn, args}}) => {
   try {
     if (fn === "start") return postMessage({id, value: await start(...args)});
     if (!session) throw new Error("The app has not started");
+    if (fn === "example") { leave(); own = session; session = py.runPython('import shutil; shutil.rmtree("/example", ignore_errors=True); web.Session("/example", "example")'); }
+    if (fn === "leave") { leave(); return postMessage({id, value: {ok: true}}); }
     if (fn === "zip") {
       const bytes = session.zip(...args), out = bytes.toJs(); bytes.destroy();
       return postMessage({id, value: {ok: out}});
@@ -14,6 +16,7 @@ self.onmessage = async ({data: {id, fn, args}}) => {
   }
 };
 let py;
+const leave = () => { if (own) { session.destroy(); session = own; own = null; py.runPython('shutil.rmtree("/example", ignore_errors=True)'); } };
 // Some hosts let a page load scripts from elsewhere but not data. There the runtime's data comes with the page, as text.
 async function carried(pyodide, address) {
   const r = await fetch(address);

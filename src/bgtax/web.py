@@ -30,6 +30,7 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
+EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
 ANSWERS, PURCHASES = "Отговори {}.json", "purchases.csv"
 
 
@@ -66,7 +67,7 @@ def stand_ins():
 if sys.platform == "emscripten":
     stand_ins()
 
-from . import cli, recognise, screen  # noqa: E402
+from . import cli, example, recognise, screen, workbooks  # noqa: E402
 from .engine import load_rules  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import docx_text  # noqa: E402
@@ -93,8 +94,8 @@ def _amount(value, what):
 class Session:
     """One visit: the files that were added, and the draft made from them."""
 
-    def __init__(self, folder):
-        self.folder, self.texts, self.case = Path(folder), {}, None
+    def __init__(self, folder, mark=""):
+        self.folder, self.texts, self.case, self.mark = Path(folder), {}, None, mark
         (self.folder / "in").mkdir(parents=True, exist_ok=True)
 
     def _path(self, name):
@@ -129,8 +130,14 @@ class Session:
             return found | {"why": "This PDF is locked with a password" if "password" in repr(err).lower() else "This PDF can't be opened"}
         if not text.strip():
             return found | {"why": "This is a picture, so its text can't be read here"}
+        if example.NOTE in text and self.mark != "example":
+            return found | {"why": "This is from the example, not a real statement"}
         found["type"] = recognise.kind(text)
         return found | {"why": "" if found["type"] else "Not a statement the app knows"}
+
+    def example(self):
+        """Everything that an invented person entered. The page keeps it in a visit of its own, so it never meets the person's files."""
+        return example.STATE | {"files": {name: self.add(name, data) for name, data in example.files().items()}}
 
     def remove(self, name):
         self._path(name).unlink(missing_ok=True)
@@ -188,7 +195,7 @@ class Session:
         """The result page for everything entered so far."""
         s = json.loads(state)
         profile, types = self._profile(s)
-        case = cli.open_case(self.folder / "in", profile, self.folder, self._text)
+        case = cli.open_case(self.folder / "in", profile, self.folder, self._text, self.mark)
         ask = lambda *a: case.records.questions.append(Question(*a))
         for key in s["used"]:
             for t, what in USES.get(key, ("", {}, False))[1].items():
@@ -203,13 +210,14 @@ class Session:
         case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
                        "segments": dict(saved.get("segments", {})), "settled": dict(saved.get("settled", {}))}
         self.case = case
-        return self.show()
+        return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] else "")
 
     def show(self, message=""):
         result = self.case.draft()
         save = "<button type=button class=go data-save>Download</button>"
-        where = f"The download is one zip with the folder {result.year + 1}: the draft, four workbooks and your statements."
-        return {"html": screen.body(self.case, result, message, save, where, ADD), "review": self.case.review, "left": len(result.questions)}
+        folder = workbooks.folder_name(result.year, self.case.mark)
+        where = f"The download is one zip with the folder {folder}: the draft, four workbooks and your statements."
+        return {"html": screen.body(self.case, result, message, save, where, ADD), "review": self.case.review, "left": len(result.questions), "folder": folder}
 
     def act(self, form):
         """One change on the result page, the same ones the review screen of the installed app takes."""
@@ -223,8 +231,8 @@ class Session:
         out, s = self.folder / "out", json.loads(state)
         shutil.rmtree(out, ignore_errors=True)
         folder, result = self.case.write(out)
-        kept = {k: s[k] for k in ("year", "used", "salary", "purchases", "income", "isins")} | {"review": self.case.review}
-        (folder / ANSWERS.format(result.year)).write_text(json.dumps(kept, ensure_ascii=False, indent=2), "utf-8")
+        kept = {k: s[k] for k in ("year", "used", "salary", "purchases", "income", "isins")} | {"review": self.case.review} | ({"example": True} if self.mark == "example" else {})
+        (folder / workbooks.named(ANSWERS.format(result.year), self.case.mark)).write_text(json.dumps(kept, ensure_ascii=False, indent=2), "utf-8")
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:
             for path in sorted(folder.iterdir()):

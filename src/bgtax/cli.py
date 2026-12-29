@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from . import compare, history, phone, report, screen, workbooks
+from . import compare, example, history, phone, report, screen, workbooks
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
@@ -39,12 +39,14 @@ def text_for(path, kind, pictures):
     return text_of(path, pictures, recognise=kind == "amundi", rows=ibkr.cash_rows if kind == "ibkr-activity" else None)
 
 
-def read(doc, path, year, source, text_for=text_for):
+def read(doc, path, year, source, text_for=text_for, mark=""):
     """What one document shows, its text, and if some of its pages are pictures."""
     if doc["type"] not in READERS:
         raise ValueError(f"Unknown document type {doc['type']}. Known types: {', '.join(READERS)}")
     pictures = []
     text = text_for(path, doc["type"], pictures)
+    if example.NOTE in text and mark != "example":
+        raise UnreadableStatement(f"{source} is from the app's example. It is not a real statement")
     if text:
         found = READERS[doc["type"]](text, year, source)
     elif doc["type"] == "amundi":
@@ -62,6 +64,8 @@ def read(doc, path, year, source, text_for=text_for):
 
 def purchases(path, year):
     """(purchases you entered, those to count in any case, what the app saved with an earlier return)."""
+    if any(path.stem.endswith(f" {mark}") for mark in report.MARKS):
+        raise ValueError(f"{path.name} belongs to a draft that can't be filed, so it can't be used for another year")
     found = rows(path)
     if found and (lacks := [k for k in ("symbol", "acquired", "quantity", "cost", "currency") if k not in found[0]]):
         raise ValueError(f"{path.name} has no column {', '.join(lacks)}")
@@ -138,12 +142,12 @@ def load(folder, profile_path):
     return open_case(folder, tomllib.loads(profile_path.read_text("utf-8")), profile_path.parent)
 
 
-def open_case(folder, profile, base, text_for=text_for):
+def open_case(folder, profile, base, text_for=text_for, mark=""):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
     rules, records, documents = load_rules(profile["year"]), Records(), []
     for doc in profile.get("documents", []):
         path, label = folder / doc["file"], None
-        found, text, pictures = read(doc, path, profile["year"], doc["file"], text_for)
+        found, text, pictures = read(doc, path, profile["year"], doc["file"], text_for, mark)
         if doc["type"] == "amundi":
             years = {x.acquired.year for x in found.lots}
             label = f"_{years.pop()}_transaction" if len(years) == 1 and not pictures else "" if text else None
@@ -153,7 +157,7 @@ def open_case(folder, profile, base, text_for=text_for):
         records.add(found)
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
-    case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, base / "review.json")
+    case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, base / "review.json", mark=mark)
     if case.saved.exists():
         case.review |= json.loads(case.saved.read_text("utf-8"))
     identified(records, profile.get("isins", {}))
@@ -183,6 +187,7 @@ class Case:
     documents: list
     saved: Path
     review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "settled": {}})
+    mark: str = ""               # one of report.MARKS
 
     @property
     def engine(self):
@@ -199,10 +204,11 @@ class Case:
 
     def write(self, out, replace=False):
         result = self.draft()
-        folder = workbooks.write_year(out, self.documents, result, self.records, self.rates, country_of, replace)
-        (folder / f"Чернова {result.year}.html").write_text(report.as_html(result, self.rules), "utf-8")
-        (folder / f"Чернова {result.year}.json").write_text(report.as_json(result, self.rules), "utf-8")
-        phone.save_pdf(folder / f"Чернова {result.year}.html")
+        folder = workbooks.write_year(out, self.documents, result, self.records, self.rates, country_of, replace, self.mark, report.MARKS.get(self.mark, ("", "")))
+        page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
+        page.write_text(report.as_html(result, self.rules, self.mark), "utf-8")
+        page.with_suffix(".json").write_text(report.as_json(result, self.rules, self.mark), "utf-8")
+        phone.save_pdf(page)
         return folder, result
 
 

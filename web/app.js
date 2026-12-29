@@ -4,7 +4,8 @@ const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.cr
 const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {used: "What you used", files: "Your files", extra: "Anything else", result: "Your tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], income: [], isins: [], review: {}};
-let view = "used", stale = true, busy = false, changed = false;
+const EMPTY = JSON.stringify(S);
+let view = "used", stale = true, busy = false, changed = false, own = null, folder = "";       // own: what the person had entered, while the example is open
 
 // ---- the Python side
 let worker, waiting = {}, count = 0, ready;
@@ -20,13 +21,13 @@ const start = () => ready ??= (async () => {
 let starting = false;
 const run = async (work) => {              // one thing at a time, with its problems shown on the page
   if (busy) return;
-  busy = $("year").disabled = true; problem("");
+  busy = $("year").disabled = $("leave").disabled = true; problem("");
   try {
     starting = true;
     const r = await start(); starting = false;
     if (r.error) problem(r.error); else await work();
   } catch (err) { problem(String(err.message || err)); }
-  starting = busy = $("year").disabled = false; $("wait").hidden = true;
+  starting = busy = $("leave").disabled = false; $("year").disabled = !!own; $("wait").hidden = true;
 };
 const progress = (text, part) => { $("wait").hidden = false; $("doing").textContent = text; $("bar").style.width = Math.round(100 * part) + "%"; };
 const problem = (text) => { $("error").textContent = text; $("error").hidden = !text; if (text) $("error").scrollIntoView({block: "center"}); };
@@ -42,11 +43,29 @@ const go = (to) => {
 const draw = () => {
   const names = Object.keys(STEPS), at = names.indexOf(view);
   $("steps").replaceChildren(...names.map((k, i) => { const b = make("button", {type: "button", textContent: STEPS[k], className: i < at ? "done" : ""}); b.dataset.step = k; if (k === view) b.ariaCurrent = "step"; return b; }));
+  $("example").hidden = !own; $("year").disabled = busy || !!own; all("[data-own]").forEach(n => n.hidden = !!own);
   all(".y").forEach(n => n.textContent = S.year);
   $("year").value = S.year; $("salary").hidden = !S.used.includes("salary");
   all("#ticks input").forEach(b => b.checked = S.used.includes(b.value));
   $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? "";
   drawFiles(); for (const k of Object.keys(ROWS)) drawRows(k);
+};
+const example = async () => {
+  await run(async () => {
+    progress("Opening the example", .5);
+    const r = await ask("example");
+    if (r.error) { await ask("leave"); return problem(r.error); }
+    own = {entered: JSON.stringify(S), changed};
+    Object.assign(S, JSON.parse(EMPTY), r.ok); stale = true; changed = false;
+  });
+  if (own) go("result");
+};
+const leave = async () => {
+  if (busy || !own) return;
+  const mine = own;
+  own = null; ask("leave");             // the worker takes one call after the other
+  Object.assign(S, JSON.parse(mine.entered)); changed = mine.changed; stale = true;
+  $("result").replaceChildren(); go("used");
 };
 const touched = () => { stale = changed = true; };
 
@@ -58,6 +77,7 @@ $("ticks").onchange = (ev) => { const k = ev.target.value; S.used = ev.target.ch
 $("answers").onchange = async (ev) => {
   try {
     const got = JSON.parse(await ev.target.files[0].text()), rows = (k) => (Array.isArray(got[k]) ? got[k] : []).map(r => Object.fromEntries(ROWS[k].map(f => [f.key, String(r[f.key] ?? "")])));
+    if (got.example) { ev.target.value = ""; return problem("That file belongs to the example, not to your own draft."); }
     if (!YEARS.includes(got.year)) throw 0;
     Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
       purchases: rows("purchases"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
@@ -133,14 +153,14 @@ for (const [id, key] of [["taxable", "taxable"], ["withheld", "tax_withheld"]]) 
 const show = (r) => {
   if (r.error) return problem(r.error);
   const open = new Set(all("#result details[open] > summary h3").map(h => h.textContent));
-  S.review = r.ok.review; $("result").innerHTML = r.ok.html;        // made by the app, with every value from a file escaped
+  S.review = r.ok.review; folder = r.ok.folder; $("result").innerHTML = r.ok.html;        // made by the app, with every value from a file escaped
   all("#result summary h3").forEach(h => { if (open.has(h.textContent)) h.closest("details").open = true; });
 };
 const work = () => { $("result").replaceChildren(); return run(async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };
 $("result").addEventListener("submit", (ev) => { ev.preventDefault(); const form = Object.fromEntries(new FormData(ev.target)); run(async () => { changed = true; show(await ask("act", [JSON.stringify(form)])); }); });
 const save = () => run(async () => {
   progress("Making the folder", .5);
-  const r = await ask("zip", [JSON.stringify(S)]), name = `${S.year + 1}.zip`;
+  const r = await ask("zip", [JSON.stringify(S)]), name = `${folder}.zip`;
   if (r.error) return problem(r.error);
   const file = new Blob([r.ok], {type: "application/zip"});
   if (window.claude?.use) {
@@ -157,7 +177,8 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.step) go(b.dataset.step);
   if (b.dataset.add) { S[b.dataset.add].push(b.dataset.add === "income" ? {code: "603", currency: "EUR"} : b.dataset.add === "purchases" ? {currency: "EUR"} : {}); touched(); drawRows(b.dataset.add); $(b.dataset.add).lastChild.querySelector("input").focus(); }
   if ("save" in b.dataset) save();
+  if (b.dataset.example) b.dataset.example === "open" ? example() : leave();
 });
-addEventListener("beforeunload", (ev) => { if (changed) ev.preventDefault(); });
+addEventListener("beforeunload", (ev) => { if (own ? own.changed : changed) ev.preventDefault(); });
 draw();
 }
