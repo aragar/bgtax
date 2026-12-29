@@ -170,10 +170,13 @@ def dividends(result, records, rates, country_of):
         s.put(r, 3, country_of(d.isin))
         s.put(r, 4, d.paid, DATE)
         s.put(r, 5, d.gross, f'#,##0.00 "{d.currency}"')
-        s.put(r, 6, d.tax, f'#,##0.00 "{d.currency}"')
+        s.put(r, 6, "неизвестен" if d.after_tax else d.tax, f'#,##0.00 "{d.currency}"')
         _rate(s, r, 7, f"D{r}", d.paid, d.currency, base, rates, sheets)
         s.formula(r, 8, f"=E{r}*G{r}")
-        s.formula(r, 9, f"=F{r}*G{r}")
+        if not d.after_tax:
+            s.formula(r, 9, f"=F{r}*G{r}")
+    if unknown := sorted({d.payer for d in items if d.after_tax}):
+        s.put(6, 2, f"Данъкът в чужбина не е известен: {', '.join(unknown)}. Сумите им може да са след данък.")
     if items:
         last = 8 + len(items)
         s.table(8, last, 8)

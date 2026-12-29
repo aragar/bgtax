@@ -74,6 +74,7 @@ class Dividend:
     currency: str
     source: str
     liquidating: bool = False   # paid by a company that may be closing down
+    after_tax: bool = False     # `gross` is what was left after foreign tax, and the statement doesn't show the tax
 
 
 @dataclass(frozen=True)

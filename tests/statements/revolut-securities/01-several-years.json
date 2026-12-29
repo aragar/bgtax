@@ -13,7 +13,7 @@
  ],
  "covered": [["Revolut", 2024], ["Revolut", 2025], ["Revolut", 2026]],
  "dividends": [
-  {"symbol": "BBB", "isin": "", "payer": "BBB", "paid": "2026-03-07", "gross": "0.05", "tax": "0", "currency": "EUR"}
+  {"symbol": "BBB", "isin": "", "payer": "BBB", "paid": "2026-03-07", "gross": "0.05", "tax": "0", "currency": "EUR", "after_tax": true}
  ],
  "holdings": [
   {"symbol": "AAA", "isin": "IE000TEST012", "name": "Example World UCITS ETF (Acc)", "quantity": "1.5", "currency": "EUR", "fund": true},
@@ -22,7 +22,6 @@
  "names": {"AAA": "Example World UCITS ETF (Acc)", "CCC": "Example Company"},
  "lists_owned": ["Revolut"],
  "questions": [
-  {"topic": "foreign tax", "says": ["doesn't show if tax was withheld"]},
   {"topic": "isin", "says": ["no ISIN for BBB, because"]},
   {"topic": "fees", "says": ["charged 0.25 EUR in fees"]}
  ]

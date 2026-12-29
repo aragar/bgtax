@@ -44,6 +44,9 @@ country = "IE"                       # and the code of the country that withheld
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
 
+[foreign_tax]                        # on dividends that Revolut shows after foreign tax. The symbol, as in the statement
+TST = "10%"                          # a rate, the amount for each dividend such as "1.50 + 2.10 USD", or "0" if there was none
+
 [choices]                            # optional
 rate_date = "trade"                  # trade or settled
 lots = "average"                     # average or fifo

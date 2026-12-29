@@ -60,7 +60,7 @@ def statement(text, year, source):
             if day.year == year:
                 amount, currency = _money(m[2])
                 isin = isins.get(m[1], ("", m[1]))
-                r.dividends.append(Dividend(m[1], isin[0], isin[1], day, amount, Decimal(0), currency, source))
+                r.dividends.append(Dividend(m[1], isin[0], isin[1], day, amount, Decimal(0), currency, source, after_tax=True))
         elif m := FEE.match(rest):
             if day.year == year:
                 amount, currency = _money(m[1])
@@ -75,8 +75,6 @@ def statement(text, year, source):
     ask = lambda topic, message: r.questions.append(Question(topic, message, source))
     if last > datetime(year, 12, 31).date():
         ask("holding", f"The statement ends on {last}, so it doesn't show what you owned on 31 December. Download one that ends on 31 December for Appendix 8, part I.")
-    if r.dividends:
-        ask("foreign tax", "Revolut doesn't show if tax was withheld from these dividends. They are entered as paid, without a credit.")
     unknown = sorted({x.symbol for x in [*r.trades, *r.dividends] if not x.isin})
     if unknown:
         ask("isin", f"The statement gives no ISIN for {', '.join(unknown)}, because you no longer owned them at its end. Add them under [isins] in profile.toml.")

@@ -9,7 +9,7 @@ from html import escape as e
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
-from . import report, workbooks
+from . import report, withheld, workbooks
 from .engine import _table as data, segments
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
@@ -30,6 +30,7 @@ GROUPS = {   # question topic: (title, what to do)
     "corporate action": ("Splits and spin-offs", "Enter the new purchases by hand."),
     "missing days": ("Statements that end early", "Something is missing at the end of the year."),
     "not_recognised": ("Files not used", "Nothing from them is in the draft."),
+    "dividend tax": ("Foreign tax on dividends", "Enter a rate, the amounts, or 0 if there was none."),
     "employment": ("Salary", "Copy it from your employer's certificate."),
     "missing file": ("Files still missing", "Nothing from them is in the draft."),
 }
@@ -61,6 +62,11 @@ def _form(action, hidden, inside, button, attrs=""):
     return f"<form method=post><input type=hidden name=action value={action}>{fields}{inside}<button {attrs}>{button}</button></form>"
 
 
+def _tax(x, value=""):
+    """The field for the foreign tax on the dividends of one symbol."""
+    return _form("foreign_tax", {"dividends": f"{x.symbol}|{x.paid}"}, f"<input name=value value='{e(value)}' required aria-label='Foreign tax on {e(x.symbol)}' placeholder='{e(x.example)}'>", "Use")
+
+
 def _questions(result, add=None):
     groups = {}
     words = report.on_the_page if add is not None else str
@@ -71,9 +77,11 @@ def _questions(result, add=None):
         out.append(f"<details class=group><summary><h3>{title}</h3><span class=count>{len(found)}</span></summary><p class=soft>{hint}</p>")
         if button := (add or {}).get(found[0].topic):
             out.append(f"<button type=button data-step={button[0]}>{e(button[1])}</button>")
+        if sum(x.elsewhere for x in result.unknown_tax.values()) > 1 and found[0].topic == "dividend tax":
+            out.append(_form("foreign_tax", {"dividends": "elsewhere", "value": "0"}, "", "No tax was withheld outside the USA"))
         for q in found:
-            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + _form("settle", {"id": q.id},
-                       "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled") + "</div>")
+            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _form("settle", {"id": q.id},
+                       "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled")) + "</div>")
         out.append("</details>")
     return "".join(out)
 
@@ -110,6 +118,16 @@ def _markets(case, result):
             "and pick the segment it lists.</p>" + "".join(rows) + "</details>") if rows else ""
 
 
+def _taxed_abroad(case, result):
+    """The foreign tax that you entered, to change it."""
+    typed, rows = case.profile.get("foreign_tax", {}), []
+    for x, found in zip(withheld.asked(case.records.dividends), withheld.left(case.records.dividends).values()):
+        if x not in result.unknown_tax.values():
+            says = str(case.review["foreign_tax"].get(f"{x.symbol}|{x.paid}", typed.get(x.symbol)))
+            rows.append(f"<div class=q><b>{e(x.symbol)}</b> {e(withheld.told(x.symbol, found, says))}" + _tax(x, says) + "</div>")
+    return f"<details class=group><summary><h3>Foreign tax on dividends</h3><small>{len(rows)}</small></summary>{''.join(rows)}</details>" if rows else ""
+
+
 def body(case, result, message, save, where, add=None):
     """The inside of the page. `add` maps a question topic to a button that leads to where it can be answered."""
     t, cur, left, done = result.totals, result.currency, len(result.questions), len(result.settled)
@@ -126,7 +144,7 @@ def body(case, result, message, save, where, add=None):
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is not the advisable one. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + (f"<h2>To settle</h2>{_questions(result, add)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
-            + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result)
+            + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result) + _taxed_abroad(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
 
@@ -155,10 +173,17 @@ def apply(case, out, form):
         review["choices"][get("name")] = get("value")
     elif action == "segment" and get("value") in ["", *segments(get("venue"))]:
         review["segments"][f"{get('isin')}|{get('venue')}"] = get("value")
+    elif action == "foreign_tax":
+        known = {f"{symbol}|{paid}": (symbol, rows) for (symbol, paid), rows in withheld.left(case.records.dividends).items()}
+        asked = [f"{x.symbol}|{x.paid}" for x in case.draft().unknown_tax.values() if x.elsewhere] if get("dividends") == "elsewhere" else [get("dividends")]
+        if not {*asked} <= {*known}:
+            raise ValueError("That change was not understood")
+        message = "; ".join(f"{known[key][0]}: {withheld.told(*known[key], get('value'))}" for key in asked) + "."          # stops here if it can't be right
+        review["foreign_tax"] |= {key: get("value").strip() for key in asked}
     else:
         raise ValueError("That change was not understood")
     case.saved.write_text(json.dumps(review, ensure_ascii=False, indent=2), "utf-8")
-    return "Saved."
+    return f"Saved. {message}".strip()
 
 
 def server(case, out):

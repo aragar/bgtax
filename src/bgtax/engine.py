@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
 
+from . import withheld
 from .history import Securities, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
@@ -96,6 +97,7 @@ class Return:
     purchases_left: list = field(default_factory=list)      # what next year starts with
     short_left: list = field(default_factory=list)          # (sale, shares still to buy back, security)
     no_purchase: dict = field(default_factory=dict)         # symbol -> shares whose sale is taxed in full, because no purchase is on file
+    unknown_tax: dict = field(default_factory=dict)         # id of the question -> withheld.Asked
     unsure_price: list = field(default_factory=list)        # symbols sold this year whose older purchases are missing, so that the price is not certain
 
 
@@ -574,12 +576,20 @@ class Engine:
 
     def _dividends(self, records, out):
         rate, rows = Decimal(self.rules["dividend_tax_rate"]), {}
+        for x in withheld.asked(records.dividends):
+            d = next(d for d in records.dividends if d.symbol == x.symbol and d.after_tax)
+            how = ", after foreign tax. The Revolut app shows the tax in the details of each dividend. Enter it" if d.isin.startswith("US") else \
+                ". Compare this with the details of each dividend in the Revolut app. If it is what was left after foreign tax, enter that tax, and if there was none, enter 0"
+            q = Question("dividend tax", f"{x.symbol}: {x.paid}{how} under [foreign_tax] in profile.toml.", d.source)
+            out.questions.append(q)
+            out.unknown_tax[q.id] = x
         for d in [*records.dividends, *out.fund_dividends]:
             share = d.liquidating and self.choices["liquidating_payment"] == "liquidation"
             row = rows.setdefault((d.isin or d.symbol, share), dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
-                                  code="8142" if share else "8141", cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source))
+                                  code="8142" if share else "8141", cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True))
             row["gross"] += self.money(d.gross, d.currency, d.paid)
             row["foreign_tax"] += self.money(d.tax, d.currency, d.paid)
+            row["tax_known"] &= not d.after_tax
             if d.liquidating and "liquidating_payment" not in row["decision"]:
                 row["decision"].append("liquidating_payment")
         for (security, share), row in rows.items():
@@ -589,7 +599,7 @@ class Engine:
             due = cents(max(row["gross"] - row["cost"], ZERO) * rate)
             row["method"] = "1" if row["foreign_tax"] else "3"
             row["allowed_credit"] = due if row["foreign_tax"] else ZERO
-            row["credit"] = min(due, row["foreign_tax"])
+            row["credit"] = max(min(due, row["foreign_tax"]), ZERO)
             row["due"] = due - row["credit"]
             out.dividends.append(row)
 

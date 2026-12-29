@@ -239,7 +239,7 @@ class Session:
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
-                       "segments": dict(saved.get("segments", {})), "settled": dict(saved.get("settled", {}))}
+                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "settled": dict(saved.get("settled", {}))}
         self.case, case.page = case, True
         return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] else "")
 

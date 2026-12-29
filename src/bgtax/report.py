@@ -60,6 +60,8 @@ def warning(result):
         out.append(f"<b>The tax is probably too high.</b> {both([f'{q} {symbol}' for symbol, q in sorted(result.no_purchase.items())])} were sold without a purchase on file. Their cost counts as zero.")
     if result.unsure_price:
         out.append(f"<b>The tax can be wrong.</b> Older purchases of {both(sorted(result.unsure_price))} are missing.")
+    if result.unknown_tax:
+        out.append(f"<b>The tax on dividends can be too high.</b> The foreign tax on {both(sorted(x.symbol for x in result.unknown_tax.values()))} is not known, so the full dividend and the credit are missing in Appendix 8, part III.")
     return "<br>".join(out)
 
 
@@ -82,7 +84,7 @@ def on_the_page(text):
     """The web page has no profile.toml. What the installed app writes there is entered in its steps."""
     text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter").replace("add them as earlier documents", "add the purchases by hand").replace(", or add your own rates", "").replace("Keep one of them in the profile", "Keep one of them")
     text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
-    return re.sub(r" under \[?(?:isins|employment|manual_income|opening_purchases)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
+    return re.sub(r" under \[?(?:isins|employment|manual_income|opening_purchases|foreign_tax)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
 
 
 def as_html(result, rules, mark="", held=YEAR_END, page=False):
@@ -153,7 +155,7 @@ def figures(result, rules, held=YEAR_END):
             out.append("<p><small>More was withheld than the treaty allows. The form has no place for that limit, so here column 8 holds only the part within it. "
                        "This is the app's reading, not an instruction from NAP. You can choose to count all of it.</small></p>")
     out += ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Code", "Method", "#Gross", "#Purchase price", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
-            [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "", d["foreign_tax"], d["allowed_credit"], d["credit"], d["due"], _why(rules, d["decision"])] for d in result.dividends])]
+            [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "", d["foreign_tax"] if d["tax_known"] else "not known", d["allowed_credit"], d["credit"], d["due"], _why(rules, d["decision"])] for d in result.dividends])]
     out += [f"<h2>Foreign holdings on {held} (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
             [[e(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"]])] for h in result.holdings])]
     return "".join(out)

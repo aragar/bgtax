@@ -18,7 +18,7 @@ def test_trades_dividends_and_earlier_purchases():
     assert [(d.symbol, d.gross, d.paid) for d in r.dividends] == [("BBB", D("0.05"), date(2026, 3, 7))]
     assert [(h.symbol, h.quantity, h.fund) for h in r.holdings] == [("AAA", D("1.5"), True), ("CCC", 2, False)]
     topics = [q.topic for q in r.questions]
-    assert {"isin", "foreign tax", "fees"} == set(topics) and "no ISIN for BBB, because" in next(q.text for q in r.questions if q.topic == "isin")
+    assert {"isin", "fees"} == set(topics) and r.dividends[0].after_tax and "no ISIN for BBB, because" in next(q.text for q in r.questions if q.topic == "isin")
 
 
 def test_shares_that_the_statement_leaves_out_were_not_owned():

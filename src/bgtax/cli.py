@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from . import compare, copies, example, history, phone, readback, report, screen, workbooks
+from . import compare, copies, example, history, phone, readback, report, screen, withheld, workbooks
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
@@ -194,6 +194,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
         case.rates.eur |= Rates.load(path).eur
     history.merge(records, parts, entered, max(reversed(lists), key=lambda x: x[0], default=None), profile["year"], case.engine)       # the newest list, yours before one from a folder
     amundi.finish(records)
+    case.with_tax()                  # stops here if the profile has a foreign tax that can't be right
     records.questions = [q for q in records.questions if q.topic != "isin" or any(not x.isin for x in [*records.trades, *records.dividends] if x.source == q.source)]
     typed = []
     for m in profile.get("manual_income", []):
@@ -217,7 +218,7 @@ class Case:
     rates: Rates
     documents: list
     saved: Path
-    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "settled": {}})
+    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
     page: bool = False           # made by the web page
@@ -229,8 +230,12 @@ class Case:
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
         return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"])
 
+    def with_tax(self):
+        """The records, with the foreign tax that you entered."""
+        return replace(self.records, dividends=withheld.entered(self.records.dividends, self.profile.get("foreign_tax", {}), self.review["foreign_tax"]))
+
     def draft(self):
-        result = self.engine.run(self.records)
+        result = self.engine.run(self.with_tax())
         result.settled = [(q, self.review["settled"][q.id]) for q in result.questions if q.id in self.review["settled"]]
         result.questions = [q for q in result.questions if q.id not in self.review["settled"]]
         return result
@@ -241,7 +246,7 @@ class Case:
 
     def write(self, out, replace=False):
         result = self.draft()
-        folder = workbooks.write_year(out, self.documents, result, self.records, self.rates, country_of, replace, self.mark, self._says())
+        folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, country_of, replace, self.mark, self._says())
         page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
         page.write_text(report.as_html(result, self.rules, self.mark, self.held, self.page), "utf-8")
         page.with_suffix(".json").write_text(report.as_json(result, self.rules, self.mark, self.held, self.page), "utf-8")
