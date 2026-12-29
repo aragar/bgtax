@@ -5,6 +5,7 @@ from decimal import Decimal as D
 import pytest
 
 import samples
+from bgtax.model import Income
 from bgtax.readers import ibkr, p2p
 from bgtax.readers.pdf import UnreadableStatement, number, text_of
 
@@ -130,6 +131,7 @@ def test_interest_in_two_currencies():
                   (("USD", "Credit", "100.00"), ("USD", "Debit", "-40.00"), ("PLN", "Credit", "7.00"))))
     text = text.replace("Withholding Tax -1.00 -0.60 -0.40\n", "").replace("Received 2.00 1.50 0.50", "Received 60.00 60.00 0.00").replace("Open Positions", "PLN\nBroker Interest Paid and Received 7.00 7.00 0.00\nOpen Positions", 1)
     assert [(i.currency, i.amount) for i in ibkr.activity(text, 2026, "a").income] == [("USD", 100), ("PLN", 7)]
+    assert [i.country for i in ibkr.activity("Interactive Brokers Ireland Limited\n" + text, 2026, "a").income] == ["IE", "IE"]        # both count towards Ireland's limit
     r = ibkr.activity(text.replace("Dividends 10.00 8.00", "Dividends 11.00 11.00") + "\n" + "\t".join(PAID[:4] + ("11.00",)), 2026, "a")
     assert [i.amount for i in r.income] == [100, 7] and [d.gross for d in r.dividends] == [11]          # from the rows, not from the accruals
 
@@ -376,3 +378,55 @@ def test_a_split_cut_by_a_new_page(page):
 def test_tax_withheld_from_a_sale_is_asked_about():
     r = ibkr.activity(ACTIVITY.replace("Forex Balances", "Transaction Fees\n2026-03-03 LP US Tax Withheld @ 10% on Trade Proceeds -7.00\nForex Balances"), 2026, "a")
     assert any("Trade Proceeds -7.00" in q.text for q in r.questions)
+
+
+def test_tax_withheld_from_broker_interest():
+    tax = lambda what, amount: ("Withholding Tax", "USD", "2026-02-04", what, amount)
+    credit = ("Interest", "USD", "2026-02-04", "USD Credit Interest for Jan-2026", "100.00")
+
+    def read(total, *lines, company="Interactive Brokers Ireland Limited"):
+        text = rows(PAID, credit, *lines).replace("Withholding Tax -1.00 -0.60 -0.40", f"Withholding Tax {total} {total} 0.00").replace("Received 2.00 1.50 0.50", "Received 100.00 100.00 0.00")
+        r = ibkr.activity(company + "\n" + text, 2026, "a")
+        i = r.income[0] if r.income else Income("", "", D(0), "", "")
+        return (i.amount, i.tax, i.taxed, i.country), [q.text for q in r.questions if q.topic == "foreign tax"], sum(d.tax for d in r.dividends)
+
+    dividend, interest = ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"), tax("Withholding @ 20% on Credit Interest for Jan-2026", "-16.00")
+    assert read("-17.00", dividend, interest) == ((100, 16, 80, "IE"), [], 1)
+    assert read("-13.00", dividend, interest, tax(interest[3], "4.00")) == ((100, 12, 60, "IE"), [], 1)       # part of it given back
+    for found in (read("-17.00", dividend, interest, company="Another Broker"), read("-17.00", dividend, tax("Withholding on something else", "-16.00"))):
+        assert found[0][:3] == (100, 0, 0) and "16.00 USD" in found[1][0] and "too high" in found[1][0]
+    found = read("-19.00", dividend, interest)           # a row is missing
+    assert found[0][1] == 0 and found[1]
+    assert read("-17.00", dividend, interest, company="Interactive Brokers LLC, moved from Interactive Brokers Ireland Limited")[0] == (100, 0, 0, "")
+    assert read("-31.00", dividend, tax("Withholding @ 30% on Credit Interest for Jan-2026", "-30.00"))[0][1] == 0       # not an Irish rate
+    assert read("-26.00", dividend, tax(interest[3], "-25.00"))[:2] == ((100, 20, 100, "IE"), read("-26.00", dividend, tax(interest[3], "-25.00"))[1]) and "5.00 USD" in read("-26.00", dividend, tax(interest[3], "-25.00"))[1][0]   # 20% of 100
+    assert read("-17.00", dividend, tax(interest[3].upper(), "-16.00"))[0] == (100, 16, 80, "IE")
+    assert read("0.01", dividend, tax("Withholding @ 20% on Credit Interest for Jan-2026", "1.01"))[0][:3] == (100, 0, 0)       # only a refund
+    found = read("-17.00", dividend, tax("Withholding @ 20% on Credit Interest for Dec-2025", "-16.00"))
+    assert found[0][1] == 0 and "16.00 USD" in found[1][0]                                          # interest of that month is not in the statement
+    found = read("4.00", dividend, tax("Withholding @ 20% on Credit Interest for Dec-2025", "5.00"))
+    assert found[0][1] == 0 and "5.00 USD" in found[1][0] and "given back" in found[1][0] and "-5" not in found[1][0]
+
+
+def test_tax_on_interest_that_was_taken_back_is_not_credited():
+    line = lambda title, month, amount: (title, "USD", "2026-03-04", {"Interest": "USD "}.get(title, "Withholding @ 20% on ") + f"Credit Interest for {month}-2026", amount)
+    text = rows(line("Interest", "Jan", "100.00"), line("Interest", "Jan", "-100.00"), line("Interest", "Feb", "50.00"), line("Withholding Tax", "Jan", "-20.00"))
+    text = text.replace("Withholding Tax -1.00 -0.60 -0.40", "Withholding Tax -20.00 -20.00 0.00").replace("Received 2.00 1.50 0.50", "Received 50.00 50.00 0.00")
+    r = ibkr.activity("Interactive Brokers Ireland Limited\n" + text, 2026, "a")
+    assert (r.income[0].amount, r.income[0].tax, r.income[0].country) == (50, 0, "IE") and any(q.topic == "foreign tax" and "too high" in q.text for q in r.questions)
+
+
+def test_mintos_tax_at_the_full_latvian_rate():
+    i = p2p.mintos(MINTOS.replace("5% 5.00 95.00 95.00", "25.5% 25.50 74.50 74.50"), 2026, "m.pdf").income[0]
+    assert (i.amount, i.tax, i.taxed, i.country) == (110, D("25.50"), 100, "LV")
+
+
+def test_tax_on_the_part_of_the_interest_that_is_left():
+    line = lambda title, month, amount: (title, "EUR", "2026-03-04", {"Interest": "EUR "}.get(title, "Withholding @ 20% on ") + f"Credit Interest for {month}-2026", amount)
+    lines = lambda *found: ibkr.CASH + "\n".join("\t".join(x) for x in found)
+    paid = [line("Interest", "Jan", "100.00"), line("Interest", "Jan", "-99.00"), line("Interest", "Feb", "1000.00")]
+    assert ibkr._interest_tax(lines(*paid, line("Withholding Tax", "Jan", "-20.00")), "EUR", D("-20")) == (D("0.20"), 1)
+    assert ibkr._interest_tax(lines(line("Interest", "Jan", "0.04"), line("Withholding Tax", "Jan", "-0.01")), "EUR", D("-0.01")) == (D("0.01"), D("0.04"))      # 0.008 rounded up
+    for back in ("10.00", "15.00"):         # given back at another rate, so the taxed interest can't be told
+        refund = ("Withholding Tax", "EUR", "2026-03-04", "Withholding @ 10% on Credit Interest for Jan-2026", back)
+        assert ibkr._interest_tax(lines(paid[0], line("Withholding Tax", "Jan", "-20.00"), refund), "EUR", D(back) - 20) == (0, 0)

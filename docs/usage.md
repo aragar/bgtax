@@ -36,6 +36,8 @@ code = 603
 amount = "12.34"
 currency = "EUR"
 source = "where the figure comes from"
+tax = "0.62"                         # optional, tax withheld abroad on interest (603). The amount is then the one before this tax
+country = "IE"                       # and the code of the country that withheld it
 
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
@@ -44,6 +46,7 @@ TST = "DE000TEST001"
 rate_date = "trade"                  # trade or settled
 lots = "average"                     # average or fifo
 shares_left = "spread"               # spread or oldest: the list of shares after a partial sale
+interest_credit = "full"             # full or treaty: how much foreign tax on interest is subtracted
 
 [employment]                         # from your employer's certificate
 taxable = "0"
@@ -83,7 +86,9 @@ This opens the draft in your browser. You can settle each question with a note, 
 
 ## Points the law leaves open
 
-Some points, such as whether a sale is converted at the trade date or the settlement date, are not settled by the law. The draft lists each one with the choice it used, the alternative and the difference in tax. A tax exemption that isn't proven counts as taxable, and the draft shows the total both ways. The defaults are the cautious reading. Set `policy = "alternative"` for the other common reading, or override one point under `[choices]`.
+Some points, such as whether a sale is converted at the trade date or the settlement date, are not settled by the law. The draft lists each one with the choice it used, the alternative and the difference in tax. A tax exemption that isn't proven counts as taxable, and the draft shows the total both ways. The defaults are the cautious reading, with one exception, foreign tax on interest. Set `policy = "alternative"` for the other common reading, or override one point under `[choices]`.
+
+**Foreign tax on interest.** What another country withheld from your interest is subtracted from the Bulgarian tax on it. A tax treaty limits what that country may take, often to 5% or 10%. If it took more, the app starts with the full credit: all of it counts, up to the Bulgarian tax. That is not the advisable way, because NAP can refuse the part above the treaty rate. The draft says so next to the tax, with a link to NAP's letter and the tax under the other reading. Switch with `interest_credit = "treaty"`, or on the review screen. `policy = "cautious"` uses the cautious reading for every point, this one too.
 
 ## What it reads
 

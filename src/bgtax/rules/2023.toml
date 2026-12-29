@@ -150,6 +150,12 @@ explain = "Tax already paid abroad is subtracted, but never more than the Bulgar
 quote = "ограничава до сумата на българския данък"
 basis = "law"
 
+[decisions.interest_credit]
+article = "чл. 75"
+explain = "Tax on interest already paid abroad is subtracted, but never more than the Bulgarian tax on the same interest. A tax treaty comes before the law, and it limits what the other country may take. NAP letter 20-00-219 of 2013 says that tax taken against a treaty is not credited and that you ask that country for it back. The letter doesn't name a rate, so applying it to the part above the treaty rate is the app's reading. A stricter one would credit nothing in that case. The app starts with all of the foreign tax, says so next to the figure, and lets you switch to the treaty rate."
+quote = "прилагат се разпоредбите на съответната данъчна спогодба или договор"
+basis = "open"
+
 [decisions.holdings]
 article = "чл. 50, ал. 1, т. 4 и чл. 52, ал. 2"
 explain = "Foreign shares and fund units you own on 31 December are listed even if they brought no income. The country is where the company is registered. After you sell part of your shares, the form does not say which ones are left, so the list follows your choice."
@@ -233,6 +239,22 @@ options = { "606" = "other income (606), losses not deducted", "508" = "sale of 
 [[choices.p2p_gains.sources]]
 says = "FinOro lists both readings and says that the law does not settle it"
 url = "https://finoro.bg/help/p2p-danaci"
+
+[choices.interest_credit]
+title = "Foreign tax on interest above the treaty rate"
+cautious = "treaty"
+alternative = "full"
+start = "full"
+options = { "treaty" = "subtracted only up to the treaty rate. Ask the other country to refund the rest", "full" = "all of it subtracted, up to the Bulgarian tax" }
+
+[choices.interest_credit.warnings.full]
+says = "This is not the advisable way: NAP can refuse the part above the treaty rate. By its letter 20-00-219 of 2013, tax that another country takes against a treaty isn't credited here. You ask that country for it back."
+link = "The letter, in a copy on a forum. No official copy was found."
+url = "https://kik-info.com/forum/index.php?topic=14879.0"
+
+[[choices.interest_credit.sources]]
+says = "FinOro subtracts up to 10% and says that NAP has not confirmed the part above the treaty rate"
+url = "https://finoro.bg/help/ibkr-danachna-deklaracia"
 
 [choices.late_fees]
 title = "Late fees from borrowers"

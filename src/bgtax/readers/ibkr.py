@@ -1,7 +1,7 @@
 """Interactive Brokers PDF reports: Trade Confirmation Report and Activity Statement."""
 import re
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 
 from ..model import Dividend, Holding, Income, Question, Records, Split, Trade
 from .pdf import UnreadableStatement, number
@@ -186,6 +186,30 @@ def _interest(text, cur, net):
     return received, received - net, {what: min(sum(x for x in a if x > 0), -sum(x for x in a if x < 0)) for what, a in credits.items() if max(a) > 0 > min(a)}
 
 
+COMPANY = re.compile(r"Interactive Brokers (Ireland|LLC|\(?U\.? ?K|Luxembourg|Central Europe|Canada|Australia|Hong Kong|Singapore|India|Japan)", re.I)
+
+
+def _interest_tax(text, cur, total):
+    """Tax withheld from interest, and the interest it was taken from, month by month. The rest stays for a question: rows that don't add up
+    to the cash report, a rate above the Irish 20%, and tax on interest that was taken back or belongs to another year."""
+    rows, months = _rows(text, cur), {}
+    if sum(x[3] for x in rows if x[0] == "Withholding Tax") != total:
+        return Decimal(0), Decimal(0)
+    for title, _, what, amount in rows:
+        m = re.search(r"(?:^Withholding @ (\d+(?:\.\d+)?)% on |\b)Credit Interest for (\S+)", what, re.I)
+        if not m or (title == "Withholding Tax") != bool(m[1]) or title == "Dividends":
+            continue
+        month = months.setdefault(m[2].lower(), [Decimal(0)] * 3)      # interest, tax, interest that was taxed
+        if title == "Interest":
+            month[0] += amount
+        elif 0 < Decimal(m[1]) <= 20:
+            month[1] -= amount
+            month[2] -= amount * 100 / Decimal(m[1])
+    # When part of the interest was taken back, only the tax on what is left counts, rounded up to a cent as the broker may have done.
+    found = [(min(tax, (got * tax / taxed).quantize(Decimal("0.01"), ROUND_UP)), min(taxed, got)) for got, tax, taxed in months.values() if got > 0 and tax > 0 and taxed > 0]
+    return sum((x[0] for x in found), Decimal(0)), sum((x[1] for x in found), Decimal(0))
+
+
 def _paid(text, cur, names, source, lines):
     """The dividends that reached the account, and the rows that can't be read. Nothing when the rows don't add up to the cash report."""
     rows = _rows(text, cur)
@@ -354,13 +378,19 @@ def activity(text, year, source):
                                             "payment. Was the company closing down? If yes, only the part above your purchase price may be "
                                             "taxable. The app counts all of it until you choose.", source))
         extra = -lines.get("Withholding Tax", 0) - tax
-        if extra:
-            r.questions.append(Question("foreign tax", f"{extra} {cur} of tax was withheld on something other than a "
-                                        "dividend of this year, such as interest. It is not credited.", source))
         net = lines.get(INTEREST, 0)
         received, paid, corrected = _interest(text, cur, net) or (max(net, 0), None, {})
+        company = COMPANY.search(text)              # the first one named is the one that keeps the account
+        irish = bool(company) and company[1].lower() == "ireland"
+        on_interest, taxed = _interest_tax(text, cur, lines.get("Withholding Tax", 0)) if irish and paid is not None else (Decimal(0), Decimal(0))
+        extra -= on_interest
+        if extra < 0:
+            r.questions.append(Question("foreign tax", f"{-extra} {cur} of tax withheld earlier was given back. If you subtracted that tax in an earlier return, check if that return is still right.", source))
+        elif extra:
+            r.questions.append(Question("foreign tax", f"{extra} {cur} of tax was withheld on something that the app can't match to a dividend or to interest of this "
+                                        "year. It is not credited, so the tax in the draft may be too high.", source))
         if received:
-            r.income.append(Income("Interactive Brokers", "603", received, cur, source))
+            r.income.append(Income("Interactive Brokers", "603", received, cur, source, tax=on_interest, taxed=taxed, country="IE" if irish else ""))
         if paid is None:
             r.questions.append(Question("interest", f"The cash report shows interest of {net} {cur}, after taking off any interest you paid for borrowed money. "
                                         "The app could not read the single payments. Interest paid can't be deducted, so if you paid any, the interest "

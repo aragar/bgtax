@@ -83,6 +83,7 @@ class Return:
     platform_gains: list = field(default_factory=list)
     income: list = field(default_factory=list)
     dividends: list = field(default_factory=list)
+    credits: list = field(default_factory=list)      # foreign tax on interest, per country (Appendix 9)
     liquidation_cost: dict = field(default_factory=dict)   # security -> purchase price set against liquidation shares
     fund_dividends: list = field(default_factory=list)
     holdings: list = field(default_factory=list)
@@ -126,11 +127,11 @@ def venue_status(trade, answers):
 
 
 class Engine:
-    def __init__(self, rules, rates, venue_answers=None, employment=None, policy="cautious", choices=None):
+    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None):
         self.rules, self.rates = rules, rates
-        if policy not in ("cautious", "alternative"):
+        if policy not in (None, "cautious", "alternative"):
             raise ValueError(f"Unknown policy {policy}. Use cautious or alternative")
-        self.choices = {k: c[policy] for k, c in rules["choices"].items()}
+        self.choices = {k: c[policy] if policy else c.get("start", c["cautious"]) for k, c in rules["choices"].items()}
         for k, v in (choices or {}).items():
             if v not in rules["choices"].get(k, {}).get("options", {}):
                 raise ValueError(f"Unknown choice {k} = {v}")
@@ -144,7 +145,7 @@ class Engine:
     def run(self, records):
         """The draft, and for each point the law leaves open, what the other choice would cost."""
         out = self._run(records)
-        used, tax = dict(self.choices), lambda r: r.totals["tax"] + r.totals["dividend_tax_due"]
+        used, tax = dict(self.choices), lambda r: r.totals["tax"] - r.totals["foreign_credit"] + r.totals["dividend_tax_due"]
         for name, point in self.rules["choices"].items():
             for other in point["options"]:
                 if other != used[name]:
@@ -200,6 +201,7 @@ class Engine:
         out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=records.notes)
         self._holdings(records, *self._sales(records, out), out)
         self._other(records, out)
+        self._interest_credit(records, out)
         self._dividends(records, out)
         out.totals = self._totals(out, {"taxable", "doubtful"})
         if any(s.status == "doubtful" for s in out.sales):
@@ -525,6 +527,44 @@ class Engine:
                                            losses=self.money(g.losses, g.currency, end),
                                            decision="p2p_gains", source=g.source))
 
+    def _interest_credit(self, records, out):
+        """Foreign tax on interest, set against the Bulgarian tax on interest from the same country."""
+        from datetime import date
+        end, rate, rows = date(self.rules["year"], 12, 31), Decimal(self.rules["income_tax_rate"]), {}
+        treaties = {t["country"]: t for t in _table("interest_treaties.csv")}
+        for i in records.income:
+            if not i.country or i.code != "603":
+                if i.tax:
+                    out.questions.append(Question("foreign tax", f"{i.platform}: {i.tax} {i.currency} of foreign tax is not credited. The app credits only tax on interest "
+                                                  "(603) with a known country.", i.source))
+                continue
+            row = rows.setdefault(i.country, dict(country=i.country, income=ZERO, foreign_tax=ZERO, within_treaty=ZERO, sources=[]))
+            euro = lambda x: self.money(x, i.currency, i.on or end)
+            row["income"] += euro(i.amount)
+            row["foreign_tax"] += euro(i.tax)
+            if i.tax and i.country in treaties:
+                row["within_treaty"] += min(euro(i.tax), euro(i.taxed) * Decimal(treaties[i.country]["rate"]) / 100)
+            if i.source not in row["sources"]:
+                row["sources"].append(i.source)
+        for country, row in rows.items():
+            if not row["foreign_tax"]:
+                continue
+            if country not in treaties:
+                out.questions.append(Question("foreign tax", f"{cents(row['foreign_tax'])} {out.currency} of tax on interest was withheld in {COUNTRY.get(country, country)}. The app "
+                                              "has no treaty rate for that country, so the tax is not credited and the tax in the draft may be too high. If there is no treaty with it, "
+                                              "чл. 76 lets you subtract it, up to the Bulgarian tax on that interest.", ", ".join(row["sources"])))
+                continue
+            treaty = treaties[country]
+            row |= {k: cents(row[k]) for k in ("income", "foreign_tax", "within_treaty")}
+            row |= dict(name=treaty["name"], treaty_rate=treaty["rate"], treaty=treaty, bulgarian_tax=cents(row["income"] * rate))
+            if not Decimal(treaty["rate"]):         # no choice here: the other country had no right to any of it
+                out.questions.append(Question("foreign tax", f"{row['foreign_tax']} {out.currency} of tax on interest was withheld in {treaty['name']}, but the treaty lets only Bulgaria tax it. "
+                                              "It is not credited. You can ask that country for it back.", ", ".join(row["sources"])))
+                continue
+            row["counted"] = row["within_treaty"] if self.choices["interest_credit"] == "treaty" else row["foreign_tax"]
+            row["credit"] = min(row["counted"], row["bulgarian_tax"])
+            out.credits.append(row)
+
     def _dividends(self, records, out):
         rate, rows = Decimal(self.rules["dividend_tax_rate"]), {}
         for d in [*records.dividends, *out.fund_dividends]:
@@ -562,7 +602,8 @@ class Engine:
         t["base"] = t["employment"] + t["taxable_sales"] + t["603"] + t["606"]
         t["tax"] = cents(t["base"] * Decimal(r["income_tax_rate"]))
         t["withheld"] = Decimal(str(self.employment.get("tax_withheld", 0)))
-        t["left_to_pay"] = t["tax"] - t["withheld"]
+        t["foreign_credit"] = min(sum((c["credit"] for c in out.credits), ZERO), max(t["tax"], ZERO))
+        t["left_to_pay"] = t["tax"] - t["foreign_credit"] - t["withheld"]
         t["discount"] = min(cents(max(t["left_to_pay"], ZERO) * Decimal(r["discount_rate"])), Decimal(r["discount_cap"]))
         t["due"] = (t["left_to_pay"] - t["discount"]).quantize(Decimal(1), ROUND_DOWN)
         t["dividend_tax_due"] = sum((d["due"] for d in out.dividends), ZERO)

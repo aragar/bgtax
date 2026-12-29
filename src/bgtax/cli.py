@@ -158,7 +158,10 @@ def load(folder, profile_path):
     amundi.finish(records)
     records.questions = [q for q in records.questions if q.topic != "isin" or any(not x.isin for x in [*records.trades, *records.dividends] if x.source == q.source)]
     for m in profile.get("manual_income", []):
-        records.income.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date")))
+        if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):
+            raise ValueError(f"manual_income, {m['platform']}: tax must be between 0 and the amount")
+        records.income.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date"),
+                                     tax=Decimal(str(m.get("tax", 0))), taxed=Decimal(str(m["amount"])) if m.get("tax") else Decimal(0), country=m.get("country", "").upper()))
     for name in profile.get("compare", []):
         records.questions += compare.differences(base / name, records, profile["year"])
     return case
@@ -180,7 +183,7 @@ class Case:
         p = self.profile
         answers = {(v["isin"], v["venue"]): v["segment"] for v in p.get("market_segments", [])}
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
-        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy", "cautious"), p.get("choices", {}) | self.review["choices"])
+        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"])
 
     def draft(self):
         result = self.engine.run(self.records)

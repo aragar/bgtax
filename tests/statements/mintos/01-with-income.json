@@ -2,14 +2,13 @@
  "layout": "claims without tax and notes with 5% withheld, gains, a loss and other income",
  "year": 2026,
  "income": [
-  {"platform": "Mintos", "code": "603", "amount": "110", "currency": "EUR"},
+  {"platform": "Mintos", "code": "603", "amount": "110", "currency": "EUR", "tax": "5", "taxed": "100", "country": "LV"},
   {"platform": "Mintos", "code": "606", "amount": "7", "currency": "EUR"}
  ],
  "gains": [
   {"platform": "Mintos", "gains": "4", "losses": "3", "currency": "EUR"}
  ],
  "questions": [
-  {"topic": "foreign tax", "says": ["Mintos withheld 5.00 of tax"]},
   {"topic": "mintos", "says": ["gains or losses"]},
   {"topic": "mintos", "says": ["Mintos shows 7.00 EUR of other income (Bonus)"]}
  ]

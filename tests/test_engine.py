@@ -8,6 +8,7 @@ import pytest
 from bgtax import report
 from bgtax.engine import Engine, _table, load_rules, segments
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade, Split
+from bgtax.report import as_html
 from bgtax.rates import MissingRate, Rates
 
 RATES = Rates([dict(date="2026-03-02", base="EUR", quote="USD", units="1", rate="1.25"),
@@ -392,3 +393,91 @@ def test_a_short_sale_closed_on_the_same_day_and_one_with_a_split():
 def test_a_sale_without_a_code_still_asks_for_the_purchase():
     r = run(trades=[opens(-10, 1000, MARCH, ""), opens(10, -800, MAY, "")])
     assert r.totals["gains"] == 1000 and about(r, "missing purchase") and [x["quantity"] for x in r.purchases_left] == [10]
+
+
+def abroad(amount, tax, country="IE", taxed=None, cur="EUR", code="603"):
+    return Income("Broker", code, D(amount), cur, "a.pdf", DAY, tax=D(tax), taxed=D(amount if taxed is None else taxed), country=country)
+
+
+@pytest.mark.parametrize("income,treaty,full", [
+    ([abroad(1000, 200)], 50, 100),                                             # 20% taken, 5% allowed, 10% due here
+    ([abroad(1000, 50)], 50, 50),                                               # nothing above the treaty rate
+    ([abroad(1000, 30)], 30, 30),
+    ([abroad(1000, 100, taxed=500)], 25, 100),                                  # the limit counts only the interest that was taxed
+    ([abroad(1000, 200), abroad(1000, 200, "LV")], 100, 200),                   # each country has its own limit
+    ([abroad(1000, 200), abroad(1000, 0, "LV")], 50, 100),
+    ([abroad(1000, 200), Income("Bank", "603", D(9000), "EUR", "b")], 50, 100)])
+def test_foreign_tax_on_interest(income, treaty, full):
+    due = sum(i.amount for i in income) / 10
+    for chosen, credit in (("treaty", treaty), ("full", full)):
+        r = run(income=income, choices={"interest_credit": chosen})
+        assert r.totals["foreign_credit"] == credit and r.totals["tax"] == due and r.totals["left_to_pay"] == due - credit
+        assert r.totals["discount"] == (due - credit) * D("0.05")
+        points = {p["name"]: p["tax_change"] for p in r.open_points}
+        assert points.get("interest_credit", 0) == (treaty - full) * (1 if chosen == "treaty" else -1) and ("interest_credit" in points) == (full != treaty)
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
+def test_the_full_credit_is_the_default_every_year_and_comes_with_a_warning(year):
+    rules = load_rules(year)
+    assert Engine(rules, RATES).choices["interest_credit"] == "full"
+    assert Engine(rules, RATES, policy="cautious").choices["interest_credit"] == "treaty"
+    for name, point in rules["choices"].items():
+        assert point.get("start", point["cautious"]) in point["options"]
+        assert ("start" in point) == ("warnings" in point) and (name == "interest_credit") == ("start" in point)
+    # 200 withheld in Ireland on 1000: the treaty allows 5%, so 50. The Bulgarian tax is 100, and all of it is covered.
+    r = Engine(rules, RATES).run(Records(income=[abroad(1000, 200, cur=rules["currency"])]))
+    assert r.totals["foreign_credit"] == 100 and r.totals["left_to_pay"] == 0
+    html = as_html(r, rules)
+    top = html[:html.index("Questions to settle")]
+    for shown in ("not the advisable way", "NAP can refuse", "20-00-219", "https://kik-info.com/forum/index.php?topic=14879.0", f"you pay 50.00 {rules['currency']} more", "interest_credit = &quot;treaty&quot;"):
+        assert shown in top
+    assert html.count("not the advisable way") == 2                              # and next to the table of Appendix 9
+    within = as_html(Engine(rules, RATES).run(Records(income=[abroad(1000, 50, cur=rules["currency"])])), rules)
+    switched = as_html(Engine(rules, RATES, choices={"interest_credit": "treaty"}).run(Records(income=[abroad(1000, 200, cur=rules["currency"])])), rules)
+    assert "advisable" not in within and "advisable" not in switched
+
+
+def test_foreign_tax_that_cannot_be_credited_is_asked_about():
+    for income in (abroad(1000, 200, "XX"), abroad(1000, 200, ""), abroad(1000, 200, code="606")):
+        r = run(income=[income])
+        assert r.totals["foreign_credit"] == 0 and r.credits == [] and any(q.topic == "foreign tax" and "200" in q.text for q in r.questions)
+    assert run(income=[abroad(1000, 0)]).questions == []
+
+
+def test_the_draft_shows_the_credit():
+    r = run(income=[abroad(1250, 250, cur="USD"), abroad(100, 0)], choices={"interest_credit": "treaty"})
+    row = r.credits[0]
+    assert (row["income"], row["foreign_tax"], row["within_treaty"], row["credit"]) == (1100, 200, 50, 50)      # 1250 USD / 1.25 + 100
+    html, none = as_html(r, load_rules(2026)), as_html(run(income=[abroad(100, 0)]), load_rules(2026))
+    for shown in ("Tax paid abroad (8)", "Ирландия", "<small>5%</small>", "5 на сто от брутната сума", "<b>50.00</b>"):
+        assert shown in html and shown not in none
+
+
+def test_appendix_9_follows_the_rule_of_the_form():
+    """Column 10 is the smaller of columns 8 and 9, whatever is chosen."""
+    for chosen, paid, credit in (("treaty", 50, 50), ("full", 200, 100)):
+        r = run(income=[abroad(1000, 200)], choices={"interest_credit": chosen})
+        c = r.credits[0]
+        assert (c["counted"], c["bulgarian_tax"], c["credit"]) == (paid, 100, credit) and c["credit"] == min(c["counted"], c["bulgarian_tax"])
+        assert ("not an instruction from NAP" in as_html(r, load_rules(2026))) == (chosen == "treaty")
+
+
+def test_the_credit_is_never_more_than_the_tax():
+    r = run(income=[abroad(1000, 200), Income("Bank", "603", D(-1000), "EUR", "b")])
+    assert r.totals["foreign_credit"] == 0 and r.totals["left_to_pay"] == 0
+    assert run(income=[abroad(1000, 200), Income("Bank", "603", D(-3000), "EUR", "b")]).totals["foreign_credit"] == 0
+
+
+def test_no_credit_where_only_bulgaria_may_tax():
+    for chosen in ("treaty", "full"):
+        r = run(income=[abroad(1000, 200, "FR")], choices={"interest_credit": chosen})
+        assert r.totals["foreign_credit"] == 0 and r.open_points == [] and "only Bulgaria" in r.questions[0].text
+
+
+def test_treaty_rates_are_complete():
+    rows = _table("interest_treaties.csv")
+    assert len({t["country"] for t in rows}) == len(rows) == 69 and not {"MT", "RU"} & {t["country"] for t in rows}       # unclear and suspended
+    for t in rows:
+        rate = t["rate"].replace(".", ",")
+        assert t["url"].startswith("https://") and t["article"] and (f" {rate} " in t["quote"] or f" {rate}%" in t["quote"] if D(t["rate"]) else "само" in t["quote"])

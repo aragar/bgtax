@@ -115,3 +115,18 @@ def test_the_discount_has_a_limit(draft):
     t, _ = draft({"bondora": bondora})
     assert t["tax"] == 6000 and t["discount"] == D("255.65")        # 5% would be 300, but the law stops at 500 leva
     assert t["due"] == 5744                         # 5744.35 in whole euro
+
+
+@pytest.mark.parametrize("extra, credit", [("", 100), ('policy = "cautious"\n', 50), ('choices = {interest_credit = "treaty"}\n', 50)])
+def test_foreign_tax_typed_by_hand(draft, extra, credit):
+    typed = '[[manual_income]]\nplatform = "Bank"\ncode = 603\namount = "1000"\ncurrency = "EUR"\nsource = "letter"\ncountry = "ie"\ntax = "{}"\n'
+    t = draft({}, extra=extra + typed.format("200"))[0]
+    assert t["603"] == 1000 and t["tax"] == 100 and t["foreign_credit"] == credit and t["left_to_pay"] == 100 - credit
+
+
+@pytest.mark.parametrize("tax", ["-50", "1001"])
+def test_a_foreign_tax_that_cannot_be_right_is_refused(draft, tax, capsys):
+    typed = f'[[manual_income]]\nplatform = "Bank"\ncode = 603\namount = "1000"\ncurrency = "EUR"\nsource = "letter"\ncountry = "IE"\ntax = "{tax}"\n'
+    with pytest.raises(AssertionError):
+        draft({}, extra=typed)
+    assert "tax must be between 0 and the amount" in "".join(capsys.readouterr())

@@ -75,7 +75,7 @@ def robocash(text, year, source):
     if one(rf"^Total earned income \S+ €{EUROS}$", text, "Total earned income") != interest + bonus:
         raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
     if one(rf"^Taxes withheld €{EUROS}$", text, "Taxes withheld"):
-        r.questions.append(Question("foreign tax", "Robocash withheld tax. Appendix 9 may give a credit for it.", source))
+        r.questions.append(Question("foreign tax", "Robocash withheld tax, but the statement doesn't say from which income. It is not credited, so the tax in the draft may be too high.", source))
     r.income += [Income("Robocash", "603", interest, "EUR", source), Income("Robocash", "606", bonus, "EUR", source)]
     return r
 
@@ -160,9 +160,9 @@ def mintos(text, year, source):
     if totals and number(totals[-1]) > euro:
         raise UnreadableStatement(f"{source}: the interest does not add up to Annex 2")
     if euro:
-        r.income.append(Income("Mintos", "603", euro, "EUR", source))
-    if tax := sum(x[3] for x in interest):
-        ask("foreign tax", f"Mintos withheld {tax} of tax on interest. Appendix 9 may give a credit for it. It is not credited yet.")
+        # Mintos withholds under Latvian law. Taxed interest is in euro here: any other currency was refused above.
+        r.income.append(Income("Mintos", "603", euro, "EUR", source, tax=sum((x[3] for x in interest), Decimal(0)),
+                               taxed=sum((x[2] for x in interest if x[3]), Decimal(0)), country="LV"))
     if any(x[4] for x in gains):
         r.gains.append(Gain("Mintos", sum((x[4] for x in gains if x[4] > 0), Decimal(0)), -sum((x[4] for x in gains if x[4] < 0), Decimal(0)), "EUR", source))
         ask("mintos", "Mintos shows gains or losses from sales. Compare them with the statement: this part was built without a real example.")

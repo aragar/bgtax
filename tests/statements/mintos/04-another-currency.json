@@ -2,6 +2,6 @@
  "layout": "interest without tax in another currency, other section ends",
  "year": 2026,
  "income": [
-  {"platform": "Mintos", "code": "603", "amount": "53", "currency": "EUR"}
+  {"platform": "Mintos", "code": "603", "amount": "53", "currency": "EUR", "country": "LV"}
  ]
 }

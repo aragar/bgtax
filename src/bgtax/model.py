@@ -48,6 +48,9 @@ class Income:
     source: str
     on: date | None = None
     isin: str = ""
+    tax: Decimal = Decimal(0)       # withheld abroad
+    taxed: Decimal = Decimal(0)     # the part of the amount from which it was withheld
+    country: str = ""               # code of the country that withheld it
 
 
 @dataclass(frozen=True)

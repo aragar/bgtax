@@ -118,3 +118,17 @@ def test_unknown_change_is_refused(site):
     ask, folder = site
     ask({"action": "choice", "name": "fund_income", "value": "x"})
     assert "Not done" in ask()[1] and not (folder / "review.json").exists()
+
+
+def test_the_full_credit_for_foreign_tax_is_said_next_to_the_tax_and_can_be_switched(tmp_path):
+    (tmp_path / "profile.toml").write_text('year = 2026\nemployment = {}\n[[manual_income]]\nplatform = "Broker"\ncode = 603\namount = "1000"\ncurrency = "EUR"\nsource = "s"\ntax = "200"\ncountry = "IE"\n')
+    show = lambda: screen.page(case, case.draft(), tmp_path / "out")
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    before = show()
+    assert "<h1>0 EUR</h1>" in before and "<a href='#interest_credit'>" in before and "id=interest_credit>" in before
+    card = before[before.index("id=interest_credit>"):before.index("<h2>What is taxed")]
+    assert "not the advisable way" in card and "topic=14879.0" in card and "you pay 50.00 EUR more" in card and "+50.00 EUR tax" in card and "Used now" in card
+    screen.apply(case, tmp_path / "out", {"action": ["choice"], "name": ["interest_credit"], "value": ["treaty"]})
+    after = show()
+    # 100 of tax less 50, and 5% of that off for filing early: 47.50, and the form takes whole euros
+    assert "<h1>47 EUR</h1>" in after and "advisable" not in after and "-50.00 EUR tax" in after

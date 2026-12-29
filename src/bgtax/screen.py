@@ -69,7 +69,7 @@ def _questions(result):
 
 
 def _choices(case, result):
-    out = []
+    out, risks = [], report.risks(result, case.rules)
     for p in result.open_points:
         about = case.rules["choices"][p["name"]]
         buttons = ""
@@ -78,7 +78,7 @@ def _choices(case, result):
             effect = "Used now" if used else "Same tax" if not p["tax_change"] else f"{p['tax_change']:+} {result.currency} tax"
             buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says)}<b>{'Recommended. ' if 'recommended' in about and key == about['cautious'] else ''}{effect}</b>", f"aria-pressed={str(used).lower()}")
         sources = "".join(f"<br><a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in about.get("sources", []))
-        out.append(f"<div class=card><h3>{e(about['title'])}</h3><div class=pick>{buttons}</div>" + report.lists(p, about, result.currency) +
+        out.append(f"<div class=card id={p['name']}><h3>{e(about['title'])}</h3>" + (f"<p class='msg warn'>{risks[p['name']]}</p>" if p["name"] in risks else "") + f"<div class=pick>{buttons}</div>" + report.lists(p, about, result.currency) +
                    (f"<details><summary class=soft>What others say</summary><small>{sources[4:]}</small></details>" if sources else "") + "</div>")
     return "".join(out)
 
@@ -114,7 +114,8 @@ def page(case, result, out, message=""):
     return (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Tax return {result.year}</title><style>{CSS}</style><main>"
             f"<div class=top><div><small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
             f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
-            + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "") + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
+            + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
+            + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is not the advisable one. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + (f"<h2>To settle</h2>{_questions(result)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
             + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")

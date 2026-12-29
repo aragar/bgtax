@@ -9,7 +9,8 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
           ("taxable_sales", "Appendix 5, table 2: taxable after costs", "sales_tax_base"),
           ("603", "Appendix 6, code 603: interest", "interest"), ("606", "Appendix 6, code 606: other income", "other_income"),
           ("employment", "Appendix 1: employment income after contributions", None), ("base", "Total to be taxed", "tax_rate"),
-          ("tax", "Tax", "tax_rate"), ("withheld", "Tax already withheld by the employer", None),
+          ("tax", "Tax", "tax_rate"), ("foreign_credit", "Appendix 9, part II: tax on interest already paid abroad", "interest_credit"),
+          ("withheld", "Tax already withheld by the employer", None),
           ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"),
           ("dividend_tax_due", "Appendix 8, part III: tax on dividends", "dividend_credit")]
 
@@ -51,12 +52,26 @@ def warning(result):
     return "<br>".join(out)
 
 
+def risks(result, rules):
+    """Said where a choice is in use that isn't the advisable one, and only if the other one changes the tax."""
+    out = {}
+    for p in result.open_points:
+        about = rules["choices"][p["name"]]
+        if said := about.get("warnings", {}).get(p["chosen"]):
+            out[p["name"]] = (f"{escape(said['says'])} <a href='{escape(said['url'])}'>{escape(said['link'])}</a> "
+                              f"<b>With the other choice you pay {abs(p['tax_change'])} {escape(result.currency)} {'more' if p['tax_change'] > 0 else 'less'}.</b>")
+    return out
+
+
 def as_html(result, rules):
     e, cur = escape, result.currency
+    risky = [f"<p class=q><b>{e(rules['choices'][p['name']]['title'])}.</b> {said} To switch, use the review screen, or write <code>{e(p['name'])} = &quot;{e(p['other'])}&quot;</code> under [choices] in your profile.</p>"
+             for p in result.open_points if (said := risks(result, rules).get(p["name"]))]
     out = [f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>"
            f"<title>Tax return {result.year}</title><style>{CSS}</style><h1>Tax return for {result.year} income</h1>"
            f"<p>Draft, amounts in {cur}. Form: {e(rules['form'])}. Law checked on {rules['law_checked']}: "
-           f"<a href='{rules['law']}'>lex.bg</a>.</p>{f'<p class=q>{missing}</p>' if (missing := warning(result)) else ''}<h2>Questions to settle ({len(result.questions)})</h2>"]
+           f"<a href='{rules['law']}'>lex.bg</a>.</p>{f'<p class=q>{missing}</p>' if (missing := warning(result)) else ''}"
+           f"{''.join(risky)}<h2>Questions to settle ({len(result.questions)})</h2>"]
     out += [f"<div class=q>{e(q.text)} <small>{e(q.source)}</small></div>" for q in result.questions]
     if result.settled:
         out += ["<h2>Settled questions</h2>", _table(["Question", "Your note"],
@@ -100,6 +115,15 @@ def figures(result, rules):
               f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales])]
     out += ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],
             [[e(i["platform"]), i["code"], f"{i['original']} {i['currency']}", f"{i['amount']:.2f}", _why(rules, [i["decision"]]), e(i["source"])] for i in result.income])]
+    if result.credits:
+        out += ["<h2>Tax on interest already paid abroad (Appendix 9, part II)</h2>", _table(["Country (column 2)", "Code (3)", "#Interest (4 and 7)", "#Withheld abroad", "#Treaty limit", "#Tax paid abroad (8)", "#Bulgarian tax (9)", "#Credit used (10)", "Reason"],
+                [[e(c["name"]), "603", c["income"], c["foreign_tax"], f"{c['within_treaty']}<br><small>{e(c['treaty_rate'])}%</small>", c["counted"], c["bulgarian_tax"], f"<b>{c['credit']}</b>",
+                  _why(rules, ["interest_credit"]) + f"<small><a href='{e(c['treaty']['url'])}'>{e(c['treaty']['article'])}</a>: „{e(c['treaty']['quote'])}“</small>"] for c in result.credits]),
+                "<p><small>The interest itself still goes in Appendix 6. The columns are those of the 2025 form, where column 10 is the smaller of columns 8 and 9.</small></p>"]
+        out += [f"<p class=q>{said}</p>" for name, said in risks(result, rules).items() if name == "interest_credit"]
+        if any(c["counted"] < c["foreign_tax"] for c in result.credits):
+            out.append("<p><small>More was withheld than the treaty allows. The form has no place for that limit, so here column 8 holds only the part within it. "
+                       "This is the app's reading, not an instruction from NAP. You can choose to count all of it.</small></p>")
     out += ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Code", "Method", "#Gross", "#Purchase price", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
             [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "", d["foreign_tax"], d["allowed_credit"], d["credit"], d["due"], _why(rules, d["decision"])] for d in result.dividends])]
     out += ["<h2>Foreign holdings on 31 December (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
