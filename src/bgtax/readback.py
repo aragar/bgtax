@@ -13,7 +13,7 @@ from .readers.pdf import number
 ZERO = Decimal(0)
 READ, UNKNOWN = "read", "unknown"
 BALANCE, MOVED, SUM, FEE = "a balance", "money you moved in or out", "a total", "a fee or a loss that can't be deducted"
-PART, NOTHING, WORDS, DAYS = "a part of a figure above it", "zero", "a sentence that explains a figure", "the days behind the yearly figures"
+PART, NOTHING, ASKED, WORDS, DAYS = "a part of a figure above it", "zero", "a loss that the app asks about", "a sentence that explains a figure", "the days behind the yearly figures"
 UNIT = r"(?:€|EUR|USD|GBP|BGN|PLN|CHF|SEK|CZK|DKK|NOK|RON|\$|£)"
 AMOUNT = rf"[+-]?{UNIT}?\s?-?\d[\d ,]*(?:\.\d+)?\s?(?:{UNIT}(?![A-Za-z]))?"
 REVOLUT_SUMS = r"(?:Positions Value|Cash value\*?|Total|Portfolio value)(?: -?(?:US\$|\$|€|£)-?[\d,.]+)+(?: [\d.]+%)?"
@@ -35,7 +35,7 @@ RULES = {
     "lendermarket": [(r"- (?:Interest|Late Payment Fees|Campaign rewards and bonuses)|Interest income|Campaign rewards", READ), (r"(?:Account value|Available funds) as of [\d.]{10}|Invested funds", BALANCE),
                      (r"Deposits|Withdrawals", MOVED), (r"- Principal Amount", "your own money back"), (r"Payments Received", SUM)],
     "peerberry": [(r"(?:Interest i|I)ncome", READ), (r"Total balance on [\d-]{10}", BALANCE)],
-    "crowdestor": [(r"(?:[\d.]+\. )?(?:Interest received|(?:Profit|Loss)(?: from secondary market)?|Capital (?:gains?|loss)|Cashback/referrals?)", READ), (r"(?:[\d.]+\. )?Unreceived capital gains?", "not received yet"),
+    "crowdestor": [(r"(?:[\d.]+\. )?(?:Interest received|(?:Profit|Loss)(?: from secondary market)?|Capital gains?|Cashback/referrals?)", READ), (r"(?:[\d.]+\. )?Capital loss", ASKED), (r"(?:[\d.]+\. )?Unreceived capital gains?", "not received yet"),
                    (r"(?:[\d.]+\. )?Business capital loss", FEE), (r"(?:[\d.]+\. )?(?:(?:Deposits|Withdrawals)(?: (?:to|from) the investor account)?|Wallet)", MOVED), (r"(?:[\d.]+\. )?Total income", SUM),
                    (r"Invested funds|Available funds|Total", BALANCE)],
     # The address of the person stands next to these, on the same lines.
@@ -120,7 +120,7 @@ def _rows(kind, text):
         what = PART if line in lenders else what
         table = table or what not in (None, DAYS)
         if what or _amounts(line) or table and re.search(r"(?:[A-Za-z]\)?|:) -?\d[\d.,]*$", line) and not re.search(FOOTER, line):
-            yield name, what or (UNKNOWN if re.search(r"[1-9]", line) else NOTHING)
+            yield name, NOTHING if what == ASKED and not re.search(r"[1-9]", name.rsplit("loss", 1)[1]) else what or (UNKNOWN if re.search(r"[1-9]", line) else NOTHING)
         if not alone:
             above = line
 
@@ -266,6 +266,8 @@ def _printed(kind, text, found):
             read = sum((i.amount for i in found.income), ZERO) + sum((g.gains for g in found.gains), ZERO)
             if kind == "crowdestor":
                 read -= sum((g.losses for g in found.gains), ZERO)
+                lost = re.search(r"^(?:[\d.]+\. )?Capital loss\s+(-?\d[\d ,]*(?:\.\d+)?)", text[:m.start()], re.M)
+                read -= abs(number(lost[1])) if lost else ZERO          # in the printed total, but the app only asks about it
             if kind == "lendermarket":
                 read += number(re.search(r"^- Principal Amount (.+) €$", text, re.M)[1])
             currency = found.income[0].currency if found.income else "EUR"

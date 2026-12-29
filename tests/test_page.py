@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+import samples
 from bgtax import cli, recognise, web
 from test_readers import ACTIVITY, IUVO, MINTOS, TRADES
 
@@ -183,6 +184,22 @@ def test_from_ticks_to_download(tab, session, tmp_path):
     assert tab.get_by_label("Symbol").first.input_value() == "TST" and tab.get_by_label("Taxable income").input_value() == "1000"
     assert not tab.errors
     assert all(m == "GET" and u.startswith(("http://127.0.0.1:", "blob:http://127.0.0.1:")) for m, u in tab.asked)
+
+
+def test_a_choice_that_is_not_advisable_is_said_at_the_top(tab):
+    text = "Mintos Marketplace\n" + samples.text("mintos/01-with-income").replace("5% 5.00 95.00 95.00", "10% 10.00 90.00 90.00")      # the treaty with Latvia allows 5%
+    tab.get_by_label("Mintos").check()
+    tab.get_by_role("button", name="Next: files").click()
+    tab.locator("#statements").set_input_files([{"name": "mintos.pdf", "mimeType": "application/pdf", "buffer": pdf(text)}])
+    tab.get_by_text("Added", exact=True).wait_for(timeout=90000)
+    tab.get_by_role("button", name="Tax", exact=True).click()
+    tab.get_by_text("the choice in use is not the advisable one").wait_for(timeout=15000)
+    tab.get_by_role("link", name="See why, and switch").click()
+    card = tab.locator("#interest_credit")
+    assert card.evaluate("c => c.getBoundingClientRect().top < innerHeight && c.getBoundingClientRect().bottom > 0") and "NAP can refuse" in card.inner_text()
+    card.locator("button[aria-pressed=false]").click()
+    tab.get_by_text("the choice in use is not the advisable one").wait_for(state="hidden")
+    assert not tab.errors
 
 
 def test_the_browser_blocks_sending_anything_out(tab):

@@ -154,3 +154,11 @@ def test_it_is_on_the_page_before_the_tax(tab):  # noqa: F811
     tab.get_by_label("Income year").select_option("2025")
     tab.get_by_text("All read").wait_for(timeout=60000)
     assert tab.locator(".read").count() == 3 and tab.get_by_text("Not used", exact=True).count() == 1 and not tab.errors
+
+
+def test_a_capital_loss_is_asked_about_and_the_total_still_matches():
+    """10 + 5 + 5 - 1 - 2 = 17: the app doesn't deduct the 2, but the statement counts it in its total."""
+    seen = card("crowdestor/01-numbered", lambda t: t.replace("Capital loss\n0.00", "Capital loss\n2.00").replace("19.00", "17.00"))
+    assert (seen["matches"], seen["differs"], seen["unread"]) == (1, [], []) and ["a loss that the app asks about", ["2.4. Capital loss 2.00"]] in seen["left"]
+    seen = card("crowdestor/01-numbered")
+    assert (seen["matches"], seen["differs"]) == (1, []) and ["zero", ["2.4. Capital loss 0.00"]] in seen["left"]
