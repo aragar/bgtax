@@ -13,11 +13,12 @@ documents there are blocked too, so that an example can't be a real one in disgu
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 BLOCKED = {".pdf", ".xls", ".xlsx", ".docx", ".zip", ".png", ".jpg", ".jpeg", ".csv", ".p12", ".pfx"}
 ALLOWED_CSV_DIR = "src/bgtax/data/"
+RATES = "src/bgtax/data/rates.csv"      # official exchange rates, with a row for every working day
 WEIGHTS = (2, 4, 8, 5, 10, 9, 7, 3, 6)
 
 
@@ -53,6 +54,18 @@ def distinctive(text):
             except ValueError:
                 pass
     return out | set(re.findall(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b", text))
+
+
+def only_rates(text):
+    """If the text is a table of exchange rates and nothing else: years of working days without a gap, and each rate close to the one before it."""
+    if not re.fullmatch(r"date(,[A-Z]{3})+\n(\d{4}-\d\d-\d\d(,(\d{1,3}(\.\d{1,6})?)?)+\n){1000,}", text):
+        return False
+    head, *rows = [line.split(",") for line in text.splitlines()]
+    days = [date.fromisoformat(row[0]) for row in rows]
+    rates = [[float(x) for x in row[1:]] for row in rows if any(row[1:]) and all(row)]
+    return (all(len(row) == len(head) for row in rows) and len(rates) + sum(not any(row[1:]) for row in rows) == len(rows)
+            and all(d.weekday() < 5 for d in days) and all(0 < (b - a).days <= 5 for a, b in zip(days, days[1:]))
+            and all(abs(y / x - 1) < 0.3 for a, b in zip(rates, rates[1:]) for x, y in zip(a, b)))
 
 
 def real_values(folder):
@@ -93,7 +106,10 @@ def problems(name, data, terms=(), real=()):
     low = text.casefold()
     if any(t.casefold() in low for t in terms):
         found.append("contains a term from your private list")
-    if hits := sorted(distinctive(text) & set(real)) if real else []:
+    if name == RATES and only_rates(text):
+        real = ()                       # every working day and its public rates: a match says nothing about one of them
+    values = distinctive(text) | (distinctive(text.replace(",", "\n")) if suffix == ".csv" else set()) if real else set()
+    if hits := sorted(values & set(real)):
         found.append(f"has {len(hits)} values from your real documents, such as {hits[0]}")
     return [f"{name}: {f}" for f in found]
 

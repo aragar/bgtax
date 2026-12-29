@@ -1,6 +1,7 @@
 import shutil
 import subprocess
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,23 @@ def test_a_real_value_in_disguise_is_blocked(tmp_path):
     for text in ("on May 17, 2031", "17.05.2031", "2031-05-17"):
         assert problems("issue", text.encode(), (), {"20310517"}), text
     assert not problems("issue", b"2031-12-31 and 10.00", (), real)
+
+
+def test_the_table_of_exchange_rates_may_hold_what_real_documents_hold():
+    name, real = "src/bgtax/data/rates.csv", {"20310516", "123.45"}
+    days = [d for n in range(1600) if (d := date(2027, 1, 1) + timedelta(n)).weekday() < 5]
+    table = lambda rows: ("date,USD,HUF\n" + "".join(f"{row}\n" for row in rows)).encode()
+    rows = [f"{d},," if n % 90 == 7 else f"{d},1.0{n % 9}25,12{n % 9}.45" for n, d in enumerate(days)]         # an empty row: nothing was published
+    assert not problems(name, table(rows), (), real)
+    for bad in ("2031-05-20,4321.09,123.45", "2031-05-20,1.0625,paid", "2031-05-20,1.0625,", "2031-05-20,1.0625", "2031-05-20,12.06,120.45", "2031-05-24,1.0625,120.45", "2031-06-20,1.0625,120.45", "2031-05-16,1.0625,120.45"):
+        assert problems(name, table([*rows, bad]), (), real), bad                       # an amount, a word, a gap, a jump, a Saturday, days left out, a day twice
+    assert problems(name, table(rows[-10:]), (), real) and problems("src/bgtax/data/other.csv", table(rows), (), real)
+    assert problems(name, table(rows), ("2031-05-16",), ())                              # your private list always counts
+
+
+@pytest.mark.parametrize("row", ["2031-06-01,4321.09,1.5", "2031-06-01;4321,09", 'x,"4,321.09"', 'x,"May 17, 2031"'])
+def test_values_in_a_table_with_commas_are_compared(row):
+    assert problems("src/bgtax/data/other.csv", f"a,b\n{row}\n".encode(), (), {"4321.09", "20310517"})
 
 
 @pytest.fixture
