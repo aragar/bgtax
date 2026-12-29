@@ -21,7 +21,7 @@ Report Date Date/Time Description Quantity
 Stocks
 USD
 2026-08-20 2026-08-19, 20:25:00 OLD(US0000TEST01) Delisted (OLD, OLD CORP, US0000TEST01) -1,010 0.00 0.00 -500.00
-Total 0.00 0.00 0.00
+Total 0.00 0.00 -500.00
 Withholding Tax Dividends
 Change in Dividend Accruals
 Symbol Date Ex Date Pay Date Quantity Tax Fee Gross Rate Gross Amount Net Amount Code

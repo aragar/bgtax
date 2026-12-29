@@ -9,6 +9,6 @@
   {"platform": "Crowdestor", "gains": "5", "losses": "1", "currency": "EUR"}
  ],
  "questions": [
-  {"topic": "write-offs", "says": ["4.00 EUR", "lost principal"]}
+  {"topic": "write-offs", "says": ["shows 4.00 EUR of lost principal"]}
  ]
 }

@@ -8,6 +8,6 @@
  ],
  "names": {"TST": "TEST COMPANY", "TSX": "TEST COMPANY"},
  "notes": [
-  {"topic": "currency_conversion", "says": ["5.50 USD"]}
+  {"topic": "currency_conversion", "says": [", 5.50 USD in total"]}
  ]
 }

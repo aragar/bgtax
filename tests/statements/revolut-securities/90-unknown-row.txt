@@ -15,7 +15,5 @@ Date Symbol Type Quantity Price Side Value Fees Commission
 06 Mar 2026 10:00:00 GMT BBB Trade - Market 2 €600 Sell €1,200 €0 €0
 07 Mar 2026 10:00:00 GMT BBB Dividend €0.05 €0 €0
 08 Mar 2026 10:00:00 GMT Robo management fee -€0.25 €0 €0
-USD Transactions
-09 Mar 2026 10:00:00 GMT CCC Trade - Limit 1 US$5 Buy US$5 US$0 US$0
 Revolut Securities Europe UAB
 10 Mar 2026 10:00:00 GMT AAA Stock split 2 €0 €0

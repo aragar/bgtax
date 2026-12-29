@@ -6,6 +6,6 @@
   {"platform": "Robocash", "code": "606", "amount": "1", "currency": "EUR"}
  ],
  "questions": [
-  {"topic": "write-offs", "says": ["2.00 EUR", "0.50 EUR"]}
+  {"topic": "write-offs", "says": ["shows 2.00 EUR of write-offs and 0.50 EUR of fees"]}
  ]
 }

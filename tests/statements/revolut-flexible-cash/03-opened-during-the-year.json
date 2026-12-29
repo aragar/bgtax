@@ -5,6 +5,6 @@
   {"platform": "Revolut Flexible Cash", "code": "fund", "amount": "100", "currency": "EUR", "isin": "IE000TEST012"}
  ],
  "questions": [
-  {"topic": "account start", "says": ["5 Apr 2026"]}
+  {"topic": "account start", "says": ["starts on 5 Apr 2026."]}
  ]
 }
