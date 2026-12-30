@@ -16,11 +16,19 @@ def event(body="", title="Something", author="stranger", sender=None, action="op
 def test_priority_from_the_words():
     for text in ("The tax is wrong", "wrong total for iuvo", "My file can't be read", "It isn't recognised", "The app crashes",
                  "The statement is refused", "Сумата е грешна", "Файлът не се чете", "It doesn't work", "I get an error", "The dividend is wrong",
-                 "A dividend is missing", "I have no idea why the tax is too high", "Грешка при зареждане", "Не работи", "Невярна сума", "Сумата не е вярна", "The tax isn't calculated"):
+                 "A dividend is missing", "I have no idea why the tax is too high", "Грешка при зареждане", "Не работи", "Невярна сума", "Сумата не е вярна", "The tax isn't calculated",
+                 "It does not import", "The file won't import", "No errors, but the tax is wrong", "It has no error message, it just crashes", "Няма грешки, но сумата не е вярна",
+                 "No error, the draft is empty", "Thanks for the app. No error, the draft is empty", "Great idea, no errors, but nothing happens",
+                 "It stopped working. No error message", "The app no longer works, no errors shown", "It worked last year. Now there is no error and the draft is empty", "No error, the draft is empty. Everything else is fine",
+                 "No errors, but the total is off by 100. The rest works", "Thanks, it works on my laptop. On my PC: no error, the draft is empty", "Great work! No error, the draft is empty", "Without an error the page stays white. Worked in Chrome",
+                 "The Revolut file works, the Mintos file gives no error but an empty draft", "no errors, hangs forever, was fine before", "The Revolut file works, no errors, but the page is blank", "Спря да работи, няма грешка", "works fine, no error, the draft has nothing in it",
+                 "It worked without errors last year. Now the page is white", "It has never worked without errors", "It hardly ever works without errors", "None of it works, no errors", "It works, no errors, but the dividend row shows 0",
+                 "Import works without errors but half of the trades are gone", "Mintos works, no errors. Bondora: draft has nothing", "Работи без грешки, но данъкът е двоен", "Help please can't open the file", "It works, no errors?", "It closes without any error", "Спира без грешка", "Nothing happens", "v1.0 crashes", "Version 2.0 errors out"):
         assert priority(text) == "P1", text
     for text in ("An idea: dark colours", "It would be nice to print it", "Имам идея"):
         assert priority(text) == "P3", text
-    for text in ("Add Trading 212", "It is not open source", "It is not open-source", "I have no idea how to begin", "Interest for some days"):
+    for text in ("Add Trading 212", "It is not open source", "It is not open-source", "I have no idea how to begin", "Interest for some days",
+                 "No errors, works fine", "It works without any errors", "0 errors, it works, thanks", "It works fine and without any errors. Thanks!", "Thanks, no errors", "Add an option to leave out rows that are empty", "Работи без грешки", "Няма грешки, всичко работи", "How do I import a file?", "It is not important"):
         assert priority(text) == "P2", text
 
 

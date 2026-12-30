@@ -7,6 +7,7 @@ Agents look at issues only through this, never through a plain list. It shows on
 Needs the GitHub command line tool.
 """
 import json
+import re
 import subprocess
 import sys
 
@@ -59,7 +60,9 @@ def main():
         for issue in sorted(ready, key=lambda i: (rank(i), i["number"])):
             print(f"{rank(issue)} #{issue['number']} {issue['title']}{' (active: someone is working on it)' if 'active' in {label['name'] for label in issue['labels']} else ''}")
         return
-    number = int(sys.argv[1])
+    if not (given := re.fullmatch(r"#?(\d{1,9})", sys.argv[1], re.ASCII)):
+        sys.exit("Give the number of one issue, such as 12.")
+    number = int(given[1])
     issue = fetch(f"/{number}")
     if reason := why_not(issue, owner):
         sys.exit(f"Leave issue {number} alone: {reason}.")

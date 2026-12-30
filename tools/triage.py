@@ -18,11 +18,16 @@ from tools.check_private import is_iban, problems
 
 PRIORITIES = ("P1", "P2", "P3")
 FIRST = r"""wrong|incorrect|miscalculat|refuse[sd]?\b|crash|traceback|\berrors?\b|exception|\bbugs?\b|\bbroken\b|\bfail(s|ed|ure)?\b|unable to
-|\b(does|do|did|is|are|was|will|wo|ca|can|could)(n['’]?t|['’]t| ?not) (be )?(work|match|correct|right|calculated|shown|add up|read|open|start|load|recogni[sz]ed)(?![ -]source)
-|\bnot (working|recogni[sz]ed)|missing (dividend|sale|row|payment|interest)|(dividend|sale|row|payment|interest|share)s? (is|are) missing|counted twice|too (high|low)\b
-|греш(к|ен|на|но|ни)|сгрешен|неправилн|невярн|\bбъг|не (се )?(чете|отваря|стартира|зарежда|разпознава|работи|тръгва|показва|излиза|смята|мога да)|не е (вярн|правилн)|забива|гърми|отказва|липсва"""
+|\b(does|do|did|is|are|was|will|wo|ca|can|could)(n['’]?t|['’]t| ?not) (be )?(work|match|correct|right|calculated|shown|add up|read|open|start|load|import\b|recogni[sz]ed)(?![ -]source)
+|\bnot (working|recogni[sz]ed)|\bnothing (works|happens)|\b(no longer|never|hardly) works?\b|\bstop(s|ped)? working|\b(draft|page|result|screen) (is|stays?|comes? out) (empty|blank)\b|\b(app|page|it) (hangs|freezes)\b|missing (dividend|sale|row|payment|interest)|(dividend|sale|row|payment|interest|share)s? (is|are) missing|counted twice|too (high|low)\b
+|греш(к|ен|на|но|ни)|сгрешен|неправилн|невярн|\bбъг|не (се )?(чете|отваря|стартира|зарежда|разпознава|работи|тръгва|показва|излиза|смята|мога да)|не е (вярн|правилн)|спря да работи|забива|гърми|отказва|липсва"""
 LATER = r"""\b(an|my|new) idea\b|\bidea:|nice to have|would be (nice|great|good)|feature request|\bsome ?day\b
 |\b(имам|една|моята|нова) идея\b|\bидея:|би било (добре|хубаво)|предложение"""
+NONE = r"""(?<![\d.,])\b(no|0|zero|without( any| an)?) (errors?|bugs?|crash(es)?|exceptions?|failures?)\b|\b(без|няма) (никакви )?(греш(ки|ка)|бъгове)\b"""
+THANKS = r"""(thanks?( you)?|great( app| work)?|благодаря|мерси|браво)"""
+WORKS = r"""((it |all |everything |всичко )?(works?|работи)( fine| well| great| perfectly| добре| отлично)?|(it is |it's |all |всичко е )?(fine|good|ok|наред))"""
+# "No errors" is good news only if the text says nothing else. In all others it can be a failure without a message, or a fault can follow.
+GOOD = rf"""[^\w?(]*({THANKS}\W+)?({WORKS}\W+(and |with |и )?({NONE})|({NONE})(\W+(and |и )?{WORKS})?)([^\w?(]+{THANKS})?[^\w?(]*"""
 FILES = r"""github\.com/(user-attachments/|[\w.-]+/[\w.-]+/(files|assets)/)|user-images\.githubusercontent\.com|!\[[^\]]{0,300}\]\(|<img\b|(drive|docs|gist)\.(google|github)\.com"""
 COMMENT = """This {place} may hold personal data: an attached file or picture, or something that looks like a personal, \
 bank or broker number.
@@ -39,7 +44,7 @@ def matches(pattern, text):
 
 def priority(text):
     """P1 for a wrong figure or something that doesn't work, P3 for an idea, P2 for the rest."""
-    return "P1" if matches(FIRST, text) else "P3" if matches(LATER, text) else "P2"
+    return "P1" if matches(FIRST, text) and not re.fullmatch(GOOD, text, re.I) else "P3" if matches(LATER, text) else "P2"
 
 
 def looks_private(text):

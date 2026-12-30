@@ -46,7 +46,13 @@ def test_lists_only_what_is_ready_with_the_most_urgent_first(monkeypatch, capsys
 
 def test_prints_one_issue_and_refuses_a_strangers(monkeypatch, capsys):
     shown = ask(monkeypatch, capsys, "7")
-    assert "Go on" in shown and "Theirs" not in shown
+    assert "Go on" in shown and "Theirs" not in shown and ask(monkeypatch, capsys, "#7") == shown
     with pytest.raises(SystemExit) as refused:
         ask(monkeypatch, capsys, "8")
     assert "Theirs" not in str(refused.value)
+
+
+@pytest.mark.parametrize("given", ["seven", "", "#", "-7", "7 8", "/7", "²", "7" * 5000])
+def test_anything_but_a_number_gets_a_short_answer(monkeypatch, capsys, given):
+    with pytest.raises(SystemExit, match="Give the number of one issue"):
+        ask(monkeypatch, capsys, given)
