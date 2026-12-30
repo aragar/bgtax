@@ -46,7 +46,7 @@ const draw = () => {
   $("example").hidden = !own; $("year").disabled = busy || !!own; all("[data-own]").forEach(n => n.hidden = !!own);
   $("early").hidden = !!own || view === "result" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
   all(".y").forEach(n => n.textContent = S.year);
-  $("year").value = S.year; $("salary").hidden = !S.used.includes("salary"); $("plan").hidden = !S.used.includes("amundi") && !has("amundi") && !S.payouts.length && !S.purchases.some(r => r.symbol?.trim() === "AMUNDI");
+  $("year").value = S.year; $("salary").hidden = !S.used.includes("salary"); $("plan").hidden = !S.used.includes("amundi") && !has("amundi") && !S.payouts.length && !S.purchases.some(r => /^AMUNDI( |$)/.test(r.symbol?.trim()));
   all("#ticks input").forEach(b => b.checked = S.used.includes(b.value));
   $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? "";
   drawFiles(); for (const k of Object.keys(ROWS)) drawRows(k);
@@ -181,7 +181,7 @@ const ROWS = {
   purchases: [{key: "symbol", label: "Symbol"}, {key: "acquired", label: "Bought on", type: "date"}, {key: "quantity", label: "Quantity", ...num}, {key: "cost", label: "Total price paid", ...num}, {key: "currency", label: "Currency", options: MONEY},
     {key: "broker", label: "Broker", list: "brokers"}],
   payouts: [{key: "date", label: "Paid out on", type: "date"}, {key: "units", label: "Units", ...num}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY},
-    {key: "payslip", label: "Taxed with your salary?", options: [["", "I don't know yet"], ["yes", "Yes"], ["no", "No"]]}],
+    {key: "payslip", label: "Taxed with your salary?", options: [["", "I don't know yet"], ["yes", "Yes"], ["no", "No"]]}, {key: "plan", label: "Plan, if you have several"}],
   income: [{key: "platform", label: "Platform"}, {key: "code", label: "Kind", options: [["603", "Interest (603)"], ["606", "Other (606)"]]}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY}, {key: "date", label: "Date, if not in euro", type: "date"}],
   isins: [{key: "symbol", label: "Symbol"}, {key: "isin", label: "ISIN"}],
 };

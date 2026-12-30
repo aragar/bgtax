@@ -481,6 +481,8 @@ class Engine:
                 if opened:
                     short[t.platform, key(t)].append([opened, None, t])
                 continue
+            if t.unseen:            # amundi.finish asks about it
+                continue
             if t.in_payslip:
                 out.notes.append(Question("payslip_payout", f"{plain(-t.quantity)} {t.symbol} paid out on {t.traded}: taxed with your salary", t.source))
                 if left:
@@ -505,6 +507,8 @@ class Engine:
                     if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
             decisions.append("delisted" if t.delisted else "fund_payout" if t.bought_back else
                              {"taxable": "taxable_market", "not counted": "expired_option"}.get(status, "exempt_market"))
+            if t.bought_back and " " in t.symbol:           # the name of the plan is known
+                decisions.append("fund_plan")
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
                         sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t))
             made.append(((key(t), t.symbol, t.traded, t.venue, status), sale))
@@ -569,7 +573,7 @@ class Engine:
         return book, still_short, lacking, key
 
     def _holdings(self, records, book, still_short, lacking, key, out):
-        listed = set()
+        listed, plans = set(), {file for _, file, _ in records.plans}
         for h in records.holdings:
             if h.quantity < 0:          # sold short, so not owned
                 left = still_short.get(key(h), ZERO)
@@ -587,7 +591,7 @@ class Engine:
                 pass
             elif on_file < owned:
                 out.questions.append(Question("holding", f"{plain(owned - on_file)} of the {plain(owned)} {h.symbol} owned on 31 December have no purchase on file, so the list of shares leaves them out. "
-                                              + look_in(records.covered, "", self.rules["year"]), h.source))
+                                              + (look_in(records.covered, "", self.rules["year"]) if h.source not in plans else f"{look_in(records.covered, None, 0)} If you entered payouts, check their units."), h.source))
             else:
                 out.questions.append(Question("holding", f"The purchases on file leave {plain(on_file)} {h.symbol}, but you owned {plain(owned)} on 31 December. "
                                               "A sale may be missing, or a purchase may be on file twice.", h.source))

@@ -42,7 +42,8 @@ CROWDESTOR platform|Interest received|Profit from secondary market|Loss from sec
 Cashback/referrals|Cashback/referral|Total income|Account balance|from the investor account|to the investor account|Applies to the Secondary Market transactions. For example, if the price of the deal was
 Symbol Company ISIN Quantity Price Value % of Portfolio|Date Symbol Type Quantity Price Side Value Fees Commission|Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
 Symbol Date Ex Date Pay Date Quantity Tax Fee Gross Rate Gross Amount Net Amount Code|Portfolio Capital invested Capital withdrawn Withdrawal fees Profit realized Interest accrued Net profit
-Interest received Currency Amount Withholding tax Amount after tax|Income type Currency Amount|Launched on the|Change (€)|Employee shareholding account|SUBSCRIPTION FOR CAPITAL INCREASE|SUBSCRIPTIONFOR CAPITALINCREASE|CREDIT / SUBSCRIPTION|SUMMARY REPORT|SUMMARYREPORT|Amundi Group|Reference number of this transaction|All amounts are in
+Interest received Currency Amount Withholding tax Amount after tax|Income type Currency Amount|Launched on the|Change (€)|Employee shareholding account|Account position|Detailed account situation as of|Your assets by availability date|Investment instrument Quantity Price total|Investmentinstrument Quantity Price total
+Investment instrument Availability date Quantity Price Amount|Investmentinstrument Availabilitydate Quantity Price Amount|SUBSCRIPTION FOR CAPITAL INCREASE|SUBSCRIPTIONFOR CAPITALINCREASE|CREDIT / SUBSCRIPTION|SUMMARY REPORT|SUMMARYREPORT|Amundi Group|Reference number of this transaction|All amounts are in
 """.strip().replace("\n", "|").split("|")]
 
 # Single words stay only in a row that has no other words, so next to a name they are hidden too. Words that are also usual surnames are left out.

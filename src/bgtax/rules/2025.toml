@@ -132,6 +132,12 @@ explain = "The fund takes back its units and pays for them, so a payout is a sal
 quote = "допуснати за публично предлагане"
 basis = "law"
 
+[decisions.fund_plan]
+article = "чл. 33, ал. 4"
+explain = "The average price is only for assets of one kind from one issuer. Units of another plan have another price on the same day, so a payout is set only against what the units of its own plan cost."
+quote = "финансови активи от един вид, издадени от едно лице"
+basis = "law"
+
 [decisions.payslip_payout]
 article = "чл. 24, ал. 1"
 explain = "What your employer pays you is income from employment, and the employer takes the tax on it. You said that this payout was taxed that way, so it isn't counted as a sale too."

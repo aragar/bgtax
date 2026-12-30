@@ -20,6 +20,10 @@ Each note ends with what it means for the app. "Open" means the law does not set
 
 *App:* it asks if a payout that you enter was taxed with your salary. If it was, only the units leave the list. If it wasn't, or as long as you don't say it, it is a taxable sale. Shares received instead of money count as well, чл. 33, ал. 5: „включително възнаграждение, различно от пари“. If you can prove which units were paid out, their own price counts and not the average one (чл. 33, ал. 4), choice `lots`.
 
+**Several plans.** The average price in чл. 33, ал. 4 is for „финансови активи от един вид, издадени от едно лице“. A yearly statement can show each year of a plan with another price per unit on the same day. Such units stand for different assets, so they aren't of one kind, whether the plans are separate funds or parts of one. That is our reading. We found no text about employee funds.
+
+*App:* each plan that the reports name is a security of its own.
+
 **What is not on the list.** Options, bonds of companies and certificates are not in § 1, т. 11. "Rights" means only rights to subscribe for new shares. „Пазар за растеж на МСП“ is a special kind of trading venue, so an ordinary multilateral trading facility does not count.
 
 **Inherited property.** Its sale is tax-free, чл. 13, ал. 1, т. 26: „имущество, придобито по наследство и завет“.

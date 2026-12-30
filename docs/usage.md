@@ -48,6 +48,7 @@ units = "10"
 amount = "650.00"                    # before any tax that was taken off
 currency = "EUR"
 payslip = false                      # true: your employer taxed the gain with your salary. The amount can then be left out
+plan = "PLAN A 2021"                 # only if you had several plans and the app can't tell which one it was
 
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
@@ -117,7 +118,13 @@ Don't copy the list of shares from an old return. After a sale, that can deduct 
 
 ## Payouts of an employee plan
 
-Amundi's reports show what you subscribed, not what was paid out. Without the payouts, the units stay on the list of shares every year, and the sale is missing. The draft shows the units of each subscription and asks. Enter each payout under `[[payouts]]`, or on the page under "Employee plan payouts", also one from a year before if the app didn't know about it yet.
+Amundi's subscription reports show what you subscribed, not what was paid out. Its yearly account statement lists the units of each plan on 31 December. Add it next to the reports, also with `type = "amundi"`. The app then compares the two. If they agree, there is nothing to type in. If units are gone, it takes them off the list and asks only if your employer taxed them with your salary. If so, you're done, unless you also bought units of that plan in the same year. Then it asks for the day too, because the average price of the others depends on it. If not, enter that payout under `[[payouts]]`, or on the page under "Employee plan payouts". With the statement of the year before under `earlier_documents`, the app knows in which year the units went. The page has no place for that one, so there it asks.
+
+Without a yearly statement, the units stay on the list of shares until you enter each payout, also one from a year before. The draft then shows the units of each subscription and asks.
+
+Each plan counts as a security of its own, because each has its own price per unit. So a payout is set against what the units of that plan cost. The app takes the name of the plan from the reports. If you type in a purchase, write the name after `AMUNDI`, such as `AMUNDI PLAN A 2021`. For a payout of units whose purchase you typed in as `AMUNDI` alone, `plan` is `AMUNDI` too.
+
+A fund can also change the number of units without paying anything. The app can't see the difference, so check a small change before you count it as a payout.
 
 If you got shares instead of money, the amount is what they were worth on that day. That is also what you paid for these shares, if you sell them later.
 
@@ -156,6 +163,6 @@ Some points, such as whether a sale is converted at the trade date or the settle
 
 ## What it reads
 
-Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plan subscriptions (payouts are entered by hand). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
+Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plans (the subscription reports and the yearly account statement, in English). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
 
 The Activity Statement of Interactive Brokers can be a CSV instead of a PDF (`ibkr-csv`), also one for several accounts together. It has the trades too, but not the market of each sale. If you sold shares on a market in the EU, add the Trade Confirmation Report for the same accounts and days. The app checks that both show the same trades, and counts them once. A CSV that you opened and saved in Excel can't be read. Download it again.

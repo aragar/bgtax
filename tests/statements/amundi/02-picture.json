@@ -2,13 +2,14 @@
  "layout": "a page read from a picture, with the usual slips of text recognition",
  "year": 2026,
  "lots": [
-  {"symbol": "AMUNDI", "acquired": "2022-06-15", "quantity": "96", "cost": "1200", "currency": "EUR", "source": "sample.txt, O-555"},
-  {"symbol": "AMUNDI", "acquired": "2022-06-15", "quantity": "8", "cost": "100", "currency": "EUR", "source": "sample.txt, O-555"}
+  {"symbol": "AMUNDI PLAN A", "acquired": "2022-06-15", "quantity": "96", "cost": "1200", "currency": "EUR", "source": "sample.txt, O-555"},
+  {"symbol": "AMUNDI PLAN A", "acquired": "2022-06-15", "quantity": "8", "cost": "100", "currency": "EUR", "source": "sample.txt, O-555"}
  ],
  "holdings": [
-  {"symbol": "AMUNDI", "isin": "", "name": "Amundi, employee share plan", "quantity": "104", "currency": "EUR", "fund": true, "source": "Amundi subscriptions", "country": "FR"}
+  {"symbol": "AMUNDI PLAN A", "isin": "", "name": "Amundi, employee share plan PLAN A", "quantity": "104", "currency": "EUR", "fund": true, "source": "Amundi subscriptions", "country": "FR"}
  ],
  "questions": [
   {"topic": "amundi", "says": ["add up to 104 Amundi units"]}
- ]
+ ],
+ "names": {"AMUNDI PLAN A": "Amundi, employee share plan PLAN A"}
 }

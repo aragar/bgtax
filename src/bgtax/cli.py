@@ -74,7 +74,7 @@ def read(doc, path, year, source, text_for=text_for, mark=""):
         raise UnreadableStatement(f"{path.name} has no readable text. It is a picture.")
     if pictures:
         how = (f' Install the "pictures" part of the app to read it, or enter its purchases under '
-               f'opening_purchases with the symbol "{amundi.SYMBOL}".') if doc["type"] == "amundi" else ""
+               f'opening_purchases with the symbol "{amundi.SYMBOL}" and the name of the plan after it.') if doc["type"] == "amundi" else ""
         found.questions.append(Question("picture", f"Not read, because it is a picture: page {', '.join(map(str, pictures))}.{how}", source))
     broker = BROKERS.get(doc["type"], "")
     found.dividends, found.holdings = ([replace(x, platform=broker) for x in rows] for rows in (found.dividends, found.holdings))
@@ -102,7 +102,7 @@ def purchases(path, year):
                 symbol, platform = symbol.removesuffix(f" at {p}"), p
         if re.fullmatch(ibkr.ISIN, symbol):
             isin = isin or symbol
-        if "deductible" in r and "platform" not in r and not isin and symbol != amundi.SYMBOL:
+        if "deductible" in r and "platform" not in r and not isin and not amundi.ours(symbol):
             platform = "an unknown platform"          # an older version of the app saved it without saying where the share was
         broker = (r.get("broker") or ("" if "deductible" in r else platform)).replace(";", " ").strip()          # the app's file says in `platform` where the share is known, which can be more than one place
         broker = TYPED.get(broker.casefold(), broker)
@@ -203,7 +203,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
         found, text, pictures = read(doc, path, profile["year"], doc["file"], text_for, mark)
         if doc["type"] == "amundi":
             years = {x.acquired.year for x in found.lots}
-            label = f"_{years.pop()}_transaction" if len(years) == 1 and not pictures else "" if text else None
+            label = f"_{profile['year']}" if found.plans and not years else f".1_{years.pop()}_transaction" if len(years) == 1 and not pictures else ".1" if text else None
         elif found.income:
             label = found.income[0].currency
         documents.append((doc["type"], path, label))
@@ -231,8 +231,9 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     for path in rate_files:
         case.rates.eur |= Rates.load(path).eur
     listed, typed = max(reversed(lists), key=lambda x: x[0], default=None), []          # the newest list, yours before one from a folder
+    entered, listed = amundi.together([records, *parts], entered, listed)
     amundi.complete([records, *parts])
-    records.questions += amundi.differing([records, *parts], listed[0] if listed and any(x.symbol == amundi.SYMBOL for x in listed[2]) else 0)
+    records.questions += amundi.differing([records, *parts], listed[0] if listed and any(amundi.ours(x.symbol) for x in listed[2]) else 0)
     for m in profile.get("manual_income", []):
         if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):
             raise ValueError(f"manual_income, {m['platform']}: tax must be between 0 and the amount")
@@ -240,8 +241,13 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
                                      tax=Decimal(str(m.get("tax", 0))), taxed=Decimal(str(m["amount"])) if m.get("tax") else Decimal(0), country=m.get("country", "").upper()))
 
     def join():
-        case.records = found = history.merge(records.copy(), parts, entered, listed, profile["year"], case.engine, case.answers)
-        amundi.finish(found, profile["year"])
+        def merge(paid, listed=listed):
+            own = records.copy().add(Records(trades=[t for t in paid if t.traded.year == profile["year"]]))
+            return history.merge(own, [*parts, Records(earlier=[t for t in paid if t.traded.year < profile["year"]])], entered, listed, profile["year"], case.engine, case.answers)
+
+        went = amundi.gone(merge, records.plans, listed)
+        case.records = found = merge(went)
+        amundi.finish(found, profile["year"], went, bool(listed and listed[0] == profile["year"]) or any(day.year == profile["year"] - 1 for day, *_ in records.plans))
         found.questions = [q for q in found.questions if q.topic != "isin" or any(not x.isin for x in [*found.trades, *found.dividends] if x.source == q.source)]
         found.questions += copies.entered(typed, found)
         found.income += typed

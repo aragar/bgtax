@@ -19,7 +19,8 @@ HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-stor
 GROUPS = {   # question topic: (title, what to do)
     "missing purchase": ("Missing purchases", "Until you add them, their cost counts as zero."),
     "typed day": ("Purchases that you typed in", "Their day decides which sales they cover."),
-    "amundi": ("Employee plan", "Payouts are not in the reports. Enter them by hand."),
+    "amundi": ("Employee plan", "Payouts are not in the subscription reports."),
+    "units gone": ("Units that left your employee plan", "Were they taxed with your salary?"),
     "payslip": ("Payouts of the employee plan", "Were they taxed with your salary?"),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
     "earlier years": ("Purchases from earlier years", "Two sources disagree, or a year is missing."),

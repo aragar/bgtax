@@ -93,6 +93,24 @@ def test_a_payout_of_an_employee_plan(session, tmp_path):
         assert ("Answer yes or no at this payout. Until then" in html) == ("data-step=extra>Answer it" in html) == (answer == "") and "profile" not in html
 
 
+def test_a_payout_of_one_of_two_plans(session):
+    """10 units of the plan of 2021 cost 500 and were paid out for 650. If the plan isn't named, 10 of 2022 fit as well. The yearly statement doesn't list the first plan any more, so with it the name isn't needed."""
+    units = [{"symbol": f"AMUNDI PLAN A {year}", "acquired": f"{year}-06-15", "quantity": n, "cost": cost, "currency": "EUR"} for year, n, cost in ((2021, "10", "500"), (2022, "12", "720"))]
+    paid = {"date": "2025-06-10", "units": "10", "amount": "650", "currency": "EUR", "payslip": "no"}
+    enter = lambda payout, files={}: json.loads(web.call(session, "draft", json.dumps(state(files, purchases=units, used=["amundi"], payouts=[payout]))))
+    assert "Add the name of the plan to that payout" in enter(paid)["error"]
+    enter(paid | {"plan": "PLAN A 2021"})
+    assert session.case.draft().totals["gains"] == Decimal("293.37")           # 150 EUR
+    text = samples.text("amundi/91-statement-of-another-year").replace("11,1234 120,00€ 1334,81€", "12,0000 120,00€ 1440,00€").replace("PLANA ", "PLANA2022 ").replace("3376,39", "1440,00")
+    text = "\n".join(line for line in text.splitlines() if "SAVERS" not in line)
+    card = session.add("a.pdf", pdf(text))
+    assert card["type"] == "amundi"
+    html = enter(paid, {"a.pdf": card})["ok"]["html"]
+    assert session.case.draft().totals["gains"] == Decimal("293.37") and "Units that left your employee plan" not in html
+    html = json.loads(web.call(session, "draft", json.dumps(state({"a.pdf": card}, purchases=units, used=["amundi"]))))["ok"]["html"]
+    assert "Units that left your employee plan" in html and "enter the payout by hand: the day, the units and the amount" in html and "data-step=extra>Add a payout" in html
+
+
 def test_what_is_missing_is_said(session):
     del session.files["trades.pdf"]
     html = session.draft(json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "salary", "other"])))["html"]
@@ -266,13 +284,14 @@ def test_the_payout_button_leads_to_the_payouts_without_a_tick(tab):
     tab.get_by_label("Income year").select_option("2025")
     tab.get_by_role("button", name="Other", exact=True).click()
     tab.get_by_role("button", name="Add a purchase").click()
-    for label, value in (("Symbol", "AMUNDI"), ("Bought on", "2021-06-15"), ("Quantity", "10"), ("Total price paid", "500")):
+    for label, value in (("Symbol", "AMUNDI PLAN A 2021"), ("Bought on", "2021-06-15"), ("Quantity", "10"), ("Total price paid", "500")):
         tab.locator("#purchases").get_by_label(label).fill(value)
     tab.get_by_role("button", name="Work out the tax").click()
     tab.get_by_text("Employee plan", exact=True).click(timeout=90000)
     tab.get_by_role("button", name="Add a payout").click()
     assert tab.locator("#plan").is_visible()
     tab.get_by_role("button", name="Add a payout").click()                       # left empty
+    assert tab.locator("#payouts").get_by_label("Plan, if you have several").is_visible()
     tab.get_by_role("button", name="Add income").click()
     tab.get_by_role("button", name="Work out the tax").click()
     tab.get_by_text("Income: enter an amount").wait_for(timeout=15000)

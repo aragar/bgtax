@@ -249,8 +249,8 @@ def _read(kind, found, year):
     for name, pick in (("Gains from loans you sold", lambda g: g.gains), ("Losses from loans you sold", lambda g: g.losses)):
         if rows := _sum((pick(g), g.currency) for g in found.gains):
             out.append((name, rows))
-    if found.holdings:
-        out.append((f"{many(len(found.holdings), 'security', 'securities')} owned at the end", []))
+    if held := found.holdings or [x for *_, rows in found.plans for x in rows if x[1]]:
+        out.append((f"{many(len(held), 'plan' if found.plans else 'security', 'plans' if found.plans else 'securities')} owned at the end", []))
     if found.splits:
         out.append((many(len(found.splits), "split"), []))
     return out

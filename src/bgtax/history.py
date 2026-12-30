@@ -460,7 +460,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                     questions.append(Question(TOPIC, f"{name} has {total.normalize():f} {symbol}, but the older documents leave {held.normalize():f}. The draft uses {name}. "
                                               "Check if a purchase, a sale or an older statement is missing."
                                               + (" If you deleted lines with older purchases from your own file, that can explain it." if engine.oldest_first and 0 < total - held <= sold and not dearer else ""), name))
-            if (paid := sorted({str(t.traded) for t in old if t.bought_back and t.traded < begin and key(t) == security})) and asked == len(questions):
+            if (paid := sorted({f"{t.traded}{' or before' * t.unseen}" for t in old if t.bought_back and t.traded < begin and key(t) == security})) and asked == len(questions):
                 questions.append(Question(TOPIC, f"{name} says what was left when {start} began, so the draft doesn't take off the units paid out on {', '.join(paid)} again. "
                                           "If the return it comes from was made without that payout, make that return again with it, or this one lists too many units.", name))
             if used_up and asked == len(questions):

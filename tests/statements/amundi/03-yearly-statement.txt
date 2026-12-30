@@ -1,0 +1,20 @@
+Your employer
+Testova
+Account position
+Detailed account situation as of 31/12/2026
+2
+Investmentinstrument Quantity Price total
+PLANA 11,1234 120,00€ 1334,81€
+SAVERSB2023 250,5000 8,15€ 2041,58€
+total 3376,39€
+Reminderoftotalat01/01/2026 2876,54€
+1/2
+Summary
+asof31/12/2026
+Your assets by availability date
+nPlanTest
+Investmentinstrument Availabilitydate Quantity Price Amount
+PLANA 15/06/2027 11,1234 120,00€ 1334,81€
+SAVERSB2023 14/06/2028 250,5000 8,15€ 2041,58€
+total 3376,39€
+2/2

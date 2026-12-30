@@ -36,7 +36,7 @@ Amundi Group
 
 def test_subscriptions_become_one_holding_with_dated_lots():
     r = amundi.transactions(page() + page(ref="O-2"), 2026, "a.pdf")
-    r.lots.append(Lot("AMUNDI", date(2023, 6, 20), D(2), D(20), "EUR", "typed"))
+    r.lots.append(Lot("AMUNDI PLAN A", date(2023, 6, 20), D(2), D(20), "EUR", "typed"))
     amundi.finish(r, 2026)
     assert [x.cost for x in r.lots[:2]] == [D("1100.50"), D("100.00")] and r.lots[0].acquired == date(2022, 6, 15)
     out = Engine(load_rules(2026), Rates()).run(r)
@@ -107,7 +107,9 @@ def test_units_that_were_paid_out_leave_the_list(tmp_path):
     (sale,), says = r.sales, asked(r, "amundi")
     assert (sale.status, sale.proceeds, round(sale.cost, 2), sale.quantity) == ("taxable", 650, D("554.55"), 10) and "fund_payout" in sale.decisions
     assert r.totals["gains"] == D("95.45") and [(h["acquired"], h["quantity"], h["cost"]) for h in r.holdings] == [(date(2022, 6, 14), 12, 720)]
-    assert says == ["The subscriptions add up to 22 Amundi units: 10 of 2021-06-15 and 12 of 2022-06-14. Paid out: 10 of 2026-06-10. That leaves 12. Confirm on the Amundi site that this is what you owned on 31 December. "
+    assert says == ["The subscriptions add up to 22 Amundi units: 10 of 2021-06-15 and 12 of 2022-06-14. Paid out: 10 of 2026-06-10. That leaves 12. "
+                    "What you typed in as AMUNDI doesn't say from which plan it is, so the draft takes all of it as one plan and the oldest units as paid out first. Write the name of the plan after AMUNDI. "
+                    "Confirm on the Amundi site that this is what you owned on 31 December, or add the yearly account statement once it's there. "
                     "If more units were paid out, enter each payout under payouts in profile.toml: the day, the units, the amount and if it was taxed with your salary. The units are listed as those of a French fund."]
     assert {q.topic for q in r.questions} == {"amundi"} and not r.if_exempt
     c.review["choices"]["lots"] = "fifo"
@@ -215,7 +217,7 @@ def test_a_payout_next_to_the_reports(tmp_path):
     (tmp_path / "in").mkdir()
     pdfs.pdf(tmp_path / "in/a.pdf", pdfs.lines(samples.text("amundi/01-text")))
     report = '[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n'
-    for n, (old, left, says) in enumerate(((paid("2025-06-10", "4", "480"), D("7.1234"), []), ("", D("11.1234"), ["has 11.1234 AMUNDI, but the older documents leave 7.1234"]))):
+    for n, (old, left, says) in enumerate(((paid("2025-06-10", "4", "480"), D("7.1234"), []), ("", D("11.1234"), ["has 11.1234 AMUNDI PLAN A, but the older documents leave 7.1234"]))):
         case(tmp_path / "in", old + report, "", 2025).write(tmp_path / f"out{n}")
         r = case(tmp_path / "in", paid("2025-06-10", "4", "480") + report, "", more=f'earlier = ["../out{n}/2026"]').draft()
         assert sum(h["quantity"] for h in r.holdings) == left and [any(x in q for x in says) for q in asked(r, "earlier years")] == [True] * len(says)
@@ -318,3 +320,344 @@ def test_more_units_paid_out_than_subscribed(tmp_path):
 def test_a_payout_that_is_not_clear_is_refused(tmp_path, payout, says):
     with pytest.raises(ValueError, match=says):
         case(tmp_path, payout)
+
+
+PLANS = "AMUNDI PLAN A 2021,2021-06-15,10,500,EUR,one\nAMUNDI PLAN A 2022,2022-06-14,12,720,EUR,two\n"
+OWNED = {"PLANA2021": "10", "PLANA2022": "12"}
+
+
+def yearly(units, year=2026, price="65,00", change=lambda text: text):
+    """The yearly account statement with these units, each at the same price."""
+    rows = [(plan, f"{D(n):.4f}".replace(".", ","), f"{D(n) * D(price.replace(',', '.')):.2f}€".replace(".", ",")) for plan, n in units.items()]
+    total = f"total {sum(D(r[2][:-1].replace(',', '.')) for r in rows)}€".replace(".", ",")
+    return change("\n".join([f"Detailed account situation as of 31/12/{year}", "Investmentinstrument Quantity Price total", *(f"{p} {n} {price}€ {a}" for p, n, a in rows), total, "Reminderoftotalat",
+                             "Investmentinstrument Availabilitydate Quantity Price Amount", *(f"{p} 15/06/2030 {n} {price}€ {a}" for p, n, a in rows), total, ""]))
+
+
+def with_statements(folder, statements, payouts="", units=PLANS, year=2026, more=""):
+    """The case with the yearly statements {year: units}. One of an earlier year is an earlier document."""
+    folder.mkdir(exist_ok=True)
+    text = payouts
+    for y, owned in statements.items():
+        pdfs.pdf(folder / f"{y}.pdf", pdfs.lines(yearly(owned, y)))
+        text += f'[[{"documents" if y == year else "earlier_documents"}]]\ntype = "amundi"\nfile = "{y}.pdf"\n' + f"year = {y}\n" * (y != year)
+    return case(folder, text, units, year, more)
+
+
+def listed(result):
+    return [(h["symbol"][7:], h["acquired"].year, h["quantity"], h["cost"]) for h in result.holdings]
+
+
+def test_the_yearly_statement_shows_which_units_are_gone(tmp_path):
+    """The 10 units of 2021 are not in the statement of 2026, so 12 for 720 are left. Nobody typed in a payout."""
+    c = with_statements(tmp_path / "a", {2026: {"PLANA2022": "12"}})
+    r = c.draft()
+    assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and not r.sales and not r.notes and r.totals["tax"] == 0
+    assert [(q.topic, q.text) for q in r.questions] == [("units gone", "2026.pdf no longer lists 10 AMUNDI PLAN A 2021 that you had, so the draft takes them off the list of shares. Units go when they are paid out. "
+                                                         "Did your employer tax the gain with your salary? Look for it in your payslips, or ask the employer. If it was taxed there, you have nothing to add. If not, and it was in 2026, "
+                                                         "enter the payout under payouts in profile.toml: the day, the units and the amount. The tax on it is missing until then.")]
+    c.write(tmp_path / "out")
+    assert (tmp_path / "out/2027/Amundi_EN_8_2026.pdf").exists()
+
+
+def test_nothing_is_asked_if_the_yearly_statement_lists_every_unit(tmp_path):
+    r = with_statements(tmp_path, {2026: OWNED}).draft()
+    assert listed(r) == [("PLAN A 2021", 2021, 10, 500), ("PLAN A 2022", 2022, 12, 720)] and not r.questions
+    assert {h["name"] for h in r.holdings} == {"Amundi, employee share plan PLAN A 2021, French fund", "Amundi, employee share plan PLAN A 2022, French fund"}
+
+
+def test_a_payout_costs_what_its_own_plan_did(tmp_path):
+    """10 units of the plan of 2021 cost 500 and are paid out for 650, so 150 is the gain. By the average of both plans it would be 95.45. The statement shows which plan it was, or you say it."""
+    for name, r in (("a", with_statements(tmp_path / "a", {2026: {"PLANA2022": "12"}}, paid())), ("b", case(tmp_path / "b", paid() + 'plan = "PLAN A 2021"\n', PLANS)), ("c", case(tmp_path / "c", paid() + 'plan = "2021"\n', PLANS))):
+        r = r.draft()
+        assert [(s.symbol, s.cost) for s in r.sales] == [("AMUNDI PLAN A 2021", 500)] and r.totals["gains"] == 150 and listed(r) == [("PLAN A 2022", 2022, 12, 720)]
+        assert {q.topic for q in r.questions} == ({"amundi"} if name != "a" else set())
+    r = case(tmp_path / "d", paid(units="11", amount="715"), PLANS).draft()           # only the plan of 2022 had so many: 720 / 12 x 11 = 660
+    assert r.sales[0].cost == 660 and r.totals["gains"] == 55
+
+
+@pytest.mark.parametrize("payout, says", [(paid(), "Payouts that you entered: the 10 units of 2026-06-10 can be from AMUNDI PLAN A 2021 or AMUNDI PLAN A 2022. Each plan has its own price. Add the name of the plan to that payout"),
+                                          (paid(units="20"), "the 20 units of 2026-06-10 are more than one plan had. .* On file by then: 10 AMUNDI PLAN A 2021, 12 AMUNDI PLAN A 2022"),
+                                          (paid() + 'plan = "PLAN A"\n', None), (paid() + 'plan = "A 202"\n', None)])
+def test_a_payout_whose_plan_is_not_clear(tmp_path, payout, says):
+    if says:
+        with pytest.raises(ValueError, match=says):
+            case(tmp_path, payout, PLANS)
+    else:               # a plan that no document shows is a purchase that is missing, not another plan
+        r = case(tmp_path, payout, PLANS).draft()
+        assert r.sales[0].cost == 0 and sum(h["quantity"] for h in r.holdings) == 22 and len(asked(r, "missing purchase")) == 1
+
+
+def test_statements_of_two_years_show_when_the_units_went(tmp_path):
+    """If they were gone a year before, this return has nothing to do with it. If they were still there, it was this year."""
+    r = with_statements(tmp_path / "a", {2025: {"PLANA2022": "12"}, 2026: {"PLANA2022": "12"}}).draft()
+    assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and not r.questions
+    r = with_statements(tmp_path / "b", {2025: OWNED, 2026: {"PLANA2022": "12"}}).draft()
+    assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and "If not, enter the payout under" in asked(r, "units gone")[0] and len(r.questions) == 1
+    r = with_statements(tmp_path / "c", {2025: {"PLANA2022": "12"}}).draft()             # none of this year yet
+    assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and {q.topic for q in r.questions} == {"amundi"}
+
+
+def test_the_list_that_the_app_saved_after_a_yearly_statement(tmp_path):
+    """The return of 2025 had 12 units left. In 2026 all are still there, 2 are gone, or 2 were paid out for 130 and 720 / 12 x 2 = 120 is what they cost."""
+    with_statements(tmp_path / "a", {2025: {"PLANA2022": "12"}}, year=2025).write(tmp_path / "out")
+    saved = 'earlier = ["../out/2026"]'
+    for units, statements in (("", {}), (PLANS, {2025: {"PLANA2022": "12"}})):               # without and with the older documents
+        r = with_statements(tmp_path / "b", {**statements, 2026: {"PLANA2022": "12"}}, units=units, more=saved).draft()
+        assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and not r.questions
+        r = with_statements(tmp_path / "b", {**statements, 2026: {"PLANA2022": "10"}}, units=units, more=saved).draft()
+        (says,) = asked(r, "units gone")
+        assert listed(r) == [("PLAN A 2022", 2022, 10, 600)] and "lists 2 AMUNDI PLAN A 2022 that" in says and "If not, enter" in says and "If the fund only changed the number of units" in says and len(r.questions) == 1
+        r = with_statements(tmp_path / "b", {**statements, 2026: {"PLANA2022": "10"}}, paid(units="2", amount="130"), units, more=saved).draft()
+        assert r.totals["gains"] == 10 and listed(r) == [("PLAN A 2022", 2022, 10, 600)] and not r.questions
+
+
+def test_a_yearly_statement_that_the_saved_list_does_not_know(tmp_path):
+    """The return of 2025 was made without the statement of that year, so its list still has the 10 units of 2021."""
+    case(tmp_path / "a", units=PLANS, year=2025).write(tmp_path / "out")
+    r = with_statements(tmp_path / "b", {2025: {"PLANA2022": "12"}}, more='earlier = ["../out/2026"]').draft()
+    assert asked(r, "earlier years") == ["Покупки за 2026.csv says what was left when 2026 began, so the draft doesn't take off the units paid out on 2025-12-31 or before again. If the return it comes from was "
+                                        "made without that payout, make that return again with it, or this one lists too many units."]
+
+
+def test_units_that_no_purchase_explains(tmp_path):
+    """The statement lists 12 units of 2022 and 3 of 2023, but only 10 of 2022 are on file."""
+    r = with_statements(tmp_path, {2026: {"PLANA2022": "12", "PLANA2023": "3"}}, units="AMUNDI PLAN A 2022,2022-06-14,10,600,EUR,two\n").draft()
+    assert asked(r, "holding") == [f"{n} AMUNDI PLAN{x} owned on 31 December have no purchase on file, so the list of shares leaves them out. Add the reports of the older subscriptions. If you entered payouts, check their units."
+                                   for n, x in (("2 of the 12", " A 2022"), ("3 of the 3", "A2023"))]
+    assert listed(r) == [("PLAN A 2022", 2022, 10, 600)]
+
+
+def test_purchases_typed_in_without_the_plan(tmp_path):
+    """The statement has names that the typed purchases don't have. All units together have to fit. If some are gone, the oldest go first, and the app asks for the names."""
+    r = with_statements(tmp_path / "a", {2026: OWNED}, units=UNITS).draft()
+    assert listed(r) == [("", 2021, 10, 500), ("", 2022, 12, 720)] and not r.questions
+    r = with_statements(tmp_path / "a", {2026: {"PLANA2022": "12"}}, units=UNITS).draft()
+    assert listed(r) == [("", 2022, 12, 720)] and "Write the name of the plan after AMUNDI." in asked(r, "amundi")[0] and {q.topic for q in r.questions} == {"amundi", "units gone"}
+    r = with_statements(tmp_path / "a", {2026: {"PLANA2022": "12"}}, paid(payslip="true"), UNITS).draft()                 # the same if the payout is typed in
+    assert listed(r) == [("", 2022, 12, 720)] and [q.topic for q in r.questions] == ["amundi"]
+    (tmp_path / "b").mkdir()
+    pdfs.pdf(tmp_path / "b/a.pdf", pdfs.lines(page()))           # a report shows 11.1234 units of this day, so the typed line is the same purchase
+    r = with_statements(tmp_path / "b", {2026: {"PLANA": "11.1234", "PLANA2021": "10"}}, '[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n', "AMUNDI,2022-06-15,11.1234,1200.50,EUR,x\n" + PLANS.splitlines()[0]).draft()
+    assert [x[2:] for x in listed(r)] == [(D("11.1234"), D("1200.50")), (10, 500)] and not r.questions
+
+
+def test_a_list_from_before_the_plans_had_names(tmp_path):
+    """An older version of the app saved AMUNDI only. Next to the report, the units are those of its plan. Alone, they stay as they are."""
+    head = "symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency,source\n"
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/Покупки за 2026.csv").write_text(head + 'AMUNDI,,2022-06-15,11.1234,1200.50,EUR,1200.5000,EUR,"a.pdf, O-1"\n')
+    (tmp_path / "in").mkdir()
+    pdfs.pdf(tmp_path / "in/a.pdf", pdfs.lines(page()))
+    for report, name in (('[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n', "PLAN A"), ("", "")):
+        r = case(tmp_path / "in", report, "", more='earlier = ["../out"]').draft()
+        assert listed(r) == [(name, 2022, D("11.1234"), D("1200.50"))] and {q.topic for q in r.questions} == {"amundi"}
+
+
+def test_two_plans_that_started_on_one_day(tmp_path):
+    """The typed line has no plan. The price tells which it is: 60 a unit. At 55 it could be neither."""
+    (tmp_path / "in").mkdir()
+    text = page("1 220,00", "500,00").replace("10,1234", "10,0000").replace("PLAN A\n06/15/2022\n+ 100.00 €\n+ 1.0000", "PLAN B\n06/15/2022\n+ 720.00 €\n+ 12.0000")
+    pdfs.pdf(tmp_path / "in/a.pdf", pdfs.lines(text))
+    report = '[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n'
+    r = case(tmp_path / "in", report, "AMUNDI,2022-06-15,12,720,EUR,x\n").draft()
+    assert [x[2:] for x in listed(r)] == [(10, 500), (12, 720)] and {q.topic for q in r.questions} == {"amundi"}
+    pdfs.pdf(tmp_path / "in/a.pdf", pdfs.lines(text.replace("720.00", "600.00").replace("1 220,00", "1 100,00")))          # 50 a unit in both plans
+    with pytest.raises(ValueError, match="the 12 units of 2022-06-15 can be from AMUNDI PLAN A or AMUNDI PLAN B. Write that name instead of AMUNDI"):
+        case(tmp_path / "in", report, "AMUNDI,2022-06-15,12,600,EUR,x\n")
+
+
+def test_the_name_of_a_plan():
+    known = ["AMUNDI SHARE PLAN 2021", "AMUNDI EMPLOYEE SHARE PLAN 2021", "AMUNDI PLAN 2022"]
+    for name, found in (("SHARE PLAN 2021", 0), ("SHAREPLAN2O2l", 0), ("employee share plan 2021", 1), ("TESTCO PLAN - PLAN 2022", 2), ("2022", 2), ("PLAN 2023", None)):
+        assert amundi._find(f"AMUNDI {name}", known) == (None if found is None else known[found])
+    with pytest.raises(ValueError, match="AMUNDI 2021 can be AMUNDI SHARE PLAN 2021 or AMUNDI EMPLOYEE SHARE PLAN 2021"):
+        amundi._find("AMUNDI 2021", known)
+    assert amundi._find("AMUNDI PLAN 2021", known, whole=True) is None           # a document prints the whole name
+    r = amundi.transactions(page().replace("PLAN A", "TESTCO PLAN - TESTCO SHARE PLAN 2022"), 2026, "a.pdf")
+    assert {x.symbol for x in r.lots} == {"AMUNDI TESTCO SHARE PLAN 2022"}
+
+
+@pytest.mark.parametrize("change, says", [(lambda t: t.replace("780,00€", "790,00€"), "the units and the price don't give the amount in this line: PLANA2022 12,0000 65,00€ 790,00€"),
+                                          (lambda t: t.replace("total 1430,00", "total 1430,01"), "do not add up to the printed total of 1430,01"),
+                                          (lambda t: t.replace("15/06/2030 12,0000 65,00€ 780,00€", "15/06/2030 11,0000 65,00€ 715,00€").replace("total 1430,00€\n", "total 1430,00€\n", 1)[::-1].replace("00,0341", "00,5631", 1)[::-1], "are not the same"),
+                                          (lambda t: t.replace("PLANA2022 12,0000 65", "PLANA2022 12,0000 USD 65"), "this line could not be read: PLANA2022 12,0000 USD"),
+                                          (lambda t: t[::-1].replace("latot", "mus", 1)[::-1], "has no total"), (lambda t: t.split("Reminder")[0], "or one is missing"),
+                                          (lambda t: t.replace("31/12/2026", "30/06/2026"), "shows what you owned on 30/06/2026, not on 31/12/2026")])
+def test_a_yearly_statement_that_is_not_clear_is_refused(change, says):
+    assert dict(amundi.transactions(yearly(OWNED), 2026, "a.pdf").plans[0][2]) == {"AMUNDI PLANA2021": 10, "AMUNDI PLANA2022": 12}
+    with pytest.raises(UnreadableStatement, match=says):
+        amundi.transactions(yearly(OWNED, change=change), 2026, "a.pdf")
+
+
+def test_two_yearly_statements_of_one_year(tmp_path):
+    """The same one twice counts once. Two that differ are refused."""
+    for units, fits in ((OWNED, True), ({"PLANA2021": "10"}, False)):
+        (tmp_path / "in").mkdir(exist_ok=True)
+        pdfs.pdf(tmp_path / "in/b.pdf", pdfs.lines(yearly(units) + "Made on another day\n"))
+        more = '[[documents]]\ntype = "amundi"\nfile = "b.pdf"\n'
+        if fits:
+            assert sum(x[2] for x in listed(with_statements(tmp_path / "in", {2026: OWNED}, more).draft())) == 22
+        else:
+            with pytest.raises(UnreadableStatement, match="both list your plans on 2026-12-31, but not the same units"):
+                with_statements(tmp_path / "in", {2026: OWNED}, more)
+
+
+def test_the_report_and_the_yearly_statement_of_one_plan(tmp_path):
+    """The two samples: 11.1234 units in both, and 250.5 of a plan whose report isn't on file."""
+    (tmp_path / "in").mkdir()
+    for n, name in (("a", "01-text"), ("b", "03-yearly-statement")):
+        pdfs.pdf(tmp_path / f"in/{n}.pdf", pdfs.lines(samples.text(f"amundi/{name}")))
+    r = case(tmp_path / "in", "".join(f'[[documents]]\ntype = "amundi"\nfile = "{n}.pdf"\n' for n in "ab"), "").draft()
+    assert listed(r) == [("PLAN A", 2022, D("11.1234"), D("1200.50"))] and [q.text[:33] for q in r.questions] == ["250.5 of the 250.5 AMUNDI SAVERSB"]
+
+
+def test_plans_whose_names_do_not_match(tmp_path):
+    """10 units have no plan or another name, and the statement has 10 more than the documents. They can be the same, so nothing is called paid out, and the list keeps every purchase."""
+    (tmp_path / "in").mkdir()
+    pdfs.pdf(tmp_path / "in/a.pdf", pdfs.lines(page()))
+    report = '[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n'
+    for symbol, shown in (("AMUNDI", {"PLANA": "21.1234"}), ("AMUNDI PLAN C", {"PLANA": "11.1234", "PLANB": "10"})):
+        r = with_statements(tmp_path / "in", {2026: shown}, report, f"{symbol},2021-06-15,10,500,EUR,x\n").draft()
+        assert sorted(x[2:] for x in listed(r)) == [(10, 500), (D("11.1234"), D("1200.50"))]
+        (q,) = r.questions
+        assert q.topic == "holding" and q.text.startswith(f"2026.pdf lists 10 AMUNDI PLAN{' A' if symbol == 'AMUNDI' else 'B'} that no purchase on file explains. And it doesn't list 10 {symbol} that you have on file.")
+    r = with_statements(tmp_path / "in", {2026: {"PLANA": "21.1234"}}, report, "AMUNDI PLAN A,2021-06-15,10,500,EUR,x\n").draft()           # as the question says
+    assert sum(x[2] for x in listed(r)) == D("21.1234") and not r.questions
+
+
+def test_a_payout_of_units_without_the_name_of_the_plan(tmp_path):
+    """10 units of 2021 are typed in as AMUNDI, and a report shows 11.1234 of PLAN A. Both could be paid out."""
+    (tmp_path / "in").mkdir()
+    pdfs.pdf(tmp_path / "in/a.pdf", pdfs.lines(page()))
+    report, typed = '[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n', "AMUNDI,2021-06-15,10,500,EUR,x\n"
+    with pytest.raises(ValueError, match="can be from AMUNDI PLAN A or AMUNDI. .* or AMUNDI for the purchases without a name"):
+        case(tmp_path / "in", paid() + report, typed)
+    r = case(tmp_path / "in", paid() + 'plan = "AMUNDI"\n' + report, typed).draft()
+    assert [(s.symbol, s.cost) for s in r.sales] == [("AMUNDI", 500)] and "fund_plan" not in r.sales[0].decisions
+    r = case(tmp_path / "in", paid() + 'plan = "AMUNDI PLAN A"\n' + report, typed).draft()
+    assert r.sales[0].symbol == "AMUNDI PLAN A" and "fund_plan" in r.sales[0].decisions
+
+
+@pytest.mark.parametrize("units, statements, payout, says", [
+    ("AMUNDI PLAN A 2022,2022-06-14,12,720,EUR,two\n", {2026: {"PLANA2022": "12"}}, "10", "Units before: 12 AMUNDI PLAN A 2022. Listed on 2026-12-31: 12 AMUNDI PLAN A 2022"),
+    (PLANS, {2026: {"PLANA2021": "7", "PLANA2022": "12"}}, "5", "Units before: 10 AMUNDI PLAN A 2021, 12 AMUNDI PLAN A 2022. Listed on 2026-12-31: 7 AMUNDI PLAN A 2021, 12 AMUNDI PLAN A 2022"),
+    (PLANS, {2025: {"PLANA2022": "12"}, 2026: {"PLANA2022": "12"}}, "10", "Units before: 12 AMUNDI PLAN A 2022. Listed on 2026-12-31: 12 AMUNDI PLAN A 2022")])
+def test_a_payout_that_the_yearly_statement_does_not_show(tmp_path, units, statements, payout, says):
+    """No plan lost as many units as were paid out. With the name of the plan the payout counts, and the app asks about the units."""
+    with pytest.raises(ValueError, match=f"don't fit the yearly statement .* no plan lost so many. {says}. Correct the payout"):
+        with_statements(tmp_path, statements, paid(units=payout), units)
+    r = with_statements(tmp_path, statements, paid(units=payout) + 'plan = "PLAN A 2022"\n', units).draft()
+    assert r.sales[0].symbol == "AMUNDI PLAN A 2022" and ("If you entered payouts, check their units" in asked(r, "holding")[0] or "Also check the plan and the units of the payouts that you entered" in asked(r, "holding")[0])
+
+
+def test_units_that_the_statement_of_last_year_no_longer_had(tmp_path):
+    """The return of 2025 was made without its statement. That one shows that the 10 units had gone by then, so it isn't asked if they were paid out in 2026."""
+    case(tmp_path / "a", units=PLANS, year=2025).write(tmp_path / "out")
+    r = with_statements(tmp_path / "b", {2025: {"PLANA2022": "12"}, 2026: {"PLANA2022": "12"}}, more='earlier = ["../out/2026"]').draft()
+    assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and [q.topic for q in r.questions] == ["earlier years"]
+
+
+@pytest.mark.parametrize("name, units", [("PLANA 2021", "250.5"), ("PLANA 21", "250.5"), ("PLAN A 2021", "1250.5"), ("PLANA2021", "1250.5")])
+def test_a_plan_whose_name_ends_in_a_number(name, units):
+    """The units come after a space, and so does the year in the name. The amount shows where they begin, also with a space in the number."""
+    for text in (yearly({name: units}), yearly({name: units}).replace("1250,5000", "1 250,5000").replace("81282,50", "81 282,50")):
+        assert amundi.transactions(text, 2026, "a.pdf").plans[0][2] == ((f"AMUNDI {name}", D(units)),)
+
+
+def test_a_payout_from_before_the_saved_list(tmp_path):
+    """It is already in the list, so nothing has to be named. Only if older documents are on file and don't tell which plan it was, the app needs the name."""
+    old = paid("2025-06-10") + 'plan = "PLAN A 2021"\n'
+    case(tmp_path / "a", old, PLANS, 2025).write(tmp_path / "out")
+    saved = 'earlier = ["../out/2026"]'
+    for payout, units, asks in ((paid("2025-06-10"), "", 1), (paid("2025-06-10"), PLANS, 0), (old, "", 0), (old, PLANS, 0), (paid("2025-06-10", "50", "900"), "", 1)):
+        r = case(tmp_path / "b", payout, units, more=saved).draft()
+        assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and len(r.questions) == 1 + asks, payout
+        assert sum("doesn't take off the units paid out on 2025-06-10 again" in q for q in asked(r, "earlier years")) == asks          # only the list is on file, so nothing tells if it knew the payout
+    case(tmp_path / "a", "", PLANS, 2025).write(tmp_path / "out2")              # this return was made without the payout
+    with pytest.raises(ValueError, match="can be from|no plan lost so many"):
+        case(tmp_path / "b", paid("2025-06-10"), PLANS, more='earlier = ["../out2/2026"]')
+    r = case(tmp_path / "b", old, PLANS, more='earlier = ["../out2/2026"]').draft()
+    assert sum(x[2] for x in listed(r)) == 22 and len(asked(r, "earlier years")) == 1
+
+
+def test_units_of_this_year_that_are_gone_at_its_end(tmp_path):
+    """12 units at the end of 2025, 10 more in 2026, and 17 at its end: 5 went in 2026, and the oldest are the first. A plan that began in 2026 and is gone at its end is in neither statement."""
+    units = "AMUNDI PLAN B,2022-06-14,12,720,EUR,one\nAMUNDI PLAN B,2026-06-05,10,650,EUR,two\nAMUNDI PLAN C,2026-06-05,10,650,EUR,two\n"
+    r = with_statements(tmp_path, {2025: {"PLANB": "12"}, 2026: {"PLANB": "17"}}, units=units).draft()
+    assert [x[1:] for x in listed(r)] == [(2022, 7, 420), (2026, 10, 650)] and "lists 5 AMUNDI PLAN B and 10 AMUNDI PLAN C that you had" in asked(r, "units gone")[0] and len(r.questions) == 1
+    r = with_statements(tmp_path, {2025: {"PLANB": "9"}, 2026: {"PLANB": "17"}}, units=units.replace("PLAN C", "PLAN B")).draft()            # 3 went before 2026: 32 were bought, and 12 of the 15 are this year's
+    assert "lists 12 AMUNDI PLAN B that you had" in asked(r, "units gone")[0] and sum(x[2] for x in listed(r)) == 17
+
+
+def test_the_question_says_that_units_without_a_plan_stand_alone(tmp_path):
+    r = case(tmp_path, "", UNITS.splitlines()[0] + "\n" + PLANS.splitlines()[1]).draft()
+    assert "takes all of it as one plan" in asked(case(tmp_path, paid(), UNITS).draft(), "amundi")[0] and "takes all of it as one plan" not in asked(case(tmp_path, paid() + 'plan = "PLAN A 2021"\n', PLANS).draft(), "amundi")[0]
+    assert "What you typed in as AMUNDI counts as a plan of its own." in asked(r, "amundi")[0] and "counts as a plan of its own" not in asked(case(tmp_path, "", UNITS).draft(), "amundi")[0]
+
+
+BOUGHT_TWICE = "AMUNDI PLAN B,2022-06-14,12,720,EUR,one\nAMUNDI PLAN B,2026-06-05,10,650,EUR,two\n"
+
+
+@pytest.mark.parametrize("day, cost", (("2026-03-10", "300"), ("2026-09-10", "311.36")))
+def test_a_payout_before_a_purchase_of_the_same_year(tmp_path, day, cost):
+    """12 units for 720, 10 more for 650 on 5 June, and 17 at the end. 5 paid out in March cost 720 / 12 x 5 = 300. In September the average is 1370 / 22, so 311.36."""
+    for payout in (paid(day, "5", "400"), paid(day, "5", "400") + 'plan = "PLAN B"\n'):
+        for statements in ({2026: {"PLANB": "17"}}, {2025: {"PLANB": "12"}, 2026: {"PLANB": "17"}}):
+            r = with_statements(tmp_path, statements, payout, BOUGHT_TWICE).draft()
+            assert round(r.sales[0].cost, 2) == D(cost) and not r.questions and [x[1:] for x in listed(r)] == [(2022, 7, 420), (2026, 10, 650)]
+
+
+def test_a_payout_that_two_plans_can_have_lost(tmp_path):
+    """The statement lists 5 units less of the other plan, and with the purchase of June 5 of this one are gone as well. So the app can't tell which plan paid out."""
+    units = "AMUNDI PLAN A,2022-06-14,10,500,EUR,a\nAMUNDI PLAN A,2026-06-05,5,400,EUR,b\nAMUNDI PLAN B,2022-06-14,10,800,EUR,c\n"
+    with pytest.raises(ValueError, match="can be from AMUNDI PLAN A or AMUNDI PLAN B"):
+        with_statements(tmp_path, {2026: {"PLANA": "10", "PLANB": "5"}}, paid("2026-03-10", "5", "400"), units).draft()
+    with pytest.raises(ValueError, match="no plan lost so many. Units before: 10 AMUNDI PLAN A, 10 AMUNDI PLAN B. Bought after it: 5 AMUNDI PLAN A. Listed on 2026-12-31: 15 AMUNDI PLAN A, 10 AMUNDI PLAN B"):
+        with_statements(tmp_path, {2026: {"PLANA": "15", "PLANB": "10"}}, paid("2026-03-10", "5", "400"), units).draft()
+    r = with_statements(tmp_path, {2026: {"PLANA": "10", "PLANB": "10"}}, paid("2026-03-10", "5", "400"), units).draft()
+    assert r.sales[0].cost == 250 and not r.questions
+
+
+def test_the_day_of_units_that_were_gone_counts(tmp_path):
+    """10 units for 400, and 10 for 800 on 5 June 2025. 5 were gone at the end of 2025, and 5 are paid out in 2026.
+    If the first 5 went on 31 December, the average is 1200 / 20 = 60 and the others cost 300. If they went in March, it's (200 + 800) / 15, so 333.33."""
+    units = "AMUNDI PLAN P,2022-06-14,10,400,EUR,one\nAMUNDI PLAN P,2025-06-05,10,800,EUR,two\n"
+    statements, now = {2024: {"PLANP": "10"}, 2025: {"PLANP": "15"}, 2026: {"PLANP": "10"}}, paid("2026-11-10", "5", "500")
+    r = with_statements(tmp_path, statements, now, units).draft()
+    assert r.sales[0].cost == 300 and len(r.questions) == 1 and "5 AMUNDI PLAN P were gone by 2025-12-31" in asked(r, "units gone")[0] and "the real day changes what the units paid out in 2026 cost" in asked(r, "units gone")[0]
+    r = with_statements(tmp_path, statements, now + paid("2025-03-10", "5", "350", payslip="true"), units).draft()
+    assert round(r.sales[0].cost, 2) == D("333.33") and not r.questions
+    assert not with_statements(tmp_path, statements, paid("2026-11-10", "5", "500", payslip="true"), units).draft().questions                  # nothing is taxed, so the day doesn't matter
+    statements[2024] = {"PLANP": "20"}
+    assert not with_statements(tmp_path, statements, now, units.replace("2025-06-05", "2023-06-05")).draft().questions                     # nothing was bought in the year in which they went
+
+
+def test_units_gone_in_the_year_of_a_purchase_and_a_payout(tmp_path):
+    """22 units, 5 paid out in November, and 14 at the end: 3 more are gone. If they went before June, the 5 cost something else, so their day is needed even if the employer taxed them."""
+    r = with_statements(tmp_path, {2026: {"PLANB": "14"}}, paid("2026-11-10", "5", "400"), BOUGHT_TWICE).draft()
+    assert "enter the payout too, with its day and payslip = true" in asked(r, "units gone")[0] and "you have nothing to add" not in asked(r, "units gone")[0]
+
+
+def test_the_day_counts_for_the_next_year(tmp_path):
+    """The example of test_the_day_of_units_that_were_gone_counts with the return of 2025 made by the app. Its list goes into 2026 with the price that its day of the payout gives, so the question comes in 2025."""
+    units, now = "AMUNDI PLAN P,2022-06-14,10,400,EUR,one\nAMUNDI PLAN P,2025-06-05,10,800,EUR,two\n", paid("2026-11-10", "5", "500")
+    for payout, cost in (("", 300), (paid("2025-03-10", "5", "350", payslip="true"), D("333.33"))):
+        first = with_statements(tmp_path / "a", {2024: {"PLANP": "10"}, 2025: {"PLANP": "15"}}, payout, units, year=2025)
+        says = asked(first.draft(), "units gone")
+        assert len(says) == (not payout) and all("enter the payout too, with its day and payslip = true" in q and "you have nothing to add" not in q for q in says)
+        first.write(tmp_path / f"out {cost}")
+        r = with_statements(tmp_path / "b", {2026: {"PLANP": "10"}}, now, "", more=f'earlier = ["../out {cost}/2026"]').draft()
+        assert round(r.sales[0].cost, 2) == cost and not r.questions
+
+
+def test_units_without_a_plan_that_a_statement_lacks(tmp_path):
+    r = with_statements(tmp_path, {2025: {"PLANA2022": "12"}}, units="AMUNDI,2021-06-15,10,500,EUR,one\n" + PLANS.splitlines()[1] + "\n").draft()
+    assert "counts as a plan of its own, and the yearly statement no longer lists its units." in asked(r, "amundi")[0]
+    r = with_statements(tmp_path, {2025: {"PLANA2022": "12"}, 2026: {"PLANA2022": "12"}}, units="AMUNDI,2021-06-15,10,500,EUR,one\n" + PLANS.splitlines()[1] + "\n").draft()
+    assert "counts as a plan of its own" in asked(r, "amundi")[0] and len(r.questions) == 1
+
+
+def test_the_day_of_a_statement_is_not_the_day_of_the_payout(tmp_path):
+    r = with_statements(tmp_path, {2025: {"PLANA2021": "7", "PLANA2022": "12"}}, units=PLANS).draft()
+    assert "Paid out: 3 of 2025-12-31 or before." in asked(r, "amundi")[0]

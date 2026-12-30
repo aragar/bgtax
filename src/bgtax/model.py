@@ -26,6 +26,7 @@ class Trade:
     bought_back: bool = False   # units that their own fund took back and paid out
     role: str = ""       # "open", "close" or "both", when the platform prints it. A sale that opens is a short sale or a written option
     in_payslip: bool | None = None      # if the employer taxed such a payout with your salary. None: you didn't say
+    unseen: bool = False    # no document shows such a payout itself, only that the units are gone. `traded` is the day of that document
 
 
 @dataclass(frozen=True)
@@ -148,6 +149,8 @@ class Records:
     accounts: dict = field(default_factory=dict)   # file -> number of the account, if the statement prints it
     types: dict = field(default_factory=dict)      # file -> type of the document
     lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
+
+    plans: list = field(default_factory=list)      # (day, file, ((plan, units), ...)) from each yearly statement of an employee plan. A plan that it leaves out has no units left
 
     key: object = None         # which symbols and ISINs are one security, once all years are together
 

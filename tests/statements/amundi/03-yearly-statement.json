@@ -1,0 +1,40 @@
+{
+ "layout": "the yearly account statement: the units of each plan on 31 December, printed twice, with lost spaces",
+ "year": 2026,
+ "plans": [
+  [
+   "2026-12-31",
+   "sample.txt",
+   [
+    [
+     "AMUNDI PLANA",
+     "11.1234"
+    ],
+    [
+     "AMUNDI SAVERSB2023",
+     "250.5"
+    ]
+   ]
+  ]
+ ],
+ "holdings": [
+  {
+   "symbol": "AMUNDI PLANA",
+   "isin": "",
+   "name": "Amundi, employee share plan PLANA, French fund",
+   "quantity": "11.1234",
+   "currency": "EUR",
+   "fund": true,
+   "country": "FR"
+  },
+  {
+   "symbol": "AMUNDI SAVERSB2023",
+   "isin": "",
+   "name": "Amundi, employee share plan SAVERSB2023, French fund",
+   "quantity": "250.5",
+   "currency": "EUR",
+   "fund": true,
+   "country": "FR"
+  }
+ ]
+}

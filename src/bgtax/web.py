@@ -19,7 +19,7 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
     "ibkr": ("Interactive Brokers", {"ibkr-activity": "Activity Statement", "ibkr-trades": "Trade Confirmation Report"}, False),
     "revolut": ("Revolut investing or robo-advisor", {"revolut-securities": "Account Statement"}, False),
     "flexible": ("Revolut Flexible Cash", {"revolut-flexible-cash": "Flexible Cash Funds Statement"}, False),
-    "amundi": ("Amundi employee plan", {"amundi": "Subscription reports, one for each purchase you still owned this year"}, False),
+    "amundi": ("Amundi employee plan", {"amundi": "Subscription reports, one for each purchase you still owned this year, and the yearly account statement"}, False),
     "iuvo": ("iuvo", {"iuvo": "Yearly tax report"}, True),
     "mintos": ("Mintos", {"mintos": "Yearly tax report"}, True),
     "bondora": ("Bondora Go & Grow", {"bondora": "Yearly tax report"}, True),
@@ -28,7 +28,7 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
     "peerberry": ("PeerBerry", {"peerberry": "Yearly tax statement"}, True),
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
-ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
+ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
@@ -215,7 +215,7 @@ class Session:
                                      "source": "entered by you"} | ({"date": date.fromisoformat(r["date"])} if r.get("date") else {}) for r in s["income"]]
         if any(i["code"] not in ("603", "606") for i in profile["manual_income"]):
             raise ValueError("Income needs the code 603 or 606")
-        profile["payouts"] = [{k: r.get(k) for k in ("date", "currency")} | {k: str(_amount(r.get(k), f"Payout, {k}")) for k in ("units", "amount") if k == "units" or r.get(k) or r.get("payslip") != "yes"}
+        profile["payouts"] = [{k: r.get(k) for k in ("date", "currency", "plan")} | {k: str(_amount(r.get(k), f"Payout, {k}")) for k in ("units", "amount") if k == "units" or r.get(k) or r.get("payslip") != "yes"}
                               | ({"payslip": r["payslip"] == "yes"} if r.get("payslip") else {}) for r in s.get("payouts", [])]
         if any(r.get("payslip") not in (None, "", "yes", "no") for r in s.get("payouts", [])):
             raise ValueError("Payout: say if it was taxed with your salary, yes or no")
