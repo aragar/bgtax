@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from bgtax.engine import Engine, country_of, load_rules
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade
 from bgtax.rates import Rates
-from bgtax.workbooks import dividends, p2p, write_year
+from bgtax.workbooks import dividends, p2p, sales, write_year
 
 DAY = date(2026, 3, 2)
 RATES = Rates([dict(date="2026-03-02", base="EUR", quote="USD", units="1", rate="1.25")])
@@ -44,6 +44,12 @@ def test_year_folder(tmp_path):
     (folder / "P2P_iuvo_EUR_603_508_606.pdf").write_bytes(b"kept")
     write_year(*args, replace=True)
     assert (folder / "P2P_iuvo_EUR_603_508_606.pdf").read_bytes() == b"kept"
+
+
+def test_tax_free_sales_are_listed_for_both_kinds_of_market():
+    trades = [Trade("Interactive Brokers", "TST", "stock", DAY, DAY, "IBIS", D(-1), D(100), "EUR", "t", "DE000TEST001", 0, False, "COMMON")]
+    result = Engine(load_rules(2026), RATES, {("DE000TEST001", "IBIS"): "XETS"}).run(Records(trades=trades, lots=[Lot("TST", DAY, D(1), D(40), "EUR", "o")]))
+    assert "Акции EUR (необлагаеми, регулиран пазар или пазар за растеж)" in [x.value for x in sales(result, RATES, {}).active["B"]]
 
 
 def test_sold_loans_in_another_currency_reach_the_total():

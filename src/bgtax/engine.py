@@ -22,6 +22,7 @@ COUNTRY = {"US": "САЩ", "IE": "Ирландия", "LU": "Люксембург
            "CH": "Швейцария", "AT": "Австрия", "ES": "Испания", "IT": "Италия", "BG": "България",
            "ID": "Индонезия", "MT": "Малта", "QA": "Катар"}
 EXEMPT_TYPES = {"COMMON", "ETF"}
+EXEMPT_MARKETS = {"regulated": "exempt_market", "growth": "growth_market"}      # the kinds in mics.csv, and the rule for each
 
 
 def country_of(isin):
@@ -109,8 +110,13 @@ class Return:
 
 
 def segments(venue):
-    """The segments that a sale on this market can be on, regulated or not, as venues.csv lists them."""
+    """The segments that a sale on this market can be on, tax-free or not, as venues.csv lists them."""
     return next((v["segments"].split() for v in _table("venues.csv") if v["code"] == venue), [])
+
+
+def markets():
+    """What ESMA's register of trading venues says about each segment: regulated, a growth market for small companies, or neither. `since` is the day it was authorised."""
+    return {m["mic"]: m for m in _table("mics.csv")}
 
 
 def venue_status(trade, answers):
@@ -121,7 +127,6 @@ def venue_status(trade, answers):
         return "taxable", "The employee fund paid out these units. Only a fund that is offered to the public is exempt"
     if trade.kind != "stock":
         return "taxable", "Options are not on the list of exempt instruments"
-    mics = {m["mic"]: m for m in _table("mics.csv")}
     venue = next((v for v in _table("venues.csv") if v["platform"] == trade.platform and v["code"] == trade.venue), None)
     if venue is None:
         if not trade.isin or trade.currency != "USD":
@@ -133,10 +138,15 @@ def venue_status(trade, answers):
     if mic and mic not in own:
         return "doubtful", f"{mic} is not a segment of {venue['name']}. " + (f"The app knows {', '.join(own)}" if own else "The app knows no segment of it")
     if mic and trade.sec_type in EXEMPT_TYPES:
-        return ("exempt" if mics[mic]["status"] == "regulated" else "taxable"), f"{mic}: {mics[mic]['name']}"
+        market = markets()[mic]
+        if market["since"] > str(trade.traded):
+            return "doubtful", f"{mic} is in ESMA's register only since {market['since']}, and this sale was before that"
+        return ("exempt" if market["status"] in EXEMPT_MARKETS else "taxable"), f"{mic}: {market['name']}"
     if trade.sec_type not in EXEMPT_TYPES:
         return "doubtful", f"The app has not confirmed that type {trade.sec_type or 'not printed'} can be exempt"
-    return "doubtful", f"{venue['name']}: {venue['note']}"
+    free = [m for m in own if markets()[m]["status"] in EXEMPT_MARKETS]
+    kinds = [f"{what} on {', '.join(some)}" for what, some in (("tax-free", free), ("taxed", [m for m in own if m not in free])) if some]
+    return "doubtful", f"{venue['name']}: {' and '.join(kinds) or venue['note']}"
 
 
 class Engine:
@@ -506,7 +516,8 @@ class Engine:
                 status, reason = ("not counted", "The shares were removed without a payment. That is neither a sale nor an exchange") \
                     if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
             decisions.append("delisted" if t.delisted else "fund_payout" if t.bought_back else
-                             {"taxable": "taxable_market", "not counted": "expired_option"}.get(status, "exempt_market"))
+                             {"taxable": "taxable_market", "not counted": "expired_option"}.get(status) or
+                             EXEMPT_MARKETS[markets()[self.answers[t.isin, t.venue]]["status"] if status == "exempt" else "regulated"])
             if t.bought_back and " " in t.symbol:           # the name of the plan is known
                 decisions.append("fund_plan")
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
@@ -562,8 +573,9 @@ class Engine:
                                           + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
         for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and "fund_payout" not in s.decisions}):
             shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in out.sales if (s.venue, s.reason) == venue}))
-            how = (" Search the ISIN in ESMA's instrument register (registers.esma.europa.eu, FIRDS). If it lists only one of these "
-                   "segments, enter that one under market_segments.") if segments(venue[0]) else ""
+            how = (" Search the ISIN in ESMA's instrument register (registers.esma.europa.eu, FIRDS). If all of these segments that it lists "
+                   "for the day of the sale are tax-free, or all are taxed, enter one of them under market_segments. It counts for every sale of the share on this "
+                   "market, so enter none if that changed between two sales.") if segments(venue[0]) else ""
             out.questions.append(Question("market", f"{shares}: sold on {venue[0] or 'an unknown venue'}. {venue[1]}. "
                                           f"Counted as taxable until the market segment is confirmed.{how}"))
         still_short = defaultdict(lambda: ZERO)

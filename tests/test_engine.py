@@ -68,7 +68,7 @@ def test_confirmed_segment_decides(segment, status):
 @pytest.mark.parametrize("venue,segment,status,reason", [
     ("AEB", "XAMS", "exempt", "XAMS"), ("AEB", "XETA", "doubtful", "XETA is not a segment of Euronext Amsterdam. The app knows XAMS"),
     ("GETTEX", "MUNC", "exempt", "MUNC"), ("GETTEX", "MUNA", "doubtful", "The app knows MUNC, MUND"), ("GETTEX", "XETA", "doubtful", "MUNC, MUND"),
-    ("IBIS2", "XETU", "exempt", "XETU"), ("IBIS", "MUNC", "doubtful", "XETA, XETU, XETB"), ("SBF", "XETA", "doubtful", "The app knows no segment of it"),
+    ("IBIS2", "XETU", "exempt", "XETU"), ("IBIS", "MUNC", "doubtful", "The app knows XETA, XETU"), ("SBF", "XETA", "doubtful", "The app knows XPAR, ALXP, XMLI"), ("SBF", "XPAR", "exempt", "XPAR"),
     ("EUDARK", "XETA", "doubtful", "The app knows no segment of it"), ("EUIBSILP", "XETA", "taxable", "systematic internaliser")])
 def test_a_segment_counts_only_for_its_own_market(venue, segment, status, reason):
     r = run({("DE000TEST001", venue): segment}, trades=[sale(-1, 50, venue)], lots=[lot(1, 10)])
@@ -76,6 +76,52 @@ def test_a_segment_counts_only_for_its_own_market(venue, segment, status, reason
     assert r.totals["taxable_sales"] == (0 if status == "exempt" else 36)
     if status == "doubtful":
         assert ("Search the ISIN" in next(q.text for q in r.questions if q.topic == "market")) == bool(segments(venue))
+
+
+@pytest.mark.parametrize("venue,segment,status", [("IBIS", "XETS", "exempt"), ("IBIS2", "XETW", "exempt"), ("SBF", "ALXP", "exempt"), ("SBF", "XMLI", "taxable"), ("IBIS", "XETV", "taxable")])
+def test_a_sale_on_a_growth_market_is_tax_free_but_not_on_another_trading_facility(venue, segment, status):
+    r = run({("DE000TEST001", venue): segment}, trades=[sale(-1, 100, venue)], lots=[lot(1, 40)])
+    assert r.sales[0].status == status and r.sales[0].decisions[-1] == {"exempt": "growth_market", "taxable": "taxable_market"}[status]
+    assert r.totals["taxable_sales"] == (0 if status == "exempt" else D("54.00"))       # 100 - 40 = 60, less 10% for costs
+
+
+@pytest.mark.parametrize("change", [dict(kind="option"), dict(sec_type="ETC")])
+def test_a_growth_market_frees_only_shares_and_funds(change):
+    r = run({("DE000TEST001", "IBIS"): "XETS"}, trades=[sale(-1, 100, **change)], lots=[lot(1, 40)])
+    assert r.sales[0].status != "exempt" and r.totals["taxable_sales"] == 54
+
+
+@pytest.mark.parametrize("day,status", [(date(2024, 11, 22), "doubtful"), (date(2024, 11, 25), "exempt")])
+def test_a_segment_doesnt_count_before_the_day_it_was_authorised(day, status):
+    r = run({("DE000TEST001", "IBIS"): "XEMI"}, year=2024, trades=[sale(-1, 100, day=day)], lots=[lot(1, 40)])
+    assert r.sales[0].status == status and ("only since 2024-11-25" in r.sales[0].reason) == (status == "doubtful")
+    assert r.totals["taxable_sales"] == (0 if status == "exempt" else D("105.61"))      # 60 * 1.95583 = 117.35 leva, less 10% for costs
+
+
+def test_the_question_says_which_segments_are_tax_free():
+    text, = about(run(trades=[sale(-1, 100, "SBF")], lots=[lot(1, 40)]), "market")
+    assert "Euronext Paris: tax-free on XPAR, ALXP and taxed on XMLI." in text and "all of these segments that it lists" in text and "enter none if that changed between two sales" in text
+    text, = about(run(trades=[sale(-1, 100, "AEB")], lots=[lot(1, 40)]), "market")
+    assert "Euronext Amsterdam: tax-free on XAMS." in text
+    text, = about(run(trades=[sale(-1, 100, "EUDARK")], lots=[lot(1, 40)]), "market")
+    assert "The actual venue is not disclosed" in text and "ESMA" not in text
+
+
+@pytest.mark.parametrize("year,words", [(2023, "на пазар за растеж в страната или в държава – членка на ЕС"), (2024, "на пазар за растеж в страната или в държава – членка на ЕС"),
+                                        (2025, "на пазар за растеж в страната или в държава – членка на ЕС"), (2026, "извършени на регулиран пазар и/или на пазар за растеж")])
+def test_each_year_quotes_its_own_rule_for_growth_markets(year, words):
+    rules = load_rules(year)
+    r = run({("DE000TEST001", "IBIS"): "XETS"}, year=year, trades=[sale(-1, 100, day=date(year, 3, 2))], lots=[lot(1, 40)])
+    assert r.sales[0].status == "exempt" and words in rules["decisions"]["growth_market"]["quote"] and words in as_html(r, rules)
+    assert rules["decisions"]["growth_market"]["basis"] == ("law" if year == 2026 else "ruling")
+
+
+def test_the_register_table_has_a_kind_and_a_day_for_every_segment():
+    rows = _table("mics.csv")
+    assert len({m["mic"] for m in rows}) == len(rows) and {m["status"] for m in rows} == {"regulated", "growth", "not_regulated"}
+    assert sorted(m["mic"] for m in rows if m["status"] == "growth") == ("ALXB ALXL ALXP DNIS DSME ENAX EXGM FNIS FRAS FRAW FSME GBUL GROW LISE MERK MNIS NSME SPDK SPEU SPFI SPNO SPSD SSME "
+                                                                         "WBDP WMTF XEMI XESM XETS XETW XNCO XSAT XZAP").split()
+    assert all(date.fromisoformat(m["since"]) <= date.fromisoformat(m["checked"]) for m in rows)
 
 
 def test_every_segment_is_in_the_register_table_and_every_market_is_there_once():

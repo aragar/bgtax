@@ -1,10 +1,10 @@
 platform,code,name,status,segments,note
-Interactive Brokers,IBIS,Xetra,mixed,XETA XETU XETB,XETA is a regulated market and XETB is not
-Interactive Brokers,IBIS2,Xetra,mixed,XETA XETU XETB,XETA is a regulated market and XETB is not
-Interactive Brokers,GETTEX,gettex,mixed,MUNC MUND,MUNC is a regulated market and MUND is not
-Interactive Brokers,GETTEX2,gettex,mixed,MUNC MUND,MUNC is a regulated market and MUND is not
-Interactive Brokers,AEB,Euronext Amsterdam,mixed,XAMS,XAMS is a regulated market. Confirm the segment
-Interactive Brokers,SBF,Euronext Paris,mixed,,The app has not checked its segments in ESMA's register yet
+Interactive Brokers,IBIS,Xetra,mixed,XETA XETU XEMA XETS XETW XEMI XETB XETV XEMB,
+Interactive Brokers,IBIS2,Xetra,mixed,XETA XETU XEMA XETS XETW XEMI XETB XETV XEMB,
+Interactive Brokers,GETTEX,gettex,mixed,MUNC MUND,
+Interactive Brokers,GETTEX2,gettex,mixed,MUNC MUND,
+Interactive Brokers,AEB,Euronext Amsterdam,mixed,XAMS,
+Interactive Brokers,SBF,Euronext Paris,mixed,XPAR ALXP XMLI,
 Interactive Brokers,EUDARK,Dark venue used by IBKR's router,unknown,,Not in IBKR's public exchange list. The actual venue is not disclosed on the statement
 Interactive Brokers,EUIBSILP,IBKR systematic internaliser,not_regulated,,A systematic internaliser is not a regulated market
 Interactive Brokers,EUREX,Eurex,mixed,,Options are not covered by the exemption

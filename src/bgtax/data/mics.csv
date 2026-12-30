@@ -1,11 +1,48 @@
-mic,name,status,checked
-XETA,Xetra regulated market,regulated,2026-12-29
-XETU,Xetra regulated market off-book,regulated,2026-12-29
-XETB,Xetra open market,not_regulated,2026-12-29
-MUNA,Munich regulated market,regulated,2026-12-29
-MUNC,gettex regulated market,regulated,2026-12-29
-MUNB,Munich open market,not_regulated,2026-12-29
-MUND,gettex open market,not_regulated,2026-12-29
-FRAA,Frankfurt regulated market,regulated,2026-12-29
-XAMS,Euronext Amsterdam,regulated,2026-12-29
-XWAR,Warsaw Stock Exchange,regulated,2026-12-29
+mic,name,status,since,checked
+XETA,Xetra regulated market,regulated,2018-01-03,2026-12-30
+XETU,Xetra regulated market off-book,regulated,2019-05-20,2026-12-30
+XEMA,"Xetra midpoint, regulated market",regulated,2024-11-25,2026-12-30
+XETS,"Xetra Scale, growth market",growth,2019-12-16,2026-12-30
+XETW,"Xetra Scale off-book, growth market",growth,2019-12-16,2026-12-30
+XEMI,"Xetra midpoint Scale, growth market",growth,2024-11-25,2026-12-30
+XETB,Xetra open market,not_regulated,2018-01-03,2026-12-30
+XETV,Xetra open market off-book,not_regulated,2019-05-20,2026-12-30
+XEMB,"Xetra midpoint, open market",not_regulated,2024-11-25,2026-12-30
+FRAA,Frankfurt regulated market,regulated,2018-01-03,2026-12-30
+FRAS,"Frankfurt Scale, growth market",growth,2019-12-16,2026-12-30
+FRAW,"Frankfurt Scale off-book, growth market",growth,2023-05-16,2026-12-30
+MUNA,Munich regulated market,regulated,2018-01-03,2026-12-30
+MUNC,gettex regulated market,regulated,2018-01-03,2026-12-30
+MUNB,Munich open market,not_regulated,2018-01-03,2026-12-30
+MUND,gettex open market,not_regulated,2018-01-03,2026-12-30
+XAMS,Euronext Amsterdam,regulated,2007-02-20,2026-12-30
+XPAR,Euronext Paris,regulated,2007-11-01,2026-12-30
+ALXP,"Euronext Growth Paris, growth market",growth,2019-10-09,2026-12-30
+XMLI,"Euronext Access Paris, open market",not_regulated,2007-11-01,2026-12-30
+XWAR,Warsaw Stock Exchange,regulated,1991-04-12,2026-12-30
+XNCO,"NewConnect Warsaw, growth market",growth,2019-07-26,2026-12-30
+WMTF,"Catalyst Warsaw, growth market",growth,2019-07-26,2026-12-30
+ALXB,"Euronext Growth Brussels, growth market",growth,2019-10-15,2026-12-30
+ALXL,"Euronext Growth Portugal, growth market",growth,2019-10-11,2026-12-30
+XESM,"Euronext Growth Dublin, growth market",growth,2019-10-11,2026-12-30
+EXGM,"Euronext Growth Milan, growth market",growth,2018-01-03,2026-12-30
+MERK,"Euronext Growth Oslo, growth market",growth,2018-01-03,2026-12-30
+ENAX,"Euronext Athens EN.A Growth, growth market",growth,2026-03-16,2026-12-30
+GROW,"BME Growth Spain, growth market",growth,2020-07-29,2026-12-30
+LISE,"Lightning Stock Exchange, growth market",growth,2025-10-13,2026-12-30
+GBUL,"Bulgarian Stock Exchange, growth market",growth,2018-12-20,2026-12-30
+XZAP,"Zagreb Stock Exchange, growth market",growth,2019-01-28,2026-12-30
+WBDP,"Vienna Stock Exchange, growth market",growth,2026-06-15,2026-12-30
+DSME,"First North Denmark, growth market",growth,2019-06-16,2026-12-30
+FSME,"First North Finland, growth market",growth,2019-07-08,2026-12-30
+SSME,"First North Sweden, growth market",growth,2019-06-26,2026-12-30
+DNIS,"Nasdaq Iceland, growth market",growth,2021-09-17,2026-12-30
+FNIS,"Nasdaq Iceland, growth market",growth,2021-09-17,2026-12-30
+MNIS,"Nasdaq Iceland, growth market",growth,2021-09-17,2026-12-30
+NSME,"Nordic SME Sweden, growth market",growth,2019-06-26,2026-12-30
+XSAT,"Spotlight Sweden, growth market",growth,2020-09-28,2026-12-30
+SPDK,"Spotlight Denmark, growth market",growth,2023-10-23,2026-12-30
+SPEU,"Spotlight Europe, growth market",growth,2023-10-23,2026-12-30
+SPFI,"Spotlight Finland, growth market",growth,2023-10-23,2026-12-30
+SPNO,"Spotlight Norway, growth market",growth,2023-10-23,2026-12-30
+SPSD,"Spotlight ETP, growth market",growth,2025-03-24,2026-12-30

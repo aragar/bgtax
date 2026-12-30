@@ -116,13 +116,19 @@ basis = "law"
 
 [decisions.exempt_market]
 article = "чл. 13, ал. 1, т. 3 и § 1, т. 11"
-explain = "Sales of shares and fund units on an EU regulated market are tax-free. What matters is where the sale was executed, not where the share is listed."
+explain = "Sales of shares and fund units on a regulated market in the EU or the EEA are tax-free. What matters is where the sale was executed, not where the share is listed."
 quote = "извършени на регулиран пазар"
+basis = "law"
+
+[decisions.growth_market]
+article = "чл. 13, ал. 1, т. 3 и § 1, т. 11, б. „а“ и т. 66"
+explain = "Sales of shares and fund units on a growth market for small companies in the EU or the EEA are tax-free too. ESMA's register shows which markets are growth markets."
+quote = "извършени на регулиран пазар и/или на пазар за растеж"
 basis = "law"
 
 [decisions.taxable_market]
 article = "чл. 12, ал. 1 и чл. 33, ал. 3"
-explain = "The sale was not executed on an EU regulated market, or is not a share or fund unit, so no exemption applies."
+explain = "The sale was not executed on a regulated market or a growth market in the EU or the EEA, or is not a share or fund unit, so no exemption applies."
 quote = "Облагаеми по този закон са доходите от всички източници"
 basis = "law"
 

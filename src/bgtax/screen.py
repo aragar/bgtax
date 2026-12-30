@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
 from . import report, withheld, workbooks
-from .engine import ZERO, _table as data, segments
+from .engine import ZERO, markets, segments
 from .filed import NONE
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
@@ -28,7 +28,7 @@ GROUPS = {   # question topic: (title, what to do)
     "filed return": ("Shares from last year's return", "It lists no names, so check what the app suggests."),
     "broker": ("Where you bought your shares", "With the oldest first, a sale takes the shares of its own broker."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
-    "market": ("Markets to confirm", "A sale is tax-free only on a regulated market."),
+    "market": ("Markets to confirm", "A sale is tax-free only on a regulated market or a growth market."),
     "market report": ("Trade Confirmation Report", "It can lower the tax."),
     "transfer": ("Shares moved between accounts", "Moving them is not a sale."),
     "copy": ("Files that show the same", "They count once."),
@@ -155,19 +155,22 @@ def _choices(case, result):
 
 def _markets(case, result):
     """A segment for every sale on a market with segments that the app knows."""
-    names = {m["mic"]: m["name"] for m in data("mics.csv")}
-    sales = {(s.isin, s.venue): s for s in result.sales if s.isin and segments(s.venue) and s.kind == "stock"}
+    names = {mic: m["name"] for mic, m in markets().items()}
+    sales = {}
+    for s in result.sales:
+        if s.isin and segments(s.venue) and s.kind == "stock":
+            sales.setdefault((s.isin, s.venue), []).append(s)
     chosen = {(v["isin"], v["venue"]): v["segment"] for v in case.profile.get("market_segments", [])}
     chosen |= {tuple(k.split("|")): v for k, v in case.review["segments"].items()}
     rows = []
-    for (isin, venue), s in sorted(sales.items()):
+    for (isin, venue), its in sorted(sales.items(), key=lambda x: x[0]):
         options = "<option value=''>Not confirmed</option>" + "".join(
             f"<option value={mic}{' selected' if chosen.get((isin, venue)) == mic else ''}>{mic}: {e(names[mic])}</option>" for mic in segments(venue))
-        treated = {"exempt": "tax-free", "taxable": "taxed"}.get(s.status, "taxed until confirmed")
-        rows.append(f"<div class=q><b>{e(s.symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}</small>" +
+        treated = {"exempt": "tax-free", "taxable": "taxed"}.get(its[0].status, "taxed until confirmed") if len({s.status for s in its}) == 1 else "not all tax-free"
+        rows.append(f"<div class=q><b>{e(its[-1].symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}</small>" +
                     _form("segment", {"isin": isin, "venue": venue}, f"<select name=value aria-label='Segment'>{options}</select>", "Use") + "</div>")
-    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows)}</small></summary><p class=soft>Find the ISIN in ESMA's register "
-            "and pick the segment it lists.</p>" + "".join(rows) + "</details>") if rows else ""
+    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows)}</small></summary><p class=soft>Find the ISIN in ESMA's instrument register (FIRDS). "
+            "If all of these segments that it lists for the day of the sale are tax-free, or all are taxed, pick one of them. It counts for every sale of the share on that market.</p>" + "".join(rows) + "</details>") if rows else ""
 
 
 def _taxed_abroad(case, result):

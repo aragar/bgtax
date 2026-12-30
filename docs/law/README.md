@@ -12,6 +12,7 @@ What the law says on the points this app needs, with exact quotes. Checked on 20
 | [ЗДДФЛ](https://lex.bg/laws/ldoc/2135538631), Personal Income Tax Act | the tax itself | the articles these notes and the rules use, and the definitions |
 | [ЗКПО](https://kik-info.com/normativna-baza/zakoni/zkpo/), Corporate Tax Act | definitions of financial asset, regulated market and growth market, tax avoidance, company splits | § 1 (т. 3, 70, 70а), чл. 15, 16, 126 to 137 |
 | [ЗПФИ](https://kik-info.com/normativna-baza/zakoni/zpfi/), Markets in Financial Instruments Act | which markets are regulated or growth markets | чл. 122, 152, 189 |
+| [ESMA's register of trading venues](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_upreg) | which market is regulated or a growth market, and since when | regulated markets, multilateral trading facilities |
 | [ДОПК](https://kik-info.com/normativna-baza/kodeksi/dopk/), Tax Procedure Code | corrections, time limits, keeping documents | чл. 38, 103, 104, 109, 135 to 137, 171, 175 |
 | [ЗЗО](https://kik-info.com/normativna-baza/zakoni/zzo/), Health Insurance Act | when investment income changes the health contribution | чл. 40 |
 | ЗГВБ, Bank Deposit Guarantee Act | what a deposit is | § 1, т. 1 |

@@ -28,7 +28,7 @@ compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. O
 type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-profit-loss, amundi
 file = "trades.pdf"
 
-[[market_segments]]                  # the only segment of that market in ESMA's register for this ISIN
+[[market_segments]]                  # a segment for which ESMA's register lists this ISIN on the day of the sale. The question in the draft says how to pick it
 isin = "DE000TEST001"
 venue = "IBIS"
 segment = "XETA"                     # a segment of another market is refused

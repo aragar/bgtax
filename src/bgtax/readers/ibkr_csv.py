@@ -123,7 +123,7 @@ def _trades(rows, names, cash, source):
     if r.trades:
         r.questions.append(Question("settlement date", "This file doesn't show when a trade was settled. The day of the trade is used.", source))
     if any(t.kind == "stock" and t.quantity < 0 for t in r.trades):
-        r.questions.append(Question("market report", "This file doesn't show on which market a share was sold, and only a sale on a regulated market in the EU is tax-free. Add the Trade Confirmation Report "
+        r.questions.append(Question("market report", "This file doesn't show on which market a share was sold, and only a sale on a regulated market or a growth market in the EU or the EEA is tax-free. Add the Trade Confirmation Report "
                                     "for the same days. Until then every sale counts as taxable.", source))
     return r
 

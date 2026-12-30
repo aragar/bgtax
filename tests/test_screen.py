@@ -107,6 +107,18 @@ def test_the_bars_of_the_shares_left_can_be_compared():
     assert re.findall(BAR, shares_left(one_day)[0]) == [("2020-01-02 EUR", "0", "10", "0"), ("2020-01-02 USD", "2,000", "10", "100"), ("2020-01-02 EUR", "666.6667", "10", "33"), ("2020-01-02 USD", "1,333.3333", "10", "67")]
 
 
+def test_the_row_of_a_market_speaks_for_all_its_sales(tmp_path):
+    """The segment is in the register since 25 November 2024. The sale before that day stays taxed."""
+    (tmp_path / "profile.toml").write_text('year = 2024\nemployment = {}\n[[market_segments]]\nisin = "DE000TEST001"\nvenue = "IBIS"\nsegment = "XEMI"\n')
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    case.records.lots.append(Lot("TST", date(2020, 1, 2), D(2), D(20), "EUR", "s"))
+    row = lambda: re.search(r"<b>TST</b> IBIS, ([^<]+?) <small>", screen.page(case, case.draft(), tmp_path / "out"))[1]
+    for n, (day, says) in enumerate(((date(2024, 12, 2), "tax-free"), (date(2024, 11, 22), "not all tax-free"))):
+        case.records.trades.insert(0, Trade("Interactive Brokers", "TST", "stock", day, day, "IBIS", D(-1), D(50), "EUR", "s", "DE000TEST001", n, sec_type="COMMON"))
+        case.records.key = Securities(case.records)
+        assert row() == says
+
+
 def test_a_sale_offers_only_the_segments_of_its_own_market(tmp_path):
     (tmp_path / "profile.toml").write_text('year = 2026\nemployment = {}\n[[market_segments]]\nisin = "DE000TEST001"\nvenue = "AEB"\nsegment = "XETA"\n')
     case = cli.load(tmp_path, tmp_path / "profile.toml")
@@ -117,7 +129,8 @@ def test_a_sale_offers_only_the_segments_of_its_own_market(tmp_path):
     case.records.key = Securities(case.records)
     offered = lambda: re.findall(r"<b>TST</b> (\w+), ([^<]+?) <small>.*?<option value=''>Not confirmed</option>(.*?)</select>", screen.page(case, case.draft(), tmp_path / "out"))
     rows = {venue: (treated, re.findall(r"value=(\w+)( selected)?>", options)) for venue, treated, options in offered()}
-    assert rows == {"AEB": ("taxed until confirmed", [("XAMS", "")]), "GETTEX": ("taxed until confirmed", [("MUNC", ""), ("MUND", "")])}
+    assert rows == {"AEB": ("taxed until confirmed", [("XAMS", "")]), "GETTEX": ("taxed until confirmed", [("MUNC", ""), ("MUND", "")]),
+                    "SBF": ("taxed until confirmed", [("XPAR", ""), ("ALXP", ""), ("XMLI", "")])}
     pick = lambda venue, value: screen.apply(case, tmp_path / "out", {"action": ["segment"], "isin": ["DE000TEST001"], "venue": [venue], "value": [value]})
     for venue, value in (("AEB", "XETA"), ("GETTEX", "MUNA"), ("SBF", "XETA"), ("EUDARK", "XAMS"), ("", "XETA"), ("AEB", "NOPE")):
         with pytest.raises(ValueError):

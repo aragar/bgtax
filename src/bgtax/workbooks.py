@@ -91,7 +91,7 @@ def sales(result, rates, names):
     for x in result.sales:
         kind = "Опции" if x.kind == "option" else "Акции"
         groups[{"taxable": 0, "doubtful": 1, "exempt": 2, "not counted": 3}[x.status], kind, x.currency].append(x)
-    notes = {0: "", 1: " (непотвърдени)", 2: " (необлагаеми, регулиран пазар)", 3: " (изтекли, не се отчитат)"}
+    notes = {0: "", 1: " (непотвърдени)", 2: " (необлагаеми, регулиран пазар или пазар за растеж)", 3: " (изтекли, не се отчитат)"}
     row = 6
     for (order, kind, currency), items in sorted(groups.items()):
         s.put(row, 2, f"{kind} {currency}{notes[order]}").font = BOLD
