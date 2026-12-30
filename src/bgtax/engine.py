@@ -3,7 +3,7 @@ import csv
 import tomllib
 from collections import defaultdict
 from copy import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
@@ -22,6 +22,11 @@ COUNTRY = {"US": "САЩ", "IE": "Ирландия", "LU": "Люксембург
            "CH": "Швейцария", "AT": "Австрия", "ES": "Испания", "IT": "Италия", "BG": "България",
            "ID": "Индонезия", "MT": "Малта", "QA": "Катар"}
 EXEMPT_TYPES = {"COMMON", "ETF"}
+# Sales that are tax-free for a reason that no statement shows, so you mark them. Each has a rule in the file of the year: (its name, what you say, what can prove it, where it has to be sold: on an exempt market, on none, or anywhere)
+FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to the public in the EU or the EEA took its units back", "the confirmation of the fund, and its prospectus", "none"),
+        "tender_offer": ("Tender offer", "Sold in a tender offer in the EU or the EEA", "the offer, and the confirmation of your broker", "none"),
+        "rights": ("Rights to new shares", "Rights to buy new shares, sold on a regulated or growth market in the EU or the EEA", "the confirmation of the sale, with its market", "exempt"),
+        "inherited": ("Inherited", "You inherited all of what was sold", "the certificate of heirs or the will", "any")}
 EXEMPT_MARKETS = {"regulated": "exempt_market", "growth": "growth_market"}      # the kinds in mics.csv, and the rule for each
 
 
@@ -106,6 +111,7 @@ class Return:
     short_left: list = field(default_factory=list)          # (sale, shares still to buy back, security)
     no_purchase: dict = field(default_factory=dict)         # symbol -> shares whose sale is taxed in full, because no purchase is on file
     unknown_tax: dict = field(default_factory=dict)         # id of the question -> withheld.Asked
+    unproven: dict = field(default_factory=dict)            # id of the question -> (sale, reason) that you marked as tax-free without saying what proves it
     unsure_price: list = field(default_factory=list)        # symbols sold this year whose older purchases are missing, so that the price is not certain
 
 
@@ -149,8 +155,14 @@ def venue_status(trade, answers):
     return "doubtful", f"{venue['name']}: {'. '.join(x for x in (' and '.join(kinds), venue['note']) if x)}"
 
 
+def sale_id(trade):
+    """The sale of one share on one day, on one market and at one broker, for a mark on the review screen."""
+    return "|".join((trade.isin or trade.symbol, str(trade.traded), trade.venue, trade.platform))
+
+
 class Engine:
-    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None):
+    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None):
+        """`free`: the sales that you marked as tax-free. It maps their sale_id, or a symbol or ISIN with a day, to a reason of FREE and what proves it. No reason: the mark was taken back."""
         self.rules, self.rates = rules, rates
         if policy not in (None, "cautious", "alternative"):
             raise ValueError(f"Unknown policy {policy}. Use cautious or alternative")
@@ -159,7 +171,7 @@ class Engine:
             if v not in rules["choices"].get(k, {}).get("options", {}):
                 raise ValueError(f"Unknown choice {k} = {v}")
             self.choices[k] = v
-        self.answers = venue_answers or {}
+        self.answers, self.free = venue_answers or {}, free or {}
         self.employment = employment or {}
 
     def money(self, amount, currency, day):
@@ -220,6 +232,78 @@ class Engine:
                 x["deductible"] = None
         return out.purchases_left, out.short_left
 
+    def marked(self, trade):
+        """(reason, proof) if you marked this sale as tax-free."""
+        return next((self.free[k] for k in self._names(trade) if k in self.free), ("", ""))
+
+    def _status(self, t):
+        """What a sale counts as without a mark: (status, reason, rule)."""
+        status, reason = venue_status(t, self.answers)
+        if t.expired and self.choices["expired_option"] == "no_loss":
+            status, reason = "not counted", "The option expired. That is neither a sale nor an exchange"
+        if t.delisted:
+            status, reason = ("not counted", "The shares were removed without a payment. That is neither a sale nor an exchange") \
+                if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
+        return status, reason, ("delisted" if t.delisted else "fund_payout" if t.bought_back else
+                                {"taxable": "taxable_market", "not counted": "expired_option"}.get(status) or
+                                EXEMPT_MARKETS[markets()[self.answers[t.isin, t.venue]]["status"] if status == "exempt" else "regulated"])
+
+    def _freed(self, t, opened, before, mixed, marks):
+        """The same with your mark, if the sale has one. `before`: it belongs to an earlier year. `mixed`: another sale already counted purchases that can be the inherited ones."""
+        unmarked, (free, proof) = self._status(t), self.marked(t)
+        if not free:
+            return unmarked
+        status, reason, _ = unmarked
+        _, says, _, where = FREE[free]
+        heir, market = free == "inherited" and proof, venue_status(replace(t, sec_type="COMMON"), self.answers)
+        against = next((why for wrong, why in (
+            (opened, "You sold them short, so they weren't yours"),
+            (t.unseen, "No document shows this payout itself"),
+            (t.in_payslip, "Your employer taxed it with your salary"),
+            (before and free != "inherited", "The sale belongs to the return of an earlier year"),
+            (status == "not counted", reason),
+            (free == "inherited" and not proof and (before or status == "exempt"), "You didn't say what proves it"),
+            (status == "exempt" and not heir, "The sale is tax-free already, because of its market"),
+            (heir and mixed, f"The purchase price of an earlier sale already counts some of the {t.symbol} that you entered, and the app can't tell which of them you inherited"),
+            (where == "none" and t.venue and (status == "taxable" or segments(t.venue)), f"The statement shows that you sold them on the market {t.venue}"),
+            (where != "any" and status == "taxable" and (where == "exempt" or t.kind != "stock"), reason),
+            (where == "exempt" and t.sec_type not in ("", "RIGHT"), f"The statement shows another type of security: {t.sec_type}"),
+            (where == "exempt" and (t.isin, t.venue) in self.answers and market[0] != "exempt", market[1])) if wrong), "")
+        marks.setdefault((sale_id(t), against), [ZERO, t, free, proof, before])[0] -= t.quantity
+        if against or not proof and status != "taxable":
+            return unmarked
+        return ("exempt", f"You marked it: {says}. Proof: {proof}", free) if proof else ("doubtful", f"You marked it, but didn't say what proves it: {says}", free)
+
+    def _marks(self, records, marks, heirs, out):
+        """What to check about the sales that you marked as tax-free."""
+        for (name, against), (quantity, t, free, proof, before) in marks.items():
+            _, says, shows, _ = FREE[free]
+            about, ask = f"You marked the {plain(quantity)} {t.symbol} sold on {t.traded}: {says[0].lower()}{says[1:]}.", ""
+            bought, typed = heirs.get(name, ((), ()))
+            if against:
+                ask = f"But the mark changes nothing. {against}. Take it back, correct it, or work out the sale by hand."
+            elif not proof:
+                ask = f"What proves it? It can be {shows}, for example. Until you say it, the sale stays taxed, and the draft shows the tax both ways."
+            elif t.bought_back and free == "fund_buyback":
+                ask = "But this is a payout of an employee plan. A fund that only employees can join isn't offered to the public. Check its prospectus. If it is such a fund, take the mark back."
+            elif bought or typed or before:
+                ask = (f"But you also bought {t.symbol}, as {' and '.join(sorted(bought))} shows. Check that you sold none of those. " * bool(bought)
+                       + f"The draft takes them from the purchases in {' and '.join(sorted(typed))}. Check that these are the inherited ones. " * bool(typed)
+                       + "This only decides which purchases are left for this year. " * before + "If that's wrong, take the mark back.")
+            if ask:
+                out.questions.append(asked := Question("tax-free", f"{about} {ask}", t.source))
+                if not proof and not against:
+                    out.unproven[asked.id] = name, free
+        sold = {name for t in [*records.earlier, *records.trades] if t.quantity < 0 for name in self._names(t)}
+        for name, (free, _) in self.free.items():
+            if free and name not in sold:
+                what, day = name.split("|")[:2] if isinstance(name, str) else name
+                out.questions.append(Question("tax-free", f"You marked a sale of {what} on {day} as tax-free, but no document shows one on that day. The mark changes nothing."))
+
+    @staticmethod
+    def _names(trade):
+        return sale_id(trade), (trade.isin, str(trade.traded)), (trade.symbol, str(trade.traded))
+
     def _own_prices(self, lots, key, out):
         """id of a purchase -> what it can still deduct. A file saved with the average price gives each share of a security the same. With the oldest first
         each purchase has its own price again, so what is left to deduct is divided by that."""
@@ -256,6 +340,11 @@ class Engine:
         out.totals = self._totals(out, {"taxable", "doubtful"})
         if any(s.status == "doubtful" for s in out.sales):
             out.if_exempt = self._totals(out, {"taxable"})
+            if any(why == "inherited" for _, why in out.unproven.values()):         # with a proof, what you bought gets its own price back
+                proven = copy(self)
+                proven.free = {k: (why, proof or "?") for k, (why, proof) in self.free.items()}
+                sure = proven._run(records)
+                out.if_exempt = sure.if_exempt or sure.totals
         return out
 
     def _sales(self, records, out):
@@ -276,6 +365,8 @@ class Engine:
                 out.questions.append(Question("same day", f"{symbol} was bought and sold on {day}. "
                                               f"The app assumes the {'purchase' if True in guessed else 'sale'} came first. Check the order."))
         made, missing = [], defaultdict(lambda: [ZERO, set(), "", ""])
+        marks, heirs = {}, defaultdict(lambda: (set(), set()))          # sale -> what you marked, and for an inherited share where it says that you bought some, and where you entered some
+        counted = set()                 # the securities of which a sale of this year already counted purchases that you entered
         short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade]
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
 
@@ -446,11 +537,20 @@ class Engine:
             left, cost, sources, matches = -t.quantity, ZERO, {t.source}, []
             opened, unknown = (left, ZERO) if t.role == "open" else turned.get(id(t), (ZERO, ZERO))         # sold without owning it, so the purchases on file stay as they are
             left -= opened
+            status, reason, rule = self._freed(t, opened, before, key(t) in counted, marks)
+            inherited = rule == "inherited" and status == "exempt"
+            here = [x for x in lots if x[7] in ("", t.platform)]
+            typed, bought = [x for x in here if not x[8:]], [x for x in here if x[8:]]
+            if inherited:           # not what a statement shows as bought, and not what was bought elsewhere
+                others, lots = [x for x in lots if not any(x is y for y in typed)], typed
+                heirs[sale_id(t)][0].update(x[4] for x in bought)
+                heirs[sale_id(t)][1].update(x[4] for x in typed)
+            entered = [(x, x[1]) for x in lots if not x[8:]]
             decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"]
             average = stock[1] / stock[0] if stock[0] else ZERO
             if self.choices["lots"] == "average":
                 sources |= {x[4] for x in lots} if left else set()
-                if self.choices["shares_left"] == "spread" and lots and left:
+                if self.choices["shares_left"] == "spread" and lots and left and not inherited:
                     held = sum((x[1] for x in lots), ZERO)
                     left, kept = plain(max(left - held, ZERO)), max(held - left, ZERO)
                     spread(lots, kept)
@@ -469,17 +569,21 @@ class Engine:
                 left -= used
             lots[:] = [x for x in lots if x[1]]
             covered = -t.quantity - opened - left
+            if covered and not (inherited or before) and any(self.choices["lots"] == "average" or x[1] < had for x, had in entered):
+                counted.add(key(t))
+            if inherited:
+                book[key(t)], left = sorted([*others, *lots], key=lambda x: x[6]), ZERO           # what isn't on file has no price to look for
             if t.role == "both":
                 opened, left = opened + left, ZERO
                 out.questions.append(Question("short sale", f"One sale of {t.symbol} on {t.traded} closed what you owned at {t.platform} and opened a short position. The purchases on file cover "
                                               f"{plain(covered)}{f' ({plain(unknown)} without a known broker)' * bool(unknown)}, so the app takes {f'the other {plain(opened)}' if opened else 'none'} as sold short. "
                                               "Check that number: a purchase or a sale can be missing, or some shares were at another broker."
                                               + " The list that the app saved with an earlier return doesn't say clearly how many were at each broker. Make that return again, and use its new list." * (key(t) in unplaced), t.source))
-            if self.choices["lots"] == "average" and covered:
+            if self.choices["lots"] == "average" and covered and not inherited:         # inherited shares keep their own price, so they don't change the average of the others
                 cost = average * covered
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
             stock[0] -= covered
-            full, back = cost, min(cost, repaid[key(t)])
+            full, back = cost, ZERO if inherited else min(cost, repaid[key(t)])
             if back:
                 cost -= back
                 repaid[key(t)] -= back
@@ -499,7 +603,6 @@ class Engine:
                     out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(-t.quantity)} {t.symbol} paid out on {t.traded} have no purchase on file. "
                                                   "The tax stays the same, but the list of what you own can be wrong. Add the purchase, or correct the units.", t.source))
                 continue
-            status, reason = venue_status(t, self.answers)
             if t.bought_back and t.in_payslip is None:
                 out.questions.append(Question("payslip", f"{plain(-t.quantity)} {t.symbol} were paid out on {t.traded}. Did your employer tax the gain with your salary? Look for it in your payslips "
                                               "of that time, or ask the employer. If it was taxed there, it isn't taxed again here. Answer yes or no at this payout (payslip = true or false under payouts in profile.toml). "
@@ -510,14 +613,7 @@ class Engine:
                 lacks[0] += left
                 lacks[1].add(t.source)
                 lacks[2:] = None if t.bought_back else t.platform, t.symbol
-            if t.expired and self.choices["expired_option"] == "no_loss":
-                status, reason = "not counted", "The option expired. That is neither a sale nor an exchange"
-            if t.delisted:
-                status, reason = ("not counted", "The shares were removed without a payment. That is neither a sale nor an exchange") \
-                    if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
-            decisions.append("delisted" if t.delisted else "fund_payout" if t.bought_back else
-                             {"taxable": "taxable_market", "not counted": "expired_option"}.get(status) or
-                             EXEMPT_MARKETS[markets()[self.answers[t.isin, t.venue]]["status"] if status == "exempt" else "regulated"])
+            decisions.append(rule)
             if t.bought_back and " " in t.symbol:           # the name of the plan is known
                 decisions.append("fund_plan")
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
@@ -571,13 +667,14 @@ class Engine:
             sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open" and not t.in_payslip), ZERO)
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "
                                           + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
-        for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and "fund_payout" not in s.decisions}):
+        for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and not {*s.decisions} & {"fund_payout", *FREE}}):
             shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in out.sales if (s.venue, s.reason) == venue}))
             how = (" Search the ISIN in ESMA's instrument register (registers.esma.europa.eu, FIRDS). If all of these segments that it lists "
                    "for the day of the sale are tax-free, or all are taxed, enter one of them under market_segments. It counts for every sale of the share on this "
                    "market, so enter none if that changed between two sales.") if segments(venue[0]) else ""
             out.questions.append(Question("market", f"{shares}: sold on {venue[0] or 'an unknown venue'}. {venue[1]}. "
                                           f"Counted as taxable until the market segment is confirmed.{how}"))
+        self._marks(records, marks, heirs, out)
         still_short = defaultdict(lambda: ZERO)
         for (_, security), found in short.items():
             still_short[security] += sum((x[0] for x in found), ZERO)

@@ -70,7 +70,7 @@ if sys.platform == "emscripten":
     stand_ins()
 
 from . import __version__, cli, example, filed, mask, readback, recognise, report, screen, workbooks  # noqa: E402
-from .engine import load_rules  # noqa: E402
+from .engine import FREE, load_rules  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import is_sheet, office_text  # noqa: E402
 
@@ -247,7 +247,7 @@ class Session:
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
-                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "settled": dict(saved.get("settled", {}))}
+                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "free": {k: v for k, v in saved.get("free", {}).items() if v[0] in ("", *FREE)}, "settled": dict(saved.get("settled", {}))}
         case.join()
         self.case, case.page = case, True
         return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] else "")

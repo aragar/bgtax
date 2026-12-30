@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
 from . import report, withheld, workbooks
-from .engine import ZERO, markets, segments
+from .engine import FREE, ZERO, markets, sale_id, segments, venue_status
 from .filed import NONE
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
@@ -29,6 +29,7 @@ GROUPS = {   # question topic: (title, what to do)
     "broker": ("Where you bought your shares", "With the oldest first, a sale takes the shares of its own broker."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market or a growth market."),
+    "tax-free": ("Sales you marked as tax-free", "Without a proof they stay taxed."),
     "market report": ("Trade Confirmation Report", "It can lower the tax."),
     "transfer": ("Shares moved between accounts", "Moving them is not a sale."),
     "copy": ("Files that show the same", "They count once."),
@@ -57,7 +58,7 @@ button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(-
 .row{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:12px;align-items:center;padding:7px 0;font-variant-numeric:tabular-nums}
 .card,details.group{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px 16px}
 summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
-.q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1}
+.q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1}.q input[name=proof]{flex:1 1 200px}
 .pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
 .pick button[aria-pressed=true]{border:2px solid var(--go);font-weight:700}.pick b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
 .bar{display:grid;grid-template-columns:auto 1fr var(--wide);gap:10px;align-items:center;margin-top:6px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}.bar>:last-child{text-align:right}.more{display:block;margin-top:6px;font-weight:500}
@@ -75,6 +76,12 @@ def _form(action, hidden, inside, button, attrs=""):
 def _tax(x, value=""):
     """The field for the foreign tax on the dividends of one symbol."""
     return _form("foreign_tax", {"dividends": f"{x.symbol}|{x.paid}"}, f"<input name=value value='{e(value)}' required aria-label='Foreign tax on {e(x.symbol)}' placeholder='{e(x.example)}'>", "Use")
+
+
+def _mark(sale, why, proof, button, inside=""):
+    """A sale that you mark as tax-free. Without `sale` and `why` the fields for them are in `inside`."""
+    return _form("free", ({"sale": sale} if sale else {}) | ({"value": why} if why is not None else {}), inside + ("" if proof is None else
+                 f"<input name=proof value='{e(proof)}' aria-label='What proves it' placeholder='What proves it'>"), button)
 
 
 def _share(one, two, value, button):
@@ -109,7 +116,7 @@ def _questions(result, add=None, same={}, filed=None):
             if filed and q == filed.asks:
                 out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{e(q.source)}</small>{_filed(filed)}</div>")
                 continue
-            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else
+            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id], "", "Use") if q.id in result.unproven else
                        _share(*pair, "same", "Same share") + _share(*pair, "different", "Different shares") if (pair := same.get(q)) else _form("settle", {"id": q.id},
                        "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled")) + "</div>")
         out.append("</details>")
@@ -173,6 +180,31 @@ def _markets(case, result):
             "If all of these segments that it lists for the day of the sale are tax-free, or all are taxed, pick one of them. It counts for every sale of the share on that market.</p>" + "".join(rows) + "</details>") if rows else ""
 
 
+def markable(case):
+    """{sale_id: what to call it} of each sale that you can mark as tax-free, because no market makes it so."""
+    found, answers = {}, case.engine.answers
+    for t in case.records.trades:
+        if t.quantity < 0 and t.role != "open" and not t.in_payslip and not t.unseen and venue_status(t, answers)[0] != "exempt":
+            found.setdefault(sale_id(t), []).append(t)
+    return {k: f"{its[0].symbol}, {-sum(t.quantity for t in its).normalize():f} sold on {its[0].traded}{f' ({where})' if (where := its[0].venue or its[0].platform) else ''}"
+            for k, its in sorted(found.items(), key=lambda x: (x[1][0].symbol, x[1][0].traded))}
+
+
+def _free(case):
+    """The sales that you marked as tax-free, to change them, and a way to mark one."""
+    sales, marks = markable(case), {}
+    for t in case.records.trades:
+        if t.quantity < 0 and (said := case.engine.marked(t))[0]:
+            marks[sale_id(t)] = said
+    marks |= {k: v for k, v in case.review["free"].items() if v[0] and k not in marks}            # its statement is gone
+    rows = [f"<div class=q><b>{e(sales.get(k) or ', '.join(k.split('|')[:2]))}</b><br>{e(FREE[why][1])}.{f' Proof: {e(proof)}' if proof else ' No proof yet.'}" + _mark(k, "", None, "Undo") + "</div>" for k, (why, proof) in marks.items()]
+    if left := {k: v for k, v in sales.items() if k not in marks}:
+        pick = lambda field, label, of: f"<select name={field} required aria-label='{label}'><option value=''>{label}</option>" + "".join(f"<option value='{e(k)}'>{e(v)}</option>" for k, v in of.items()) + "</select>"
+        rows.append("<div class=q>Mark a sale:" + _mark("", None, "", "Mark", pick("sale", "Which sale", left) + pick("value", "Why it is tax-free", {k: x[0] for k, x in FREE.items()})) + "</div>")
+    return (f"<details class=group><summary><h3>Tax-free for another reason</h3><small>{len(marks)}</small></summary><p class=soft>A statement doesn't say if a fund took its own units back, or if you inherited a share. "
+            f"Mark such a sale here.</p>{''.join(rows)}</details>") if rows else ""
+
+
 def _taxed_abroad(case, result):
     """The foreign tax that you entered, to change it."""
     typed, rows = case.profile.get("foreign_tax", {}), []
@@ -217,7 +249,7 @@ def body(case, result, message, save, where, add=None):
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is not the advisable one. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
-            + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result) + _taxed_abroad(case, result) + _shares(case) + _last_return(case, result)
+            + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _last_return(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
 
@@ -254,6 +286,8 @@ def apply(case, out, form):
             raise ValueError("That change was not understood")
         message = "; ".join(f"{known[key][0]}: {withheld.told(*known[key], get('value'))}" for key in asked) + "."          # stops here if it can't be right
         review["foreign_tax"] |= {key: get("value").strip() for key in asked}
+    elif action == "free" and (sale := get("sale")) in {*markable(case), *review["free"]} and get("value") in ("", *FREE):
+        review["free"][sale] = [get("value"), get("proof").strip()]         # without a reason it takes back a mark in the profile too
     elif action == "filed" and case.filed and all(get(x.id) in ("", NONE, *case.filed.names) for x in case.filed.lines):
         review["filed"] = {x.id: get(x.id) for x in case.filed.lines if get(x.id)}
         case.join()

@@ -14,7 +14,7 @@ import openpyxl
 import pytest
 
 import samples
-from bgtax import cli, recognise, web
+from bgtax import cli, recognise, screen, web
 from tools import build_page
 from test_readers import ACTIVITY, IUVO, MINTOS, TRADES
 
@@ -149,6 +149,20 @@ def test_the_download_and_the_answers_in_it(session, tmp_path):
         names, kept = z.namelist(), json.loads(z.read("2026/Отговори 2025.json"))
     assert all(n.startswith("2026/") for n in names) and len([n for n in names if n.endswith(".xlsx")]) == 4 and "2026/Чернова 2025.html" in names
     assert kept["purchases"] == BOUGHT and kept["review"]["choices"] == {"lots": "fifo"} and "files" not in kept
+
+
+def test_a_sale_that_you_marked_stays_marked(session):
+    asked = state(session.files, purchases=BOUGHT)
+    session.draft(json.dumps(asked))
+    sale = next(iter(screen.markable(session.case)))
+    before = session.case.draft().totals["taxable_sales"]
+    shown = session.act(json.dumps({"action": "free", "sale": sale, "value": "inherited", "proof": ""}))
+    assert "Sales you marked as tax-free" in shown["html"] and "/api/" not in shown["html"] and session.case.draft().totals["taxable_sales"] == before
+    session.act(json.dumps({"action": "free", "sale": sale, "value": "inherited", "proof": "the will"}))
+    kept = session.case.review["free"]
+    assert kept == {sale: ["inherited", "the will"]} and session.case.draft().totals["taxable_sales"] < before
+    session.draft(json.dumps(asked | {"review": {"free": kept | {"X|2025-01-01||": ["luck", "x"]}}}))
+    assert session.case.review["free"] == kept and session.case.draft().totals["taxable_sales"] < before
 
 
 def test_the_page_never_names_what_only_the_installed_app_has(session, tmp_path):

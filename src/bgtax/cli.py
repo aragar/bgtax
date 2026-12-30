@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import compare, copies, example, filed, history, phone, readback, report, screen, withheld, workbooks
-from .engine import Engine, country_of, load_rules
+from .engine import FREE, Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
 from .readers import amundi, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
@@ -299,7 +299,7 @@ class Case:
     rates: Rates
     documents: list
     saved: Path
-    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "settled": {}})
+    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "free": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
     page: bool = False           # made by the web page
@@ -312,7 +312,21 @@ class Case:
         p = self.profile
         answers = {(v["isin"], v["venue"]): v["segment"] for v in p.get("market_segments", [])}
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
-        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"])
+        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"], self.free)
+
+    @property
+    def free(self):
+        """The sales that you marked as tax-free: in the profile by symbol or ISIN and day, on the review screen by engine.sale_id."""
+        marks = {k: tuple(v) for k, v in self.review["free"].items()}
+        for m in self.profile.get("tax_free", []):
+            if not isinstance(m, dict):
+                raise ValueError("Write [[tax_free]] in two pairs of brackets, once for each sale")
+            if lacks := [k for k in ("sale", "day", "why") if not m.get(k)]:
+                raise ValueError(f"A sale under tax_free needs {' and '.join(lacks)}")
+            if m["why"] not in FREE:
+                raise ValueError(f"tax_free, {m['sale']}: why is one of {', '.join(FREE)}")
+            marks[m["sale"], str(m["day"])] = m["why"], str(m.get("proof", "")).strip()
+        return marks
 
     @property
     def answers(self):

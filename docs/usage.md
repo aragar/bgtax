@@ -50,6 +50,12 @@ currency = "EUR"
 payslip = false                      # true: your employer taxed the gain with your salary. The amount can then be left out
 plan = "PLAN A 2021"                 # only if you had several plans and the app can't tell which one it was
 
+[[tax_free]]                         # a sale that is tax-free for a reason that no statement shows. See "Sales that are tax-free for another reason"
+sale = "TST"                         # the symbol or the ISIN. The mark covers all sales of this share on that day
+day = 2026-06-10
+why = "fund_buyback"                 # fund_buyback, tender_offer, rights or inherited
+proof = "letter of the fund"         # what proves it. Without it the sale stays taxed
+
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
 
@@ -146,6 +152,22 @@ If you got shares instead of money, the amount is what they were worth on that d
 **Was it taxed with your salary?** Some employers get the money from the fund, pay it with your salary and tax the gain there. Look for it in your payslips. With `payslip = true`, or "Yes" on the page, the units leave the list of shares and nothing is taxed again. With `payslip = false` the payout is a sale. As long as you don't say it, the draft counts it as a sale, shows the tax both ways and asks.
 
 For a payout that you got yourself: the fund takes back the units and pays for them, so it is a sale: code 508, less the purchase price, and since 2024 less 10% of the gain for costs. The exemption for funds covers only those that are offered to the public, and an employee fund isn't. The points under `[choices]`, such as `lots`, apply to it like to any other sale. The file `Покупки за <year>.csv` then lists what is left.
+
+## Sales that are tax-free for another reason
+
+A few sales are tax-free by law, but no statement says so. Mark them on the review screen, on the page under "Tax-free for another reason", or under `[[tax_free]]` in `profile.toml`:
+
+| `why` | What it is | What can prove it |
+|---|---|---|
+| `fund_buyback` | A fund that is offered to the public in the EU or the EEA took its own units back | The confirmation of the fund, and its prospectus |
+| `tender_offer` | A sale in a tender offer in the EU or the EEA | The offer, and the confirmation of your broker |
+| `rights` | Rights to buy new shares, sold on a regulated or growth market in the EU or the EEA | The confirmation of the sale, with its market |
+| `inherited` | You inherited all of what was sold | The certificate of heirs or the will |
+
+- Write down what proves it. Until you do, the sale stays taxed and the draft shows the tax both ways.
+- A tax-free sale with a loss doesn't lower the tax on your other sales.
+- If the statement contradicts a mark, for example because the fund units were sold on a market, the mark changes nothing and the draft says so.
+- If you both inherited and bought a share, the draft leaves the purchases in your statements to your other sales and asks you to check that. You can prove which ones you sold if, for example, they were at different brokers. If another sale in the year already used purchases that you entered yourself, the app can't tell which of them are the inherited ones. Then the mark changes nothing, and you work out the sale by hand. In `profile.toml` you can also mark a sale of inherited shares from the statements of an earlier year. It doesn't change that year, only which purchases are left.
 
 ## Review screen
 

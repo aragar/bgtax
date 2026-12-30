@@ -126,6 +126,30 @@ explain = "Sales of shares and fund units on a growth market for small companies
 quote = "извършени на регулиран пазар и/или на пазар за растеж"
 basis = "law"
 
+[decisions.fund_buyback]
+article = "чл. 13, ал. 1, т. 3 и § 1, т. 11, б. „б“ и „в“"
+explain = "A fund that takes back its own units pays you tax-free, if it is offered to the public in the EU or the EEA. No market is needed. You marked this sale."
+quote = "сключени при условията и по реда на обратно изкупуване от колективни инвестиционни схеми, допуснати за публично предлагане"
+basis = "law"
+
+[decisions.tender_offer]
+article = "чл. 13, ал. 1, т. 3 и § 1, т. 11, б. „г“"
+explain = "A sale in a tender offer under the Bulgarian law on public offering, or in a similar one in the EU or the EEA, is tax-free. You marked this sale."
+quote = "сключени при условията и по реда на търгово предлагане"
+basis = "law"
+
+[decisions.rights]
+article = "чл. 13, ал. 1, т. 3 и § 1, т. 11, б. „а“"
+explain = "Rights to buy new shares, which a company gives out to raise its capital, are tax-free when sold on a regulated market or a growth market in the EU or the EEA. Other rights aren't. You marked this sale."
+quote = "ценните книжа, даващи право за записване на определен брой акции"
+basis = "law"
+
+[decisions.inherited]
+article = "чл. 13, ал. 1, т. 26"
+explain = "What you inherited can be sold tax-free, on any market. You marked this sale."
+quote = "имущество, придобито по наследство и завет"
+basis = "law"
+
 [decisions.taxable_market]
 article = "чл. 12, ал. 1 и чл. 33, ал. 3"
 explain = "The sale was not executed on a regulated market or a growth market in the EU or the EEA, or is not a share or fund unit, so no exemption applies."
