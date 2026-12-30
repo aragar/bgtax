@@ -37,7 +37,7 @@ Amundi Group
 def test_subscriptions_become_one_holding_with_dated_lots():
     r = amundi.transactions(page() + page(ref="O-2"), 2026, "a.pdf")
     r.lots.append(Lot("AMUNDI", date(2023, 6, 20), D(2), D(20), "EUR", "typed"))
-    amundi.finish(r)
+    amundi.finish(r, 2026)
     assert [x.cost for x in r.lots[:2]] == [D("1100.50"), D("100.00")] and r.lots[0].acquired == date(2022, 6, 15)
     out = Engine(load_rules(2026), Rates()).run(r)
     assert [(h["country"], h["fund"], h["quantity"]) for h in out.holdings] == [("Франция", True, D("22.2468")), ("Франция", True, 2)]
@@ -54,7 +54,7 @@ def test_unclear_reports_are_refused(text):
 def test_same_transaction_twice_is_refused():
     r = amundi.transactions(page(), 2026, "a.pdf").add(amundi.transactions(page(), 2026, "b.pdf"))
     with pytest.raises(UnreadableStatement):
-        amundi.finish(r)
+        amundi.finish(r, 2026)
 
 
 def test_later_year_is_refused():
@@ -113,6 +113,16 @@ def test_units_that_were_paid_out_leave_the_list(tmp_path):
     c.review["choices"]["lots"] = "fifo"
     r = c.draft()
     assert r.sales[0].cost == 500 and [(h["acquired"], h["quantity"], h["cost"]) for h in r.holdings] == [(date(2022, 6, 14), 12, 720)]
+
+
+def test_units_subscribed_after_the_year(tmp_path):
+    """12 of the 22 units were typed in with a day of 2027. The return of 2026 lists the other 10, and all of its figures and texts say so."""
+    c = case(tmp_path, units="AMUNDI,2021-06-15,10,500,EUR,one\nAMUNDI,2027-01-08,12,720,EUR,two\n")
+    r = c.draft()
+    assert [(h["acquired"], h["quantity"], h["cost"]) for h in r.holdings] == [(date(2021, 6, 15), 10, 500)] and {q.topic for q in r.questions} == {"amundi", "typed day"}
+    assert "add up to 10 Amundi units: 10 of 2021-06-15." in asked(r, "amundi")[0] and asked(r, "typed day")[0].startswith("12 AMUNDI of 2027-01-08 in two were bought after 2026")
+    r = case(tmp_path, units="AMUNDI,2027-01-08,12,720,EUR,two\n").draft()
+    assert not r.holdings and {q.topic for q in r.questions} == {"typed day"}
 
 
 def test_the_next_year_starts_with_what_a_payout_left(tmp_path):

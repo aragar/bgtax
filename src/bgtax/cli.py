@@ -220,7 +220,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
 
     def join():
         case.records = found = history.merge(records.copy(), parts, entered, listed, profile["year"], case.engine, case.answers)
-        amundi.finish(found)
+        amundi.finish(found, profile["year"])
         found.questions = [q for q in found.questions if q.topic != "isin" or any(not x.isin for x in [*found.trades, *found.dividends] if x.source == q.source)]
         found.questions += copies.entered(typed, found)
         found.income += typed

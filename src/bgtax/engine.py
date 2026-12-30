@@ -267,6 +267,14 @@ class Engine:
             out.questions.append(Question("typed day", f"{plain(x.quantity)} {x.symbol} of {x.acquired} in {x.source} count as owned when you sold on {sale.traded}. That sale was settled on "
                                           f"{sale.settled}, and no other purchase covers all of it. If you bought them after the sale, an older purchase is missing. Add it.", x.source))
         lacking = {key(x): [t for t in over[key(x)] if t.traded.year < self.rules["year"]] for x, _ in sooner}
+        later = defaultdict(lambda: ZERO)
+        for x in purchases:
+            if x.since.year > self.rules["year"]:
+                later[x.symbol, x.acquired, x.source] += x.quantity
+        purchases = [x for x in purchases if x.since.year <= self.rules["year"]]
+        for (symbol, day, source), quantity in later.items():
+            out.questions.append(Question("typed day", f"{plain(quantity)} {symbol} of {day} in {source} were bought after {self.rules['year']}, so the draft leaves them out. "
+                                          "Check the day. If it's right, keep them for the next return.", source))
 
         def split(until):
             """The shares held at a split change in number. What was paid for them doesn't, and neither do the purchase dates."""

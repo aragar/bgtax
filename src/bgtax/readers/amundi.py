@@ -112,9 +112,9 @@ def _listed(rows):
     return " and ".join(filter(None, [", ".join(parts[:-1]), parts[-1]]))
 
 
-def finish(records):
+def finish(records, year):
     """The plan's units owned at the end of the year, from every subscription on file, typed ones included, and every payout."""
-    lots = [x for x in records.lots if x.symbol == SYMBOL]
+    lots = [x for x in records.lots if x.symbol == SYMBOL and x.since.year <= year]          # the engine asks about a later one
     if not lots:
         return
     seen = {}

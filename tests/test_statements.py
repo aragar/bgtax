@@ -33,7 +33,7 @@ def plain(record):
 
 def read(kind, text, year):
     records = cli.READERS[kind](text, year, "sample.txt")
-    amundi.finish(records)
+    amundi.finish(records, year)
     return records
 
 

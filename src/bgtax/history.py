@@ -316,11 +316,12 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     answers: which securities you said are the same share, see Securities.
     """
     questions, new_year = [], date(year, 1, 1)
-    if listed:              # a purchase in it can have a later day, when it was settled
+    if listed:              # a purchase in it can have a later day, if trades count when they are settled
+        last = date(listed[0], 1, 15) if engine.choices["rate_date"] == "settled" else date(listed[0] - 1, 12, 31)
         listed = *listed[:2], [replace(x, owned=date(listed[0], 1, 1) - timedelta(1)) for x in listed[2]]
-        if late := [f"{x.symbol} of {x.acquired}" for x in listed[2] if x.acquired > date(listed[0], 1, 15)]:
+        if late := [f"{x.symbol} of {x.acquired}" for x in listed[2] if x.acquired > last]:
             questions.append(Question(TOPIC, f"{listed[1]} says what you owned when {listed[0]} began, but it has {', '.join(late)}. The draft counts that as owned from the start. "
-                                      "If you bought it later, take it out of that file and add it to your own list of purchases.", listed[1]))
+                                      f"If you bought it later, the prices in that file can be wrong. Add it to your own list of purchases, make the return for {listed[0] - 1} again, and use the new file.", listed[1]))
     typed = [x for _, rows, separate in entered for x in [*rows, *separate]]
     saved = [replace(x, acquired=x.owned) for x in listed[2]] if listed else []        # its ISINs are those of that day
     key = Securities(Records(earlier=[*records.earlier, *(t for p in parts for t in [*p.earlier, *p.trades])], trades=records.trades,
