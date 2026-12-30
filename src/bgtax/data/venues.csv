@@ -3,8 +3,27 @@ Interactive Brokers,IBIS,Xetra,mixed,XETA XETU XEMA XETS XETW XEMI XETB XETV XEM
 Interactive Brokers,IBIS2,Xetra,mixed,XETA XETU XEMA XETS XETW XEMI XETB XETV XEMB,
 Interactive Brokers,GETTEX,gettex,mixed,MUNC MUND,
 Interactive Brokers,GETTEX2,gettex,mixed,MUNC MUND,
-Interactive Brokers,AEB,Euronext Amsterdam,mixed,XAMS,
-Interactive Brokers,SBF,Euronext Paris,mixed,XPAR ALXP XMLI,
+Interactive Brokers,AEB,Euronext Amsterdam,mixed,XAMS XAMC,
+Interactive Brokers,SBF,Euronext Paris,mixed,XPAR XPMC ALXP XMLI,
+Interactive Brokers,FWB,Frankfurt Stock Exchange,mixed,FRAA FRAU FRAS FRAW FRAB FRAV,
+Interactive Brokers,SWB,Stuttgart Stock Exchange,mixed,STUA STUC STUE STUB STUD STUF,
+Interactive Brokers,BVME,Borsa Italiana,mixed,MTAA ETFP MIVX EXGM MTAH BGEM ETLX,"MTAH opens at 18:00 in Milan. In the time that the statement prints, New York, that is never before 12:00. Leave MTAH out only if you made all your sales of the share on this market before that hour"
+Interactive Brokers,BVME.ETF,Borsa Italiana,mixed,MTAA ETFP MIVX EXGM MTAH BGEM ETLX,"MTAH opens at 18:00 in Milan. In the time that the statement prints, New York, that is never before 12:00. Leave MTAH out only if you made all your sales of the share on this market before that hour"
+Interactive Brokers,BM,Bolsa de Madrid,mixed,XMAD XBAR XBIL DMAD GROW MABX SCLE XLAT,
+Interactive Brokers,BVL,Euronext Lisbon,mixed,XLIS ALXL ENXL,
+Interactive Brokers,ENEXT.BE,Euronext Brussels,mixed,XBRU ALXB MLXB TNLB VPXB,
+Interactive Brokers,ISED,Euronext Dublin,mixed,XMSM XESM XEYE XACD,
+Interactive Brokers,OSE,Oslo Børs,mixed,XOSL XOAS MERK,
+Interactive Brokers,SFB,Nasdaq Stockholm,mixed,XSTO DSTO MSTO ESTO SSME FNSE DNSE MNSE ONSE DOSE MOSE,
+Interactive Brokers,HEX,Nasdaq Helsinki,mixed,XHEL DHEL MHEL PHEL FSME FNFI DNFI MNFI,
+Interactive Brokers,CPH,Nasdaq Copenhagen,mixed,XCSE DCSE MCSE DSME FNDK DNDK MNDK,
+Interactive Brokers,N.TALLINN,Nasdaq Tallinn,mixed,XTAL FNEE,
+Interactive Brokers,N.RIGA,Nasdaq Riga,mixed,XRIS FNLV,
+Interactive Brokers,N.VILNIUS,Nasdaq Vilnius,mixed,XLIT FNLT,
+Interactive Brokers,WSE,Warsaw Stock Exchange,mixed,XWAR WETP XNCO XGLO,
+Interactive Brokers,VSE,Vienna Stock Exchange,mixed,WBAH WBMA WBDP WBDM,
+Interactive Brokers,PRA,Prague Stock Exchange,mixed,XPRA XPRM,
+Interactive Brokers,BUX,Budapest Stock Exchange,mixed,XBUD BETA XTND,
 Interactive Brokers,EUDARK,Dark venue used by IBKR's router,unknown,,Not in IBKR's public exchange list. The actual venue is not disclosed on the statement
 Interactive Brokers,EUIBSILP,IBKR systematic internaliser,not_regulated,,A systematic internaliser is not a regulated market
 Interactive Brokers,EUREX,Eurex,mixed,,Options are not covered by the exemption

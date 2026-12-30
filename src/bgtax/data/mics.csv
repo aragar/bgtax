@@ -46,3 +46,77 @@ SPEU,"Spotlight Europe, growth market",growth,2023-10-23,2026-12-30
 SPFI,"Spotlight Finland, growth market",growth,2023-10-23,2026-12-30
 SPNO,"Spotlight Norway, growth market",growth,2023-10-23,2026-12-30
 SPSD,"Spotlight ETP, growth market",growth,2025-03-24,2026-12-30
+FRAU,Frankfurt regulated market off-book,regulated,2023-05-16,2026-12-30
+FRAB,Frankfurt open market,not_regulated,2018-01-03,2026-12-30
+FRAV,Frankfurt open market off-book,not_regulated,2023-05-16,2026-12-30
+STUA,Stuttgart regulated market,regulated,2018-01-03,2026-12-30
+STUC,"Stuttgart regulated market, second platform",regulated,2018-01-03,2026-12-30
+STUE,"Stuttgart regulated market, third platform",regulated,2022-07-01,2026-12-30
+STUB,Stuttgart open market,not_regulated,2018-01-03,2026-12-30
+STUD,"Stuttgart open market, second platform",not_regulated,2018-01-03,2026-12-30
+STUF,"Stuttgart open market, third platform",not_regulated,2022-07-01,2026-12-30
+XAMC,Euronext Amsterdam in other currencies,regulated,2025-03-24,2026-12-30
+XPMC,Euronext Paris in other currencies,regulated,2025-04-24,2026-12-30
+XBRU,Euronext Brussels,regulated,2007-11-01,2026-12-30
+MLXB,"Euronext Access Brussels, open market",not_regulated,2007-11-01,2026-12-30
+TNLB,Euronext Trading Facility Brussels,not_regulated,2007-11-01,2026-12-30
+VPXB,Euronext Expert Market Brussels,not_regulated,2007-11-01,2026-12-30
+XLIS,Euronext Lisbon,regulated,2000-02-28,2026-12-30
+ENXL,"Euronext Access Lisbon, open market",not_regulated,2009-09-17,2026-12-30
+XMSM,Euronext Dublin,regulated,2007-11-01,2026-12-30
+XEYE,Global Exchange Market Dublin,not_regulated,2009-05-22,2026-12-30
+XACD,"Euronext Access Dublin, open market",not_regulated,2024-12-09,2026-12-30
+MTAA,Euronext Milan,regulated,1998-01-02,2026-12-30
+ETFP,ETFplus Milan,regulated,2007-02-27,2026-12-30
+MIVX,Euronext MIV Milan,regulated,2009-03-25,2026-12-30
+MTAH,Milan after hours,not_regulated,2016-07-11,2026-12-30
+BGEM,Milan Global Equity Market,not_regulated,2023-03-27,2026-12-30
+ETLX,EuroTLX Milan,not_regulated,2010-01-01,2026-12-30
+XOSL,Oslo Børs main market,regulated,2018-01-03,2026-12-30
+XOAS,Euronext Expand Oslo,regulated,2018-01-03,2026-12-30
+XMAD,Madrid Stock Exchange,regulated,2007-11-01,2026-12-30
+XBAR,Barcelona Stock Exchange,regulated,2007-11-01,2026-12-30
+XBIL,Bilbao Stock Exchange,regulated,2007-11-01,2026-12-30
+DMAD,Madrid midpoint,regulated,2024-06-24,2026-12-30
+MABX,BME MTF Equity Spain,not_regulated,2007-11-01,2026-12-30
+SCLE,BME Scaleup Spain,not_regulated,2023-07-24,2026-12-30
+XLAT,Latibex Spain,not_regulated,2007-11-01,2026-12-30
+XSTO,Nasdaq Stockholm,regulated,2013-08-30,2026-12-30
+DSTO,Nasdaq Stockholm midpoint,regulated,2013-08-30,2026-12-30
+MSTO,Nasdaq Stockholm auction on demand,regulated,2013-08-30,2026-12-30
+ESTO,Nasdaq Stockholm Norwegian funds,regulated,2013-08-30,2026-12-30
+FNSE,First North Sweden outside the growth market,not_regulated,2013-08-30,2026-12-30
+DNSE,First North Sweden midpoint,not_regulated,2013-08-30,2026-12-30
+MNSE,First North Sweden auction on demand,not_regulated,2013-08-30,2026-12-30
+ONSE,First North Sweden for Norway,not_regulated,2013-08-30,2026-12-30
+DOSE,First North Sweden for Norway midpoint,not_regulated,2013-08-30,2026-12-30
+MOSE,First North Sweden for Norway auction on demand,not_regulated,2013-08-30,2026-12-30
+XHEL,Nasdaq Helsinki,regulated,1999-03-19,2026-12-30
+DHEL,Nasdaq Helsinki midpoint,regulated,2015-11-23,2026-12-30
+MHEL,Nasdaq Helsinki auction on demand,regulated,2017-06-07,2026-12-30
+PHEL,Nasdaq Helsinki Purestream,regulated,2026-11-30,2026-12-30
+FNFI,First North Finland outside the growth market,not_regulated,2011-04-04,2026-12-30
+DNFI,First North Finland midpoint,not_regulated,2015-11-23,2026-12-30
+MNFI,First North Finland auction on demand,not_regulated,2017-06-07,2026-12-30
+XCSE,Nasdaq Copenhagen,regulated,1996-01-10,2026-12-30
+DCSE,Nasdaq Copenhagen midpoint,regulated,1996-01-10,2026-12-30
+MCSE,Nasdaq Copenhagen auction on demand,regulated,1996-01-10,2026-12-30
+FNDK,First North Denmark outside the growth market,not_regulated,2005-11-21,2026-12-30
+DNDK,First North Denmark midpoint,not_regulated,2005-11-21,2026-12-30
+MNDK,First North Denmark auction on demand,not_regulated,2005-11-21,2026-12-30
+XTAL,Nasdaq Tallinn,regulated,2002-01-01,2026-12-30
+FNEE,First North Estonia,not_regulated,2002-01-01,2026-12-30
+XRIS,Nasdaq Riga,regulated,1995-07-14,2026-12-30
+FNLV,First North Latvia,not_regulated,2007-05-30,2026-12-30
+XLIT,Nasdaq Vilnius,regulated,1993-05-11,2026-12-30
+FNLT,First North Lithuania,not_regulated,2007-11-16,2026-12-30
+WETP,Warsaw exchange-traded products,regulated,1991-04-12,2026-12-30
+XGLO,GlobalConnect Warsaw,not_regulated,2022-11-04,2026-12-30
+WBAH,Vienna official market,regulated,2007-11-01,2026-12-30
+WBMA,"Vienna midpoint, official market",regulated,2024-11-25,2026-12-30
+WBDM,"Vienna MTF, open market",not_regulated,2007-11-01,2026-12-30
+XPRA,Prague Stock Exchange,regulated,1992-10-23,2026-12-30
+XPRM,Prague Stock Exchange MTF,not_regulated,2018-01-03,2026-12-30
+XBUD,Budapest Stock Exchange,regulated,2002-04-30,2026-12-30
+BETA,"BETa Budapest, open market",not_regulated,2011-10-27,2026-12-30
+XTND,"Xtend Budapest, open market",not_regulated,2010-10-27,2026-12-30

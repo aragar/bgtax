@@ -146,7 +146,7 @@ def venue_status(trade, answers):
         return "doubtful", f"The app has not confirmed that type {trade.sec_type or 'not printed'} can be exempt"
     free = [m for m in own if markets()[m]["status"] in EXEMPT_MARKETS]
     kinds = [f"{what} on {', '.join(some)}" for what, some in (("tax-free", free), ("taxed", [m for m in own if m not in free])) if some]
-    return "doubtful", f"{venue['name']}: {' and '.join(kinds) or venue['note']}"
+    return "doubtful", f"{venue['name']}: {'. '.join(x for x in (' and '.join(kinds), venue['note']) if x)}"
 
 
 class Engine:

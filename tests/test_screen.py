@@ -129,8 +129,8 @@ def test_a_sale_offers_only_the_segments_of_its_own_market(tmp_path):
     case.records.key = Securities(case.records)
     offered = lambda: re.findall(r"<b>TST</b> (\w+), ([^<]+?) <small>.*?<option value=''>Not confirmed</option>(.*?)</select>", screen.page(case, case.draft(), tmp_path / "out"))
     rows = {venue: (treated, re.findall(r"value=(\w+)( selected)?>", options)) for venue, treated, options in offered()}
-    assert rows == {"AEB": ("taxed until confirmed", [("XAMS", "")]), "GETTEX": ("taxed until confirmed", [("MUNC", ""), ("MUND", "")]),
-                    "SBF": ("taxed until confirmed", [("XPAR", ""), ("ALXP", ""), ("XMLI", "")])}
+    assert rows == {"AEB": ("taxed until confirmed", [("XAMS", ""), ("XAMC", "")]), "GETTEX": ("taxed until confirmed", [("MUNC", ""), ("MUND", "")]),
+                    "SBF": ("taxed until confirmed", [("XPAR", ""), ("XPMC", ""), ("ALXP", ""), ("XMLI", "")])}
     pick = lambda venue, value: screen.apply(case, tmp_path / "out", {"action": ["segment"], "isin": ["DE000TEST001"], "venue": [venue], "value": [value]})
     for venue, value in (("AEB", "XETA"), ("GETTEX", "MUNA"), ("SBF", "XETA"), ("EUDARK", "XAMS"), ("", "XETA"), ("AEB", "NOPE")):
         with pytest.raises(ValueError):
