@@ -25,3 +25,15 @@ jobs:
       - run: pip install -e ".[dev]" playwright pytest-xdist      # playwright uses the Chrome that is already on the runner
       - run: python tools/build_page.py site
       - run: python -m pytest -q -n auto
+  windows:                      # the hooks that stop personal data, with the Git and Python of a contributor on Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q tests/test_private.py

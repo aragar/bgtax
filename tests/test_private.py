@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -8,6 +9,7 @@ from time import perf_counter
 import pytest
 
 import pdfs
+from tools import check_private
 from tools.check_private import WEIGHTS, problems, real_values
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,14 +132,13 @@ def test_values_in_a_table_with_commas_are_compared(row):
 @pytest.fixture
 def repo(tmp_path):
     """A repository on the branch "clean", with a remote and the word "Quillfeather" on the private list."""
-    git = lambda *a: subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *a], cwd=tmp_path / "work", capture_output=True, text=True)
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *a], cwd=tmp_path / "work", capture_output=True, encoding="utf-8", errors="replace")
     (tmp_path / "work").mkdir()
-    (tmp_path / "terms").write_text("Quillfeather\nПерушинка\n", encoding="utf-8")
+    (tmp_path / "лични").write_text("Quillfeather\nПерушинка\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q", "--bare", str(tmp_path / "remote")], check=True)
     git("init", "-q", "-b", "clean")
-    for name in ("tools", ".githooks"):
-        shutil.copytree(ROOT / name, tmp_path / "work" / name, ignore=shutil.ignore_patterns("__pycache__"))
-    for setting in (("bgtax.terms", str(tmp_path / "terms")), ("i18n.logOutputEncoding", "utf-8")):
+    shutil.copytree(ROOT / "tools", tmp_path / "work" / "tools", ignore=shutil.ignore_patterns("__pycache__"))
+    for setting in (("bgtax.terms", str(tmp_path / "лични")), ("i18n.logOutputEncoding", "utf-8")):
         git("config", *setting)
     subprocess.run([sys.executable, "tools/check_private.py", "--install"], cwd=tmp_path / "work", check=True)
     shutil.copy(ROOT / ".gitignore", tmp_path / "work")
@@ -204,6 +205,45 @@ def test_a_hook_of_your_own_is_not_replaced(repo, tmp_path):
     hook.write_text("#!/bin/sh\necho mine\n")
     assert subprocess.run([sys.executable, "tools/check_private.py", "--install"], cwd=tmp_path / "work", capture_output=True).returncode
     assert "mine" in hook.read_text()
+
+
+def script(path, text):
+    """A program for the shell. Git for Windows runs it too."""
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{text}\n", "utf-8", newline="\n")
+    path.chmod(0o755)
+
+
+def add_and_commit(git, tmp_path, name):
+    (tmp_path / "work" / name).write_text("x")
+    git("add", "-f", name)
+    return git("commit", "-qm", "more")
+
+
+def test_the_hooks_need_no_python3(repo, tmp_path, monkeypatch):
+    git, commit = repo
+    for name in ("python3", "python"):
+        script(tmp_path / "bin" / name, "exit 127")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    assert add_and_commit(git, tmp_path, "a.txt").returncode == 0
+    assert git("push", "origin", "clean").returncode == 0
+    stopped = add_and_commit(git, tmp_path, "a.pdf")
+    assert stopped.returncode and "BLOCKED a.pdf" in stopped.stderr
+
+
+def test_a_python_that_is_gone_is_named(repo, tmp_path, monkeypatch):
+    git, commit = repo
+    python = tmp_path / "Ема's $HOME" / "python"
+    script(python, f'exec "{Path(sys.executable).as_posix()}" "$@"')
+    monkeypatch.chdir(tmp_path / "work")
+    monkeypatch.setattr(sys, "executable", str(python))
+    check_private.install()
+    assert add_and_commit(git, tmp_path, "a.txt").returncode == 0
+    assert "BLOCKED a.pdf" in add_and_commit(git, tmp_path, "a.pdf").stderr
+    git("rm", "-qf", "a.pdf")
+    python.unlink()
+    for stopped in (add_and_commit(git, tmp_path, "b.txt"), git("push", "origin", "clean")):
+        assert stopped.returncode and python.as_posix() in stopped.stderr and "--install" in stopped.stderr
 
 
 def test_a_moved_clone_does_not_push_unchecked(repo, tmp_path):

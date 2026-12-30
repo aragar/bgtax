@@ -3,7 +3,8 @@
 --staged  checks what is about to be committed
 --history checks every file version and commit message in the history of the current branch
 --pushed  checks the same for each branch and tag that git is about to push, whatever is checked out
---install puts the check into .git/hooks, so that it also runs when an older branch is checked out. Repeat it when the check changes
+--install puts the check into .git/hooks, so that it also runs when an older branch is checked out. Repeat it when the check changes,
+          or when the Python that you ran it with is gone
 --text    checks what comes in on standard input, for example an issue before it is posted
 Extra terms (your name, address, employer) go one per line in private-terms.txt,
 which is git-ignored, or in the file named by `git config bgtax.terms`.
@@ -13,6 +14,7 @@ if a figure or ticker near it stands next to the same date in a real statement. 
 alone says nothing, because enough statements hold almost every working day.
 """
 import re
+import shlex
 import subprocess
 import sys
 from datetime import date, datetime
@@ -29,6 +31,18 @@ WHEN = re.compile(rf"(?<!\d)(?:20\d\d([-./]){MONTH}\1{DAY}|{DAY}([-./]){MONTH}\2
 SPACES, MARKS = " \u00a0\u202f", ",.'\u2019"         # what can stand between thousands. A space can also stand between two numbers
 COMMON = set("""EUR USD GBP CHF PLN SEK NOK DKK CAD CZK HUF RON TRY JPY AUD HKD BGN BUY SELL LMT MKT GMT UTC EST EDT CET EU US ETF ISIN NYSE NASDAQ
     ARCA CBOE GETTEX IBIS XETRA NEW OLD INC CORP PLC LTD AG SE COMMON SPLIT CASH FEE TAX NET TOTAL AND THE FOR OF TO IN ON AT""".split())      # stand next to a date in any statement
+
+HOOKS = {"pre-commit": "--staged", "pre-push": "--pushed"}
+# It names the Python that wrote it, because "python3" doesn't exist everywhere: a normal Python on Windows is only "python".
+HOOK = """#!/bin/sh
+# Stops tax documents and personal data. Written by tools/check_private.py --install
+{python} -c "" 2>/dev/null || {{
+  echo "The check for personal data can't run, so git stopped. It was installed with a Python that is gone:" {python} >&2
+  echo "Install it again with the one you use now: python tools/check_private.py --install" >&2
+  exit 1
+}}
+exec {python} {check} {flag}
+"""
 
 
 def is_egn(text):
@@ -217,16 +231,17 @@ def shared():
 
 
 def install():
-    """Copies the hooks and this file next to each other. A hook in the checked-out files would change with the branch."""
-    root, target = Path(__file__).resolve().parents[1], shared() / "hooks"
-    for hook in (root / ".githooks").iterdir():
-        if (target / hook.name).exists() and "check_private.py" not in (target / hook.name).read_text("utf-8", "replace"):
-            sys.exit(f"{target / hook.name} is a hook of your own. Move it away first. Nothing was installed.")
-    target.mkdir(exist_ok=True)
-    (target / "check_private.py").write_bytes(Path(__file__).read_bytes())
-    for hook in (root / ".githooks").iterdir():
-        (target / hook.name).write_text(hook.read_text("utf-8").replace("tools/check_private.py", f'"{(target / "check_private.py").as_posix()}"'), "utf-8", newline="\n")
-        (target / hook.name).chmod(0o755)
+    """Writes the hooks, with a copy of this file next to them. A hook in the checked-out files would change with the branch."""
+    folder = shared() / "hooks"
+    for name in HOOKS:
+        if (folder / name).exists() and "check_private.py" not in (folder / name).read_text("utf-8", "replace"):
+            sys.exit(f"{folder / name} is a hook of your own. Move it away first. Nothing was installed.")
+    folder.mkdir(exist_ok=True)
+    (folder / "check_private.py").write_bytes(Path(__file__).read_bytes())
+    python, check = (shlex.quote(Path(p).as_posix()) for p in (sys.executable, folder / "check_private.py"))
+    for name, flag in HOOKS.items():
+        (folder / name).write_text(HOOK.format(python=python, check=check, flag=flag), "utf-8", newline="\n")
+        (folder / name).chmod(0o755)
     # Without a setting git uses this folder. A path in the setting would be wrong, and no hook would run, once the clone is moved.
     subprocess.run(["git", "config", "--unset-all", "core.hooksPath"])
     if subprocess.run(["git", "config", "core.hooksPath"], capture_output=True).stdout:
@@ -237,7 +252,7 @@ def main():
     if "--install" in sys.argv:
         install()
         return 0
-    setting = lambda name: subprocess.run(["git", "config", f"bgtax.{name}"], capture_output=True, text=True).stdout.strip()
+    setting = lambda name: subprocess.run(["git", "config", f"bgtax.{name}"], capture_output=True, encoding="utf-8").stdout.strip()
     lines = sys.stdin.buffer.read().decode("utf-8", "replace").splitlines() if "--pushed" in sys.argv else []
     if "--pushed" in sys.argv and not lines:
         return 0
