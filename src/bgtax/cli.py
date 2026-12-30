@@ -18,10 +18,10 @@ from . import compare, copies, example, history, phone, readback, report, screen
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
-from .readers import amundi, ibkr, loans, p2p, revolut
+from .readers import amundi, ibkr, ibkr_csv, loans, p2p, revolut
 from .readers.pdf import UnreadableStatement, text_of
 
-READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
+READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
            "revolut-securities": revolut.statement, "amundi": amundi.transactions}
@@ -32,8 +32,8 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
-SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "revolut-securities": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
-BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM}
+SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
+BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM}
 
 
 def now():
@@ -78,7 +78,7 @@ def read(doc, path, year, source, text_for=text_for, mark=""):
     found.dividends, found.holdings = ([replace(x, platform=broker) for x in rows] for rows in (found.dividends, found.holdings))
     if platform := SHARES.get(doc["type"]):
         found.covered.append((platform, year))
-    found.accounts[source] = copies.account(doc["type"], text)
+    found.accounts[source], found.types[source] = copies.account(doc["type"], text), doc["type"]
     return found, text, pictures
 
 
@@ -128,7 +128,10 @@ def before(base, folder, profile, seen=()):
             raise ValueError(f"{source} is listed as an earlier document, but its year {its_year} is not before {year}")
         if doc["type"] not in SHARES:
             raise ValueError(f"{source}: only documents that show purchases of shares are used from earlier years. Known types: {', '.join(SHARES)}")
-        parts.append(read(doc, path, its_year, source)[0])
+        found, text, _ = read(doc, path, its_year, source)
+        if doc["type"] == "ibkr-csv" and (short := readback.missing(doc["type"], text, its_year)):         # the PDF of a part of a year is refused too
+            raise UnreadableStatement(f"{source}: {short} Download one that covers the whole year.")
+        parts.append(found)
 
     for name in profile.get("earlier", []):
         place = (base / name).resolve()
@@ -208,6 +211,8 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
         case.review |= json.loads(other.read_text("utf-8")) | {"settled": {}}
     identified(records, profile.get("isins", {}))
     parts, entered, lists, rate_files = before(base, folder, profile)
+    for year in {y for p in parts for _, y in p.covered}:
+        copies.markets([(kind, name, p, p.accounts[name]) for p in parts if year in {y for _, y in p.covered} for name, kind in p.types.items()])
     for path in rate_files:
         case.rates.eur |= Rates.load(path).eur
     listed, typed = max(reversed(lists), key=lambda x: x[0], default=None), []          # the newest list, yours before one from a folder

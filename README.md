@@ -12,7 +12,7 @@ Your broker and lending platform statements in, a draft of your Bulgarian yearly
 
 ## What it reads
 
-Interactive Brokers, Revolut (Securities and Flexible Cash), Mintos, iuvo, Bondora Go & Grow, Robocash, Lendermarket, PeerBerry, Crowdestor and Amundi employee plans. You can type in other income yourself. [Which files exactly](docs/usage.md#what-it-reads)
+Interactive Brokers (PDF or CSV), Revolut (Securities and Flexible Cash), Mintos, iuvo, Bondora Go & Grow, Robocash, Lendermarket, PeerBerry, Crowdestor and Amundi employee plans. You can type in other income yourself. [Which files exactly](docs/usage.md#what-it-reads)
 
 ## Start
 

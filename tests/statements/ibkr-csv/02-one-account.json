@@ -1,0 +1,30 @@
+{
+ "layout": "one account, without the column Account, until 30 November: an option that expired, a split, a delisted share, shares moved to and from another broker",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "GON", "kind": "stock", "traded": "2026-09-14", "settled": "2026-09-14", "venue": "", "quantity": "-7", "amount": "0", "currency": "EUR", "isin": "DE000TEST005", "sec_type": "COMMON", "delisted": true},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 19JUN26 50 C", "kind": "option", "traded": "2026-03-12", "settled": "2026-03-12", "venue": "", "quantity": "-1", "amount": "150", "currency": "USD", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 19JUN26 50 C", "kind": "option", "traded": "2026-06-19", "settled": "2026-06-19", "venue": "", "quantity": "1", "amount": "0", "currency": "USD", "expired": true, "role": "close"}
+ ],
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "4", "currency": "EUR", "tax": "0.8", "taxed": "4", "country": "IE"}
+ ],
+ "dividends": [
+  {"symbol": "ABC", "isin": "US0000TEST02", "payer": "ABC", "paid": "2026-10-13", "gross": "8", "tax": "0", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "SPL", "isin": "DE000TEST004", "name": "SPLIT COMPANY", "quantity": "1200", "currency": "EUR"}
+ ],
+ "splits": [
+  {"day": "2026-08-12", "old": ["DE000TEST003", "SPL.OLD"], "new": ["DE000TEST004", "SPL"], "new_for": "3", "old_for": "1", "before": "400", "after": "1200", "platforms": ["Interactive Brokers"]}
+ ],
+ "names": {"SPL": "SPLIT COMPANY"},
+ "questions": [
+  {"topic": "delisted", "says": ["GON: 7 shares were removed on 2026-09-14"]},
+  {"topic": "split", "says": ["SPL: 3 for 1 split on 2026-08-12", " 400 shares became 1200"]},
+  {"topic": "holding", "says": ["You owned BND 4 03/01/30 (Bonds)"]},
+  {"topic": "settlement date", "says": ["The day of the trade is used"]},
+  {"topic": "transfer", "says": ["400 SPL came from an account"]},
+  {"topic": "transfer", "says": ["3 OUT went to an account"]}
+ ]
+}

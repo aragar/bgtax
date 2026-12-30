@@ -123,7 +123,7 @@ def venue_status(trade, answers):
     venue = next((v for v in _table("venues.csv") if v["platform"] == trade.platform and v["code"] == trade.venue), None)
     if venue is None:
         if not trade.isin or trade.currency != "USD":
-            return "doubtful", f"Venue {trade.venue or 'not printed'} is not known to the app"
+            return "doubtful", f"Venue {trade.venue} is not known to the app" if trade.venue else "The statement doesn't show the market"
         return "taxable", f"{trade.venue or 'No venue'}: US dollar trade outside the EU venues the app knows"
     if venue["status"] == "not_regulated":
         return "taxable", venue["note"]

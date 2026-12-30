@@ -54,6 +54,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `cli.py` | reads `profile.toml`, picks a reader for each document (`READERS`), writes the results | `test_people.py`, `test_whole_return.py`, `test_preliminary.py` |
 | `readers/pdf.py` | text and numbers from PDF and Word files | `test_readers.py`, `test_loans.py`, `test_statements.py` |
 | `readers/ibkr.py` | Interactive Brokers | `test_readers.py`, `test_statements.py` |
+| `readers/ibkr_csv.py` | its Activity Statement as a CSV | `test_ibkr_csv.py`, `test_statements.py` |
 | `readers/p2p.py` | iuvo, Mintos, Bondora, Robocash, Revolut Flexible Cash | `test_readers.py`, `test_statements.py` |
 | `readers/loans.py` | Lendermarket, PeerBerry, Crowdestor | `test_loans.py`, `test_statements.py` |
 | `readers/revolut.py` | Revolut Securities | `test_revolut.py`, `test_statements.py` |

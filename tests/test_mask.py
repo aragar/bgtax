@@ -95,7 +95,7 @@ def test_the_layout_stays():
     assert copy != text and "Interest income 100.00" not in copy and "2026-01-01 - 2026-12-31" in copy
 
 
-@pytest.mark.parametrize("name", [n for n, _, refused in samples.layouts() if not refused])
+@pytest.mark.parametrize("name", [n for n, _, refused in samples.layouts() if not refused and not n.startswith("ibkr-csv/")])         # the page makes no copy of a CSV
 def test_the_copy_is_still_the_same_type_of_statement(name):
     text = samples.text(name)
     assert recognise.kind(mask.Mask(2026).text(text)) == recognise.kind(text)

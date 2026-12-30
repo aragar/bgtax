@@ -1,0 +1,5 @@
+{
+ "layout": "a sale in the cash report that is not in the list of trades",
+ "year": 2026,
+ "refused": "Trades (Sales) in EUR add up to 76, but the cash report shows 85.5"
+}

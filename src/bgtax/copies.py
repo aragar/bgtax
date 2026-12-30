@@ -6,18 +6,23 @@ differ are from two accounts, or one of them is out of date. Which of these it i
 import re
 from collections import Counter, defaultdict
 from dataclasses import replace
+from decimal import Decimal
 
 from .model import Gain, Question, Records, Trade
 from .readers.pdf import UnreadableStatement
 
 NUMBER = {"ibkr": r"^Account (U\S*\d)$", "iuvo": r"Investor ID:? ([^\s)]*\d[^\s)]*)", "mintos": r"^Investor ID: (\S*\d\S*)", "robocash": r"^Account ID: (\S*\d\S*)",
           "revolut-flexible-cash": r"Account Number (\S*\d\S*)"}
+CENTS = Decimal("0.05")          # a trade in several parts is rounded more than once
 BOOKED = 10          # brokers can book the same split some days apart
 DATED = ("ibkr", "revolut-securities")            # they list each trade and payment. The others print only totals
 
 
 def account(kind, text):
-    """The number of the account, or nothing if the statement doesn't print it."""
+    """The number of the account, or nothing if the statement doesn't print it. A CSV of Interactive Brokers can be about several accounts."""
+    if kind == "ibkr-csv":
+        lines = re.findall(r"^Account Information,Data,Account(?:s Included)?,(.*)$", text, re.M)
+        return ", ".join(sorted({*re.findall(r"\bU\w*\d", " ".join(lines))}))
     pattern = next((p for k, p in NUMBER.items() if kind.startswith(k)), None)
     found = pattern and re.search(pattern, text, re.M)
     return found[1] if found else ""
@@ -25,7 +30,7 @@ def account(kind, text):
 
 def apart(one, two):
     """If two account numbers show that it isn't the same account."""
-    return bool(one and two) and one != two
+    return bool(one and two) and not {*one.split(", ")} & {*two.split(", ")}
 
 
 def _row(x):
@@ -64,7 +69,42 @@ def _merged(one, two):
     named = lambda rows: [replace(x, isin=x.isin or isins.get(x.symbol, "")) for x in rows]
     more = lambda name: [q for q in getattr(rest, name) if (q.topic, q.text) not in {(x.topic, x.text) for x in getattr(best, name)} and not (q.topic == "holding" and best.lists_owned)]
     return replace(best, trades=named(best.trades), dividends=named(best.dividends), earlier=[*best.earlier, *rest.earlier], splits=[*best.splits, *rest.splits], covered=[*best.covered, *rest.covered], names=rest.names | best.names,
-                   accounts=best.accounts | rest.accounts, questions=[*best.questions, *more("questions")], notes=[*best.notes, *more("notes")])
+                   accounts=best.accounts | rest.accounts, types=best.types | rest.types, questions=[*best.questions, *more("questions")], notes=[*best.notes, *more("notes")])
+
+
+def markets(parts):
+    """The CSV of Interactive Brokers has the same trades as the Trade Confirmation Report, but not their market or when they were settled. So they
+    count once, as the report shows them. parts: [(type, name, Records, number of the account)] of one year."""
+    files = [x for x in parts if x[0] == "ibkr-csv"]
+    for kind, name, _, number in parts:
+        if kind == "ibkr-activity" and (same := next((f for f in files if not apart(number, f[3])), None)):
+            raise UnreadableStatement(f"{name} and {same[1]} are both an Activity Statement" + (" of the same account. Keep only one" if number and same[3] else
+                                      ", and one of them doesn't show its account number. Keep only one if they are for the same account. If they aren't, download one CSV for all accounts"))
+    reports = [x for x in parts if x[0] == "ibkr-trades" and not all(apart(x[3], f[3]) for f in files)]
+    files = [x for x in files if not all(apart(x[3], p[3]) for p in reports)]
+    isins = {t.symbol: t.isin for x in (*files, *reports) for t in x[2].trades if t.isin}
+
+    def shares(those):
+        out = Counter()
+        for t in (t for x in those for t in x[2].trades if not t.delisted):
+            out[isins.get(t.symbol, t.symbol), t.traded, t.quantity > 0] += t.quantity
+        return out
+
+    def paid(those):
+        out = Counter()
+        for t in (t for x in those for t in x[2].trades if not t.delisted):
+            out[isins.get(t.symbol, t.symbol), t.traded, t.quantity > 0, t.currency] += t.amount
+        return out
+    if shares(files) != shares(reports):
+        raise UnreadableStatement(f"{', '.join(x[1] for x in reports)} and {', '.join(x[1] for x in files)} don't show the same trades. Download both for the same accounts and the same days, or keep only the CSV")
+    if files:
+        one, other, names = paid(reports), paid(files), {isin: symbol for symbol, isin in isins.items()}
+        if wrong := [f"{names.get(k[0], k[0])} {'bought' if k[2] else 'sold'} on {k[1]}: {abs(one[k])} or {abs(other[k])} {k[3]}" for k in sorted({*one, *other}) if abs(one[k] - other[k]) > max(abs(one[k]) / 1000, CENTS)]:
+            files[0][2].questions.append(Question("copy", f"{', '.join(x[1] for x in reports)} and {', '.join(x[1] for x in files)} show another amount for the same trades. {'. '.join(wrong)}. The draft uses the first one. Check which is right.", files[0][1]))
+    for _, _, p, _ in files:
+        p.trades = [t for t in p.trades if t.delisted]
+        p.notes = [q for q in p.notes if q.topic != "currency_conversion"]
+        p.questions = [q for q in p.questions if q.topic not in ("settlement date", "same day", "market report")]
 
 
 def once(files, year):
@@ -88,7 +128,7 @@ def once(files, year):
                     continue
                 its_rows = _money(its)
                 other_currency = not {x.currency for x in rows.values()} & {x.currency for x in its_rows.values()}
-                if mine and mine == number and not (other_currency and not kind.startswith(DATED)):
+                if mine and number and not (other_currency and not kind.startswith(DATED)):
                     raise UnreadableStatement(f"{name} and {its_name} are for the same account and year, but they don't show the same. Keep only the one that covers the whole year, or the newer one")
                 both = [x for row, x in rows.items() if row in its_rows]
                 if both or not other_currency and not kind.startswith(DATED):
@@ -96,6 +136,7 @@ def once(files, year):
                     ask("two accounts", f"{name} and {its_name} are both for {year} and don't show the same, so the draft counts both. That is right only if they are two accounts. "
                         "If they are one account, keep only the file that covers the whole year, or the newer one." + (f" Both files show: {shown}." if shown else ""))
             kept.append([kind, name, text, found, mine])
+    markets([(kind, name, found, number) for kind, name, _, found, number in kept])
     for *_, found, number in kept:
         out.add(replace(found, accounts=dict.fromkeys(found.accounts, number)))
     return out

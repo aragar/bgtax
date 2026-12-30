@@ -329,7 +329,7 @@ def test_the_question_about_a_market():
     sold = [trade(-1, 50, venue="IBIS"), trade(-1, 50, venue="IBIS", symbol="OTH", isin=""), trade(-1, 50, venue="", currency="USD", symbol="THIRD", isin="")]
     known, unknown = texts(run(trades=sold), "market")[::-1]
     assert known.startswith("OTH, TST (DE000TEST001): sold on IBIS. ")
-    assert unknown.startswith("THIRD: sold on an unknown venue. Venue not printed is not known to the app. ")
+    assert unknown.startswith("THIRD: sold on an unknown venue. The statement doesn't show the market. ")
 
 
 def test_the_reason_for_a_market():

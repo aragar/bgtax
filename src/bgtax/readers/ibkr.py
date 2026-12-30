@@ -60,6 +60,18 @@ def _role(line):
     return {(True, False): "open", (False, True): "close", (True, True): "both"}.get(("O" in codes, "C" in codes or "Ep" in codes), "")
 
 
+def place(time, n, closes):
+    """Sorts the trades of one day. In the same second, a purchase that closes a position counts last, because its sale was before it."""
+    return int((time or "0").replace(":", "").ljust(6, "0")) * 10**6 + n + 500_000 * closes
+
+
+def same_second(r, source):
+    """Asks about a purchase that closed a short position and opened another one in the second of a sale."""
+    second = lambda t: (t.traded, t.symbol, t.seq // 10**6)
+    for day, symbol in sorted({x[:2] for x in {second(t) for t in r.trades if t.quantity > 0 and t.role == "both"} & {second(t) for t in r.trades if t.quantity < 0}}):
+        r.questions.append(Question("same day", f"{symbol} was bought and sold on {day}, and the report doesn't show which came first. The app assumes it was the sale. Check the order.", source))
+
+
 def trades(text, year, source):
     """One record per execution, because the venue can differ within an order."""
     _trading_year(text, year, "Trade Confirmation Report")
@@ -91,16 +103,12 @@ def trades(text, year, source):
             if m["settle"] is None:
                 r.questions.append(Question("settlement date", f"{m['sym']} on {day} has no settlement date. "
                                             "The trade date is used.", source))
-            # The report lists all purchases of a share before its sales. In the same second, one that closes a position counts last, because its sale was before it.
-            role = _role(line)
-            place = int((m["time"] or "0").replace(":", "").ljust(6, "0")) * 10**6 + n + 500_000 * (qty > 0 and role in ("close", "both"))
+            role = _role(line)            # the report lists all purchases of a share before its sales, so the lines are not in the order of the trades
             r.trades.append(Trade(PLATFORM, m["sym"], KINDS[kind], day,
                                   date.fromisoformat(m["settle"] or m["day"]), "" if m["venue"] == "--" else m["venue"],
-                                  qty, amount, currency, source, isins.get(m["sym"], ("",))[0], place, bool(re.search(r"\bEp\b", line)),
+                                  qty, amount, currency, source, isins.get(m["sym"], ("",))[0], place(m["time"], n, qty > 0 and role in ("close", "both")), bool(re.search(r"\bEp\b", line)),
                                   isins.get(m["sym"], ("",) * 3)[2], role=role))
-    second = lambda t: (t.traded, t.symbol, t.seq // 10**6)
-    for day, symbol in sorted({x[:2] for x in {second(t) for t in r.trades if t.quantity > 0 and t.role == "both"} & {second(t) for t in r.trades if t.quantity < 0}}):
-        r.questions.append(Question("same day", f"{symbol} was bought and sold on {day}, and the report doesn't show which came first. The app assumes it was the sale. Check the order.", source))
+    same_second(r, source)
     for cur, amounts in conversions.items():
         r.notes.append(Question("currency_conversion", f"{len(amounts)} conversions between euro and {cur}, {sum(amounts)} {cur} in total.", source))
     for key in orders.keys() | fills.keys():
@@ -232,7 +240,7 @@ def _paid(text, cur, names, source, lines):
 
     def security(what):
         """isin and the text that a payment and its tax share, or None for something that is not a dividend"""
-        m = re.match(rf"^(?:Cancel )?(\S+?) ?\(({ISIN}|[A-Z0-9]{{9}})\) (.*)$", what)
+        m = re.match(rf"^(?:Cancel )?(\S+?(?: [A-Z]{{1,3}})?) ?\(({ISIN}|[A-Z0-9]{{9}})\) (.*)$", what)
         return m and (full.get(m[2], m[2]), re.sub(r" - [A-Z]{2} Tax\b.*$| ?\([^()]*\)", "", m[3]).strip(), m[1])
 
     paid, unread = {}, []                   # (isin, text, day) -> [symbol, gross, tax, liquidating]
@@ -248,7 +256,7 @@ def _paid(text, cur, names, source, lines):
                 unread.append((day, what, amount))
                 continue
             day = of
-        entry = paid.setdefault((isin, same, day), [symbol, 0, 0, False])
+        entry = paid.setdefault((isin, same, day), [symbol, Decimal(0), Decimal(0), False])
         entry[1] += amount
         entry[3] |= bool(re.search(r"bonus|liquidat", what, re.I))
     for _, day, what, amount in taxes:
@@ -358,10 +366,36 @@ def _accrued(text, cur, names, source):
                      -number(m[6]), -number(m[5]), cur, source) for m in rows if m[7] == "Re" and m.group(1, 2, 3, 4) not in posted]
 
 
+def _positions(text, names):
+    """The shares owned at the end as (symbol, quantity, currency), and if all of them were read. None if the statement doesn't list them."""
+    part = text.split("\nOpen Positions\n", 1)
+    if len(part) < 2:
+        return None
+    kind = currency = None
+    found, whole = [], True
+    for line in part[1].split("\nForex Balances", 1)[0].splitlines():
+        line = line.strip()
+        if line in KINDS:
+            kind = line
+        elif CURRENCY.match(line):
+            currency = line
+        elif kind == "Stocks" and (m := re.match(rf"^(\S+) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
+            found.append((m.group(1), number(m.group(2)), currency))
+        elif kind == "Stocks" and line.split(" ")[0] in names:
+            whole = False
+    return found, whole
+
+
 def activity(text, year, source):
     """Dividends, interest and holdings. Any other cash line becomes a question."""
     _whole_year(text, year, "Activity Statement")
-    names, cash, r = _instruments(text), _cash_report(text), Records()
+    names = _instruments(text)
+    return payments(text, names, _cash_report(text), _positions(text, names), source)
+
+
+def payments(text, names, cash, positions, source):
+    """What an Activity Statement shows, except its trades. The text has the corporate actions and the rows of `CASH`, the rest is already read."""
+    r = Records()
     r.names = {symbol: i[1] for symbol, i in names.items() if i[1]}
 
     for cur, lines in cash.items():
@@ -450,21 +484,10 @@ def activity(text, year, source):
     for line in sorted(set(re.findall(r"^.*\bTax Withheld\b.*Trade Proceeds.*$", text, re.M | re.I))):
         r.questions.append(Question("foreign tax", f"Tax was withheld from a sale: {line.strip()}. It is not credited in the draft. Check if "
                                     "Appendix 9 or the tax treaty allows a credit.", source))
-    part = text.split("\nOpen Positions\n", 1)
-    if len(part) == 2:
-        kind = currency = None
-        unread = False
-        for line in part[1].split("\nForex Balances", 1)[0].splitlines():
-            line = line.strip()
-            if line in KINDS:
-                kind = line
-            elif CURRENCY.match(line):
-                currency = line
-            elif kind == "Stocks" and (m := re.match(rf"^(\S+) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
-                isin, name, sec_type = names.get(m.group(1), ("", m.group(1), ""))
-                r.holdings.append(Holding(m.group(1), isin, name, number(m.group(2)), currency, source, sec_type in ("ETF", "FUND")))
-            elif kind == "Stocks" and line.split(" ")[0] in names:
-                unread = True
-        if not unread:
+    if positions:
+        for symbol, quantity, currency in positions[0]:
+            isin, name, sec_type = names.get(symbol, ("", symbol, ""))
+            r.holdings.append(Holding(symbol, isin, name, quantity, currency, source, sec_type in ("ETF", "FUND")))
+        if positions[1]:
             r.lists_owned.append(PLATFORM)
     return r

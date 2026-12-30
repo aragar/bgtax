@@ -73,9 +73,7 @@ from .engine import load_rules  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import docx_text  # noqa: E402
 
-CSV = {k: v for k, v in {      # what it replaces, and what is then optional
-    "ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",)),
-}.items() if k in cli.READERS}
+CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",))}      # what it replaces, and what is then optional
 
 
 def about(year):
@@ -116,14 +114,12 @@ class Session:
                 pass
             return found | {"why": "" if found["type"] else "Not a statement the app knows"}
         if b"%PDF" not in data[:1024]:               # a phone can rename or relabel a file, so only what is in it counts
-            try:
-                found["type"] = recognise.kind(data[:5000].decode("utf-8-sig", "ignore"))
-                data.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                found["type"] = None
-            if found["type"] not in CSV:
-                return found | {"type": None, "why": "Not a PDF or a Word file" + "".join(f", and not an {what}" for what, _, _ in CSV.values())}
-            return found
+            start = data[:5000].decode("utf-8-sig", "ignore")
+            if recognise.kind(start) in CSV:
+                return found | {"type": recognise.kind(start)}
+            if title := recognise.other(start):
+                return found | {"why": f"This is the file \"{title}\" of Interactive Brokers. Download the Activity Statement as a CSV instead"}
+            return found | {"why": "Not a PDF or a Word file" + "".join(f", and not an {what}" for what, _, _ in CSV.values())}
         try:
             with pdfplumber.open(self._path(name)) as pdf:
                 text = pdf.pages[0].extract_text() or "" if pdf.pages else ""

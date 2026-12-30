@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import copies
-from .readers import ibkr, p2p, revolut
+from .readers import ibkr, ibkr_csv, p2p, revolut
 from .readers.pdf import number
 
 ZERO = Decimal(0)
@@ -17,6 +17,7 @@ BALANCE, MOVED, SUM, FEE = "a balance", "money you moved in or out", "a total", 
 PART, NOTHING, ASKED, WORDS, DAYS = "a part of a figure above it", "zero", "a loss that the app asks about", "a sentence that explains a figure", "the days behind the yearly figures"
 DETAILS = "the details of the figures above"
 SPLIT = "a split that the app asks about"
+POSITION, CHANGED = "an open position that is not a share or a fund", "money changed from one currency to another"
 UNIT = r"(?:€|EUR|USD|GBP|BGN|PLN|CHF|SEK|CZK|DKK|NOK|RON|\$|£)"
 AMOUNT = rf"[+-]?{UNIT}?\s?-?\d[\d ,]*(?:\.\d+)?\s?(?:{UNIT}(?![A-Za-z]))?"
 REVOLUT_SUMS = r"(?:Positions Value|Cash value\*?|Total|Portfolio value)(?: -?(?:US\$|\$|€|£)-?[\d,.]+)+(?: [\d.]+%)?"
@@ -148,26 +149,50 @@ def _trades(text):
         if line in ibkr.KINDS:
             kind = line
         elif m := ibkr.TRADE.match(line):
-            yield line, "an order, shown again below it with its parts" if m["venue"] == "-" else "money changed from one currency to another" if kind == "Forex" else READ
+            yield line, "an order, shown again below it with its parts" if m["venue"] == "-" else CHANGED if kind == "Forex" else READ
         elif re.search(r"\b\d{4}-\d\d-\d\d\b", line) and not re.search(r"\bPage: \d+$|^Generated", line):
             yield line, UNKNOWN
+
+
+def _cash(name, amount):
+    """What a line of the cash report of Interactive Brokers is."""
+    fee = re.search(r"Fee|Commission|Tax", name) and amount < 0
+    return READ if name in ("Dividends", "Withholding Tax", ibkr.INTEREST) else FEE if fee else BALANCE if re.fullmatch("(?:Starting|Ending|Ending Settled) Cash", name) else "TRADES" if "Trades" in name \
+        else MOVED if name in ibkr.NOT_INCOME else "asked about in your draft" if amount > 0 else UNKNOWN
+
+
+def _paid(rows, found):
+    """The dividends, withheld tax and interest of Interactive Brokers. rows: (title, currency, day, text, amount)"""
+    unread = [q.text for q in found.questions if q.topic == "dividend row"]
+    for title, cur, day, what, amount in rows:
+        yield f"{day} {title}: {what} {amount} {cur}", UNKNOWN if any(f"{day}, {what}, " in q for q in unread) else READ
+
+
+def _csv(text, found):
+    """(row, what it is) in the CSV of Interactive Brokers."""
+    parts, held = ibkr_csv.sections(text), {h.symbol for h in found.holdings}
+    yield from _paid(((title, r["Currency"], r["Date"], " ".join(r["Description"].split()), r["Amount"]) for title in ibkr.TITLES for r in parts.get(title, []) if ibkr.CURRENCY.match(r["Currency"])), found)
+    for currency, lines in ibkr_csv.cash_report(parts).items():
+        for name, amount in lines.items():
+            if amount:
+                yield f"{name} {amount} {currency}", _cash(name, amount).replace("TRADES", SUM)
+    for r in parts.get("Open Positions", []):
+        if r["DataDiscriminator"] == "Summary":
+            yield f"{r['Symbol']} {r['Quantity']}", POSITION if r["Asset Category"] != "Stocks" else READ if r["Symbol"] in held else UNKNOWN
+    for r in parts.get("Trades", []):
+        if r["DataDiscriminator"] == "Order":
+            yield f"{r['Symbol']} {r['Date/Time']} {r['Quantity']} {r['Proceeds']} {r['Currency']}", CHANGED if r["Asset Category"] == "Forex" else READ
 
 
 def _activity(text, found):
     """(row, what it is) in an Activity Statement."""
     kind = currency = ""
-    unread = [q.text for q in found.questions if q.topic == "dividend row"]
-    for line in (text.split(ibkr.CASH, 1)[1].splitlines() if ibkr.CASH in text else []):
-        title, cur, day, what, amount = line.split("\t")
-        yield f"{day} {title}: {what} {amount} {cur}", UNKNOWN if any(f"{day}, {what}, " in q for q in unread) else READ
+    yield from _paid((line.split("\t") for line in (text.split(ibkr.CASH, 1)[1].splitlines() if ibkr.CASH in text else [])), found)
     for line in map(str.strip, text.split("\nCash Report\n", 1)[-1].split("\nOpen Positions\n", 1)[0].splitlines()):
         if ibkr.CURRENCY.match(line):
             currency = line
         elif currency and (m := re.match(rf"^([A-Z][A-Za-z &()/]+?) ({ibkr.NUM}) {ibkr.NUM} {ibkr.NUM}$", line)) and number(m[2]):
-            what = m[1] in ("Dividends", "Withholding Tax", ibkr.INTEREST)
-            fee = re.search(r"Fee|Commission|Tax", m[1]) and number(m[2]) < 0
-            yield f"{line} {currency}", READ if what else FEE if fee else BALANCE if re.fullmatch("(?:Starting|Ending|Ending Settled) Cash", m[1]) else "purchases and sales, which come from the Trade Confirmation Report" if "Trades" in m[1] \
-                else MOVED if m[1] in ibkr.NOT_INCOME else "asked about in your draft" if number(m[2]) > 0 else UNKNOWN
+            yield f"{line} {currency}", _cash(m[1], number(m[2])).replace("TRADES", "purchases and sales, which come from the Trade Confirmation Report")
         elif currency and re.search(rf"{ibkr.NUM} {ibkr.NUM} {ibkr.NUM}$", line) and re.search(r"[1-9]", line):
             yield f"{line} {currency}", UNKNOWN
     held = {h.symbol for h in found.holdings}
@@ -175,7 +200,7 @@ def _activity(text, found):
         if line in ibkr.KINDS:
             kind = line
         elif kind and re.search(rf"(?: {ibkr.NUM}){{5}}(?: [A-Za-z;]+)?$", line) and not line.startswith("Total"):
-            yield line, READ if line.split()[0] in held and kind == "Stocks" else UNKNOWN if kind == "Stocks" else "an open position that is not a share or a fund"
+            yield line, READ if line.split()[0] in held and kind == "Stocks" else UNKNOWN if kind == "Stocks" else POSITION
 
 
 def _dated(text, year, found):
@@ -251,13 +276,13 @@ def _printed(kind, text, found):
                     out.append((f"{m[1]}, number {m[2].lower()}", shares, number(m[3]), ""))
         for (currency, side), amount in options.items():
             out.append((f"Options, {side.lower()}", sum((t.amount for t in found.trades if t.kind == "option" and t.currency == currency and (t.quantity > 0) == (side == "Bought")), ZERO), amount, currency))
-    elif kind == "ibkr-activity":
-        for currency, lines in ibkr._cash_report(text).items():
+    elif kind in ("ibkr-activity", "ibkr-csv"):
+        for currency, lines in (ibkr._cash_report(text) if kind == "ibkr-activity" else ibkr_csv.cash_report(ibkr_csv.sections(text))).items():
             mine = [d for d in found.dividends if d.currency == currency]
             if mine or lines.get("Dividends"):
                 out.append(("Dividends", sum((d.gross for d in mine), ZERO), lines.get("Dividends", ZERO), currency))
             if tax := -lines.get("Withholding Tax", ZERO):
-                out.append(("Tax withheld", sum((d.tax for d in mine), ZERO), tax, currency))
+                out.append(("Tax withheld", sum((d.tax for d in mine), ZERO) + sum((i.tax for i in found.income if i.currency == currency), ZERO), tax, currency))
     else:
         total = {"iuvo": r"^Total ({n}) [A-Z]{{3}}", "robocash": r"^Total(?: earned income \S+)? €({n})$", "crowdestor": r"^(?:\d\. )?Total income\s+({n})",
                  "lendermarket": r"^Payments Received ({n}) €"}.get(kind)
@@ -308,7 +333,7 @@ def missing(kind, text, year):
 
 def card(kind, text, found, year, pictures=()):
     """Everything that the page shows about one file."""
-    rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _dated(text, year, found) if kind == "revolut-securities"
+    rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
                 else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
     left = {}
     for row, what in rows:

@@ -144,6 +144,7 @@ class Records:
     oversold: list = field(default_factory=list)   # earlier sales of more than the documents show as bought, with only the missing part as the quantity
     covered: list = field(default_factory=list)    # (platform, year) for each year whose trades are on file
     accounts: dict = field(default_factory=dict)   # file -> number of the account, if the statement prints it
+    types: dict = field(default_factory=dict)      # file -> type of the document
     lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
 
     key: object = None         # which symbols and ISINs are one security, once all years are together

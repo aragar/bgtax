@@ -18,6 +18,12 @@ SIGNS = {
 }
 
 
+def other(text):
+    """The title of a CSV from Interactive Brokers that the app can't use, or nothing."""
+    found = None if kind(text) else re.search(r"^\ufeff?Statement,Header,Field Name[\s\S]*?\nStatement,Data,Title,\"?([^\",\r\n]+)", text)
+    return found[1] if found else ""
+
+
 def kind(text):
     """The type, or None when no type fits or more than one does."""
     found = [k for k, sign in SIGNS.items() if re.search(sign, text)]

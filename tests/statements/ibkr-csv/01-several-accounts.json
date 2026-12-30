@@ -1,0 +1,30 @@
+{
+ "layout": "two accounts in one CSV: shares moved between them, a second heading, a symbol with a space, a dividend booked again on the same day",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-02-10", "settled": "2026-02-10", "venue": "", "quantity": "10", "amount": "-100", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-06-10", "settled": "2026-06-10", "venue": "", "quantity": "-4.5", "amount": "85.5", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "close"},
+  {"platform": "Interactive Brokers", "symbol": "ABC B", "kind": "stock", "traded": "2026-02-11", "settled": "2026-02-11", "venue": "", "quantity": "20", "amount": "-42", "currency": "USD", "isin": "US0000TEST02", "sec_type": "COMMON", "role": "open"}
+ ],
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "5", "currency": "USD"}
+ ],
+ "dividends": [
+  {"symbol": "ABC B", "isin": "US0000TEST02", "payer": "ANOTHER ONE INC-CL B", "paid": "2026-04-14", "gross": "20", "tax": "2", "currency": "USD"},
+  {"symbol": "ABC B", "isin": "US0000TEST02", "payer": "ANOTHER ONE INC-CL B", "paid": "2026-07-14", "gross": "7", "tax": "0.7", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "TST", "isin": "DE000TEST001", "name": "TEST COMPANY", "quantity": "5.5", "currency": "EUR"},
+  {"symbol": "ABC B", "isin": "US0000TEST02", "name": "ANOTHER ONE INC-CL B", "quantity": "20", "currency": "USD"}
+ ],
+ "names": {"TST": "TEST COMPANY", "TSTd": "TEST COMPANY", "ABC B": "ANOTHER ONE INC-CL B"},
+ "lists_owned": ["Interactive Brokers"],
+ "questions": [
+  {"topic": "interest paid", "says": [" 2.00 USD", "declares 5 USD"]},
+  {"topic": "settlement date", "says": ["The day of the trade is used"]},
+  {"topic": "market report", "says": ["Add the Trade Confirmation Report"]}
+ ],
+ "notes": [
+  {"topic": "currency_conversion", "says": ["1 conversions", " 44 USD"]}
+ ]
+}

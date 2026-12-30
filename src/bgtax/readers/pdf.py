@@ -78,9 +78,15 @@ def docx_text(path):
 
 
 def text_of(path, pictures=None, recognise=False, rows=None):
-    """The text of a PDF. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
+    """The text of a PDF, a Word file or a CSV from Interactive Brokers. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
     `rows` can read tables from the position of the words. Its lines go to the end of the text."""
-    start = Path(path).read_bytes()[:4]
+    data = Path(path).read_bytes()
+    start = data[:4]
+    if data.removeprefix(b"\xef\xbb\xbf").startswith(b"Statement,Header,"):
+        try:
+            return data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise UnreadableStatement(f"{Path(path).name} was saved by another program. Download it again, and don't open it in Excel first") from None
     if start == b"\xd0\xcf\x11\xe0":
         raise UnreadableStatement(f"{Path(path).name} is an old or password-protected Office file. Save it as a PDF")
     if start[:2] == b"PK":

@@ -13,7 +13,8 @@ from test_people import account, orders
 
 KEY = history.Securities(Records())
 IUVO = samples.text("iuvo/01-with-iuvosave").split("\n", 1)[1]          # without its first line, which has the number of the account
-RATES = "date,base,quote,units,rate\n" + "".join(f"{day},EUR,USD,1,2\n" for day in ("2025-03-03", "2025-06-02", "2026-03-02", "2026-03-04", "2026-05-02", "2026-06-01", "2026-12-31", "2026-02-04", "2026-08-19", "2026-03-10", "2026-05-12"))
+RATES = "date,base,quote,units,rate\n" + "".join(f"{day},EUR,USD,1,2\n" for day in ("2025-03-03", "2025-06-02", "2026-03-02", "2026-03-04", "2026-05-02", "2026-06-01", "2026-12-31", "2026-02-04", "2026-08-19", "2026-03-10", "2026-05-12",
+                                                                                              "2026-02-11", "2026-03-12", "2026-04-14", "2026-06-19", "2026-07-14", "2026-10-13", "2025-02-11"))
 SPLIT = """Corporate Actions
 USD
 2026-08-20 2026-08-19, 20:25:00 AAA(US0000TEST01) Split 2 for 1 (AAA.OLD, AAA CORP, US0000TEST01) -{0} 0.00 0.00 0.00

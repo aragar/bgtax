@@ -25,7 +25,7 @@ same_share = [["TST at Revolut", "DE000TEST001"]]       # optional, two names of
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
 [[documents]]
-type = "ibkr-trades"                 # ibkr-activity, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, amundi
+type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, amundi
 file = "trades.pdf"
 
 [[market_segments]]                  # the only segment of that market in ESMA's register for this ISIN
@@ -97,7 +97,7 @@ The tax on a sale depends on what you paid, also if that was years ago. If a pur
 ```toml
 [[earlier_documents]]
 year = 2025
-type = "ibkr-trades"                 # also ibkr-activity (for splits), revolut-securities and amundi
+type = "ibkr-trades"                 # also ibkr-csv, ibkr-activity (for splits), revolut-securities and amundi
 file = "2025/trades.pdf"
 ```
 
@@ -153,3 +153,5 @@ Some points, such as whether a sale is converted at the trade date or the settle
 ## What it reads
 
 Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plan subscriptions (payouts are entered by hand). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
+
+The Activity Statement of Interactive Brokers can be a CSV instead of a PDF (`ibkr-csv`), also one for several accounts together. It has the trades too, but not the market of each sale. If you sold shares on a market in the EU, add the Trade Confirmation Report for the same accounts and days. The app checks that both show the same trades, and counts them once. A CSV that you opened and saved in Excel can't be read. Download it again.

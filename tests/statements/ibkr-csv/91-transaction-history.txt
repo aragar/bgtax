@@ -1,0 +1,5 @@
+Statement,Header,Field Name,Field Value
+Statement,Data,Title,Transaction History
+Statement,Data,Period,"January 1, 2026 - December 31, 2026"
+Transaction History,Header,Date,Account,Description,Transaction Type,Symbol,Quantity,Price,Price Currency,Gross Amount ,Commission,Net Amount
+Transaction History,Data,2026-06-10,U***03,TEST COMPANY,Sell,TST,-4,19,EUR,76,-1,75

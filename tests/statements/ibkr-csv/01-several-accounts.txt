@@ -1,0 +1,60 @@
+Statement,Header,Field Name,Field Value
+Statement,Data,BrokerName,Interactive Brokers LLC
+Statement,Data,Title,Activity Summary
+Statement,Data,Period,"January 1, 2026 - December 31, 2026"
+Account Information,Header,Field Name,Field Value
+Account Information,Data,Name,Ivana Testova
+Account Information,Data,Account,U0001 (Custom Consolidated)
+Account Information,Data,Accounts Included,"U0001, U0002, U0001-P (Crypto Segment)"
+Cash Report,Header,Currency Summary,Currency,Total,Securities,Futures,
+Cash Report,Data,Dividends,Base Currency Summary,24.3,24.3,0,
+Cash Report,Data,Trades (Sales),EUR,85.500000001,85.5,0,
+Cash Report,Data,Trades (Purchase),EUR,-140,-139,-1,
+Cash Report,Data,Dividends,USD,26.999999999,26,1,
+Cash Report,Data,Withholding Tax,USD,-2.7,-2.6,-0.1,
+Cash Report,Data,Broker Interest Paid and Received,USD,3,2.9,0.1,
+Cash Report,Data,Trades (Sales),USD,44,43,1,
+Cash Report,Data,Trades (Purchase),USD,-42,-41,-1,
+Open Positions,Header,DataDiscriminator,Asset Category,Currency,Symbol,Quantity,Mult,Cost Price,Cost Basis,Close Price,Value,Unrealized P/L,Code
+Open Positions,Data,Summary,Stocks,EUR,TST,5.5,1,10.2,56.1,11,60.5,4.4,
+Open Positions,Data,Lot,Stocks,EUR,TST,5.5,,10.2,56.1,11,60.5,4.4,
+Open Positions,Data,Summary,Stocks,USD,ABC B,20,1,2.15,43,2.5,50,7,
+Open Positions,Total,,Stocks,EUR,,,,,56.1,,60.5,4.4,
+Trades,Header,DataDiscriminator,Asset Category,Currency,Account,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code
+Trades,Data,Order,Stocks,EUR,U0001,TST,"2026-02-10, 10:00:00",10,10,10.1,-100,-2,102,0,1,O
+Trades,Data,Trade,Stocks,EUR,U0001,TST,"2026-02-10, 10:00:00",10,10,10.1,-100,-2,102,0,1,O
+Trades,Data,Order,Stocks,EUR,U0002,TST,"2026-06-10, 10:00:00",-4.5,19,19.1,85.5,-1,-45.9,38.6,-0.45,C;P
+Trades,Data,ClosedLot,Stocks,EUR,U0002,TST,2026-02-10,4.5,10.2,,,,45.9,38.6,,
+Trades,SubTotal,,Stocks,EUR,TST,,5.5,,,-14.5,-3,56.1,38.6,0.55,
+Trades,Data,Order,Stocks,USD,U0001,ABC B,"2026-02-11, 15:30:00",20,2.1,2.2,-42,-1,43,0,2,O;P
+Trades,SubTotal,,Stocks,USD,ABC B,,20,,,-42,-1,43,0,2,
+Trades,Total,,Stocks,USD,,,,,,-42,-1,43,0,2,
+Trades,Header,DataDiscriminator,Asset Category,Currency,Account,Symbol,Date/Time,Quantity,T. Price,,Proceeds,Comm in EUR,,,MTM in EUR,Code
+Trades,Data,Order,Forex,USD,U0001,EUR.USD,"2026-02-11, 15:00:00",-40,1.1,,44,-0.5,,,0.2,AFx
+Trades,Total,,Forex,EUR,,,,,,,-0.5,,,0.2,
+Transfers,Header,Asset Category,Currency,Account,Symbol,Date,Type,Direction,Xfer Company,Xfer Account,Qty,Xfer Price,Market Value,Realized P/L,Cash Amount,Code
+Transfers,Data,Stocks,EUR,U0001,TST,2026-05-14,Internal,Out,--,U0002,-10,--,-101.00,0.00,0.00,
+Transfers,Data,Stocks,EUR,U0002,TST,2026-05-14,Internal,In,--,U0001,10,--,101.00,0.00,0.00,
+Transfers,Data,Total,,,,,,,,,,,0,0,0,
+Dividends,Header,Currency,Account,Date,Description,Amount
+Dividends,Data,USD,U0001,2026-04-14,ABC B(US0000TEST02) Cash Dividend USD 1.00 per Share (Ordinary Dividend),12
+Dividends,Data,USD,U0002,2026-04-14,ABC B(US0000TEST02) Cash Dividend USD 1.00 per Share (Ordinary Dividend),8
+Dividends,Data,USD,U0001,2026-07-14,ABC B(US0000TEST02) Cash Dividend USD 0.30 per Share (Ordinary Dividend),6
+Dividends,Data,USD,U0001,2026-07-14,ABC B(US0000TEST02) Cash Dividend USD 0.30 per Share (Ordinary Dividend),-6
+Dividends,Data,USD,U0001,2026-07-14,ABC B(US0000TEST02) Cash Dividend USD 0.30 per Share (Ordinary Dividend),7
+Dividends,Data,Total,,,,27
+Dividends,Data,Total in EUR,,,,24.3
+Withholding Tax,Header,Currency,Account,Date,Description,Amount,Code
+Withholding Tax,Data,USD,U0001,2026-04-14,ABC B(US0000TEST02) Cash Dividend USD 1.00 per Share - US Tax,-1.2,
+Withholding Tax,Data,USD,U0002,2026-04-14,ABC B(US0000TEST02) Cash Dividend USD 1.00 per Share - US Tax,-0.8,
+Withholding Tax,Data,USD,U0001,2026-07-14,ABC B(US0000TEST02) Cash Dividend USD 0.30 per Share - US Tax,-0.6,
+Withholding Tax,Data,USD,U0001,2026-07-14,ABC B(US0000TEST02) Cash Dividend USD 0.30 per Share - US Tax,0.6,
+Withholding Tax,Data,USD,U0001,2026-07-14,ABC B(US0000TEST02) Cash Dividend USD 0.30 per Share - US Tax,-0.7,
+Withholding Tax,Data,Total,,,,-2.7,
+Interest,Header,Currency,Account,Date,Description,Amount
+Interest,Data,USD,U0001,2026-02-04,USD Credit Interest for Jan-2026,5
+Interest,Data,USD,U0002,2026-02-04,USD Debit Interest for Jan-2026,-2
+Interest,Data,Total,,,,3
+Financial Instrument Information,Header,Asset Category,Symbol,Description,Conid,Security ID,Underlying,Listing Exch,Multiplier,Type,Code
+Financial Instrument Information,Data,Stocks,"TST, TSTd",TEST COMPANY,12345,DE000TEST001,TST,IBIS,1,COMMON,
+Financial Instrument Information,Data,Stocks,ABC B,ANOTHER ONE INC-CL B,12346,US0000TEST02,ABC B,NYSE,1,COMMON,
