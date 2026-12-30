@@ -213,11 +213,12 @@ says = "Muchakova uses the average price"
 url = "https://muchakova.com/blog/tax-loss-harvesting-po-balgarski.html"
 
 [choices.shares_left]
-title = "Which shares are left after you sold part of them"
+title = "Which of your shares did you sell?"
 cautious = "spread"
 alternative = "oldest"
-options = { "spread" = "a part of every purchase was sold", "oldest" = "the oldest purchase was sold first, as brokers do" }
-recommended = "Recommended because the sale used the average price. A part of every purchase then counts as sold, and the list adds up to what you paid for the shares you still own."
+options = { "spread" = "some of each purchase", "oldest" = "the oldest first" }
+short = "Your tax stays the same. Only the list of shares you still own changes."
+recommended = "Some of each is recommended because the sale used the average price of all your purchases. The list then adds up to what you paid for the shares you still own."
 note = "Only the list in Appendix 8 changes, not this year's tax. Next year, start from the purchases file that the app saves, not from this list. The file knows what you have already deducted."
 
 [choices.expired_option]

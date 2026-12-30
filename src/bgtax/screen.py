@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
 from . import report, withheld, workbooks
-from .engine import _table as data, segments
+from .engine import ZERO, _table as data, segments
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}
@@ -56,6 +56,7 @@ summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;m
 .q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1}
 .pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
 .pick button[aria-pressed=true]{border:2px solid var(--go);font-weight:700}.pick b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
+.bar{display:grid;grid-template-columns:auto 1fr var(--wide);gap:10px;align-items:center;margin-top:6px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}.bar>:last-child{text-align:right}.more{display:block;margin-top:6px;font-weight:500}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}
 blockquote{margin:4px 0;padding-left:10px;border-left:3px solid var(--line)}a{color:inherit}
 @media(max-width:560px){.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}}"""
@@ -95,6 +96,22 @@ def _questions(result, add=None, same={}):
     return "".join(out)
 
 
+def _owned(point, option):
+    """The shares that an option leaves, purchase by purchase, as bars. Only of the first security, and of many purchases the two oldest and the two newest, where the options differ most. The table has them all."""
+    purchases = point["lists"][0]["purchases"]
+    shown = purchases if len(purchases) < 5 else purchases[:2] + purchases[-2:]
+    left = lambda p, o: round((p["in"][o] or [ZERO])[0], 4).normalize()
+    most, wide = max(left(p, o) for p in shown for o in p["in"]) or 1, max(len(f"{left(p, o):,f}") for p in shown for o in p["in"])         # the same for every option, so that the bars can be compared
+    twice = len({p["acquired"] for p in shown}) < len(shown)         # on one day in two currencies
+    rows = []
+    for p in shown:
+        q, name = f"{left(p, option):,f}", f"{p['acquired']} {p['currency'] if twice else ''}".strip()
+        rows.append(f"<span class=bar role=img aria-label='Bought {name}, {q} left' style='--wide:{wide}ch'><span>{name}</span><span class=track><i style='width:{100 * left(p, option) / most:.0f}%'></i></span><span>{q}</span></span>")
+    if shown is not purchases:
+        rows.insert(2, f"<span class='soft more'>{len(purchases) - 4} more purchases</span>")
+    return "".join(rows)
+
+
 def _choices(case, result):
     out, risks = [], report.risks(result, case.rules)
     for p in result.open_points:
@@ -103,9 +120,15 @@ def _choices(case, result):
         for key, says in about["options"].items():
             used = key == p["chosen"]
             effect = "Used now" if used else "Same tax" if not p["tax_change"] else f"{p['tax_change']:+} {result.currency} tax"
-            buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says)}<b>{'Recommended. ' if 'recommended' in about and key == about['cautious'] else ''}{effect}</b>", f"aria-pressed={str(used).lower()}")
+            buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says[:1].upper() + says[1:])}<b>{'Recommended. ' if 'recommended' in about and key == about['cautious'] else ''}{effect}</b>" + (_owned(p, key) if p.get("lists") else ""),
+                             f"aria-pressed={str(used).lower()}")
         sources = "".join(f"<br><a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in about.get("sources", []))
-        out.append(f"<div class=card id={p['name']}><h3>{e(about['title'])}</h3>" + (f"<p class='msg warn'>{risks[p['name']]}</p>" if p["name"] in risks else "") + f"<div class=pick>{buttons}</div>" + report.lists(p, about, result.currency) +
+        intro = why = ""
+        if p.get("lists"):
+            others = len(p["lists"]) - 1
+            intro = f"<p class=soft>{e(about['short'])}</p><p style='margin-top:10px'>{e(p['lists'][0]['name'])}, shares left:</p>"
+            why = f"<details><summary class=soft>Why, and what you paid{f', also for {others} other shares' if others > 1 else ', also for another share' if others else ''}</summary>{report.lists(p, about, result.currency)}</details>"
+        out.append(f"<div class=card id={p['name']}><h3>{e(about['title'])}</h3>" + (f"<p class='msg warn'>{risks[p['name']]}</p>" if p["name"] in risks else "") + f"{intro}<div class=pick>{buttons}</div>{why}" +
                    (f"<details><summary class=soft>What others say</summary><small>{sources[4:]}</small></details>" if sources else "") + "</div>")
     return "".join(out)
 
