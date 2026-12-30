@@ -9,6 +9,7 @@ import json
 import re
 import sys
 import tomllib
+from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -100,17 +101,25 @@ def purchases(path, year):
             isin = isin or symbol
         if "deductible" in r and "platform" not in r and not isin and symbol != amundi.SYMBOL:
             platform = "an unknown platform"          # an older version of the app saved it without saying where the share was
-        broker = (r.get("broker") or ("" if "deductible" in r else platform)).strip()          # the app's file says in `platform` where the share is known, which can be more than one place
+        broker = (r.get("broker") or ("" if "deductible" in r else platform)).replace(";", " ").strip()          # the app's file says in `platform` where the share is known, which can be more than one place
         broker = TYPED.get(broker.casefold(), broker)
+        now_at = [re.fullmatch(r"(.+) (\d+(?:\.\d+)?)", x.strip()) for x in (r.get("now_at") or "").split(";") if x.strip()]
+        if None in now_at:
+            raise ValueError(f"{path.name}: the column now_at of {symbol} should look like Revolut 5; Interactive Brokers 3")
         return Lot(symbol, date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]), r["currency"], r.get("source") or path.name,
-                   Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], isin, platform, broker=broker)
+                   Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], isin, platform, broker=broker, now_at=tuple((TYPED.get(x[1].casefold(), x[1] * (x[1] != "?")), Decimal(x[2])) for x in now_at))
 
     if found and "deductible" in found[0]:        # the app saved it. A purchase added there by hand can leave that column empty
         named = history.LIST.fullmatch(path.name)
         start = int(named[1]) if named else year
         if start > year:
             raise ValueError(f"{path.name} says what you owned when {start} began, so it can't be used for {year}")
-        return [], [], (start, path.name, [lot(r) for r in found])
+        lots, whole = [lot(r) for r in found], defaultdict(list)
+        for x in lots:
+            whole[x.symbol, x.isin].append(x)
+        # Each line says where all shares of the security are. After you changed a line, that can be wrong.
+        clear = {k for k, its in whole.items() if len({x.now_at for x in its}) == 1 and abs(sum(q for _, q in its[0].now_at) - sum(x.quantity for x in its)) < history.CLOSE}
+        return [], [], (start, path.name, [x if (x.symbol, x.isin) in clear else replace(x, now_at=()) for x in lots])
     separate = [(r.get("separate") or "").strip().lower() in ("yes", "y", "true", "1") for r in found]
     return [lot(r) for r, s in zip(found, separate) if not s], [lot(r) for r, s in zip(found, separate) if s], None
 

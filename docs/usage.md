@@ -88,6 +88,8 @@ In your own list of purchases, the ticker is enough while only one share has it.
 
 If you had shares at several brokers and choose `lots = "fifo"`, a sale takes the oldest shares of the broker who sold them. Statements show where a share was bought. For a purchase that you type in, write it in the column `broker`: `Interactive Brokers`, `Revolut` or any other name. If it's missing and changes the tax, the app asks. The average price covers the shares at all brokers.
 
+If Interactive Brokers sold all your shares and more in one sale, the rest is a short sale. The statement doesn't print how many shares you had there, so the app counts them and asks you to check the number. For this it needs the `broker` of older purchases with the average price too. The list that the app saves says in the column `now_at` how many shares were at each broker when the year ended, in the order in which you bought them. If your list doesn't have it, or you changed a line in it, make that return again.
+
 ## Shares bought in earlier years
 
 The tax on a sale depends on what you paid, also if that was years ago. If a purchase is missing, its cost counts as zero. The draft then says so next to the tax, with the number of shares and the years to look in. There are three ways to add older purchases:

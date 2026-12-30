@@ -75,24 +75,47 @@ def on_one_day(trades, key):
     return order
 
 
-def open_at(trades, lots, splits, key, end, over=None, size=None, at=None):
-    """For each security: how many shares these documents leave at `end`, and the trades, lots and splits since it was last sold out.
+def _take(places, quantity, broker):
+    """Takes shares away from [[broker, shares, day of the purchase]], the oldest purchase first: those of this broker and the unknown ones, then the others, which had been moved to it. Returns how many were unknown."""
+    unknown = ZERO
+    for x in [*(x for x in places if x[0] in ("", broker)), *(x for x in places if x[0] not in ("", broker))]:
+        used = ZERO if same(quantity, ZERO) else min(x[1], quantity)
+        x[1] -= used
+        quantity -= used
+        unknown += ZERO if x[0] else used
+    places[:] = [x for x in places if not same(x[1], ZERO)]
+    return unknown
+
+
+def paid_out(split, by, lost):
+    """{broker: the part of `lost` that it paid in cash}. It's the broker whose new shares wouldn't be whole. by: broker -> shares after the split."""
+    parts = {p: by.get(p, ZERO) % 1 for p in split.platforms}
+    if len(parts) > 1 and abs(sum(parts.values()) - lost) < CLOSE:
+        return parts
+    return {min(parts, key=lambda p: abs(parts[p] - lost), default=""): lost}
+
+
+def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turned=None):
+    """For each security: how many shares these documents leave at `end`, the trades, lots and splits since it was last sold out, and
+    where they are: [[broker, shares, day of the purchase]].
 
     `over` gets each sale of more than was bought: security -> [the sale, with only the missing part as its quantity]. An older purchase is missing there.
-    `size` is what in_own_shares found, and `at` gets each split with the shares held before it: [split, all, platform -> how many, "" for purchases that you typed in].
+    `size` is what in_own_shares found, and `at` gets each split with the shares held before it: [split, all, platform -> how many, "" for purchases without a known broker].
+    `turned` gets each sale that closed what was owned at its broker and opened a short position: id -> [shares sold short, shares sold whose broker isn't known].
     """
     size = in_own_shares(trades, lots, splits, key)[0] if size is None else size
-    order = on_one_day(trades, key)
+    order, placed = on_one_day(trades, key), set()
     events = [((x.since, 0, 0), key(x), x) for x in lots if x.since < end]
     events += [((t.traded, 1, *order(t)), key(t), t) for t in trades if t.traded < end]
     events += [((s.day, 2), key.ends(s)[1], s) for s in splits if s.day < end]
-    state = defaultdict(lambda: dict(held=ZERO, by=Counter(), short=defaultdict(lambda: ZERO), rows=[]))
+    state = defaultdict(lambda: dict(held=ZERO, by=Counter(), places=[], short=defaultdict(lambda: ZERO), rows=[]))
     for _, security, x in sorted(events, key=lambda e: e[0]):
         s = state[security]
         if isinstance(x, Split):
             old, _ = key.ends(x)
             if old != security and (was := state.pop(old, None)):
                 s["held"], s["by"], s["rows"] = s["held"] + was["held"], _sum(s["by"], was["by"]), was["rows"] + s["rows"]
+                s["places"] = sorted(was["places"] + s["places"], key=lambda x: x[2])
                 for platform, q in was["short"].items():
                     s["short"][platform] += q
             if at is not None:
@@ -101,36 +124,63 @@ def open_at(trades, lots, splits, key, end, over=None, size=None, at=None):
             for found in (s["by"], s["short"]):
                 for platform in found:
                     found[platform] = found[platform] * x.new_for / x.old_for
+            for place in s["places"]:
+                place[1] = place[1] * x.new_for / x.old_for
             s["held"] = round(s["held"] * x.new_for / x.old_for - lost, 8)
             s["by"][x.platforms[0] if x.platforms else ""] -= lost
+            for platform, part in paid_out(x, _by(s["places"]), lost).items():
+                _take(s["places"], part, platform)
         elif isinstance(x, Lot):
             s["held"] += size[id(x)]
             s["by"][""] += size[id(x)]
+            if not x.now_at:
+                s["places"].append([x.broker, size[id(x)], x.since])
+            elif security not in placed:                # each line of a security says where all of its shares are
+                s["places"] += [[broker, quantity, x.since] for broker, quantity in x.now_at]
+                placed.add(security)
         elif x.quantity > 0:
             closed = min(x.quantity, s["short"][x.platform]) if x.role in ("close", "both") else ZERO
             s["short"][x.platform] -= closed
             bought = x.quantity - closed if x.role != "close" else ZERO
             s["held"] += bought
             s["by"][x.platform] += bought
+            s["places"].append([x.platform, bought, x.traded])
         elif x.role == "open":
             s["short"][x.platform] -= x.quantity
         else:
-            left = -x.quantity - s["held"]
+            sold, there = -x.quantity, _by(s["places"])
+            opened = max(sold - there[x.platform] - there[""], ZERO) if x.role == "both" else ZERO
+            s["by"][x.platform] -= sold - opened
+            unknown = _take(s["places"], sold - opened, x.platform)
+            s["short"][x.platform] += opened
+            if x.role == "both" and turned is not None:
+                turned[id(x)] = opened, unknown
+            left = sold - opened - s["held"]
             s["held"] = max(-left, ZERO)
-            s["by"][x.platform] += x.quantity
-            if left > 0 and x.role == "both":
-                s["short"][x.platform] += left
-            elif left > 0 and over is not None:
+            if left > 0 and over is not None:
                 over[security].append(replace(x, quantity=-left))
         s["rows"].append(x)
         if same(s["held"], ZERO) and all(same(q, ZERO) for q in s["short"].values()):
             del state[security]         # sold out: what came before no longer matters
-    return {security: (s["held"], s["rows"]) for security, s in state.items()}
+    return {security: (s["held"], s["rows"], s["places"]) for security, s in state.items()}
 
 
 def _sum(one, two):
     """Counter + Counter would drop what is below zero: shares sold at another broker than the one where they were bought."""
     return Counter({k: one[k] + two[k] for k in {*one, *two}})
+
+
+def rounded(quantity):
+    """Thirds of a share leave 2.99999999 where the broker counts 3."""
+    return Decimal(round(quantity)) if same(quantity, round(quantity)) else round(quantity, 8)
+
+
+def _by(places):
+    """Broker -> its shares."""
+    found = Counter()
+    for broker, quantity, _ in places:
+        found[broker] += quantity
+    return Counter({broker: rounded(quantity) for broker, quantity in found.items()})
 
 
 def in_cash(split, held):
@@ -402,13 +452,13 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                 x = min(used_up, key=lambda x: min(_days(x)))
                 questions.append(Question(TOPIC, f"{_file(x.source)} shows a purchase of {symbol} on {min(_days(x))} that {name} doesn't list, because later sales used it up. It still counts for the "
                                           f"average price. {name} already has that if the return it comes from was made with this document. If not, make that return again with it, or the tax can be wrong.", name))
-        for security, (held, events) in shown.items():
+        for security, (held, events, _) in shown.items():
             one = f"{key.symbol[security]} ({security})" if key.isin(security) else security
             if security not in listed_lots and security not in explained and held > 0 and not same(held, ZERO):
                 questions.append(Question(TOPIC, f"{name} doesn't have {one}, but the older documents leave {round(held, 6).normalize():f} of them. "
                                           + (f"They also show more sold than bought, so the draft uses {name} and leaves them out. If you still owned them when {start} began, add them to {name}."
                                              if security in over else f"The draft counts them. If you had sold them all before {start}, a sale or an older statement is missing."), name))
-        others = {id(x) for security, (_, events) in shown.items() if not (security in listed_lots or security in over or security in explained) for x in events}      # what became a listed security in a split is not among them
+        others = {id(x) for security, (_, events, _) in shown.items() if not (security in listed_lots or security in over or security in explained) for x in events}      # what became a listed security in a split is not among them
         # The file says nothing about shares that you sold short and still have to buy back.
         old = [*(t for security, sales in short.items() if security in listed_lots or security in over or security in explained for t in sales), *(t for t in old if t.traded >= begin or id(t) in others)]
         lots = [x for x in lots if x.acquired >= begin or id(x) in others]
@@ -457,7 +507,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     over = defaultdict(list)
     needed = open_at(old, lots, splits, key, new_year, over, in_own_shares([*old, *records.trades], lots, splits, key)[0])
     records.oversold += [t for found in over.values() for t in found if not listed or t.traded >= begin]
-    keep = {id(x) for _, rows in needed.values() for x in rows}
+    keep = {id(x) for _, rows, _ in needed.values() for x in rows}
     # A purchase that counts for an earlier sale only with the day of settlement: the engine needs all of that security, because the choice can change.
     sooner = {key(x) for x, _ in owned_sooner([*old, *records.trades], lots, splits, key)[1]}
     for _ in splits if sooner else ():

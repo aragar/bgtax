@@ -7,9 +7,10 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
+from itertools import groupby
 
 from . import withheld
-from .history import CLOSE, TOPIC, in_cash, in_own_shares, on_one_day, owned_sooner, same
+from .history import CLOSE, TOPIC, in_cash, in_own_shares, on_one_day, open_at, owned_sooner, rounded, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
 from .securities import Securities
@@ -305,12 +306,17 @@ class Engine:
             out.questions.append(Question("typed day", f"{plain(quantity)} {symbol} of {day} in {source} were bought after {self.rules['year']}, so the draft leaves them out. "
                                           "Check the day. If it's right, keep them for the next return.", source))
 
+        now_at = open_at(trades, purchases, splits, key, date.max, size=size, turned=(turned := {}))
+
+        unplaced = {key(x) for x in purchases if x.deductible is not None and not x.now_at}         # from a list of an older version, which doesn't say how many shares were at each broker
+
         def split(until):
             """The shares held at a split change in number. What was paid for them doesn't, and neither do the purchase dates."""
             while splits and (until is None or splits[0].day < until):
                 s = splits.pop(0)
                 _, new = key.ends(s)
                 olds = list(dict.fromkeys(key.ends(s)))
+                unplaced.update([new] * bool(unplaced & {*olds}))
                 held = [x for k in olds for x in book.pop(k, [])]
                 quantity, ratio = sum((x[1] for x in held), ZERO), s.new_for / s.old_for
                 whole = quantity * s.new_for / s.old_for
@@ -349,13 +355,13 @@ class Engine:
 
         def at_broker(t, lots, left):
             """The purchases in the order in which this sale takes them. With the oldest first, that is the order at the broker who sold them.
-            Shares bought elsewhere come last: they can have been moved. A broker who says that the rest was sold short had no others."""
+            Shares bought elsewhere come last: they can have been moved."""
             if self.choices["lots"] != "fifo" or not t.platform:
                 return list(lots)
             if any(not x[7] for x in lots):
                 unsure[key(t)] |= {(x[0], x[4]): None for x in place_matters(t, lots, left)}
             here, there = [x for x in lots if x[7] in ("", t.platform)], [x for x in lots if x[7] not in ("", t.platform)]
-            return here if t.role == "both" else here + there
+            return here + there
 
         def spread(lots, kept):
             """Each purchase loses the same part of its shares, so what is left cost the average price as well."""
@@ -423,7 +429,7 @@ class Engine:
                     stock[1] += self.money(-t.amount * bought / t.quantity, t.currency, day)
                 continue
             left, cost, sources, matches = -t.quantity, ZERO, {t.source}, []
-            opened = left if t.role == "open" else ZERO     # sold without owning it, so the purchases on file stay as they are
+            opened, unknown = (left, ZERO) if t.role == "open" else turned.get(id(t), (ZERO, ZERO))         # sold without owning it, so the purchases on file stay as they are
             left -= opened
             decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"]
             average = stock[1] / stock[0] if stock[0] else ZERO
@@ -448,10 +454,12 @@ class Engine:
                 left -= used
             lots[:] = [x for x in lots if x[1]]
             covered = -t.quantity - opened - left
-            if t.role == "both" and left:
-                opened, left = left, ZERO
-                out.questions.append(Question("short sale", f"One sale of {t.symbol} on {t.traded} closed what you owned and opened a short position. The purchases on file cover "
-                                              f"{plain(covered)}, so the app takes the other {plain(opened)} as sold short. Check that no purchase is missing.", t.source))
+            if t.role == "both":
+                opened, left = opened + left, ZERO
+                out.questions.append(Question("short sale", f"One sale of {t.symbol} on {t.traded} closed what you owned at {t.platform} and opened a short position. The purchases on file cover "
+                                              f"{plain(covered)}{f' ({plain(unknown)} without a known broker)' * bool(unknown)}, so the app takes {f'the other {plain(opened)}' if opened else 'none'} as sold short. "
+                                              "Check that number: a purchase or a sale can be missing, or some shares were at another broker."
+                                              + " The list that the app saved with an earlier return doesn't say clearly how many were at each broker. Make that return again, and use its new list." * (key(t) in unplaced), t.source))
             if self.choices["lots"] == "average" and covered:
                 cost = average * covered
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
@@ -521,10 +529,12 @@ class Engine:
             # What is still to deduct can differ from the prices in the list, so next year needs both.
             parts = [x[1] if self.choices["lots"] == "average" else paid_for(x, x[1]) for x in lots]
             whole, to_deduct = sum(parts, ZERO), pool[security][1] - repaid[security]
+            places = [(name or "?", rounded(sum(x[1] for x in its))) for name, its in groupby(now_at[security][2] if security in now_at else (), lambda x: x[0])]
+            places = "; ".join(f"{name} {plain(q)}" for name, q in places if q)
             for (day, quantity, unit, currency, source, _, _, broker), part in zip(lots, parts):
                 out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),
                                                currency=currency, deductible=round(to_deduct * part / whole, 4) if whole else ZERO,
-                                               deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security), broker=broker))
+                                               deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security), broker=broker, now_at=places))
         for security, its in unsure.items():
             if its:
                 out.questions.append(Question("broker", f"The app doesn't know at which broker you bought these {key.symbol[security]}: {', '.join(f'{day} in {source}' for day, source in [*its][:5])}{f' and {len(its) - 5} more' * (len(its) > 5)}. With the oldest purchase first, that decides which "

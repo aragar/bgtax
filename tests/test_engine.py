@@ -430,7 +430,7 @@ def test_a_short_sale_leaves_shares_owned_elsewhere_alone():
 def test_a_sale_that_closes_and_opens():
     r = run(lots=[lot(4, 40)], trades=[opens(-10, 1000, MARCH, "both"), opens(8, -640, MAY, "both")])
     assert r.totals["gains"] == 1000 - 40 - 480 and [(x["quantity"], x["cost"], x["deductible"]) for x in r.purchases_left] == [(2, 160, 160)]
-    assert len(about(r)) == 1 and "cover 4, so the app takes the other 6 as sold short" in about(r)[0]
+    assert len(about(r)) == 1 and "cover 4 (4 without a known broker), so the app takes the other 6 as sold short" in about(r)[0]
 
 
 def test_a_short_sale_closed_on_the_same_day_and_one_with_a_split():

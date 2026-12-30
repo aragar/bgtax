@@ -151,7 +151,7 @@ def test_shares_bought_less_shares_sold_are_the_shares_left(made):
     owned = sum(h for h in held if h > 0)
     assert sum(x["quantity"] for x in r.purchases_left) == sum(h["quantity"] for h in r.holdings) == owned
     # Each short sale that is still open has its question. No question says that the documents don't fit together.
-    asked = [q.text for q in r.questions if q.topic in ("short sale", "missing purchase", "holding") and "closed what you owned and opened a short position" not in q.text]
+    asked = [q.text for q in r.questions if q.topic in ("short sale", "missing purchase", "holding") and "and opened a short position. The purchases on file cover" not in q.text]
     assert bool(asked) == any(h < 0 for h in held) and all("was still open on 31 December" in x for x in asked)
 
 

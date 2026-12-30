@@ -43,6 +43,7 @@ class Lot:
     platform: str = ""       # where the ticker means this share, if that is known. It can be more than one
     owned: date | None = None       # a day on which it was already owned, if `acquired` is the later one when the purchase was settled
     broker: str = ""         # where it was bought, if that is known
+    now_at: tuple = ()       # ((broker, shares), ...) in the order of purchase: where all shares of this security were when the year began. `broker` can't say it, because with the average price a sale takes a part of every purchase
 
     @property
     def since(self):

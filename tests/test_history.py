@@ -1,6 +1,8 @@
 """What the year starts with, from statements and folders of earlier years. Invented data only."""
+import csv
 import json
 import random
+from collections import Counter
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal as D
@@ -868,3 +870,154 @@ def test_statements_and_saved_files_lead_to_the_same_return(choices):
         assert not [q.text for r in (one, two) for q in r.questions if q.topic in ("holding", "missing purchase", "earlier years")], seed
         lists = [[(h["symbol"], h["acquired"], round(h["quantity"], 2), round(h["cost"])) for h in sorted(r.holdings, key=lambda h: (h["symbol"], h["acquired"]))] for r in (one, two)]
         assert [x[:2] for x in lists[0]] == [x[:2] for x in lists[1]] and all(abs(a - b) <= 1 for x, y in zip(*lists) for a, b in zip(x[2:], y[2:])), seed
+
+
+# ---- a sale that closes a position and opens another one
+
+REVOLUT, SHORT = dict(platform="Revolut"), "closed what you owned at Broker and opened a short position"
+
+
+def saved(result, year, path):
+    """The list for `year`, written and read as in a real folder."""
+    with open(file := path / f"Покупки за {year}.csv", "w", encoding="utf-8", newline="") as f:
+        (rows := csv.DictWriter(f, [*result.purchases_left[0]] if result.purchases_left else HEAD.split(","))).writeheader()
+        rows.writerows(result.purchases_left)
+    return cli.purchases(file, year)[2]
+
+
+@pytest.mark.parametrize("choice, cost", [("average", 65), ("fifo", 70)])
+def test_a_sale_that_closes_and_opens_after_a_year_with_an_ordinary_sale(choice, cost, tmp_path):
+    """2025: 5 for 50 at Revolut and 5 for 100 at the other broker, where 4 are sold, so 5 and 1 are left. 2026: 3 sold there. 1 closes the position and costs the average of 15, or its own 20. 2 are sold short and bought back for 50."""
+    old = [replace(trade(5, -50, date(2025, 2, 3)), **REVOLUT), trade(5, -100, date(2025, 3, 3)), trade(-4, 100, date(2025, 4, 1))]
+    now = [trade(-3, 90, date(2026, 2, 3), role="both"), trade(2, -50, date(2026, 3, 3), role="close")]
+    before = run(Records(trades=list(old)), year=2025, lots=choice)
+    assert {x["now_at"] for x in before.purchases_left} == {"Revolut 5; Broker 1"}
+    for r in (run(Records(trades=list(now)), [Records(trades=list(old))], lots=choice), run(Records(trades=list(now)), listed=saved(before, 2026, tmp_path), lots=choice)):
+        assert r.totals["cost"] == cost and ["cover 1, so the app takes the other 2 as sold short" in q for q in asked(r, "short sale")] == [True]
+
+
+@pytest.mark.parametrize("choice, cost", [("fifo", 50), ("average", 75)])
+def test_a_sale_that_closes_and_opens_leaves_the_shares_at_another_broker(choice, cost, tmp_path):
+    """2025: 5 for 50 at Revolut and 5 for 100 at the other broker, who sells 10. That closes its 5 and opens 5, which are bought back. In 2026 Revolut sells its 5. They cost 50, or 75 with the average price of 15."""
+    old = [replace(trade(5, -50, date(2025, 2, 3)), **REVOLUT), trade(5, -100, date(2025, 3, 3)), trade(-10, 300, date(2025, 4, 1), role="both"), trade(5, -120, date(2025, 5, 6), role="close")]
+    now = [replace(trade(-5, 200, date(2026, 6, 1)), **REVOLUT)]
+    one = Engine(load_rules(2026), Rates(), choices={"lots": choice})._run(Records(earlier=old, trades=now))
+    before = run(Records(trades=list(old)), year=2025, lots=choice)
+    left = [(x["quantity"], x["cost"], x["broker"]) for x in before.purchases_left]
+    for r in (one, run(Records(trades=list(now)), [Records(trades=list(old))], lots=choice), run(Records(trades=list(now)), listed=saved(before, 2026, tmp_path), lots=choice)):
+        assert r.totals["cost"] == cost and not r.purchases_left and not asked(r, "missing purchase")
+    assert sum(q for q, *_ in left) == 5 and (choice == "average" or left == [(5, 50, "Revolut")])
+    assert ["The purchases on file cover 5, so the app takes the other 5 as sold short." in q for q in asked(before, "short sale")] == [True]
+
+
+def test_where_shares_were_is_listed_in_the_order_of_purchase(tmp_path):
+    """The other broker buys 5 for 50, Revolut 5 for 100, the other broker 5 for 150 and sells 5, its oldest. In 2026 a third one sells 5 that it never bought: those of Revolut are the oldest now.
+    So the sale of 8 closes 5 and opens 3. With the average price the 10 sold cost 200."""
+    old = [trade(5, -50, date(2025, 1, 3)), replace(trade(5, -100, date(2025, 2, 3)), **REVOLUT), trade(5, -150, date(2025, 3, 3)), trade(-5, 100, date(2025, 4, 1), role="close")]
+    now = [replace(trade(-5, 200, date(2026, 1, 6)), platform="Third"), trade(-8, 400, date(2026, 3, 3), role="both")]
+    before = run(Records(trades=list(old)), year=2025)
+    assert {x["now_at"] for x in before.purchases_left} == {"Revolut 5; Broker 5"}
+    for r in (run(Records(trades=list(now)), [Records(trades=list(old))]), run(Records(trades=list(now)), listed=saved(before, 2026, tmp_path))):
+        assert r.totals["cost"] == 200 and not r.purchases_left and ["cover 5, so the app takes the other 3 as sold short" in q for q in asked(r, "short sale") if SHORT in q] == [True]
+
+
+@pytest.mark.parametrize("choice", ["average", "fifo"])
+def test_shares_moved_to_a_third_broker_after_the_saved_list(choice, tmp_path):
+    """2025: 5 for 50 at Revolut, 1 for 20 at the other broker, who buys 5 for 150 in 2026. A third one sells 5 that it never bought: the oldest, from Revolut. So the sale of 8 closes 6, and 2 are sold short.
+    The oldest first: 50 + 20 + 150 = 220. With the average price all 11 cost 220 too."""
+    old = [replace(trade(5, -50, date(2025, 1, 3)), **REVOLUT), trade(1, -20, date(2025, 2, 3))]
+    now = [trade(5, -150, date(2026, 1, 6)), replace(trade(-5, 200, date(2026, 2, 3)), platform="Third"), trade(-8, 400, date(2026, 3, 3), role="both")]
+    before = run(Records(trades=list(old)), year=2025, lots=choice)
+    for r in (run(Records(trades=list(now)), [Records(trades=list(old))], lots=choice), run(Records(trades=list(now)), listed=saved(before, 2026, tmp_path), lots=choice)):
+        assert r.totals["cost"] == 220 and ["cover 6, so the app takes the other 2 as sold short" in q for q in asked(r, "short sale") if SHORT in q] == [True]
+
+
+def test_an_older_list_does_not_say_how_many_were_at_each_broker(tmp_path):
+    (file := tmp_path / "Покупки за 2026.csv").write_text("symbol,isin,acquired,quantity,cost,currency,deductible,source,broker\nTST,US0000TEST01,2025-02-03,3,30,EUR,45,x,Revolut\nTST,US0000TEST01,2025-03-03,3,60,EUR,45,x,Broker\n", "utf-8")
+    r = run(Records(trades=[trade(-3, 90, date(2026, 2, 3), role="both")]), listed=cli.purchases(file, 2026)[2])
+    assert "Make that return again, and use its new list." in asked(r, "short sale")[0]
+
+
+@pytest.mark.parametrize("now_at, places", [("Revolut 5; Broker 1", (("Revolut", 5), ("Broker", 1))), ("ibkr 2;? 3; Revolut 1;", (("Interactive Brokers", 2), ("", 3), ("Revolut", 1))), ("", ()), ("Revolut 5", ()), ("Revolut 5, Broker 1", ()), ("Bank 212, UK 6", (("Bank 212, UK", 6),)), ("Revolut 5,5", None), ("Revolut .", None), ("5", None)])
+def test_the_column_that_says_where_the_shares_are(tmp_path, now_at, places):
+    (file := tmp_path / "Покупки за 2026.csv").write_text(f'symbol,acquired,quantity,cost,currency,deductible,now_at\nTST,2025-02-03,6,30,EUR,45,"{now_at}"\n', "utf-8")
+    if places is None:
+        with pytest.raises(ValueError, match="the column now_at of TST should look like"):
+            cli.purchases(file, 2026)
+    else:
+        assert cli.purchases(file, 2026)[2][2][0].now_at == places
+
+
+def test_a_line_that_says_only_where_its_own_shares_are_does_not_count(tmp_path):
+    """The column says where all shares of the security are, the same in each line."""
+    (file := tmp_path / "Покупки за 2026.csv").write_text("symbol,acquired,quantity,cost,currency,deductible,now_at\nTST,2025-02-03,5,50,EUR,50,Revolut 5\nTST,2025-03-03,5,100,EUR,100,Broker 5\n", "utf-8")
+    assert [x.now_at for x in cli.purchases(file, 2026)[2][2]] == [(), ()]
+
+
+@pytest.mark.parametrize("choice", ["average", "fifo"])
+def test_thirds_of_a_share_leave_no_trace_in_the_saved_list(choice, tmp_path):
+    """5 and 10 shares become 3 and 6 with a fraction in cash, then 6 and 12."""
+    def split(day, platform, before, after, new_for, old_for):
+        return Split(day, (ISIN, "TST"), (ISIN, "TST"), D(new_for), D(old_for), D(before), D(after), platform, (platform,))
+    trades = [replace(trade(5, -50, date(2025, 1, 3)), **REVOLUT), trade(10, -200, date(2025, 2, 3)), replace(trade(6, -90, date(2025, 9, 3)), **REVOLUT), replace(trade(-6, 120, date(2025, 10, 3)), **REVOLUT)]
+    april, june = date(2025, 4, 3), date(2025, 6, 3)
+    splits = [split(april, "Revolut", 5, 3, 2, 3), split(april, "Broker", 10, 6, 2, 3), split(june, "Revolut", 3, 6, 2, 1), split(june, "Broker", 6, 12, 2, 1)]
+    r = run(Records(trades=trades, splits=splits), year=2025, lots=choice)
+    assert {x["now_at"] for x in r.purchases_left} == {"Broker 12; Revolut 6"} and saved(r, 2026, tmp_path)
+
+
+@pytest.mark.parametrize("choice", ["average", "fifo"])
+def test_how_many_were_at_the_broker_of_a_sale_that_closes_and_opens(choice):
+    day, both = lambda m: date(2026, m, 4), trade(-8, 240, date(2026, 9, 4), role="both")
+    there = lambda q, m: replace(trade(q, -10 * q, day(m)), **REVOLUT)
+
+    def short(trades, **more):
+        r = run(Records(trades=[*trades, both], **more), lots=choice)
+        [text] = [q for q in asked(r, "short sale") if SHORT in q]
+        return text.split("The purchases on file ")[1].split(" Check")[0], sum(x["quantity"] for x in r.purchases_left)
+
+    assert short([there(10, 1), trade(5, -50, day(2))]) == ("cover 5, so the app takes the other 3 as sold short.", 10)
+    # 4 of the 10 had been moved here and were sold, so they're gone at the other broker. Then 5 were bought here.
+    assert short([there(10, 1), trade(-4, 50, day(2)), trade(5, -50, day(3))]) == ("cover 5, so the app takes the other 3 as sold short.", 6)
+    assert short([], lots=[bought(3, 30, date(2025, 1, 3), isin=ISIN, broker="Broker"), bought(9, 90, date(2025, 1, 3), isin=ISIN, broker="Revolut")]) == ("cover 3, so the app takes the other 5 as sold short.", 9)
+    assert short([], lots=[bought(3, 30, date(2025, 1, 3), isin=ISIN), bought(9, 90, date(2025, 1, 3), isin=ISIN, broker="Revolut")]) == ("cover 3 (3 without a known broker), so the app takes the other 5 as sold short.", 9)
+    assert short([there(10, 1), trade(9, -90, day(2))]) == ("cover 8, so the app takes none as sold short.", 11)
+    # A third broker sells 5 that it never bought. They are the oldest of the others: the 1 bought here in January and 4 of the 5 of February. So 5 are left here.
+    assert short([trade(1, -10, day(1)), there(5, 2), trade(5, -150, day(3)), replace(trade(-5, 200, day(4)), platform="Third")]) == ("cover 5, so the app takes the other 3 as sold short.", 1)
+    # 3 for 2: 5 became 7 here and the half was paid in cash. 10 became 15 there.
+    split = Split(day(5), (ISIN, "TST"), (ISIN, "TST"), D(3), D(2), D(15), D(22), "split.pdf", ("Revolut", "Broker"))
+    assert short([there(10, 1), trade(5, -50, day(2))], splits=[split]) == ("cover 7, so the app takes the other 1 as sold short.", 15)
+
+
+@pytest.mark.parametrize("choice", ["average", "fifo"])
+def test_two_brokers_with_short_positions_leave_what_each_had(choice, tmp_path):
+    """Each broker's own count, kept apart from the app, against what is left in one run, from older statements and from the saved lists."""
+    compared = 0
+    for seed in range(40):
+        rng, own, years, day, n = random.Random(seed), {"Broker": 0, "Revolut": 0}, {y: Records(covered=[("Broker", y), ("Revolut", y)]) for y in (2024, 2025, 2026)}, date(2024, 1, 3), 0
+        while day.year < 2027:
+            where = rng.choice(list(own))
+            have, q = own[where], rng.choice([-9, -5, -2, 3, 6, 10])
+            turns = where == "Broker"                       # Revolut has no short positions
+            q = q if turns or q > 0 or have + q >= 0 else 4
+            role = "" if not turns else ("open" if have * q >= 0 else "both" if abs(q) > abs(have) else "close")
+            years[day.year].trades.append(replace(trade(q, -10 * q, day, role=role, seq=n), platform=where))
+            own[where], day, n = have + q, day + timedelta(rng.randint(5, 40)), n + 1
+        copy = lambda y: Records(trades=list(years[y].trades), covered=list(years[y].covered))
+        one = Engine(load_rules(2026), Rates(), choices={"lots": choice})._run(Records(earlier=[*years[2024].trades, *years[2025].trades], trades=list(years[2026].trades)))
+        for r in (one, run(copy(2026), [copy(2025), copy(2024)], lots=choice)):
+            assert sum(x["quantity"] for x in r.purchases_left) == sum(max(x, 0) for x in own.values()) and sum(x[1] for x in r.short_left) == max(-own["Broker"], 0), seed
+            assert choice == "average" or {b: sum(x["quantity"] for x in r.purchases_left if x["broker"] == b) for b in own} == {b: max(x, 0) for b, x in own.items()}, seed
+            assert not asked(r, "missing purchase"), seed
+        lists, listed = [], None
+        for y in (2024, 2025, 2026):
+            lists.append(run(copy(y), listed=listed, year=y, lots=choice))
+            listed = saved(lists[-1], y + 1, tmp_path) if lists[-1].purchases_left else None
+        if any(r.short_left for r in lists[:-1]):
+            continue                                    # the list doesn't say what was sold short, so without the statements of that year the app asks
+        compared += 1
+        there = Counter()
+        for part in lists[-1].purchases_left[0]["now_at"].split("; ") if lists[-1].purchases_left else ():
+            there[part.rsplit(" ", 1)[0]] += D(part.rsplit(" ", 1)[1])
+        assert {b: there[b] for b in own} == {b: max(x, 0) for b, x in own.items()} and sum(x["quantity"] for x in lists[-1].purchases_left) == sum(max(x, 0) for x in own.values()), seed
+    assert compared > 10

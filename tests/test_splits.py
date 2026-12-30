@@ -141,6 +141,16 @@ def test_shares_sold_at_another_broker_are_not_there_for_the_split():
     assert "shows it for 10 shares, but 5 are on file" in texts(r, "split")[0]
 
 
+@pytest.mark.parametrize("choice, cost", [("average", 240), ("fifo", 200)])
+def test_typed_purchases_next_to_a_broker_that_bought_and_sold_its_own(choice, cost):
+    """4 and 6 typed in for 10 each. A buys 9 and B 6 for 20 each, B sells 6, a split makes the 9 at A 27, and A sells these. The typed ones are 19 - 9 on that day, so they are from before the split.
+    Average: 25 cost 400, so the 6 cost 96 and 19 for 304 are left. 27 of their 57 new ones cost 144, together 240.
+    Oldest first: the 6 cost 60. Then 4 typed ones for 40 and 5 of A for 100, together 200."""
+    r = run({"lots": choice}, lots=[lot(4, 40, date(2023, 4, 5)), lot(6, 60, date(2023, 7, 5))], splits=[at("A", 9, 27, new_for=3)],
+            trades=[trade(9, -180, date(2026, 1, 3), **A), trade(6, -120, date(2026, 2, 3), **B), trade(-6, 150, date(2026, 3, 3), **B), trade(-27, 540, JUNE, **A)])
+    assert sold(r) == (cost, 30) and "19 are on file" in texts(r, "split")[0]
+
+
 def test_thirds_of_a_share_before_a_split():
     """40 and 5 shares for 400 and 100, typed in after a split of 3 for 1, were 15 old ones. 3 sold before it cost 100, and 36 new ones for 400 are left."""
     r = run(lots=[lot(40, 400), lot(5, 100, date(2020, 1, 3))], trades=[trade(-3, 900, **A)], splits=[at("A", 12, 36, new_for=3)])
