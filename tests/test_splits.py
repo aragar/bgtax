@@ -7,7 +7,7 @@ from itertools import permutations
 import pytest
 
 import samples
-from bgtax import copies, history
+from bgtax import cli, copies, history
 from bgtax.model import Records
 from bgtax.readers import revolut
 from test_engine_details import APRIL, ISIN, MAY, lot, run, split, texts, trade
@@ -60,6 +60,25 @@ def test_the_purchases_add_up_after_a_fraction_was_paid_in_cash():
     """3 new for 2 old: 3 shares would be 4.5, but 4 arrive. A third of 4 can't be written down, so one purchase gets the rest."""
     r = run(lots=[lot(1, 10, date(2020 + n, 1, 2)) for n in range(3)], splits=[at("A", 3, 4, new_for=3, old_for=2)])
     assert sum(x["quantity"] for x in r.purchases_left) == 4
+
+
+def test_a_purchase_that_a_split_used_up_is_not_saved():
+    """1 new for 3 old: the only share becomes a third of one, which the broker pays in cash. A share bought after that stays."""
+    gone = at("A", 1, 0, new_for=1, old_for=3)
+    assert run(lots=[lot(1, 10)], splits=[gone]).purchases_left == []
+    assert [(x["quantity"], x["cost"]) for x in run(lots=[lot(1, 10)], trades=[trade(2, -50, MAY, **A)], splits=[gone]).purchases_left] == [(2, 50)]
+
+
+def test_a_list_with_a_purchase_that_has_no_shares(tmp_path):
+    """Older versions saved such a line. A price without shares is a mistake that only the person can correct."""
+    file = tmp_path / "Покупки за 2026.csv"
+    write = lambda *lines: file.write_text("\n".join(["symbol,acquired,quantity,cost,currency,deductible", *lines]), "utf-8")
+    write("TST,2025-02-03,0,0.00,EUR,0", "TST,2025-03-03,5,50,EUR,50")
+    _, _, (_, _, saved) = cli.purchases(file, 2026)
+    assert [x.quantity for x in saved] == [5] and [x["quantity"] for x in run(lots=saved).purchases_left] == [5]
+    write("TST,2025-02-03,0,30.00,EUR,30")
+    with pytest.raises(ValueError, match="the purchase of TST on 2025-02-03 has 0 shares"):
+        cli.purchases(file, 2026)
 
 
 def test_a_fraction_paid_in_cash_at_one_of_two_brokers():

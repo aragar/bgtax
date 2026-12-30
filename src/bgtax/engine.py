@@ -329,6 +329,7 @@ class Engine:
                 book[new] = sorted(([d, round(q * ratio * kept, 8), unit / ratio, cur, source, left and left / ratio, *rest] for d, q, unit, cur, source, left, *rest in held), key=lambda x: x[6])
                 if held:
                     max(book[new], key=lambda x: x[1])[1] += now - sum((x[1] for x in book[new]), ZERO)
+                    book[new] = [x for x in book[new] if x[1]]          # all of a small purchase can be paid in cash
                 cost, back = sum((pool[k][1] for k in olds), ZERO) * kept, sum((repaid[k] for k in olds), ZERO)
                 for k in olds:
                     pool.pop(k, None), repaid.pop(k, None)

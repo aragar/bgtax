@@ -91,6 +91,9 @@ def purchases(path, year):
     found = rows(path)
     if found and (lacks := [k for k in ("symbol", "acquired", "quantity", "cost", "currency") if k not in found[0]]):
         raise ValueError(f"{path.name} has no column {', '.join(lacks)}")
+    found = [r for r in found if Decimal(r["quantity"]) or Decimal(r["cost"])]          # an older version of the app saved a line of zeros for a purchase that a split had used up
+    if empty := next((r for r in found if not Decimal(r["quantity"])), None):
+        raise ValueError(f"{path.name}: the purchase of {empty['symbol']} on {empty['acquired']} has 0 shares. Enter how many you bought, or delete the line")
 
     def lot(r):
         symbol, isin, platform = r["symbol"], r.get("isin") or "", r.get("platform") or ""
