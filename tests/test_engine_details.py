@@ -17,6 +17,7 @@ from bgtax.rates import Rates
 JAN, MARCH, APRIL, MAY = date(2026, 1, 5), date(2026, 3, 2), date(2026, 4, 1), date(2026, 5, 4)
 RATES = Rates([dict(date=str(day), base="EUR", quote="USD", units="1", rate=rate) for day, rate in ((MARCH, "1.25"), (MAY, "1.60"), (date(2026, 12, 31), "2"))])
 ISIN = "DE000TEST001"
+OLD, NEW = date(2020, 1, 2), date(2021, 1, 4)
 
 
 def trade(quantity, amount, day=MARCH, role="", seq=0, **other):
@@ -310,6 +311,24 @@ def test_a_repayment_is_matched_by_isin_when_the_ticker_differs():
     assert r.dividends[0]["cost"] == 100 and r.dividends[0]["due"] == 1       # 5% of 120 - 100
 
 
+# Gains and losses are those of each sale
+
+def test_a_gain_and_a_loss_of_one_day_stay_apart():
+    # Bought for 10 and for 90, sold one by one for 50 each. Oldest first: gain 40 and loss 40, not 0 and 0.
+    lots, sold = [lot(1, 10, OLD), lot(1, 90, NEW)], [trade(-1, 50, seq=1), trade(-1, 50, seq=2)]
+    r = run({"lots": "fifo"}, lots=lots, trades=sold)
+    assert (r.totals["gains"], r.totals["losses"], r.totals["tax"]) == (40, 40, 0) and [(s.quantity, s.proceeds, s.cost) for s in r.sales] == [(1, 50, 10), (1, 50, 90)]
+    # At the average price each cost 50. Sold for 70, 60, 45 and 40: gains 20 and 10 on one line, losses 5 and 10 on another.
+    r = run(lots=[lot(4, 200)], trades=[trade(-1, amount, seq=n) for n, amount in enumerate((70, 45, 60, 40))])
+    assert (r.totals["gains"], r.totals["losses"]) == (30, 15) and [(s.quantity, s.amount, s.result, len(s.matches)) for s in r.sales] == [(2, 130, 30, 2), (2, 85, -15, 2)]
+
+
+def test_two_short_sales_of_one_day_stay_apart():
+    # Both sold for 100. Bought back for 60 and for 130: gain 40 and loss 30, not a gain of 10.
+    r = run(trades=[trade(-5, 100, role="open", seq=1), trade(-5, 100, role="open", seq=2), trade(5, -60, APRIL, role="close"), trade(5, -130, MAY, role="close")])
+    assert (r.totals["gains"], r.totals["losses"]) == (40, 30) and not texts(r, "short sale")
+
+
 # What a line of the draft shows
 
 def test_a_sale_names_its_purchases():
@@ -348,7 +367,6 @@ def test_the_reason_for_a_market():
 # The oldest purchase at the broker who sold the shares
 
 A, B = dict(platform="A"), dict(platform="B")
-OLD, NEW = date(2020, 1, 2), date(2021, 1, 4)
 
 
 def test_a_sale_takes_the_shares_of_its_own_broker():

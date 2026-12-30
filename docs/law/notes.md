@@ -30,6 +30,10 @@ Each note ends with what it means for the app. "Open" means the law does not set
 
 *App:* choice `lots`. With the oldest first, a sale takes the shares of the broker who sold them. A list saved with the average price gets each purchase's own price back, but never more in total than was left to deduct.
 
+**Gains and losses are counted for each sale**, чл. 33, ал. 3: „определени за всяка конкретна сделка“. The form has a column for the sum of the gains and one for the sum of the losses.
+
+*App:* each sale that the statement prints counts for itself, so an order that was carried out in parts is several sales. No text was found that says if such an order is one. The tax is the same.
+
 **Purchase price in special cases**, чл. 33, ал. 6: zero for gifts and for shares received as a distribution of profit (т. 3), and the market price for something received in a swap (т. 6). The sale price includes payment in kind (ал. 5).
 
 **What is a financial asset.** ЗКПО § 1, т. 3 sends a private person to the international accounting standards. A [NAP letter from 2011](https://bganaliz.com/nap/oblagane-na-dohodi-ot-targoviya-s-aktsii-i/) quotes IAS 32: „договорно право да се получават парични средства“ is one.

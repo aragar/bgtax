@@ -263,7 +263,7 @@ class Engine:
             if guessed:
                 out.questions.append(Question("same day", f"{symbol} was bought and sold on {day}. "
                                               f"The app assumes the {'purchase' if True in guessed else 'sale'} came first. Check the order."))
-        grouped, missing = {}, defaultdict(lambda: [ZERO, set(), "", ""])
+        made, missing = [], defaultdict(lambda: [ZERO, set(), "", ""])
         short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade]
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
 
@@ -494,30 +494,29 @@ class Engine:
                              {"taxable": "taxable_market", "not counted": "expired_option"}.get(status, "exempt_market"))
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
                         sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t))
-            k = (key(t), t.symbol, t.traded, t.venue, status)
-            if k in grouped:
-                g = grouped[k]
-                g.quantity += sale.quantity
-                g.proceeds += sale.proceeds
-                g.cost += sale.cost
-                g.amount += sale.amount
-                g.matches += matches
-                g.sources = sorted({*g.sources, *sale.sources})
-                g.decisions = list(dict.fromkeys(g.decisions + decisions))
-            else:
-                grouped[k] = sale
+            made.append(((key(t), t.symbol, t.traded, t.venue, status), sale))
             if left and status in ("taxable", "doubtful"):
                 out.no_purchase[t.symbol] = plain(out.no_purchase.get(t.symbol, ZERO) + left)
             if opened:
-                short[t.platform, key(t)].append([opened, grouped[k], t])
+                short[t.platform, key(t)].append([opened, sale, t])
         split(None)
         liquidate(None)
-        out.sales = list(grouped.values())
         for quantity, sale, t in (x for found in short.values() for x in found if x[1]):
             sale.decisions = list(dict.fromkeys([*sale.decisions, "no_cost"]))
             what = "written" if t.kind == "option" else "sold short"
             out.questions.append(Question("short sale", f"{plain(quantity)} {t.symbol}, {what} on {t.traded}, was still open on 31 December. The draft counts the sale this year with a "
                                           "purchase price of zero, so the gain is probably too high. The law doesn't say if you can declare it in the year you close it.", t.source))
+        lines = {}
+        for k, sale in made:            # sales of one day on one market are one line, but a gain and a loss never are: the form asks for the sum of each
+            if (g := lines.setdefault((*k, sale.result > 0), sale)) is not sale:
+                g.quantity += sale.quantity
+                g.proceeds += sale.proceeds
+                g.cost += sale.cost
+                g.amount += sale.amount
+                g.matches += sale.matches
+                g.sources = sorted({*g.sources, *sale.sources})
+                g.decisions = list(dict.fromkeys(g.decisions + sale.decisions))
+        out.sales = list(lines.values())
         for security, lots in book.items():
             # What is still to deduct can differ from the prices in the list, so next year needs both.
             parts = [x[1] if self.choices["lots"] == "average" else paid_for(x, x[1]) for x in lots]
