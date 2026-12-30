@@ -9,6 +9,6 @@
   {"symbol": "AMUNDI", "isin": "", "name": "Amundi, employee share plan", "quantity": "104", "currency": "EUR", "fund": true, "source": "Amundi subscriptions", "country": "FR"}
  ],
  "questions": [
-  {"topic": "amundi", "says": ["add up to 104.0000 Amundi units"]}
+  {"topic": "amundi", "says": ["add up to 104 Amundi units"]}
  ]
 }

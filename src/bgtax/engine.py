@@ -27,7 +27,9 @@ def country_of(isin):
 
 
 def look_in(covered, platform, year):
-    """Where to look for a purchase that no document on file shows: before the years that are on file without a gap."""
+    """Where to look for a purchase that no document on file shows: before the years that are on file without a gap. platform: None for units that a fund paid out."""
+    if platform is None:
+        return "Add the reports of the older subscriptions."
     platforms = {platform} if platform else {p for p, _ in covered}
     name, year = platforms.pop() if len(platforms) == 1 else "", year - 1
     while (name, year) in covered:
@@ -111,6 +113,8 @@ def segments(venue):
 
 def venue_status(trade, answers):
     """Exempt only when the venue is proven. `answers` maps (isin, venue) to a segment you confirmed."""
+    if trade.bought_back:
+        return "taxable", "The employee fund paid out these units. Only a fund that is offered to the public is exempt"
     if trade.kind != "stock":
         return "taxable", "Options are not on the list of exempt instruments"
     mics = {m["mic"]: m for m in _table("mics.csv")}
@@ -401,13 +405,13 @@ class Engine:
                 lacks = missing[key(t)]
                 lacks[0] += left
                 lacks[1].add(t.source)
-                lacks[2:] = t.platform, t.symbol
+                lacks[2:] = None if t.bought_back else t.platform, t.symbol
             if t.expired and self.choices["expired_option"] == "no_loss":
                 status, reason = "not counted", "The option expired. That is neither a sale nor an exchange"
             if t.delisted:
                 status, reason = ("not counted", "The shares were removed without a payment. That is neither a sale nor an exchange") \
                     if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
-            decisions.append("delisted" if t.delisted else
+            decisions.append("delisted" if t.delisted else "fund_payout" if t.bought_back else
                              {"taxable": "taxable_market", "not counted": "expired_option"}.get(status, "exempt_market"))
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
                         sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t))
@@ -503,12 +507,12 @@ class Engine:
             used = [t for t in records.trades if key(t) == security]
             on_file, owned = sum((x[1] for x in book.get(security, [])), ZERO), sum((x.quantity for x in records.holdings if key(x) == security), ZERO)
             # If the statements confirm the shares left, or that none is left, no older one was still there, and the later purchases have the right price.
-            confirmed = security in listed or {t.platform for t in [*found, *used]} <= {*records.lists_owned}
-            if confirmed and same(on_file, owned) or not (used or security in listed or on_file):
+            confirmed = not found[0].bought_back and (security in listed or {t.platform for t in [*found, *used]} <= {*records.lists_owned})
+            if confirmed and same(on_file, owned) or not (used or security in listed or on_file or found[0].bought_back):
                 continue
             symbol, quantity = key.symbol[security], plain(-sum((t.quantity for t in found), ZERO))
-            out.questions.append(Question("missing purchase", f"{quantity} {symbol}, sold by {max(t.traded for t in found)}, have no purchase on file. If you still owned older {symbol} after that, the purchase price "
-                                          f"in the draft is wrong. {look_in(records.covered, found[0].platform, self.rules['year'])}", ", ".join(sorted({t.source for t in found}))))
+            out.questions.append(Question("missing purchase", f"{quantity} {symbol}, sold by {max(t.traded for t in found)}, have no purchase on file. If you still owned older {symbol} after that, the {'units and their ' * found[0].bought_back}purchase price "
+                                          f"in the draft {'are' if found[0].bought_back else 'is'} wrong. {look_in(records.covered, None if found[0].bought_back else found[0].platform, self.rules['year'])}", ", ".join(sorted({t.source for t in found}))))
             if any(s.status in ("taxable", "doubtful") and s.security == security for s in out.sales):
                 out.unsure_price.append(symbol)
         options = {key(t) for t in records.trades if t.kind == "option"} | {key(t) for t in records.earlier if t.kind == "option"}

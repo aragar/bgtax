@@ -2,9 +2,12 @@
 from datetime import date
 from decimal import Decimal as D
 
+import openpyxl
 import pytest
 
+import pdfs
 import samples
+from bgtax import cli
 from bgtax.engine import Engine, load_rules
 from bgtax.model import Lot
 from bgtax.rates import Rates
@@ -76,3 +79,174 @@ def test_page_read_from_a_picture():
 def test_misread_picture_is_refused(wrong):
     with pytest.raises(UnreadableStatement):
         amundi.transactions(PICTURE.replace(*wrong), 2026, "a.pdf")
+
+
+HEAD = "symbol,acquired,quantity,cost,currency,source\n"
+UNITS = "AMUNDI,2021-06-15,10,500,EUR,one\nAMUNDI,2022-06-14,12,720,EUR,two\n"
+
+
+def paid(day="2026-06-10", units="10", amount="650", currency="EUR"):
+    return f'[[payouts]]\ndate = {day}\nunits = "{units}"\namount = "{amount}"\ncurrency = "{currency}"\n'
+
+
+def case(folder, payouts="", units=UNITS, year=2026, more=""):
+    folder.mkdir(exist_ok=True)
+    (folder / "p.csv").write_text(HEAD + units)
+    (folder / "profile.toml").write_text(f'year = {year}\nemployment = {{}}\n' + ('opening_purchases = "p.csv"\n' if units else "") + more + "\n" + payouts)
+    return cli.load(folder, folder / "profile.toml")
+
+
+def asked(result, *topics):
+    return [q.text for q in result.questions if q.topic in topics]
+
+
+def test_units_that_were_paid_out_leave_the_list(tmp_path):
+    """22 units for 1220. 10 are paid out for 650. By the average price they cost 1220 / 22 x 10 = 554.55, or 500 if they are the ones of 2021."""
+    c = case(tmp_path, paid())
+    r = c.draft()
+    (sale,), says = r.sales, asked(r, "amundi")
+    assert (sale.status, sale.proceeds, round(sale.cost, 2), sale.quantity) == ("taxable", 650, D("554.55"), 10) and "fund_payout" in sale.decisions
+    assert r.totals["gains"] == D("95.45") and [(h["quantity"], h["cost"]) for h in r.holdings] == [(D("5.4545"), D("272.73")), (D("6.5455"), D("392.73"))]
+    assert says == ["The subscriptions add up to 22 Amundi units: 10 of 2021-06-15 and 12 of 2022-06-14. Paid out: 10 of 2026-06-10. That leaves 12. Confirm on the Amundi site that this is what you owned on 31 December. "
+                    "If more units were paid out, enter each payout under payouts in profile.toml: the day, the units and the amount. The units are listed as those of a French fund."]
+    assert {q.topic for q in r.questions} == {"amundi"} and not r.if_exempt
+    c.review["choices"]["lots"] = "fifo"
+    r = c.draft()
+    assert r.sales[0].cost == 500 and [(h["acquired"], h["quantity"], h["cost"]) for h in r.holdings] == [(date(2022, 6, 14), 12, 720)]
+
+
+def test_the_next_year_starts_with_what_a_payout_left(tmp_path):
+    """The payout of 2025 can still be in the profile. It is in the list that the app saved, so it doesn't count again: 12 units for 665.45 are left, and are paid out in 2026."""
+    folder, _ = case(tmp_path / "a", paid("2025-06-10"), year=2025).write(tmp_path / "out")
+    book = openpyxl.load_workbook(folder / "Капиталови Продажби 2025.xlsx").active
+    assert "Amundi, employee share plan" in [x.value for x in book["B"]]
+    for units in ("", UNITS):
+        c = case(tmp_path / "b", paid("2025-06-10") + paid(units="12", amount="900"), units, more='earlier = ["../out/2026"]')
+        r = c.draft()
+        assert [(s.proceeds, round(s.cost, 2)) for s in r.sales] == [(900, D("665.45"))] and not r.holdings and not asked(r, "missing purchase", "holding")
+        assert "That leaves none." in asked(r, "amundi")[0] and "French fund" not in asked(r, "amundi")[0]
+    assert not asked(r, "earlier years")
+
+
+def test_a_payout_of_an_earlier_year_lowers_what_is_left(tmp_path):
+    """Entered this year, in the profile of its own year, or in both."""
+    old, new = paid("2025-06-10"), paid("2026-06-10", "2", "130")
+    case(tmp_path / "2025", old, year=2025)
+    for folder, payouts, units, more in (("a", old + new, UNITS, ""), ("b", new, "", 'earlier = ["../2025"]\nopening_purchases = "../2025/p.csv"'), ("c", old + new, UNITS, 'earlier = ["../2025"]')):
+        r = case(tmp_path / folder, payouts, units, more=more).draft()
+        assert [(s.quantity, round(s.cost, 2)) for s in r.sales] == [(2, D("110.91"))] and sum(h["quantity"] for h in r.holdings) == 10     # 1220 / 22 x 2
+        assert {q.topic for q in r.questions} == {"amundi"}
+
+
+def test_a_payout_that_the_saved_list_does_not_know(tmp_path):
+    """The return of 2025 was made without the payout, so its list still has all 22 units."""
+    folder, _ = case(tmp_path / "a", year=2025).write(tmp_path / "out")
+    for units in ("", UNITS):
+        r = case(tmp_path / "b", paid("2025-06-10"), units, more='earlier = ["../out/2026"]').draft()
+        assert sum(h["quantity"] for h in r.holdings) == 22 and len(asked(r, "earlier years")) == 1
+    r = case(tmp_path / "b", paid("2025-06-10") + paid(units="1"), "", more='earlier = ["../out/2026"]').draft()
+    assert asked(r, "earlier years") == ["Покупки за 2026.csv says what was left when 2026 began, so the draft doesn't take off the units paid out on 2025-06-10 again. If the return it comes from was "
+                                        "made without that payout, make that return again with it, or this one lists too many units."]
+
+
+def test_a_payout_after_the_saved_list(tmp_path):
+    """The list says what was owned when 2025 began. The payout of 2024 is not in it, and the one of 2025 comes off: 22 - 2."""
+    case(tmp_path / "a", year=2024).write(tmp_path / "out")
+    r = case(tmp_path / "b", paid("2024-06-10", "1", "60") + paid("2025-06-10", "2", "130"), "", more='earlier = ["../out/2025"]').draft()
+    assert sum(h["quantity"] for h in r.holdings) == 20 and [q for q in asked(r, "earlier years") if "paid out on 2024-06-10 again" in q]
+
+
+def test_a_payout_next_to_the_reports(tmp_path):
+    """The report shows 11.1234 units for 1200.50. 4 were paid out in 2025. The list of that return can have been made with or without that."""
+    (tmp_path / "in").mkdir()
+    pdfs.pdf(tmp_path / "in/a.pdf", pdfs.lines(samples.text("amundi/01-text")))
+    report = '[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n'
+    for n, (old, left, says) in enumerate(((paid("2025-06-10", "4", "480"), D("7.1234"), []), ("", D("11.1234"), ["has 11.1234 AMUNDI, but the older documents leave 7.1234"]))):
+        case(tmp_path / "in", old + report, "", 2025).write(tmp_path / f"out{n}")
+        r = case(tmp_path / "in", paid("2025-06-10", "4", "480") + report, "", more=f'earlier = ["../out{n}/2026"]').draft()
+        assert sum(h["quantity"] for h in r.holdings) == left and [any(x in q for x in says) for q in asked(r, "earlier years")] == [True] * len(says)
+
+
+def test_the_question_after_a_saved_list(tmp_path):
+    """10 of 22 units were paid out in 2025. The list spreads them, so 5.4545 of 2021 are not what the site shows."""
+    case(tmp_path / "a", paid("2025-06-10"), year=2025).write(tmp_path / "out")
+    says, = asked(case(tmp_path / "b", units="", more='earlier = ["../out/2026"]').draft(), "amundi")
+    assert says.startswith("The list of what you owned on 2025-12-31 and the subscriptions after it add up to 12 Amundi units: 5.4545 of 2021-06-15 and 6.5455 of 2022-06-14. "
+                           "Payouts before that can be spread over all subscriptions, so compare only the total. Confirm on the Amundi site")
+
+
+def test_a_payout_that_two_profiles_show_differently(tmp_path):
+    """12 of the 22 units were paid out in 2025. If both amounts count, nothing is left, and the question is all that shows it."""
+    twice = lambda r: asked(r, "entered twice")
+    case(tmp_path / "2025", paid("2025-06-10") + paid("2025-06-10", "1", "65"), year=2025)
+    r = case(tmp_path / "2026", paid("2025-06-10", "12", "780"), more='earlier = ["../2025"]').draft()
+    assert not r.holdings and twice(r) == ["The payouts of 2025 are not the same in all profiles. Payouts that you entered: 12 units for 780 EUR on 2025-06-10. Payouts in ../2025/profile.toml: 1 units for 65 EUR on 2025-06-10, "
+                                           "10 units for 650 EUR on 2025-06-10. The draft counts every one that differs. If two of them are the same payout, correct the wrong one."]
+    for same in (paid("2025-06-10"), paid("2025-06-10", "1.0", "65.00"), paid("2025-06-10") + paid("2025-06-10", "1", "65") * 2, paid("2024-06-11", "1", "60")):         # one shows more than the other, or another year
+        assert not twice(case(tmp_path / "2026", same, more='earlier = ["../2025"]').draft())
+    assert twice(case(tmp_path / "2026", paid("2025-06-14"), more='earlier = ["../2025"]').draft())            # ordered on one day and paid on another
+    case(tmp_path / "a", year=2025).write(tmp_path / "out")
+    r = case(tmp_path / "2026", paid("2025-06-10", "12", "780"), more='earlier = ["../out/2026", "../2025"]').draft()       # before the list, so neither counts
+    assert sum(h["quantity"] for h in r.holdings) == 22 and not twice(r) and sum("the units paid out on 2025-06-10 again" in q for q in asked(r, "earlier years")) == 1
+    case(tmp_path / "b", year=2025, units="TST,2021-06-15,10,500,EUR,one\n").write(tmp_path / "other")
+    assert twice(case(tmp_path / "2026", paid("2025-06-10", "12", "780"), more='earlier = ["../other/2026", "../2025"]').draft())        # the list has no units of the plan
+
+
+def test_payouts_in_three_profiles(tmp_path):
+    """The same folder can be read twice, and two folders can have the same name. In each case 22 units, less what was paid out."""
+    asks = lambda r: (sum(h["quantity"] for h in r.holdings), [q.count("units for") for q in asked(r, "entered twice")])
+    (tmp_path / "old").mkdir()
+    a, b = paid("2024-06-10", "5", "300"), paid("2024-06-10", "1", "60")
+    for own, first, second, owned, found in ((a + b, a, "", 16, []), (a + b, a, b, 16, []), (b, a, "", 16, [2]), ("", a, b, 16, [2]), (paid("2024-06-10", "5", "302"), a, a, 12, [2]), ("", a, a, 17, [])):
+        case(tmp_path / "2024", first, year=2024)
+        case(tmp_path / "old/2024", second, year=2024)
+        for folder, more in (("2025", '["../2024"]'), ("old/2025", '["../2024"]')):
+            case(tmp_path / folder, year=2025, more=f"earlier = {more}")
+        r = case(tmp_path / "2026", own, more='earlier = ["../2024", "../2025", "../old/2025"]').draft()
+        assert asks(r) == (owned, found), (own, first, second)
+
+
+def test_one_payout_written_as_a_table(tmp_path):
+    assert case(tmp_path, paid().replace("[[payouts]]", "[payouts]")).draft().totals["gains"] == D("95.45")
+
+
+def test_everything_paid_out(tmp_path):
+    """Also what was subscribed on the same day."""
+    c = case(tmp_path, paid(units="25", amount="1500"), UNITS + "AMUNDI,2026-06-10,3,180,EUR,three\n")
+    folder, r = c.write(tmp_path / "out")
+    assert r.sales[0].cost == 1400 and not c.records.holdings and not r.purchases_left and {q.topic for q in r.questions} == {"amundi"}
+    assert "Amundi, employee share plan" in [x.value for x in openpyxl.load_workbook(folder / "Капиталови Продажби 2026.xlsx").active["B"]]
+
+
+def test_a_payout_in_the_folder_of_an_earlier_year_belongs_to_that_year(tmp_path):
+    case(tmp_path / "2025", paid("2025-06-10"), year=2025)
+    (tmp_path / "2025/profile.toml").write_text("year = 2025\n" + paid())
+    with pytest.raises(ValueError, match="Payouts in ../2025/profile.toml: 2026-06-10 is after 2025"):
+        case(tmp_path / "2026", more='earlier = ["../2025"]')
+
+
+def test_a_folder_of_the_same_year_is_refused(tmp_path):
+    case(tmp_path / "a", paid())
+    with pytest.raises(ValueError, match="../a is listed as an earlier year, but its year 2026 is not before 2026"):
+        case(tmp_path / "b", more='earlier = ["../a"]')
+
+
+def test_more_units_paid_out_than_subscribed(tmp_path):
+    """10 are on file, and 14 are paid out. In an earlier year, 5 that were subscribed later are left."""
+    r = case(tmp_path, paid(units="14", amount="910"), UNITS.splitlines()[0]).draft()
+    assert r.sales[0].cost == 500 and not r.holdings and asked(r, "missing purchase") == ["4 of the 14 AMUNDI sold have no purchase on file. Their cost counts as zero until you add it. Add the reports of the older subscriptions."]
+    r = case(tmp_path, paid("2024-06-10", "14"), UNITS.splitlines()[0] + "\nAMUNDI,2025-05-11,5,300,EUR,two").draft()
+    assert [(h["quantity"], h["cost"]) for h in r.holdings] == [(5, 300)]
+    assert asked(r, "missing purchase") == ["4 AMUNDI, sold by 2024-06-10, have no purchase on file. If you still owned older AMUNDI after that, the units and their purchase price in the draft are wrong. Add the reports of the older subscriptions."]
+    r = case(tmp_path, paid("2024-06-10", "14"), UNITS.splitlines()[0]).draft()          # nothing on file is left, but the missing ones can be
+    assert not r.holdings and [q[:49] for q in asked(r, "missing purchase")] == ["4 AMUNDI, sold by 2024-06-10, have no purchase on"]
+    r = case(tmp_path, paid(units="14") + paid("2026-02-10", "1", "60"), "AMUNDI,2026-06-12,5,300,EUR,two").draft()
+    assert r.totals["gains"] == 710 and [(h["quantity"], h["cost"]) for h in r.holdings] == [(5, 300)] and asked(r, "missing purchase")[0].startswith("15 of the 15")       # subscribed after both payouts
+
+
+@pytest.mark.parametrize("payout, says", [(paid("2027-01-04"), "2027-01-04 is after 2026"), (paid(units="0"), "more than zero"), (paid(amount="-5"), "more than zero"), (paid(units="NaN"), "more than zero"),
+                                          (paid(amount="1 000"), "needs a date"), ('[[payouts]]\ndate = 2026-06-10\nunits = 1\namount = 5\n', "a currency"), (paid('"June"'), "needs a date"),
+                                          ('payouts = "10 units"\n', "needs a date"), (paid(currency="eur"), "2026-06-10 must be a code such as EUR"), (paid(currency=""), "such as EUR")])
+def test_a_payout_that_is_not_clear_is_refused(tmp_path, payout, says):
+    with pytest.raises(ValueError, match=says):
+        case(tmp_path, payout)

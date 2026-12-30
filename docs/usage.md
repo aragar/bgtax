@@ -42,6 +42,12 @@ source = "where the figure comes from"
 tax = "0.62"                         # optional, tax withheld abroad on interest (603). The amount is then the one before this tax
 country = "IE"                       # and the code of the country that withheld it
 
+[[payouts]]                          # units of an Amundi employee plan that were paid out, also in earlier years
+date = 2026-06-10
+units = "10"
+amount = "650.00"                    # before any tax that was taken off
+currency = "EUR"
+
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
 
@@ -104,6 +110,14 @@ The app's folder of last year is complete for the time before it, so older lines
 
 Don't copy the list of shares from an old return. After a sale, that can deduct the same money twice.
 
+## Payouts of an employee plan
+
+Amundi's reports show what you subscribed, not what was paid out. Without the payouts, the units stay on the list of shares every year, and the sale is missing. The draft shows the units of each subscription and asks. Enter each payout under `[[payouts]]`, or on the page under "Employee plan payouts", also one from a year before if the app didn't know about it yet.
+
+If you got shares instead of money, the amount is what they were worth on that day. That is also what you paid for these shares, if you sell them later.
+
+The fund takes back the units and pays for them, so a payout is a sale: code 508, less the purchase price, and since 2024 less 10% of the gain for costs. The exemption for funds covers only those that are offered to the public, and an employee fund isn't. The points under `[choices]`, such as `lots`, apply to it like to any other sale. The file `Покупки за <year>.csv` then lists what is left.
+
 ## Review screen
 
 ```
@@ -135,4 +149,4 @@ Some points, such as whether a sale is converted at the trade date or the settle
 
 ## What it reads
 
-Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plan subscriptions. Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
+Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plan subscriptions (payouts are entered by hand). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.

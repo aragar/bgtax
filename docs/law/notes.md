@@ -14,6 +14,10 @@ Each note ends with what it means for the app. "Open" means the law does not set
 
 *App:* growth markets are missing (issue 60). It can't recognise a buy-back by the fund or a tender offer yet (issue 70).
 
+**Employee funds.** A payout from an employee share plan is a buy-back by the fund. In France such a plan uses a fund for employees (FCPE). The [model rules of the French regulator AMF](https://www.amf-france.org/sites/institutionnel/files/private/2026-07/11._doc-2011-21_annexe_xi_reglement-type_maj_indices_reference_bmr_23_juillet_2026_mu_0.pdf) are clear about who can join: « Ne peuvent adhérer au présent FCPE que les salariés » of the company or its group. The holder hands the units back to the fund, which pays in money or in kind (article 15). So the fund is not „допуснати за публично предлагане“, and a Bulgarian scheme is defined the same way, by money „набрани чрез публично предлагане“ (ЗДКИСДПКИ чл. 4, ал. 1). The exemption doesn't apply, and the gain is taxed under чл. 33, ал. 3.
+
+*App:* a payout that you enter is a taxable sale. Shares received instead of money count as well, чл. 33, ал. 5: „включително възнаграждение, различно от пари“. If you can prove which units were paid out, their own price counts and not the average one (чл. 33, ал. 4), choice `lots`.
+
 **What is not on the list.** Options, bonds of companies and certificates are not in § 1, т. 11. "Rights" means only rights to subscribe for new shares. „Пазар за растеж на МСП“ is a special kind of trading venue, so an ordinary multilateral trading facility does not count.
 
 **Inherited property.** Its sale is tax-free, чл. 13, ал. 1, т. 26: „имущество, придобито по наследство и завет“.

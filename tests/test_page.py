@@ -1,11 +1,13 @@
 """The web page: the same draft as the installed app, and nothing sent anywhere. Invented data only."""
 import functools
 import http.server
+import io
 import json
 import os
 import re
 import threading
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -68,6 +70,20 @@ def test_same_draft_as_the_installed_app(session, tmp_path):
     here = session.case.draft()
     assert here.totals == app.totals and here.totals["employment"] == 1000 and here.dividends == app.dividends
     assert {q.id for q in app.questions} <= {q.id for q in here.questions}
+
+
+def test_a_payout_of_an_employee_plan(session, tmp_path):
+    """10 of 22 units that cost 1220 are paid out for 650: 554.55 of that is what they cost, so 95.45 EUR or 186.69 BGN are left."""
+    units = [{"symbol": "AMUNDI", "acquired": f"{year}-06-15", "quantity": n, "cost": cost, "currency": "EUR"} for year, n, cost in ((2021, "10", "500"), (2022, "12", "720"))]
+    entered = state(purchases=units, used=["amundi"], payouts=[{"date": "2025-06-10", "units": "10", "amount": "650", "currency": "EUR"}])
+    html = session.draft(json.dumps(entered))["html"]
+    assert session.case.draft().totals["gains"] == Decimal("186.69") and "enter each payout by hand: the day, the units and the amount" in html and "Add a payout" in html and "profile" not in html
+    folder = zipfile.ZipFile(io.BytesIO(session.zip(json.dumps(entered))))
+    assert json.loads(folder.read("2026/Отговори 2025.json"))["payouts"] == entered["payouts"]
+    session.draft(json.dumps(entered | {"used": []}))           # typed in, so it counts without a tick
+    assert session.case.draft().totals["gains"] == Decimal("186.69")
+    for wrong, says in ((entered["payouts"][0] | {"units": ""}, "Payout, units: enter an amount"), ({"currency": "EUR"}, "Payout, units: enter an amount"), (entered["payouts"][0] | {"date": ""}, "needs a date")):
+        assert says in json.loads(web.call(session, "draft", json.dumps(entered | {"payouts": [wrong]})))["error"]
 
 
 def test_what_is_missing_is_said(session):
@@ -207,6 +223,56 @@ def test_from_ticks_to_download(tab, session, tmp_path):
     assert tab.get_by_label("Symbol").first.input_value() == "TST" and tab.get_by_label("Taxable income").input_value() == "1000"
     assert not tab.errors
     assert all(m == "GET" and u.startswith(("http://127.0.0.1:", "blob:http://127.0.0.1:")) for m, u in tab.asked)
+
+
+def test_payouts_are_asked_only_for_an_employee_plan(tab):
+    add = tab.get_by_role("button", name="Add a payout")
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_role("button", name="Other", exact=True).click()
+    assert not add.is_visible()
+    tab.get_by_role("button", name="Used", exact=True).click()
+    tab.get_by_label("Amundi employee plan").check()
+    tab.get_by_role("button", name="Other", exact=True).click()
+    add.click()
+    for label, value in (("Paid out on", "2025-06-10"), ("Units", "10"), ("Amount", "650")):
+        tab.get_by_label(label, exact=True).fill(value)
+    assert fits(tab)
+    tab.get_by_role("button", name="Work out the tax").click()
+    tab.locator("#result h1").wait_for(timeout=90000)
+    assert "10 of the 10 AMUNDI sold have no purchase on file" in tab.locator("#result").text_content() and not tab.errors
+
+
+def test_the_payout_button_leads_to_the_payouts_without_a_tick(tab):
+    """Units typed in as a purchase bring the question about payouts too."""
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.get_by_role("button", name="Add a purchase").click()
+    for label, value in (("Symbol", "AMUNDI"), ("Bought on", "2021-06-15"), ("Quantity", "10"), ("Total price paid", "500")):
+        tab.locator("#purchases").get_by_label(label).fill(value)
+    tab.get_by_role("button", name="Work out the tax").click()
+    tab.get_by_text("Employee plan", exact=True).click(timeout=90000)
+    tab.get_by_role("button", name="Add a payout").click()
+    assert tab.locator("#plan").is_visible()
+    tab.get_by_role("button", name="Add a payout").click()                       # left empty
+    tab.get_by_role("button", name="Add income").click()
+    tab.get_by_role("button", name="Work out the tax").click()
+    tab.get_by_text("Income: enter an amount").wait_for(timeout=15000)
+    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.locator("#income").get_by_label("Amount").fill("5")
+    tab.get_by_role("button", name="Work out the tax").click()
+    tab.get_by_text("Payout, units: enter an amount").wait_for(timeout=15000)
+    assert not tab.errors
+
+
+def test_payouts_stay_as_long_as_a_report_counts(tab):
+    tab.get_by_label("Amundi employee plan").check()
+    tab.get_by_role("button", name="Next: files").click()
+    tab.locator("#statements").set_input_files([{"name": "a.pdf", "mimeType": "application/pdf", "buffer": pdf(samples.text("amundi/01-text"))}])
+    tab.get_by_text("Added", exact=True).wait_for(timeout=90000)
+    tab.get_by_role("button", name="Used", exact=True).click()
+    tab.get_by_label("Amundi employee plan").uncheck()
+    tab.get_by_role("button", name="Other", exact=True).click()
+    assert tab.locator("#plan").is_visible() and not tab.errors
 
 
 def test_a_choice_that_is_not_advisable_is_said_at_the_top(tab):

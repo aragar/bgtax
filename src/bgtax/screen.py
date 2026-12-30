@@ -19,6 +19,7 @@ HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-stor
 GROUPS = {   # question topic: (title, what to do)
     "missing purchase": ("Missing purchases", "Until you add them, their cost counts as zero."),
     "typed day": ("Purchases that you typed in", "Their day decides which sales they cover."),
+    "amundi": ("Employee plan", "Payouts are not in the reports. Enter them by hand."),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
     "earlier years": ("Purchases from earlier years", "Two sources disagree, or a year is missing."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
@@ -27,7 +28,7 @@ GROUPS = {   # question topic: (title, what to do)
     "transfer": ("Shares moved between accounts", "Moving them is not a sale."),
     "copy": ("Files that show the same", "They count once."),
     "two accounts": ("Two files of one platform", "Both count. That is right only for two accounts."),
-    "entered twice": ("Income that may be there twice", "Both count. Delete one if it is the same income."),
+    "entered twice": ("Amounts that may be there twice", "Both count. Delete one if it is the same."),
     "corporate action": ("Splits and spin-offs", "Check these, and enter new purchases by hand."),
     "missing days": ("Statements that end early", "Something is missing at the end of the year."),
     "not_recognised": ("Files not used", "Nothing from them is in the draft."),

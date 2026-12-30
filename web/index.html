@@ -44,6 +44,8 @@
       <label>Tax withheld<input id="withheld" type="number" inputmode="decimal" min="0" step="any"></label></div></div>
     <div class="card"><h3>Purchases from earlier years</h3><p class="soft">Shares you sold or still own that you bought before <span class="y"></span>. Without them, their cost counts as zero.</p><div id="purchases"></div>
       <button type="button" data-add="purchases">Add a purchase</button></div>
+    <div class="card" id="plan" hidden><h3>Employee plan payouts</h3><p class="soft">Units that were paid out to you, also in earlier years. The amount is the one before tax.</p><div id="payouts"></div>
+      <button type="button" data-add="payouts">Add a payout</button></div>
     <div class="card"><h3>Other income</h3><p class="soft">From a platform the app can't read.</p><div id="income"></div><button type="button" data-add="income">Add income</button></div>
     <details class="group" id="isinbox"><summary><h3>Missing ISINs</h3></summary><p class="soft">Only if the draft asks for one.</p><div id="isins"></div><button type="button" data-add="isins">Add an ISIN</button></details>
     <div class="next"><button type="button" data-step="files">Back</button><button type="button" class="go" data-step="result">Work out the tax</button></div>

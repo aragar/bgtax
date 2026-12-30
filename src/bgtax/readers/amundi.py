@@ -1,13 +1,16 @@
 """Amundi employee share plan: "Summary report" pages of subscriptions."""
 import re
-from datetime import datetime
-from decimal import Decimal
+from collections import Counter
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from functools import reduce
+from operator import or_
 
-from ..model import Holding, Lot, Question, Records
+from ..model import Holding, Lot, Question, Records, Trade
 from .ocr import MARK
 from .pdf import UnreadableStatement
 
-SYMBOL = "AMUNDI"
+SYMBOL, NAME = "AMUNDI", "Amundi, employee share plan"
 AMOUNT = r"\+ (\d[\d ,.\u00a0\u202f]*\d)"
 
 
@@ -47,7 +50,7 @@ def transactions(text, year, source):
 
 def _subscriptions(text, year, source, picture):
     if re.search(r"redemption|withdrawal|debit|arbitrage|transfer", text, re.I):
-        raise UnreadableStatement(f"{source} shows something other than a subscription. The app can't read that yet")
+        raise UnreadableStatement(f"{source} shows something other than a subscription. The app can't read that. If units were paid out, enter the day, the units and the amount by hand")
     heads = list(re.finditer(rf"^SUBSCRIPTION(?: FOR CAPITAL INCREASE)?\s*\n{AMOUNT} €\s*\nLaunched on the (\w+ \d+, \d{{4}})\s*\n"
                              r"Reference number of this transaction : : (\S+)", text, re.M))
     if not heads or len(heads) != len(re.findall(r"Reference number of this transaction", text)):
@@ -71,8 +74,46 @@ def _subscriptions(text, year, source, picture):
     return r
 
 
+def payouts(rows, year, source):
+    """Units that were paid out, as you entered them. The fund takes them back, so each payout is a sale."""
+    r = Records(names={SYMBOL: NAME} if rows else {})
+    for p in rows if isinstance(rows, list) else [rows]:
+        try:
+            day, units, amount, currency = date.fromisoformat(str(p["date"])), Decimal(str(p["units"])), Decimal(str(p["amount"])), p["currency"]
+        except (KeyError, TypeError, ValueError, InvalidOperation):
+            raise ValueError(f"{source}: each one needs a date, units, an amount and a currency") from None
+        if not re.fullmatch("[A-Z]{3}", str(currency)):
+            raise ValueError(f"{source}: the currency of {day} must be a code such as EUR")
+        if not (units.is_finite() and amount.is_finite() and units > 0 and amount > 0):
+            raise ValueError(f"{source}: the units and the amount of {day} must be more than zero")
+        if day.year > year:
+            raise ValueError(f"{source}: {day} is after {year}")
+        (r.trades if day.year == year else r.earlier).append(Trade("", SYMBOL, "stock", day, day, "", -units, amount, currency, source, bought_back=True))
+    return r
+
+
+def differing(parts, start):
+    """A payout that two profiles show the same way counts once. If no profile has all payouts of a year, the draft counts every different one, so it asks. A saved list that starts in the year `start` leaves out what came before."""
+    paid = [[t for t in [*p.earlier, *p.trades] if t.bought_back and t.traded.year >= start] for p in parts]
+    for year in sorted({t.traded.year for found in paid for t in found}):
+        found = [(rows[0].source, Counter((t.traded, -t.quantity, t.amount, t.currency) for t in rows)) for p in paid if (rows := [t for t in p if t.traded.year == year])]
+        every = reduce(or_, (rows for _, rows in found))
+        if all(every - rows for _, rows in found):
+            says = dict.fromkeys(f"{source}: " + ", ".join(f"{units:f} units for {amount:f} {currency} on {day}" for day, units, amount, currency in sorted(rows.elements())) for source, rows in found)
+            yield Question("entered twice", f"The payouts of {year} are not the same in all profiles. {'. '.join(says)}. The draft counts every one that differs. If two of them are the same payout, correct the wrong one.", "Amundi payouts")
+
+
+def _listed(rows):
+    """10 of 2021-06-15 and 12 of 2022-06-14"""
+    days = {}
+    for day, units in sorted(rows):
+        days[day] = days.get(day, 0) + units
+    parts = [f"{units.normalize():f} of {day}" for day, units in days.items()]
+    return " and ".join(filter(None, [", ".join(parts[:-1]), parts[-1]]))
+
+
 def finish(records):
-    """The plan's units owned at the end of the year, from every subscription on file, typed ones included."""
+    """The plan's units owned at the end of the year, from every subscription on file, typed ones included, and every payout."""
     lots = [x for x in records.lots if x.symbol == SYMBOL]
     if not lots:
         return
@@ -81,8 +122,16 @@ def finish(records):
         file, _, ref = x.source.rpartition(", ")
         if ref.startswith("O-") and seen.setdefault(ref, file) != file:
             raise UnreadableStatement(f"Amundi transaction {ref} is in both {seen[ref]} and {file}. Keep one of them in the profile")
-    total = sum((x.quantity for x in lots), Decimal(0))
-    records.holdings.append(Holding(SYMBOL, "", "Amundi, employee share plan", total, "EUR", "Amundi subscriptions", True, "FR"))
-    records.questions.append(Question("amundi", f"The subscriptions add up to {total} Amundi units. Confirm on the Amundi site "
-                                      "that this is what you owned on 31 December and that nothing was paid out. "
-                                      "They are listed as units of a French fund.", "Amundi subscriptions"))
+    paid, total, left = [t for t in [*records.earlier, *records.trades] if t.bought_back], sum((x.quantity for x in lots), Decimal(0)), Decimal(0)
+    for *_, units in sorted([(x.acquired, 0, x.quantity) for x in lots] + [(t.traded, 1, t.quantity) for t in paid]):
+        left = max(left + units, Decimal(0))            # the engine asks about units that were paid out without a subscription on file
+    if left:
+        records.holdings.append(Holding(SYMBOL, "", NAME, left, "EUR", "Amundi subscriptions", True, "FR"))
+    owned = max((x.owned for x in lots if x.owned), default=None)
+    says = (f"The list of what you owned on {owned} and the subscriptions after it" if owned else "The subscriptions") + f" add up to {total.normalize():f} Amundi units: {_listed((x.acquired, x.quantity) for x in lots)}. "
+    if owned:
+        says += "Payouts before that can be spread over all subscriptions, so compare only the total. "
+    if paid:
+        says += f"Paid out: {_listed((t.traded, -t.quantity) for t in paid)}. That leaves {f'{left.normalize():f}' if left else 'none'}. "
+    records.questions.append(Question("amundi", says + "Confirm on the Amundi site that this is what you owned on 31 December. If more units were paid out, enter each payout under payouts in profile.toml: "
+                                      "the day, the units and the amount." + " The units are listed as those of a French fund." * bool(left), "Amundi subscriptions"))

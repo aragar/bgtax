@@ -23,7 +23,7 @@ def tab(request, site):  # noqa: F811
 
 def test_settle_choose_and_save(tab):
     assert tab.locator("h1").inner_text() == "190 EUR"
-    tab.get_by_text("Other things to check").click()
+    tab.get_by_text("Employee plan", exact=True).click()
     tab.get_by_role("button", name="Settled").click()
     assert tab.get_by_text("Everything is settled").is_visible()
     tab.get_by_role("button", name="dividend (8141)").click()

@@ -144,6 +144,8 @@ def before(base, folder, profile, seen=()):
                 lists.append(listed or (start, path.name, []))
         elif (place / "profile.toml").is_file():
             its = tomllib.loads((place / "profile.toml").read_text("utf-8"))
+            if its["year"] >= year:
+                raise ValueError(f"{name} is listed as an earlier year, but its year {its['year']} is not before {year}")
             older = before(place, place, its, (*seen, base.resolve(), place))
             for mine, more in zip((parts, entered, lists, rates), older):
                 mine += more
@@ -151,6 +153,7 @@ def before(base, folder, profile, seen=()):
                 if doc["type"] in SHARES:
                     add(doc, place / doc["file"], its["year"], f"{name}/{doc['file']}")
                     identified(parts[-1], its.get("isins", {}))
+            parts.append(amundi.payouts(its.get("payouts", []), its["year"], f"Payouts in {name}/profile.toml"))
         else:
             raise ValueError(f"{name} is not a folder of an earlier year. It needs the file Покупки за <year>.csv that the app saved, or the profile.toml of that year")
     for doc in profile.get("earlier_documents", []):
@@ -191,7 +194,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             found.questions.append(Question("missing days", f"{short} Download one that covers the whole year.", doc["file"]))
         if mark == "preliminary" and doc["type"] in SHARES and (days := readback.period(doc["type"], text)):
             ends.append(days[1])
-    records = copies.once(files, profile["year"])
+    records = copies.once(files, profile["year"]).add(amundi.payouts(profile.get("payouts", []), profile["year"], "Payouts that you entered"))
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
     saved, other = base / "review.json", base / "review preliminary.json"
@@ -208,6 +211,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     for path in rate_files:
         case.rates.eur |= Rates.load(path).eur
     listed, typed = max(reversed(lists), key=lambda x: x[0], default=None), []          # the newest list, yours before one from a folder
+    records.questions += amundi.differing([records, *parts], listed[0] if listed and any(x.symbol == amundi.SYMBOL for x in listed[2]) else 0)
     for m in profile.get("manual_income", []):
         if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):
             raise ValueError(f"manual_income, {m['platform']}: tax must be between 0 and the amount")

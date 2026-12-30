@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id), all = (q, at = document) => [...a
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {used: "Used", files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
-const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], income: [], isins: [], review: {}};
+const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], payouts: [], income: [], isins: [], review: {}};
 const EMPTY = JSON.stringify(S);
 let view = "used", stale = true, busy = false, changed = false, own = null, folder = "";       // own: what the person had entered, while the example is open
 
@@ -46,7 +46,7 @@ const draw = () => {
   $("example").hidden = !own; $("year").disabled = busy || !!own; all("[data-own]").forEach(n => n.hidden = !!own);
   $("early").hidden = !!own || view === "result" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
   all(".y").forEach(n => n.textContent = S.year);
-  $("year").value = S.year; $("salary").hidden = !S.used.includes("salary");
+  $("year").value = S.year; $("salary").hidden = !S.used.includes("salary"); $("plan").hidden = !S.used.includes("amundi") && !has("amundi") && !S.payouts.length && !S.purchases.some(r => r.symbol?.trim() === "AMUNDI");
   all("#ticks input").forEach(b => b.checked = S.used.includes(b.value));
   $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? "";
   drawFiles(); for (const k of Object.keys(ROWS)) drawRows(k);
@@ -82,7 +82,7 @@ $("answers").onchange = async (ev) => {
     if (got.example) { ev.target.value = ""; return problem("That file belongs to the example, not to your own draft."); }
     if (!YEARS.includes(got.year)) throw 0;
     Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
-      purchases: rows("purchases"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
+      purchases: rows("purchases"), payouts: rows("payouts"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
     touched(); go("files"); recheck();
   } catch { problem('That is not an "Отговори" file from this app.'); }
   ev.target.value = "";
@@ -179,6 +179,7 @@ $("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.
 const num = {type: "number", inputMode: "decimal", min: 0, step: "any"};
 const ROWS = {
   purchases: [{key: "symbol", label: "Symbol"}, {key: "acquired", label: "Bought on", type: "date"}, {key: "quantity", label: "Quantity", ...num}, {key: "cost", label: "Total price paid", ...num}, {key: "currency", label: "Currency", options: MONEY}],
+  payouts: [{key: "date", label: "Paid out on", type: "date"}, {key: "units", label: "Units", ...num}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY}],
   income: [{key: "platform", label: "Platform"}, {key: "code", label: "Kind", options: [["603", "Interest (603)"], ["606", "Other (606)"]]}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY}, {key: "date", label: "Date, if not in euro", type: "date"}],
   isins: [{key: "symbol", label: "Symbol"}, {key: "isin", label: "ISIN"}],
 };
@@ -217,7 +218,7 @@ const save = () => run(async () => {
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.step) go(b.dataset.step);
-  if (b.dataset.add) { S[b.dataset.add].push(b.dataset.add === "income" ? {code: "603", currency: "EUR"} : b.dataset.add === "purchases" ? {currency: "EUR"} : {}); touched(); drawRows(b.dataset.add); $(b.dataset.add).lastChild.querySelector("input").focus(); }
+  if (b.dataset.add) { S[b.dataset.add].push(Object.fromEntries(ROWS[b.dataset.add].map(f => [f.key, {code: "603", currency: "EUR"}[f.key] ?? ""]))); touched(); drawRows(b.dataset.add); $(b.dataset.add).lastChild.querySelector("input").focus(); }
   if ("save" in b.dataset) save();
   if (b.dataset.copy) safeCopy(b.dataset.copy);
   if (b.dataset.example) b.dataset.example === "open" ? example() : leave();

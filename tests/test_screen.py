@@ -4,13 +4,14 @@ import re
 import threading
 from datetime import date
 from decimal import Decimal as D
+from types import SimpleNamespace
 from urllib.parse import urlencode
 
 import pytest
 
-from bgtax import cli, report, screen
+from bgtax import cli, report, screen, web
 from bgtax.securities import Securities
-from bgtax.model import Holding, Lot, Records, Trade
+from bgtax.model import Holding, Lot, Question, Records, Trade
 
 
 @pytest.fixture
@@ -99,6 +100,12 @@ def test_last_years_file_replaces_older_documents(tmp_path, monkeypatch):
     for file, units in ((head + 'AMUNDI,,2024-06-15,5,50,EUR,50.0000,EUR,"a.pdf, O-2024"\n', 10), (head, 10)):
         (tmp_path / "p.csv").write_text(file)
         assert [h.quantity for h in cli.load(tmp_path, tmp_path / "profile.toml").records.holdings] == [units]
+
+
+def test_a_question_about_what_you_typed_in_has_its_own_heading():
+    questions = [Question("typed day", "one"), Question("amundi", "two")]
+    html = screen._questions(SimpleNamespace(questions=questions, unknown_tax={}), web.ADD)
+    assert re.findall(r"<h3>(.*?)</h3>.*?<button type=button data-step=(\w+)>(.*?)</button>", html) == [("Purchases that you typed in", "extra", "Add purchases"), ("Employee plan", "extra", "Add a payout")]
 
 
 def test_nothing_is_overwritten_unless_asked(site):

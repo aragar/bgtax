@@ -126,6 +126,12 @@ explain = "The sale was not executed on an EU regulated market, or is not a shar
 quote = "Облагаеми по този закон са доходите от всички източници"
 basis = "law"
 
+[decisions.fund_payout]
+article = "§ 1, т. 11, б. „б“ и чл. 33, ал. 3"
+explain = "The fund takes back its units and pays for them, so a payout is a sale. It is tax-free only if the fund is offered to the public. An employee fund is only for the employees of a company."
+quote = "допуснати за публично предлагане"
+basis = "law"
+
 [decisions.interest]
 article = "чл. 35, т. 3"
 explain = "Interest is taxed in full, without deducting costs."
