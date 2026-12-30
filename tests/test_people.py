@@ -68,9 +68,9 @@ def test_a_new_investor_without_a_salary(draft):
     assert sorted(D(str(d["due"])) for d in made["dividends"]) == [0, 2] and t["dividend_tax_due"] == 2
     assert {d["payer"]: (d["gross"], d["foreign_tax"], d["credit"]) for d in made["dividends"]} == {
         "ABC COMPANY": ("80.00", "8.00", "4.00"), "DEF COMPANY": ("40.00", "0.00", "0.00")}
-    # 800 of 4000 are sold, so each purchase loses a fifth. 8000 + 30000 left and 9500 sold are the 47500 paid.
+    # The 800 sold are the oldest, so 200 of the first 1000 are left, for 10 each.
     assert [(h["quantity"], h["acquired"], h["cost_base"]) for h in made["holdings"]] == [
-        ("800", "2026-03-02", "8000.00"), ("2400", "2026-05-04", "30000.00")]
+        ("200", "2026-03-02", "2000.00"), ("3000", "2026-05-04", "37500.00")]
     assert not [q for q in made["questions"] if q["topic"] in ("missing purchase", "holding", "market")]
 
 

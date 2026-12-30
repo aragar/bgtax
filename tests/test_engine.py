@@ -167,10 +167,12 @@ def owned(n):
 
 
 def test_the_list_of_shares_left_is_a_choice():
+    """A return starts with the oldest sold first. The helper `run` takes the other way."""
+    assert all(Engine(load_rules(year), RATES).choices["shares_left"] == "oldest" for year in (2023, 2024, 2025, 2026))
     r = run(choices={"lots": "average"}, trades=[sale(-800, 9000)], lots=[FIRST, LATER], holdings=owned(3200))
-    assert [(h["quantity"], h["cost"]) for h in r.holdings] == [(200, 2000), (3000, 37500)]
+    assert [(h["quantity"], h["cost"]) for h in r.holdings] == [(800, 8000), (2400, 30000)]
     point = next(p for p in r.open_points if p["name"] == "shares_left")
-    assert (point["chosen"], point["other"], point["tax_change"]) == ("oldest", "spread", 0)
+    assert (point["chosen"], point["other"], point["tax_change"]) == ("spread", "oldest", 0)
     [x] = point["lists"]
     assert [[p["in"][o][:2] for o in ("spread", "oldest")] for p in x["purchases"]] == [[(800, 8000), (200, 2000)], [(2400, 30000), (3000, 37500)]]
     assert x["total"] == {"spread": 38000, "oldest": 39500}

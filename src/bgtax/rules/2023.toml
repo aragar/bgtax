@@ -226,12 +226,16 @@ url = "https://muchakova.com/blog/tax-loss-harvesting-po-balgarski.html"
 
 [choices.shares_left]
 title = "Which of your shares did you sell?"
-cautious = "spread"
-alternative = "oldest"
-options = { "spread" = "some of each purchase", "oldest" = "the oldest first" }
+cautious = "oldest"
+alternative = "spread"
+options = { "oldest" = "the oldest first", "spread" = "a part of every purchase" }
 short = "Your tax stays the same. Only the list of shares you still own changes."
-recommended = "Some of each is recommended because the sale used the average price of all your purchases. The list then adds up to what you paid for the shares you still own."
+recommended = "The oldest first is recommended because brokers such as Interactive Brokers sell that way unless you chose otherwise. The other way follows the average price that your tax uses: every purchase loses the same part of its shares."
 note = "Only the list in Appendix 8 changes, not this year's tax. Next year, start from the purchases file that the app saves, not from this list. The file knows what you have already deducted."
+
+[[choices.shares_left.sources]]
+says = "Interactive Brokers sells the oldest first unless you chose otherwise"
+url = "https://www.interactivebrokers.ie/support/faq/content/default-method-assigning-tax-lots-28230709"
 
 [choices.expired_option]
 title = "Premium of an option that expired"

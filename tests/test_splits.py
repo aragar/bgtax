@@ -160,6 +160,14 @@ def test_shares_sold_at_another_broker_are_not_there_for_the_split():
     assert "shows it for 10 shares, but 5 are on file" in texts(r, "split")[0]
 
 
+def test_a_sale_leaves_the_purchases_at_another_broker_on_the_list():
+    """10 for 100 at A, then 10 for 500 at B, which sells 4 of them. The tax takes 4 of 20 for 600, so 120. The list keeps all 10 at A, and 6 at B."""
+    r = run(trades=[trade(10, -100, **A), trade(10, -500, APRIL, **B), trade(-4, 900, MAY, **B)])
+    assert sold(r)[0] == 120 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(10, 100), (6, 300)] and not texts(r, "broker")
+    typed = run(lots=[lot(10, 100)], trades=[trade(10, -500, APRIL, **B), trade(-4, 900, MAY, **B)])            # nobody said where these were, which only matters for the list
+    assert [(x["quantity"], x["cost"]) for x in typed.purchases_left] == [(6, 60), (10, 500)] and not texts(typed, "broker")
+
+
 @pytest.mark.parametrize("choice, cost", [("average", 240), ("fifo", 200)])
 def test_typed_purchases_next_to_a_broker_that_bought_and_sold_its_own(choice, cost):
     """4 and 6 typed in for 10 each. A buys 9 and B 6 for 20 each, B sells 6, a split makes the 9 at A 27, and A sells these. The typed ones are 19 - 9 on that day, so they are from before the split.
@@ -171,9 +179,9 @@ def test_typed_purchases_next_to_a_broker_that_bought_and_sold_its_own(choice, c
 
 
 def test_thirds_of_a_share_before_a_split():
-    """40 and 5 shares for 400 and 100, typed in after a split of 3 for 1, were 15 old ones. 3 sold before it cost 100, and 36 new ones for 400 are left."""
+    """40 and 5 shares for 400 and 100, typed in after a split of 3 for 1, were 15 old ones. 3 sold before it cost 100. 36 new ones are left: 31 of the first for 310, and the 5."""
     r = run(lots=[lot(40, 400), lot(5, 100, date(2020, 1, 3))], trades=[trade(-3, 900, **A)], splits=[at("A", 12, 36, new_for=3)])
-    assert round(sold(r)[0], 9) == 100 and sold(r)[1] == 36 and sum(x["cost"] for x in r.purchases_left) == 400
+    assert round(sold(r)[0], 9) == 100 and sold(r)[1] == 36 and sum(x["cost"] for x in r.purchases_left) == 410
 
 
 def test_two_securities_with_splits_do_not_mix():

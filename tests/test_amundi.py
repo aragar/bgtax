@@ -101,12 +101,12 @@ def asked(result, *topics):
 
 
 def test_units_that_were_paid_out_leave_the_list(tmp_path):
-    """22 units for 1220. 10 are paid out for 650. By the average price they cost 1220 / 22 x 10 = 554.55, or 500 if they are the ones of 2021."""
+    """22 units for 1220. 10 are paid out for 650. By the average price they cost 1220 / 22 x 10 = 554.55, or 500 if they are the ones of 2021. The 12 of 2022 are left."""
     c = case(tmp_path, paid())
     r = c.draft()
     (sale,), says = r.sales, asked(r, "amundi")
     assert (sale.status, sale.proceeds, round(sale.cost, 2), sale.quantity) == ("taxable", 650, D("554.55"), 10) and "fund_payout" in sale.decisions
-    assert r.totals["gains"] == D("95.45") and [(h["quantity"], h["cost"]) for h in r.holdings] == [(D("5.4545"), D("272.73")), (D("6.5455"), D("392.73"))]
+    assert r.totals["gains"] == D("95.45") and [(h["acquired"], h["quantity"], h["cost"]) for h in r.holdings] == [(date(2022, 6, 14), 12, 720)]
     assert says == ["The subscriptions add up to 22 Amundi units: 10 of 2021-06-15 and 12 of 2022-06-14. Paid out: 10 of 2026-06-10. That leaves 12. Confirm on the Amundi site that this is what you owned on 31 December. "
                     "If more units were paid out, enter each payout under payouts in profile.toml: the day, the units, the amount and if it was taxed with your salary. The units are listed as those of a French fund."]
     assert {q.topic for q in r.questions} == {"amundi"} and not r.if_exempt
@@ -222,11 +222,14 @@ def test_a_payout_next_to_the_reports(tmp_path):
 
 
 def test_the_question_after_a_saved_list(tmp_path):
-    """10 of 22 units were paid out in 2025. The list spreads them, so 5.4545 of 2021 are not what the site shows."""
-    case(tmp_path / "a", paid("2025-06-10"), year=2025).write(tmp_path / "out")
-    says, = asked(case(tmp_path / "b", units="", more='earlier = ["../out/2026"]').draft(), "amundi")
-    assert says.startswith("The list of what you owned on 2025-12-31 and the subscriptions after it add up to 12 Amundi units: 5.4545 of 2021-06-15 and 6.5455 of 2022-06-14. "
-                           "Payouts before that can be spread over all subscriptions, so compare only the total. Confirm on the Amundi site")
+    """10 of 22 units were paid out in 2025. A list saved with a part of every purchase has 5.4545 of 2021, which isn't what the site shows."""
+    for how, left in (("spread", "5.4545 of 2021-06-15 and 6.5455 of 2022-06-14"), ("oldest", "12 of 2022-06-14")):
+        c = case(tmp_path / how, paid("2025-06-10"), year=2025)
+        c.review["choices"]["shares_left"] = how
+        c.write(tmp_path / how / "out")
+        says, = asked(case(tmp_path / f"after {how}", units="", more=f'earlier = ["../{how}/out/2026"]').draft(), "amundi")
+        assert says.startswith(f"The list of what you owned on 2025-12-31 and the subscriptions after it add up to 12 Amundi units: {left}. "
+                               "Payouts before that can be spread over all subscriptions, so compare only the total. Confirm on the Amundi site")
 
 
 def test_a_payout_that_two_profiles_show_differently(tmp_path):

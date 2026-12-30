@@ -85,7 +85,7 @@ def test_both_files_of_an_earlier_year(draft):  # noqa: F811
     """The report shows the purchase of 10 in two parts, and the CSV in one. It still counts once."""
     old = {name: (kind, text.replace("2026", "2025")) for name, (kind, text) in {**OF, "a.pdf": ("ibkr-trades", REPORT.replace("January 2,", "January 1,"))}.items()}
     r = draft({}, earlier=old)
-    assert [(x["symbol"], x["quantity"]) for x in r.purchases_left if x["symbol"] == "TST"] == [("TST", D("2.2")), ("TST", D("3.3"))]          # 5.5 left of 4 and 6
+    assert [(x["symbol"], x["quantity"]) for x in r.purchases_left if x["symbol"] == "TST"] == [("TST", D("5.5"))]          # 4 and 6 bought, 4.5 sold
 
 
 @pytest.mark.parametrize("old, new, topic", [

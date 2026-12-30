@@ -304,10 +304,24 @@ def _same_list(left, own):
     return False
 
 
-def _explains(left, own, engine):
-    """If the documents also lead to what the file says that these purchases can still deduct. That can only differ if the list hides purchases."""
-    if not _same_list(left, own) or not engine.hides_purchases:
-        return _same_list(left, own)
+def _parts(own, bought):
+    """If every line of the file is a purchase in the documents or a part of one, for the same price."""
+    for x in own:
+        there, near = [y for y in bought if x.acquired in _days(y) and x.currency == y.currency], max(x.cost / 100, Decimal("0.05"))
+        prices = [_paid(y) / y.quantity * x.quantity for y in there]
+        if x.quantity > sum((y.quantity for y in there), ZERO) + Decimal("0.001") or not prices or not min(prices) - near <= x.cost <= max(prices) + near:
+            return False
+    return True
+
+
+def _explains(left, own, engine, bought):
+    """If the documents lead to what the file says. With the average price only the number of shares and what they can still deduct count for the tax. Which purchases
+    are left can differ, because an earlier return can have made the other choice about that."""
+    same_list = _same_list(left, own)
+    if engine.choices["lots"] == "fifo" or same_list and not engine.hides_purchases:
+        return same_list
+    if not same_list and not (own and abs(sum((x[2] for x in left), ZERO) - sum((x.quantity for x in own), ZERO)) <= Decimal("0.001") and _parts(own, bought)):
+        return False
     try:
         saved = sum((engine.money(x.cost if x.deductible is None else x.deductible, x.deductible_currency or x.currency, x.acquired) for x in own), ZERO)
     except MissingRate:
@@ -416,9 +430,10 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
         over = {key(_after(t, past, key)) for found in over.values() for t in found}
         (alone, _), (together, short) = (_left(engine, key, [x for x in [*lots, *more] if x.acquired < begin], [t for t in old if t.traded < begin], past,
                                  [d for p in parts for d in p.dividends if d.paid < begin]) for more in ([], [*extra, *only_there]))
-        explained = {security for security in {*listed_lots, *shown, *together, *(key(_after(x, past, key)) for x in extra)} if _explains(together[security], listed_lots.get(security, []), engine)}
+        bought = lambda security, *more: [_after(x, past, key) for x in [*became[security], *(x for x in more if key(_after(x, past, key)) == security)]]
+        explained = {security for security in {*listed_lots, *shown, *together, *(key(_after(x, past, key)) for x in extra)} if _explains(together[security], listed_lots.get(security, []), engine, bought(security, *extra, *only_there))}
         for security, own in listed_lots.items():
-            if security in explained or _explains(alone[security], own, engine):
+            if security in explained or _explains(alone[security], own, engine, bought(security)):
                 continue
             days, symbol, total = {x.acquired for x in own}, own[-1].symbol, sum((x.quantity for x in own), ZERO)
             in_documents = lambda rows: [x for x in rows if not any(x is y for y in [*extra, *only_there])]

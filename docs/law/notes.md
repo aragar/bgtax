@@ -28,7 +28,9 @@ Each note ends with what it means for the app. "Open" means the law does not set
 
 **Which shares were sold**, чл. 33, ал. 4. The price of the shares that were really sold comes first. The average price is for when „не може да бъде доказано коя част се продава“. It covers all shares of a kind, at every broker: „държаните към датата на продажбата финансови активи от същия вид и издател“. No text was found that says how to prove which shares were sold. That a broker's own order is enough is an inference.
 
-*App:* choice `lots`. With the oldest first, a sale takes the shares of the broker who sold them. A list saved with the average price gets each purchase's own price back, but never more in total than was left to deduct.
+Which purchases are then left for Appendix 8, part I, neither the law nor the instructions say. They ask for „датата на придобиване на съответните акции или дялове“ and don't mention partial sales.
+
+*App:* choice `lots` for the price and `shares_left` for the list. The list starts with the oldest sold first, because that is [what Interactive Brokers does](https://www.interactivebrokers.ie/support/faq/content/default-method-assigning-tax-lots-28230709) unless its customer chose otherwise. This year's tax is the same either way. With the oldest first, a sale takes the shares of the broker who sold them. A list saved with the average price gets each purchase's own price back, but never more in total than was left to deduct.
 
 **Gains and losses are counted for each sale**, чл. 33, ал. 3: „определени за всяка конкретна сделка“. The form has a column for the sum of the gains and one for the sum of the losses.
 

@@ -58,7 +58,7 @@ TST = "10%"                          # a rate, the amount for each dividend such
 [choices]                            # optional
 rate_date = "trade"                  # trade or settled
 lots = "average"                     # average or fifo
-shares_left = "spread"               # spread or oldest: the list of shares after a partial sale
+shares_left = "oldest"               # oldest or spread: the list of shares after a partial sale
 interest_credit = "full"             # full or treaty: how much foreign tax on interest is subtracted
 
 [employment]                         # from your employer's certificate
@@ -86,7 +86,7 @@ If a share changed both its ticker and its ISIN and no statement shows it, no qu
 
 In your own list of purchases, the ticker is enough while only one share has it. If two have it, write the ISIN in the column `symbol` or `isin`, or a name such as `TST at Revolut` in the column `symbol`. The file `Покупки за <year>.csv` says in the column `platform` where each share was, because a statement can leave out the ISIN of a share that you have sold. If that column is missing or empty, the app can ask where it wouldn't have to.
 
-If you had shares at several brokers and choose `lots = "fifo"`, a sale takes the oldest shares of the broker who sold them. Statements show where a share was bought. For a purchase that you type in, write it in the column `broker`: `Interactive Brokers`, `Revolut` or any other name. If it's missing and changes the tax, the app asks. The average price covers the shares at all brokers.
+If you had shares at several brokers, the oldest first means the oldest shares of the broker who sold them, for the list of shares left and for `lots = "fifo"`. Statements show where a share was bought. For a purchase that you type in, write it in the column `broker`: `Interactive Brokers`, `Revolut` or any other name. If it's missing and changes the tax, the app asks. If it only changes the list of shares left, the app takes the purchase as made where the sale was. The average price covers the shares at all brokers.
 
 If Interactive Brokers sold all your shares and more in one sale, the rest is a short sale. The statement doesn't print how many shares you had there, so the app counts them and asks you to check the number. For this it needs the `broker` of older purchases with the average price too. The list that the app saves says in the column `now_at` how many shares were at each broker when the year ended, in the order in which you bought them. If your list doesn't have it, or you changed a line in it, make that return again.
 

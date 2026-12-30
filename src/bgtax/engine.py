@@ -361,9 +361,9 @@ class Engine:
         def at_broker(t, lots, left):
             """The purchases in the order in which this sale takes them. With the oldest first, that is the order at the broker who sold them.
             Shares bought elsewhere come last: they can have been moved."""
-            if self.choices["lots"] != "fifo" or not t.platform:
+            if not self.oldest_first or not t.platform:
                 return list(lots)
-            if any(not x[7] for x in lots):
+            if self.choices["lots"] == "fifo" and any(not x[7] for x in lots):          # with the average price it doesn't change the tax
                 unsure[key(t)] |= {(x[0], x[4]): None for x in place_matters(t, lots, left)}
             here, there = [x for x in lots if x[7] in ("", t.platform)], [x for x in lots if x[7] not in ("", t.platform)]
             return here + there

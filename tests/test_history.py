@@ -58,8 +58,8 @@ def archive(tmp_path, monkeypatch):
 def right(r):
     """Paid 200 / 1.25 = 160 and 1440 / 1.60 = 900 euros, so 1060 for 40, 26.50 each. 16 sold for 1200 / 1.20 = 1000, so 1000 - 424 = 576."""
     assert abs(r.totals["cost"] - 424) < D("0.02") and r.totals["sale_price"] == 1000 and abs(r.totals["gains"] - 576) < D("0.02")
-    # The two sales took 24 of the 40, so 4 of the first 10 and 12 of the 30 are left. They cost 80 and 576 dollars.
-    assert [(h["acquired"], round(h["quantity"], 4), h["cost"]) for h in r.holdings] == [(date(2023, 5, 4), 4, 80), (date(2024, 6, 3), 12, 576)]
+    # The two sales took 24 of the 40, first the 10 of 2023. So 16 of the 30 are left, for 48 dollars each.
+    assert [(h["acquired"], round(h["quantity"], 4), h["cost"]) for h in r.holdings] == [(date(2024, 6, 3), 16, 768)]
     assert not r.no_purchase and not [q.text for q in r.questions if q.topic in ("holding", "missing purchase", "earlier years")]
 
 
@@ -347,9 +347,9 @@ def test_an_older_purchase_that_is_not_in_the_saved_file():
     r = run(now(5), old(5), listed=saved(typed, whole), lots="fifo")
     assert r.totals["cost"] == 40 and not asked(r)              # the oldest were sold first, and more were sold than it had
     # The list takes the oldest first, but the price is the average of all, so the file can be right or wrong.
-    assert asked(run(now(5), old(5), listed=saved(typed, whole), shares_left="oldest")) == [used_up("trades 2023", "2023-01-10")]
+    assert asked(run(now(5), old(5), listed=saved(typed, whole))) == [used_up("trades 2023", "2023-01-10")]
     assert not asked(run(now(0), old(8), listed=saved((2, 40, whole[2])), lots="fifo"))         # the sale went on into the next purchase
-    assert asked(run(now(5), old(5), listed=saved(typed, whole))) == [named]                    # with a part of each sold, some of it would still be in the file
+    assert asked(run(now(5), old(5), listed=saved(typed, whole), shares_left="spread")) == [named]          # with a part of each sold, some of it would still be in the file
     assert asked(run(now(5), old(3), listed=saved(typed, whole), lots="fifo")) == [named]       # fewer were sold than it had
     late = asked(run(now(5), old(5, trade(1, -20, date(2023, 4, 1))), listed=saved(typed, whole), lots="fifo"))
     assert len(late) == 1 and "a purchase of TST on 2023-04-01" in late[0]
@@ -359,6 +359,23 @@ def test_an_older_purchase_that_is_not_in_the_saved_file():
     split = Split(date(2024, 1, 5), (ISIN, "TST"), (ISIN, "TST"), D(2), D(1), D(7), D(14), "account 2024")
     after = saved(typed, (6, 60, whole[2]))
     assert not asked(run(now(4), old(9, splits=[split]), listed=after, lots="fifo")) and asked(run(now(4), old(5, splits=[split]), listed=after, lots="fifo")) == [named]
+
+
+def test_a_saved_list_from_a_return_with_the_other_choice_about_the_shares_left():
+    """10 for 100 and 10 for 200, then 10 sold: 10 are left, and 150 to deduct. A list with 5 of each says the same as one with the second 10, and so does one with 3 and 7 after a change of mind."""
+    first, second = date(2024, 2, 1), date(2024, 3, 1)
+    old = lambda: [Records(trades=[trade(10, -100, first), trade(10, -200, second), trade(-10, 400, date(2024, 6, 3))])]
+    saved = lambda *lots: (2026, "saved.csv", [replace(bought(q, cost, day, isin=ISIN), deductible=D(left), deductible_currency="EUR") for q, cost, day, left in lots])
+    now = lambda n=8: Records(trades=[trade(-2, 90, date(2026, 5, 6))], holdings=[owned(n)])
+    for listed in (saved((5, 50, first, 75), (5, 100, second, 75)), saved((10, 200, second, 150)), saved((3, 30, first, 45), (7, 140, second, 105))):
+        for how in ("oldest", "spread"):
+            r = run(now(), old(), listed=listed, shares_left=how)
+            assert r.totals["cost"] == 30 and not asked(r) and sum(h["quantity"] for h in r.holdings) == 8
+    assert asked(run(now(), old(), listed=saved((5, 50, first, 75), (5, 100, second, 75)), lots="fifo"))           # then it matters which ones are left
+    # More still to deduct, more shares, another day, another price.
+    for wrong in (saved((10, 200, second, 200)), saved((6, 60, first, 90), (5, 100, second, 75)), saved((5, 50, date(2024, 2, 2), 75), (5, 100, second, 75))):
+        assert asked(run(now(), old(), listed=wrong)), wrong
+    assert asked(run(now(), old(), listed=saved((5, 90, first, 75), (5, 100, second, 75)), shares_left="spread"))
 
 
 def test_older_lines_that_were_deleted_after_the_file_was_saved():
@@ -375,7 +392,7 @@ def test_older_lines_that_were_deleted_after_the_file_was_saved():
     assert not asked(run(now(), [documents()], typed, listed=right, shares_left="oldest")) and not asked(run(now(), [documents()], typed, listed=listed, lots="fifo"))
     dearer = asked(run(now(), [documents()], [replace(typed[0], cost=D(800))], listed=right, shares_left="oldest"))
     assert len(dearer) == 1 and "these lines of typed.csv: TST of 2023-05-04." in dearer[0]
-    assert "deleted" not in asked(run(now(), [documents()], listed=listed))[0]         # a part of each purchase: an older one would still be in the file
+    assert "deleted" not in asked(run(now(), [documents()], listed=listed, shares_left="spread"))[0]         # a part of each purchase: an older one would still be in the file
     unsold = Records(trades=documents().trades[:1])
     more = (2026, "saved.csv", [bought(15, 150, date(2024, 6, 3), source="old")])
     assert "deleted" not in asked(run(now(), [unsold], listed=more, lots="fifo"))[0]    # nothing was sold, so nothing can be missing from the list
@@ -391,7 +408,7 @@ def test_an_older_statement_that_the_saved_file_was_made_without():
     listed = (2026, "saved.csv", [bought(10, 300, date(2024, 3, 1), isin=ISIN)])
     now = lambda: Records(trades=[trade(-3, 90, date(2026, 5, 6))], holdings=[owned(7)])
     for lines in (typed, []):
-        r = run(now(), old, lines, listed=listed)
+        r = run(now(), old, lines, listed=listed, shares_left="spread")
         assert r.totals["cost"] == 90 and "shows a purchase of TST on 2024-01-10 that is not in saved.csv" in asked(r)[0]
         assert not asked(run(now(), old, lines, listed=listed, lots="fifo"))
         # Oldest first in the list, average price: 350 for 15, so the 10 left cost 233.33 and not 300. The list alone doesn't show that.
@@ -417,7 +434,7 @@ def test_a_new_isin_between_the_purchases_and_the_saved_file():
     assert r.totals["cost"] == D("25.71") and quiet(r)
 
 
-@pytest.mark.parametrize("choices, cost", [({}, 35), ({"shares_left": "oldest"}, 35), ({"lots": "fifo"}, 30), ({"rate_date": "settled"}, 35)])
+@pytest.mark.parametrize("choices, cost", [({}, 35), ({"shares_left": "spread"}, 35), ({"lots": "fifo"}, 30), ({"rate_date": "settled"}, 35)])
 def test_a_purchase_on_the_day_when_another_one_is_settled(choices, cost):
     """10 for 100 and 5 for 75 a day later, so 11.67 each on average."""
     buys = [trade(10, -100, date(2024, 3, 6), settled=date(2024, 3, 7), seq=1), trade(5, -75, date(2024, 3, 7), settled=date(2024, 3, 8), seq=2)]
@@ -514,7 +531,7 @@ def test_the_saved_file_is_checked_with_your_own_choices(archive, choice):
     assert r.totals["cost"] == (360 if "fifo" in choice else 318) and not asked(r) and not asked(r, "holding")
 
 
-@pytest.mark.parametrize("choices", [{}, {"shares_left": "oldest"}, {"lots": "fifo"}])
+@pytest.mark.parametrize("choices", [{}, {"shares_left": "spread"}, {"lots": "fifo"}])
 def test_short_sales_in_older_documents_next_to_the_saved_file(choices):
     now = lambda: Records(trades=[trade(-2, 80, date(2026, 5, 6))], holdings=[owned(1)])
     # Sold 5 short, then bought 8 for 240: 3 of them, for 90, are yours.
@@ -527,7 +544,7 @@ def test_short_sales_in_older_documents_next_to_the_saved_file(choices):
     assert r.totals["cost"] == 40 and not asked(r)
 
 
-@pytest.mark.parametrize("choices", [{}, {"shares_left": "oldest"}, {"lots": "fifo"}])
+@pytest.mark.parametrize("choices", [{}, {"shares_left": "spread"}, {"lots": "fifo"}])
 def test_new_shares_after_a_short_sale_on_one_day_of_an_earlier_year(choices):
     """10 for 100, then on one day: 15 sold, 5 bought back for 45, and 5 bought for 40. These 5 are left, and they are sold this year."""
     day = date(2025, 5, 6)
@@ -852,7 +869,7 @@ def ledger(years):
     return total
 
 
-@pytest.mark.parametrize("choices", [{}, {"shares_left": "oldest"}, {"lots": "fifo"}])
+@pytest.mark.parametrize("choices", [{}, {"shares_left": "spread"}, {"lots": "fifo"}])
 def test_statements_and_saved_files_lead_to_the_same_return(choices):
     copy = lambda r: Records(trades=list(r.trades), splits=list(r.splits), holdings=list(r.holdings), covered=list(r.covered))
     for seed in range(60):

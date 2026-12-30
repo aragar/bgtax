@@ -64,25 +64,26 @@ def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):
     case.records.key = Securities(case.records)
     result = case.draft()
     for html in (screen.page(case, result, folder / "out"), report.as_html(result, case.rules)):
-        assert all(x in html for x in ("38,000.00", "39,500.00", "2,400", "&lt;i&gt;Test", "adds up to what you paid"))
+        assert all(x in html for x in ("38,000.00", "39,500.00", "2,400", "&lt;i&gt;Test", "every purchase loses the same part"))
     card = screen._choices(case, result)
-    # 800 of 4000 sold. Some of each: 800 and 2400 are left. Oldest first: 200 and 3000. The longest bar is the 3000.
+    # 800 of 4000 sold. Oldest first: 200 and 3000 are left. A part of every purchase: 800 and 2400. The longest bar is the 3000.
     assert re.findall(r"<span>(\S+)</span><span class=track><i style='width:(\d+)%'></i></span><span>([\d,]+)<", card) == [
-        ("2020-01-02", "27", "800"), ("2021-01-04", "80", "2,400"), ("2020-01-02", "7", "200"), ("2021-01-04", "100", "3,000")]
-    assert "Some of each purchase<b>Recommended. Used now</b>" in card and "The oldest first<b>Same tax</b>" in card and "&lt;i&gt;Test, shares left:" in card
+        ("2020-01-02", "7", "200"), ("2021-01-04", "100", "3,000"), ("2020-01-02", "27", "800"), ("2021-01-04", "80", "2,400")]
+    assert "The oldest first<b>Recommended. Used now</b>" in card and "A part of every purchase<b>Same tax</b>" in card and "&lt;i&gt;Test, shares left:" in card
     assert "38,000.00" not in card[:card.index("<details>")] and "also for" not in card
     folder, _ = case.write(folder / "out")
     [_, one, two, amundi] = (folder / "Покупки за 2027.csv").read_text("utf-8-sig").splitlines()
-    assert one == "TST,,2020-01-02,800,8000.00,EUR,9500.0000,EUR,s,P,,? 3200" and two.startswith("TST,,2021-01-04,2400,30000.00,EUR,28500.0000")
+    # 38000 of the 47500 are not deducted yet, 11.875 for each of the 3200.
+    assert one == "TST,,2020-01-02,200,2000.00,EUR,2375.0000,EUR,s,P,,? 3200" and two.startswith("TST,,2021-01-04,3000,37500.00,EUR,35625.0000")
 
 
 def shares_left(purchases, others=0):
-    """The question for one security, and for some others: (what is seen at once, what is behind "Why"). purchases: [(day, currency, left of each, left with the oldest first)]"""
+    """The question for one security, and for some others: (what is seen at once, what is behind "Why"). purchases: [(day, currency, left with a part of every purchase sold, left with the oldest first)]"""
     row = lambda q: (q, q * 10, q * 10) if q else None
     listed = [dict(acquired=day, currency=currency, **{"in": {"spread": row(some), "oldest": row(oldest)}}) for day, currency, some, oldest in purchases]
     rules = tomllib.loads((Path(cli.__file__).parent / "rules" / "2026.toml").read_text("utf-8"))
-    point = dict(name="shares_left", chosen="spread", other="oldest", tax_change=D(0), lists=[dict(name=f"Share {i}", purchases=listed, total={"spread": D(540), "oldest": D(500)}) for i in range(others + 1)])
-    return screen._choices(SimpleNamespace(rules=rules), SimpleNamespace(open_points=[point], currency="EUR", credits=[])).split("<details>")
+    point = dict(name="shares_left", chosen="oldest", other="spread", tax_change=D(0), lists=[dict(name=f"Share {i}", purchases=listed, total={"spread": D(540), "oldest": D(500)}) for i in range(others + 1)])
+    return screen._choices(SimpleNamespace(rules=rules), SimpleNamespace(open_points=[point], currency="EUR", credits=[])).split("<details>")[:2]
 
 
 BAR = r"aria-label='Bought ([^']+), (\S+) left' style='--wide:(\d+)ch'>.*?width:(\d+)%"
@@ -90,10 +91,10 @@ BAR = r"aria-label='Bought ([^']+), (\S+) left' style='--wide:(\d+)ch'>.*?width:
 
 @pytest.mark.parametrize("more, says", [(1, "Why, and what you paid, also for another security<"), (2, "Why, and what you paid, also for 2 other securities<")])
 def test_the_question_about_shares_left_stays_short(more, says):
-    """Six purchases of 10 shares, 30 of the 60 sold: 5 of each are left, or the newest three. The two oldest and the two newest show that. The others are in the table."""
+    """Six purchases of 10 shares, 30 of the 60 sold: the newest three are left, or 5 of each. The two oldest and the two newest show that. The others are in the table."""
     short, table = shares_left([(date(2020 + i, 1, 2), "EUR", D(5), D(10) if i > 2 else None) for i in range(6)], more)
     days = ["2020-01-02", "2021-01-02", "2024-01-02", "2025-01-02"]
-    assert re.findall(BAR, short) == [(d, "5", "2", "50") for d in days] + [(d, q, "2", w) for d, q, w in zip(days, ("0", "0", "10", "10"), ("0", "0", "100", "100"))]
+    assert re.findall(BAR, short) == [(d, q, "2", w) for d, q, w in zip(days, ("0", "0", "10", "10"), ("0", "0", "100", "100"))] + [(d, "5", "2", "50") for d in days]
     assert shares_left([(date(2020 + i, 1, 2), "EUR", D(5), D(5)) for i in range(5)])[0].count("1 more purchase<") == 2
     assert short.count("2 more purchases") == 2 and "Share 0" in short and "Share 1" not in short and says in table and f"Share {more}" in table and table.count("2022-01-02") == more + 1
 
@@ -101,9 +102,9 @@ def test_the_question_about_shares_left_stays_short(more, says):
 def test_the_bars_of_the_shares_left_can_be_compared():
     """A big purchase that isn't shown doesn't make the others too small to see, every number gets the same room, and two currencies on one day are told apart."""
     big = [(date(2020 + i, 1, 2), "EUR", D(9000) if i == 2 else D("7.5"), D(10000) if i == 2 else None if i == 0 else D(10)) for i in range(5)]
-    assert [(w, width) for _, _, w, width in re.findall(BAR, shares_left(big)[0])] == [("3", "75")] * 4 + [("3", "0")] + [("3", "100")] * 3
+    assert [(w, width) for _, _, w, width in re.findall(BAR, shares_left(big)[0])] == [("3", "0")] + [("3", "100")] * 3 + [("3", "75")] * 4
     one_day = [(date(2020, 1, 2), currency, some, oldest) for currency, some, oldest in (("EUR", D("666.66666"), D("0")), ("USD", D("1333.3333"), D("2000.00")))]
-    assert re.findall(BAR, shares_left(one_day)[0]) == [("2020-01-02 EUR", "666.6667", "10", "33"), ("2020-01-02 USD", "1,333.3333", "10", "67"), ("2020-01-02 EUR", "0", "10", "0"), ("2020-01-02 USD", "2,000", "10", "100")]
+    assert re.findall(BAR, shares_left(one_day)[0]) == [("2020-01-02 EUR", "0", "10", "0"), ("2020-01-02 USD", "2,000", "10", "100"), ("2020-01-02 EUR", "666.6667", "10", "33"), ("2020-01-02 USD", "1,333.3333", "10", "67")]
 
 
 def test_a_sale_offers_only_the_segments_of_its_own_market(tmp_path):

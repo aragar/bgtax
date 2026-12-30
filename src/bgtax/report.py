@@ -127,7 +127,7 @@ def lists(point, about, cur):
     if not point.get("lists"):
         return ""
     order = list(about["options"])
-    heads = {"spread": "Some of each", "oldest": "Oldest first"}
+    heads = {"spread": "Part of every one", "oldest": "Oldest first"}
     out = [f"<p>{escape(about['recommended'])}</p>"]
     for x in point["lists"]:
         cell = lambda row: f"{row[0]:,}<br><small>{row[1]:,}</small>" if row else "none left"
