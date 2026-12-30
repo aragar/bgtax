@@ -85,8 +85,8 @@ HEAD = "symbol,acquired,quantity,cost,currency,source\n"
 UNITS = "AMUNDI,2021-06-15,10,500,EUR,one\nAMUNDI,2022-06-14,12,720,EUR,two\n"
 
 
-def paid(day="2026-06-10", units="10", amount="650", currency="EUR"):
-    return f'[[payouts]]\ndate = {day}\nunits = "{units}"\namount = "{amount}"\ncurrency = "{currency}"\n'
+def paid(day="2026-06-10", units="10", amount="650", currency="EUR", payslip="false"):
+    return f'[[payouts]]\ndate = {day}\nunits = "{units}"\namount = "{amount}"\ncurrency = "{currency}"\n' + (f"payslip = {payslip}\n" if payslip else "")
 
 
 def case(folder, payouts="", units=UNITS, year=2026, more=""):
@@ -108,7 +108,7 @@ def test_units_that_were_paid_out_leave_the_list(tmp_path):
     assert (sale.status, sale.proceeds, round(sale.cost, 2), sale.quantity) == ("taxable", 650, D("554.55"), 10) and "fund_payout" in sale.decisions
     assert r.totals["gains"] == D("95.45") and [(h["quantity"], h["cost"]) for h in r.holdings] == [(D("5.4545"), D("272.73")), (D("6.5455"), D("392.73"))]
     assert says == ["The subscriptions add up to 22 Amundi units: 10 of 2021-06-15 and 12 of 2022-06-14. Paid out: 10 of 2026-06-10. That leaves 12. Confirm on the Amundi site that this is what you owned on 31 December. "
-                    "If more units were paid out, enter each payout under payouts in profile.toml: the day, the units and the amount. The units are listed as those of a French fund."]
+                    "If more units were paid out, enter each payout under payouts in profile.toml: the day, the units, the amount and if it was taxed with your salary. The units are listed as those of a French fund."]
     assert {q.topic for q in r.questions} == {"amundi"} and not r.if_exempt
     c.review["choices"]["lots"] = "fifo"
     r = c.draft()
@@ -123,6 +123,50 @@ def test_units_subscribed_after_the_year(tmp_path):
     assert "add up to 10 Amundi units: 10 of 2021-06-15." in asked(r, "amundi")[0] and asked(r, "typed day")[0].startswith("12 AMUNDI of 2027-01-08 in two were bought after 2026")
     r = case(tmp_path, units="AMUNDI,2027-01-08,12,720,EUR,two\n").draft()
     assert not r.holdings and {q.topic for q in r.questions} == {"typed day"}
+
+
+def test_a_payout_that_was_taxed_with_the_salary(tmp_path):
+    """10 of the 22 units leave the list, as in the test above, but no sale is counted. The amount doesn't matter, so it can be left out."""
+    sold = case(tmp_path / "a", paid()).draft()
+    for payout in (paid(payslip="true"), "[[payouts]]\ndate = 2026-06-10\nunits = 10\npayslip = true\n"):
+        c = case(tmp_path / "b", payout)
+        r = c.draft()
+        assert not r.sales and r.totals["gains"] == r.totals["tax"] == 0 and not r.if_exempt and {q.topic for q in r.questions} == {"amundi"}
+        assert r.holdings == sold.holdings and r.purchases_left == sold.purchases_left and "Paid out: 10 of 2026-06-10. That leaves 12." in asked(r, "amundi")[0]
+        assert [(n.topic, n.text) for n in r.notes] == [("payslip_payout", "10 AMUNDI paid out on 2026-06-10: taxed with your salary")]
+    folder, _ = c.write(tmp_path / "out")
+    page = (folder / "Чернова 2026.html").read_text("utf-8")
+    assert "Left out of the draft" in page and "10 AMUNDI paid out on 2026-06-10" in page and "за сметка на работодателя" in page
+    assert len(c.records.notes) == 0          # a second look at the draft doesn't say it twice
+
+
+def test_the_app_asks_if_a_payout_was_taxed_with_the_salary(tmp_path):
+    """As long as it isn't known, the sale counts: 650 less 554.55 is 95.45, less 10% is 85.91, and 10% of that is 8.59. If the employer taxed it, nothing is due."""
+    r = case(tmp_path, paid(payslip="")).draft()
+    (says,) = asked(r, "payslip")
+    assert says.startswith("10 AMUNDI were paid out on 2026-06-10. Did your employer tax the gain with your salary?") and "payslip = true or false" in says
+    assert [s.status for s in r.sales] == ["doubtful"] and "fund_payout" in r.sales[0].decisions and not asked(r, "market")
+    assert r.totals["gains"] == D("95.45") and r.totals["tax"] == D("8.59") and r.if_exempt["gains"] == r.if_exempt["tax"] == 0
+    r = case(tmp_path, paid("2025-06-10", payslip="")).draft()           # an earlier year's payout isn't taxed in this return
+    assert not r.sales and not asked(r, "payslip") and sum(h["quantity"] for h in r.holdings) == 12
+
+
+def test_two_payouts_and_only_one_was_taxed_with_the_salary(tmp_path):
+    """22 units for 1220. Each payout takes its part of that: 5 units cost 277.27. The one that wasn't taxed brings 330 - 277.27 = 52.73."""
+    for first, second in (("true", "false"), ("false", "true")):
+        r = case(tmp_path, paid(units="5", amount="330", payslip=first) + paid(units="5", amount="330", payslip=second)).draft()
+        assert [(s.quantity, s.proceeds, round(s.cost, 2)) for s in r.sales] == [(5, 330, D("277.27"))] and r.totals["gains"] == D("52.73")
+        assert len(r.notes) == 1 and sum(h["quantity"] for h in r.holdings) == 12
+
+
+def test_more_units_were_taxed_with_the_salary_than_are_on_file(tmp_path):
+    """25 of 22 units: the tax is right all the same, but the list of what is left can't be."""
+    r = case(tmp_path, paid(units="25", payslip="true")).draft()
+    assert asked(r, "missing purchase") == ["3 of the 25 AMUNDI paid out on 2026-06-10 have no purchase on file. The tax stays the same, but the list of what you own can be wrong. Add the purchase, or correct the units."]
+    assert not r.sales and not r.no_purchase and not r.holdings and r.totals["tax"] == 0
+    r = case(tmp_path, paid(units="20", payslip="true") + paid("2026-06-14", "5")).draft()          # 2 are left for the second payout, and it was a sale
+    (says,) = asked(r, "missing purchase")
+    assert says.startswith("3 of the 5 AMUNDI sold have no purchase on file.")
 
 
 def test_the_next_year_starts_with_what_a_payout_left(tmp_path):

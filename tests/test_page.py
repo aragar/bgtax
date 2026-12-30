@@ -75,15 +75,20 @@ def test_same_draft_as_the_installed_app(session, tmp_path):
 def test_a_payout_of_an_employee_plan(session, tmp_path):
     """10 of 22 units that cost 1220 are paid out for 650: 554.55 of that is what they cost, so 95.45 EUR or 186.69 BGN are left."""
     units = [{"symbol": "AMUNDI", "acquired": f"{year}-06-15", "quantity": n, "cost": cost, "currency": "EUR"} for year, n, cost in ((2021, "10", "500"), (2022, "12", "720"))]
-    entered = state(purchases=units, used=["amundi"], payouts=[{"date": "2025-06-10", "units": "10", "amount": "650", "currency": "EUR"}])
+    entered = state(purchases=units, used=["amundi"], payouts=[{"date": "2025-06-10", "units": "10", "amount": "650", "currency": "EUR", "payslip": "no"}])
     html = session.draft(json.dumps(entered))["html"]
-    assert session.case.draft().totals["gains"] == Decimal("186.69") and "enter each payout by hand: the day, the units and the amount" in html and "Add a payout" in html and "profile" not in html
+    assert session.case.draft().totals["gains"] == Decimal("186.69") and "enter each payout by hand: the day, the units, the amount and if it was taxed with your salary" in html and "Add a payout" in html and "profile" not in html
     folder = zipfile.ZipFile(io.BytesIO(session.zip(json.dumps(entered))))
     assert json.loads(folder.read("2026/Отговори 2025.json"))["payouts"] == entered["payouts"]
     session.draft(json.dumps(entered | {"used": []}))           # typed in, so it counts without a tick
     assert session.case.draft().totals["gains"] == Decimal("186.69")
     for wrong, says in ((entered["payouts"][0] | {"units": ""}, "Payout, units: enter an amount"), ({"currency": "EUR"}, "Payout, units: enter an amount"), (entered["payouts"][0] | {"date": ""}, "needs a date")):
         assert says in json.loads(web.call(session, "draft", json.dumps(entered | {"payouts": [wrong]})))["error"]
+    for answer, amount, gains in (("yes", "", 0), ("yes", "650", 0), ("", "650", "186.69")):          # with the salary, so only the units matter. Not answered: a sale, and the tax without it too
+        html = session.draft(json.dumps(entered | {"payouts": [entered["payouts"][0] | {"payslip": answer, "amount": amount}]}))["html"]
+        r = session.case.draft()
+        assert r.totals["gains"] == Decimal(gains) and sum(h["quantity"] for h in r.holdings) == 12 and bool(r.if_exempt) == (answer == "")
+        assert ("Answer yes or no at this payout. Until then" in html) == ("data-step=extra>Answer it" in html) == (answer == "") and "profile" not in html
 
 
 def test_what_is_missing_is_said(session):
@@ -239,7 +244,13 @@ def test_payouts_are_asked_only_for_an_employee_plan(tab):
     assert fits(tab)
     tab.get_by_role("button", name="Work out the tax").click()
     tab.locator("#result h1").wait_for(timeout=90000)
-    assert "10 of the 10 AMUNDI sold have no purchase on file" in tab.locator("#result").text_content() and not tab.errors
+    said = tab.locator("#result").text_content()
+    assert "10 of the 10 AMUNDI sold have no purchase on file" in said and "Did your employer tax the gain with your salary?" in said
+    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.get_by_label("Taxed with your salary?").select_option("Yes")
+    tab.get_by_role("button", name="Work out the tax").click()
+    tab.get_by_text("10 AMUNDI paid out on 2025-06-10: taxed with your salary").wait_for(state="attached", timeout=90000)
+    assert "Did your employer" not in tab.locator("#result").text_content() and not tab.errors
 
 
 def test_the_payout_button_leads_to_the_payouts_without_a_tick(tab):

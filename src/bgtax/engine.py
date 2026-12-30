@@ -113,6 +113,8 @@ def segments(venue):
 
 def venue_status(trade, answers):
     """Exempt only when the venue is proven. `answers` maps (isin, venue) to a segment you confirmed."""
+    if trade.bought_back and trade.in_payslip is None:
+        return "doubtful", "It isn't known yet if this payout was taxed with your salary"
     if trade.bought_back:
         return "taxable", "The employee fund paid out these units. Only a fund that is offered to the public is exempt"
     if trade.kind != "stock":
@@ -207,7 +209,7 @@ class Engine:
         return out.purchases_left, out.short_left
 
     def _run(self, records):
-        out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=records.notes)
+        out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=list(records.notes))
         self._holdings(records, *self._sales(records, out), out)
         self._other(records, out)
         self._interest_credit(records, out)
@@ -407,7 +409,17 @@ class Engine:
                 if opened:
                     short[t.platform, key(t)].append([opened, None, t])
                 continue
+            if t.in_payslip:
+                out.notes.append(Question("payslip_payout", f"{plain(-t.quantity)} {t.symbol} paid out on {t.traded}: taxed with your salary", t.source))
+                if left:
+                    out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(-t.quantity)} {t.symbol} paid out on {t.traded} have no purchase on file. "
+                                                  "The tax stays the same, but the list of what you own can be wrong. Add the purchase, or correct the units.", t.source))
+                continue
             status, reason = venue_status(t, self.answers)
+            if t.bought_back and t.in_payslip is None:
+                out.questions.append(Question("payslip", f"{plain(-t.quantity)} {t.symbol} were paid out on {t.traded}. Did your employer tax the gain with your salary? Look for it in your payslips "
+                                              "of that time, or ask the employer. If it was taxed there, it isn't taxed again here. Answer yes or no at this payout (payslip = true or false under payouts in profile.toml). "
+                                              "Until then the draft counts it as a sale and shows the tax both ways.", t.source))
             if left:
                 decisions.append("no_cost")
                 lacks = missing[key(t)]
@@ -456,10 +468,10 @@ class Engine:
                                                currency=currency, deductible=round(to_deduct * part / whole, 4) if whole else ZERO,
                                                deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security)))
         for security, (left, sources, platform, symbol) in missing.items():
-            sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open"), ZERO)
+            sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open" and not t.in_payslip), ZERO)
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "
                                           + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
-        for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful"}):
+        for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and "fund_payout" not in s.decisions}):
             shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in out.sales if (s.venue, s.reason) == venue}))
             how = (" Search the ISIN in ESMA's instrument register (registers.esma.europa.eu, FIRDS). If it lists only one of these "
                    "segments, enter that one under market_segments.") if segments(venue[0]) else ""

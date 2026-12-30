@@ -75,20 +75,25 @@ def _subscriptions(text, year, source, picture):
 
 
 def payouts(rows, year, source):
-    """Units that were paid out, as you entered them. The fund takes them back, so each payout is a sale."""
+    """Units that were paid out, as you entered them. The fund takes them back, so each payout is a sale, unless the employer paid it with the salary and taxed it there."""
     r = Records(names={SYMBOL: NAME} if rows else {})
     for p in rows if isinstance(rows, list) else [rows]:
         try:
+            taxed = p.get("payslip")
+            if taxed and "amount" not in p:              # then only the units matter
+                p = {"amount": 0, "currency": "EUR"} | p
             day, units, amount, currency = date.fromisoformat(str(p["date"])), Decimal(str(p["units"])), Decimal(str(p["amount"])), p["currency"]
-        except (KeyError, TypeError, ValueError, InvalidOperation):
+        except (KeyError, TypeError, ValueError, AttributeError, InvalidOperation):
             raise ValueError(f"{source}: each one needs a date, units, an amount and a currency") from None
+        if not isinstance(taxed, bool | None):
+            raise ValueError(f"{source}: payslip of {day} must be true or false")
         if not re.fullmatch("[A-Z]{3}", str(currency)):
             raise ValueError(f"{source}: the currency of {day} must be a code such as EUR")
-        if not (units.is_finite() and amount.is_finite() and units > 0 and amount > 0):
+        if not (units.is_finite() and amount.is_finite() and units > 0 and (amount > 0 or taxed and amount == 0)):
             raise ValueError(f"{source}: the units and the amount of {day} must be more than zero")
         if day.year > year:
             raise ValueError(f"{source}: {day} is after {year}")
-        (r.trades if day.year == year else r.earlier).append(Trade("", SYMBOL, "stock", day, day, "", -units, amount, currency, source, bought_back=True))
+        (r.trades if day.year == year else r.earlier).append(Trade("", SYMBOL, "stock", day, day, "", -units, amount, currency, source, bought_back=True, in_payslip=taxed))
     return r
 
 
@@ -134,4 +139,4 @@ def finish(records, year):
     if paid:
         says += f"Paid out: {_listed((t.traded, -t.quantity) for t in paid)}. That leaves {f'{left.normalize():f}' if left else 'none'}. "
     records.questions.append(Question("amundi", says + "Confirm on the Amundi site that this is what you owned on 31 December. If more units were paid out, enter each payout under payouts in profile.toml: "
-                                      "the day, the units and the amount." + " The units are listed as those of a French fund." * bool(left), "Amundi subscriptions"))
+                                      "the day, the units, the amount and if it was taxed with your salary." + " The units are listed as those of a French fund." * bool(left), "Amundi subscriptions"))

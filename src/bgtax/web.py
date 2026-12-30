@@ -28,7 +28,7 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
     "peerberry": ("PeerBerry", {"peerberry": "Yearly tax statement"}, True),
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
-ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "amundi": ("extra", "Add a payout"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
+ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "amundi": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
@@ -219,7 +219,8 @@ class Session:
                                      "source": "entered by you"} | ({"date": date.fromisoformat(r["date"])} if r.get("date") else {}) for r in s["income"]]
         if any(i["code"] not in ("603", "606") for i in profile["manual_income"]):
             raise ValueError("Income needs the code 603 or 606")
-        profile["payouts"] = [r | {k: str(_amount(r.get(k), f"Payout, {k}")) for k in ("units", "amount")} for r in s.get("payouts", [])]
+        profile["payouts"] = [{k: r.get(k) for k in ("date", "currency")} | {k: str(_amount(r.get(k), f"Payout, {k}")) for k in ("units", "amount") if k == "units" or r.get(k) or r.get("payslip") != "yes"}
+                              | ({"payslip": r["payslip"] == "yes"} if r.get("payslip") else {}) for r in s.get("payouts", [])]
         profile["isins"] = {r["symbol"].strip(): r["isin"].strip().upper() for r in s["isins"] if r["symbol"].strip() and r["isin"].strip()}
         return profile, types
 

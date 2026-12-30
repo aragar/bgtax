@@ -179,7 +179,8 @@ $("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.
 const num = {type: "number", inputMode: "decimal", min: 0, step: "any"};
 const ROWS = {
   purchases: [{key: "symbol", label: "Symbol"}, {key: "acquired", label: "Bought on", type: "date"}, {key: "quantity", label: "Quantity", ...num}, {key: "cost", label: "Total price paid", ...num}, {key: "currency", label: "Currency", options: MONEY}],
-  payouts: [{key: "date", label: "Paid out on", type: "date"}, {key: "units", label: "Units", ...num}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY}],
+  payouts: [{key: "date", label: "Paid out on", type: "date"}, {key: "units", label: "Units", ...num}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY},
+    {key: "payslip", label: "Taxed with your salary?", options: [["", "I don't know yet"], ["yes", "Yes"], ["no", "No"]]}],
   income: [{key: "platform", label: "Platform"}, {key: "code", label: "Kind", options: [["603", "Interest (603)"], ["606", "Other (606)"]]}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY}, {key: "date", label: "Date, if not in euro", type: "date"}],
   isins: [{key: "symbol", label: "Symbol"}, {key: "isin", label: "ISIN"}],
 };

@@ -47,6 +47,7 @@ date = 2026-06-10
 units = "10"
 amount = "650.00"                    # before any tax that was taken off
 currency = "EUR"
+payslip = false                      # true: your employer taxed the gain with your salary. The amount can then be left out
 
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
@@ -116,7 +117,9 @@ Amundi's reports show what you subscribed, not what was paid out. Without the pa
 
 If you got shares instead of money, the amount is what they were worth on that day. That is also what you paid for these shares, if you sell them later.
 
-The fund takes back the units and pays for them, so a payout is a sale: code 508, less the purchase price, and since 2024 less 10% of the gain for costs. The exemption for funds covers only those that are offered to the public, and an employee fund isn't. The points under `[choices]`, such as `lots`, apply to it like to any other sale. The file `Покупки за <year>.csv` then lists what is left.
+**Was it taxed with your salary?** Some employers get the money from the fund, pay it with your salary and tax the gain there. Look for it in your payslips. With `payslip = true`, or "Yes" on the page, the units leave the list of shares and nothing is taxed again. With `payslip = false` the payout is a sale. As long as you don't say it, the draft counts it as a sale, shows the tax both ways and asks.
+
+For a payout that you got yourself: the fund takes back the units and pays for them, so it is a sale: code 508, less the purchase price, and since 2024 less 10% of the gain for costs. The exemption for funds covers only those that are offered to the public, and an employee fund isn't. The points under `[choices]`, such as `lots`, apply to it like to any other sale. The file `Покупки за <year>.csv` then lists what is left.
 
 ## Review screen
 

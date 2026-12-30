@@ -136,7 +136,7 @@ def figures(result, rules, held=YEAR_END):
     e, cur, two, out = escape, result.currency, bool(result.if_exempt), []
     if result.notes:
         out += ["<h2>Left out of the draft</h2>", _table(["What", "Reason", "Source"], [[e(n.text), _why(rules, [n.topic]), e(n.source)] for n in result.notes])]
-    head = ["Line", "#Amount"] + (["#If the unconfirmed sales are tax-free"] if two else []) + ["Reason"]
+    head = ["Line", "#Amount"] + (["#If the unconfirmed sales are not taxed"] if two else []) + ["Reason"]
     rate = f"{float(rules['sale_cost_rate']):.0%}"
     out += ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label.format(rate=rate)), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
                                              [_why(rules, [d] if d else [])] for k, label, d in LABELS if k != "sale_costs" or rate != "0%"])]

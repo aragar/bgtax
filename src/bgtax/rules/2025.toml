@@ -132,6 +132,12 @@ explain = "The fund takes back its units and pays for them, so a payout is a sal
 quote = "допуснати за публично предлагане"
 basis = "law"
 
+[decisions.payslip_payout]
+article = "чл. 24, ал. 1"
+explain = "What your employer pays you is income from employment, and the employer takes the tax on it. You said that this payout was taxed that way, so it isn't counted as a sale too."
+quote = "всички други плащания в пари и/или в натура от работодателя или за сметка на работодателя"
+basis = "law"
+
 [decisions.interest]
 article = "чл. 35, т. 3"
 explain = "Interest is taxed in full, without deducting costs."
