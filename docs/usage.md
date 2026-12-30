@@ -179,7 +179,7 @@ This opens the draft in your browser. You can settle each question with a note, 
 
 ## As a web page
 
-The same app also runs inside a browser, on a computer or a phone. You tick what you used, add your files and download the year folder. Python runs in the page itself, so your files stay on the device, and the browser blocks the page from connecting to any other site (built as below). Pictures can't be read there. The page shows what it read from each file before the tax. If it refuses a file, it can make a copy with invented names, numbers and dates that you can add to a report.
+The same app also runs inside a browser, on a computer or a phone. You tick what you used, add your files and download the year folder. Python runs in the page itself, so your files stay on the device, and the browser blocks the page from connecting to any other site (built as below). Pictures can't be read there. For most files it says where the platform keeps them, from the platform's own help pages (`GUIDES` in `web.py`). The page shows what it read from each file before the tax. If it refuses a file, it can make a copy with invented names, numbers and dates that you can add to a report.
 
 ```
 python tools/build_page.py site        # needs npm

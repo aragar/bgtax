@@ -109,7 +109,7 @@ def test_a_dividend_that_was_taken_back(case):
     (MARCH, TAXED.replace("100,$15,$85", "85,$0,$85"), "t1.csv shows no tax on 2026-03-02. The app doesn't rely on that"),
     (MARCH, TAXED.replace("100,$15,$85,USD", "41,9 PLN,32 PLN,PLN"), "t1.csv shows 32 PLN after tax on 2026-03-02, and that isn't 85 USD at the rate of that day."),
     (MARCH, TAXED.replace("100,$15,$85,USD", "421.18,63.18 PLN,358 PLN,PLN"), "t1.csv shows 358.00 PLN after tax"),            # 44.75 EUR is more than 5% from 42.50
-    (MARCH, TAXED.replace("100,$15,$85,USD", "378.82,56.82 PLN,322 PLN,PLN"), "t1.csv shows 322.00 PLN after tax"),            # and so is 40.25
+    (MARCH, TAXED.replace("100,$15,$85,USD", "378.83,56.83 PLN,322 PLN,PLN"), "t1.csv shows 322.00 PLN after tax"),            # and so is 40.25
     (MARCH, TAXED.replace("100,$15,$85,USD", "2000,300 CZK,1700 CZK,CZK"), "t1.csv shows 1700 CZK after tax on 2026-03-02, and there is no exchange rate to compare it with 85 USD."),
     (MARCH, TAXED.replace("100,$15,$85,USD", "680,340 PLN,340 PLN,PLN"), "t1.csv shows 680 PLN before tax and 340 of tax on 2026-03-02. Check it."),
     (MARCH, TAXED.replace("100,$15,$85,USD", "0,$0,$0,PLN"), "t1.csv shows 0 PLN before tax and 0 of tax on 2026-03-02.")])
@@ -260,7 +260,7 @@ def test_attached_on_the_page(tab):  # noqa: F811
     assert tab.get_by_text("Missing", exact=True).count() == 1 and tab.get_by_text("Shows the foreign tax on your dividends").count() == 1
     old = lambda text: text.replace("2026", "2025")
     tab.locator("#statements").set_input_files([{"name": "r.pdf", "mimeType": "application/pdf", "buffer": pdf(old(START + MARCH + END))}, {"name": "t.csv", "mimeType": "text/csv", "buffer": old(HEAD + TAXED).encode()}])
-    tab.get_by_text("Foreign tax on 1 dividend").wait_for(timeout=90000)
+    tab.get_by_text("Foreign tax on 1 dividend", exact=True).wait_for(timeout=90000)
     tab.locator("#wait").wait_for(state="hidden", timeout=60000)
     assert tab.get_by_text("All read", exact=True).count() == 2 and tab.get_by_text("Missing", exact=True).count() == tab.get_by_text("Worth adding", exact=True).count() == 0
     assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")

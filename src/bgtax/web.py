@@ -81,8 +81,25 @@ CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-tr
 EXTRA = {"revolut-profit-loss": "Shows the foreign tax on your dividends, so you don't have to type it in. The app knows this file only from public examples, so compare one tax with the Revolut app"}      # files that nobody has to add, and what each is good for
 
 
+ON_THE_WEB = "https://www.interactivebrokers.ie/support/faq/content/"
+IN_REVOLUT = "https://help.revolut.com/en-BG/help/wealth/stocks/getting-started-with-trading/managing-your-trading-account/trading-statements/accessing-my-trading-statements-and-reports/"
+GUIDES = {   # the way to each file: (steps, the help page that they are from). Only what the platform itself describes, read on 30 December 2026. {year} is the income year
+    "ibkr-activity": (["Log in to Client Portal and open Performance & Reports, then Statements.", "Choose the Activity Statement.", "Set Period to Custom Date Range, from 1 January to 31 December {year}.", "Press Download. The app needs it in English."], ON_THE_WEB + "create-activity-statement-custom-date-40342310"),
+    "ibkr-trades": (["Log in to Client Portal and open Performance & Reports, then Statements.", "Choose Trade Confirmation.", "Choose 1 January to 31 December {year}, PDF and English, and press Download."], ON_THE_WEB + "download-trade-confirmation-reports-43883490"),
+    "revolut-securities": (["In the Revolut app open Invest, then More, then Documents.", "Choose the account, then Account statement.", "Take the PDF, for a period that ends on 31 December {year}. It can start in an earlier year."], IN_REVOLUT),
+    "revolut-profit-loss": (["In the Revolut app open Invest, then More, then Documents.", "Choose the account, then Profit and loss statement.", "Choose 1 January to 31 December {year}, as a CSV."], IN_REVOLUT),
+    "revolut-flexible-cash": (["In the Revolut app tap your profile icon, then Documents & statements.", "Open Savings & Funds and choose the account.", "Choose 1 January to 31 December {year}."], IN_REVOLUT),
+    "trading212": (["In Trading 212 open the menu ☰, then History.", "Tap the export button.", "Choose 1 January to 31 December {year} and all kinds of data."], "https://helpcentre.trading212.com/hc/en-us/articles/360016898917-Can-I-export-the-trading-data-from-my-account"),
+    "mintos": (["Log in, click the profile icon at the top right and choose Reports.", "Download the tax report for {year}. It is usually there from March."], "https://help.mintos.com/hc/en-us/articles/43210112798225-When-will-my-2025-tax-report-be-available"),
+    "bondora": (["Log in to Go & Grow and open the Reports page.", "Choose 1 January to 31 December {year} and generate the Tax Report."], "https://goandgrow.eu/en/blog/everything-need-tax-season-one-place/"),
+    "robocash": (["Log in and open the account statement page.", "Under Statement type choose Tax report.", "Choose 1 January to 31 December {year}."], "https://robo.cash/questions/25/96"),
+    "lendermarket": (["Log in and click your initials at the top right.", "Choose Tax Report, for 1 January to 31 December {year}."], "https://lendermarket.com/faq/"),
+    "peerberry": (["Log in and open Statement in your profile.", "Set 1 January to 31 December {year} for the tax statement and press Generate.", "Download the file."], "https://peerberry.com/help/investments-and-earnings"),
+}
+
+
 def about(year):
-    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "csv": {k: {"what": w, "replaces": r, "optional": o} for k, (w, r, o) in CSV.items()}, "extra": EXTRA, "form": load_rules(year)["form"]}
+    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "csv": {k: {"what": w, "replaces": r, "optional": o} for k, (w, r, o) in CSV.items()}, "extra": EXTRA, "guides": GUIDES, "form": load_rules(year)["form"]}
 
 
 def _amount(value, what):

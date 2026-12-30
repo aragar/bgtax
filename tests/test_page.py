@@ -219,6 +219,15 @@ def fits(page):
     return page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_the_way_to_a_file_comes_from_the_platform_itself():
+    """Every guide is for a file that the page asks for, names the year, and links to a page of that platform."""
+    asked = {t: name for name, files, _ in web.USES.values() for t in files}
+    sites = {"Interactive Brokers": "interactivebrokers", "Revolut investing or robo-advisor": "revolut", "Revolut Flexible Cash": "revolut", "Bondora Go & Grow": "goandgrow", "Robocash": "robo.cash"}
+    for kind, (steps, url) in web.GUIDES.items():
+        site = sites.get(asked[kind], asked[kind].lower().replace(" ", ""))
+        assert re.match(rf"https://[\w.]*{re.escape(site)}", url) and "{year}" in " ".join(steps) and not re.search(r"\d{4}", " ".join(steps)), kind
+
+
 def test_an_excel_file_in_the_page(tab):
     """Python in the browser reads it, and the page no longer asks for the PDF."""
     book, sheet = io.BytesIO(), openpyxl.Workbook()
@@ -230,7 +239,7 @@ def test_an_excel_file_in_the_page(tab):
     tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "r.xlsx", "mimeType": "application/octet-stream", "buffer": book.getvalue()}])
     tab.locator(".read").wait_for(timeout=90000)
-    assert tab.locator(".read").get_by_text("2 purchases").is_visible() and tab.get_by_text("Account Statement as an Excel file or a CSV").is_visible()
+    assert tab.locator(".read summary").get_by_text("2\u00a0purchases").is_visible() and tab.get_by_text("Account Statement as an Excel file or a CSV").is_visible()
     assert tab.get_by_text("Missing", exact=True).count() == 0 and fits(tab) and not tab.errors
 
 
@@ -241,14 +250,19 @@ def test_from_ticks_to_download(tab, session, tmp_path):
     assert fits(tab)
     tab.get_by_role("button", name="Next: files").click()
     assert tab.get_by_text("Missing", exact=True).count() == 2
+    tab.get_by_text("Where to find it").last.click()
+    assert tab.get_by_text("Choose 1 January to 31 December 2025, PDF and English, and press Download.").is_visible() and tab.locator(".way").count() == 2 and fits(tab)
     tab.locator("#statements").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in FILES.items()])
     tab.get_by_text("Not a statement the app knows").wait_for(timeout=90000)
     tab.locator("#wait").wait_for(state="hidden", timeout=60000)
-    assert tab.get_by_text("Missing", exact=True).count() == 0 and tab.get_by_text("Added", exact=True).count() == 4 and tab.locator(".read").count() == 4
+    assert tab.get_by_text("Missing", exact=True).count() == tab.locator(".way").count() == 0 and tab.locator(".read").count() == 4
     tab.get_by_role("button", name="Used", exact=True).click()
     tab.get_by_label("Bondora Go & Grow").uncheck()
     tab.get_by_role("button", name="Files", exact=True).click()
-    assert tab.get_by_text("Also counted").is_visible() and tab.get_by_role("button", name="Remove bondora.pdf").is_visible()
+    card = tab.locator(".read", has_text="bondora.pdf")
+    assert tab.get_by_text("Also counted").is_visible() and not card.get_by_role("button").is_visible()
+    card.locator("summary").first.click()
+    assert card.get_by_role("button", name="Remove bondora.pdf").is_visible()
     tab.get_by_role("button", name="Used", exact=True).click()
     tab.get_by_label("Bondora Go & Grow").check()
     tab.get_by_role("button", name="Files", exact=True).click()
@@ -336,7 +350,7 @@ def test_payouts_stay_as_long_as_a_report_counts(tab):
     tab.get_by_label("Amundi employee plan").check()
     tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "a.pdf", "mimeType": "application/pdf", "buffer": pdf(samples.text("amundi/01-text"))}])
-    tab.get_by_text("Added", exact=True).wait_for(timeout=90000)
+    tab.locator("details.read").wait_for(timeout=90000)
     tab.get_by_role("button", name="Used", exact=True).click()
     tab.get_by_label("Amundi employee plan").uncheck()
     tab.get_by_role("button", name="Other", exact=True).click()
@@ -348,7 +362,7 @@ def test_a_choice_that_is_not_advisable_is_said_at_the_top(tab):
     tab.get_by_label("Mintos").check()
     tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "mintos.pdf", "mimeType": "application/pdf", "buffer": pdf(text)}])
-    tab.get_by_text("Added", exact=True).wait_for(timeout=90000)
+    tab.locator("details.read").wait_for(timeout=90000)
     tab.get_by_role("button", name="Tax", exact=True).click()
     tab.get_by_text("the choice in use is not the advisable one").wait_for(timeout=15000)
     tab.get_by_role("link", name="See why, and switch").click()

@@ -1,7 +1,7 @@
 {
 const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
+const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, GUIDES = /*guides*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {used: "Used", files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], payouts: [], income: [], isins: [], review: {}};
 const EMPTY = JSON.stringify(S);
@@ -57,7 +57,7 @@ const example = async () => {
     const r = await ask("example");
     if (r.error) { await ask("leave"); return problem(r.error); }
     own = {entered: JSON.stringify(S), changed};
-    Object.assign(S, JSON.parse(EMPTY), r.ok); stale = true; changed = false;
+    Object.assign(S, JSON.parse(EMPTY), r.ok); shown = {}; stale = true; changed = false;
     await check();
   });
   if (own) go("result");
@@ -65,7 +65,7 @@ const example = async () => {
 const leave = async () => {
   if (busy || !own) return;
   const mine = own;
-  own = null; ask("leave");             // the worker takes one call after the other
+  own = null; shown = {}; ask("leave");             // the worker takes one call after the other
   Object.assign(S, JSON.parse(mine.entered)); changed = mine.changed; stale = true;
   $("result").replaceChildren(); go("used");
 };
@@ -97,13 +97,22 @@ const check = async () => {                // what was read from each file. A fi
 };
 const recheck = async () => { if (Object.values(S.files).some(f => f.kind)) { await run(async () => { progress("Reading your files", .5); await check(); }); draw(); } };
 const day = (text) => new Date(text).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
+const days = (first, last) => `${first.slice(0, 4) === last.slice(0, 4) ? day(first).slice(0, -5) : day(first)} to ${day(last)}`;
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+let shown = {};                            // the cards that the person opened or closed
+const guide = (type) => {                 // only where the platform itself describes the way
+  if (!GUIDES[type]) return [];
+  const [steps, help] = GUIDES[type];
+  return [make("details", {className: "way"}, make("summary", {textContent: "Where to find it"}), make("ol", {}, ...steps.map(s => make("li", {textContent: s.replace("{year}", S.year)}))),
+    make("a", {href: help, target: "_blank", rel: "noopener", textContent: "The platform's own help"}))];
+};
 const drawCard = (name) => {
   const {card: c, notes = []} = S.files[name], bad = c?.unread.length || c?.differs.length;
   if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name})), make("span", {className: "tag no", textContent: "Not used"})), make("p", {textContent: S.files[name].why}), ...copyButton(name), removeButton(name));
   const left = c.left.reduce((n, [, rows]) => n + rows.length, 0), line = (text) => make("p", {textContent: text});
-  return make("div", {className: "read" + (bad ? " bad" : "")},
-    make("header", {}, make("div", {}, make("b", {textContent: name}), make("small", {textContent: [c.first && `${day(c.first)} to ${day(c.last)}`, c.account && `account …${c.account}`].filter(Boolean).join(", ")})),
+  const counts = c.read.filter(([what]) => /^\d/.test(what)), brief = counts.length ? counts.map(([what]) => what.replace(" ", "\u00a0")).join(", ") : c.read.slice(0, 1).map(([what, sums]) => `${what} ${sums[0] ?? ""}`)[0];
+  const card = make("details", {className: "read" + (bad ? " bad" : ""), open: shown[name] ?? !!(bad || notes.length)},
+    make("summary", {}, make("div", {}, make("b", {textContent: name}), make("small", {textContent: [c.first && days(c.first, c.last), c.account && `account …${c.account}`].filter(Boolean).join(", ")}), make("small", {textContent: brief})),
       make("span", {className: "tag" + (bad ? " no" : ""), textContent: c.unread.length ? plural(c.unread.length, "row") + " not read" : c.differs.length ? "Total differs" : c.rows ? "All read" : "Read"})),
     c.read.length ? make("dl", {}, ...c.read.flatMap(([what, sums]) => [make("dt", {textContent: what}), make("dd", {textContent: sums.join("\n")})])) : line("Nothing to declare was found in it."),
     ...(c.unread.length ? [line(c.unread.length === 1 ? "This is not in your draft:" : "These are not in your draft:"), make("pre", {textContent: c.unread.join("\n")})] : []),
@@ -112,6 +121,8 @@ const drawCard = (name) => {
     ...notes.map(line),
     ...(left ? [make("details", {}, make("summary", {textContent: plural(left, "row") + " left out"}), ...c.left.flatMap(([why, rows]) => [make("h4", {textContent: why[0].toUpperCase() + why.slice(1)}), make("pre", {textContent: rows.join("\n")})]))] : []),
     removeButton(name));
+  card.firstChild.onclick = () => { shown[name] = !card.open; };      // stays as the person left it when the list is drawn again
+  return card;
 };
 const has = (type) => Object.values(S.files).some(f => f.type === type);
 const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what]) => ({type, what, name: u.name}))).map(n => {
@@ -139,12 +150,12 @@ $("copy").addEventListener("close", () => { $("copytext").value = ""; });
 const drawFiles = () => {
   const files = Object.entries(S.files), out = needs().map(n => {
     const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type);
-    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), make("br"), n.what + (n.optional && !mine.length ? `. ${EXTRA[n.type] ?? "Shows where each sale was made, which can lower the tax"}` : "")), make("span", {className: "tag" + (mine.length ? "" : " no"), textContent: mine.length ? "Added" : n.optional ? "Worth adding" : "Missing"}),
+    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), " ", n.what + (n.optional && !mine.length ? `. ${EXTRA[n.type] ?? "Shows where each sale was made, which can lower the tax"}` : "")), ...(mine.length ? [] : [make("span", {className: "tag no", textContent: n.optional ? "Worth adding" : "Missing"}), ...guide(n.type)]),
       ...[...mine, ...refused].map(([name]) => drawCard(name)));
   });
   const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));       // its tick was taken off, but the file still counts
   if (more.length) out.push(make("h3", {textContent: "Also counted", style: "margin-top:24px"}), ...more.map(([name, f]) => make("div", {className: "need"},
-    make("div", {}, make("b", {textContent: f.type === "return" ? "The return you filed last year" : USES[owner(f.type)]?.name ?? ""})), make("span", {className: "tag", textContent: "Added"}), drawCard(name))));
+    make("div", {}, make("b", {textContent: f.type === "return" ? "The return you filed last year" : USES[owner(f.type)]?.name ?? ""})), drawCard(name))));
   const rest = files.filter(([, f]) => !f.type && !shown.includes(f.kind));
   if (rest.length) out.push(make("h3", {textContent: "Not used", style: "margin-top:24px"}), ...rest.map(([name, f]) => {
     const pick = make("select", {ariaLabel: "What is " + name}, make("option", {value: "", textContent: "Leave it out"}), ...(f.why.includes("picture") ? [make("option", {value: "amundi", textContent: "It is from Amundi"})] : []));
@@ -172,7 +183,7 @@ const add = (list) => run(async () => {
 });
 $("statements").onchange = (ev) => { const list = [...ev.target.files]; ev.target.value = ""; add(list); };
 for (const [name, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) $("drop").addEventListener(name, (ev) => { ev.preventDefault(); $("drop").classList.toggle("over", over); if (name === "drop") add(ev.dataTransfer.files); });
-$("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { delete S.files[name]; ask("remove", [name]); touched(); draw(); recheck(); } });
+$("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { delete S.files[name]; delete shown[name]; ask("remove", [name]); touched(); draw(); recheck(); } });
 $("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.kind; if (name && ev.target.value) { S.files[name].kind = S.files[name].type = ev.target.value; const k = owner(ev.target.value); if (!S.used.includes(k)) S.used.push(k); touched(); draw(); recheck(); } });
 
 // ---- step 3

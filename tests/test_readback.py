@@ -160,6 +160,13 @@ def test_it_is_on_the_page_before_the_tax(tab):  # noqa: F811
     tab.locator("#wait").wait_for(state="hidden")
     assert tab.locator(".read").count() == 3 and tab.get_by_text("All read").count() == 1
     assert sorted(tab.locator(".read.bad .tag").all_inner_texts()) == ["1 row not read", "Not used"] and tab.locator(".read.bad pre").first.inner_text() == odd
+    read = tab.locator(".read:not(.bad)")                # a file without problems is closed, one with a problem is open
+    assert read.get_attribute("open") is None and tab.locator("details.read.bad").get_attribute("open") is not None and not read.get_by_role("button").is_visible()
+    read.locator("summary").first.click()
+    tab.locator("details.read.bad > summary").click()
+    tab.get_by_role("button", name="Used", exact=True).click()
+    tab.get_by_role("button", name="Files", exact=True).click()
+    assert read.get_by_role("button").is_visible() and tab.locator("details.read.bad").get_attribute("open") is None        # as they were left
     for d in tab.locator(".read details").all():
         d.evaluate("d => d.open = true")
     assert fits(tab)
