@@ -1,5 +1,6 @@
 """Yearly statements of lending platforms and Revolut Flexible Cash."""
 import re
+from datetime import date, datetime
 from decimal import Decimal
 
 from ..model import Gain, Income, Question, Records
@@ -33,6 +34,16 @@ def amount(label, text, name, after=""):
     if len(values) != 1:
         raise UnreadableStatement(f"Expected one value for {name}, found {len(values)}")
     return values.pop()
+
+
+def once(text):
+    """Bold letters can be printed twice: "TToottaall 1100€€"."""
+    return "\n".join(re.sub(r"(\S)\1", r"\1", line) if re.fullmatch(r"(?:(\S)\1|\s)+", line) else line for line in text.splitlines())
+
+
+def starts_later(day, year, source):
+    """A statement can begin on the day the account was opened, or leave out income from before."""
+    return Question("account start", f"The statement starts on {day} {year}. Confirm that you opened the account that day. If it is older, get the statement from 1 January.", source)
 
 
 def year_check(year, found, name):
@@ -103,18 +114,37 @@ def _robocash_statement(text, source):
     return r
 
 
+def bondora_periods(text):
+    """The first and last day of each period in a Bondora report, or none if one of the days doesn't exist."""
+    day = lambda x: datetime.strptime(x, "%m/%d/%Y").date()
+    try:
+        return {(day(a), day(b)) for a, b in re.findall(r"(\d\d/\d\d/\d{4})\s*[-–]\s*(\d\d/\d\d/\d{4})", once(text))}
+    except ValueError:
+        return set()
+
+
 def bondora(text, year, source):
-    if f"12/31/{year}" not in text and f"1122//3311//{''.join(c * 2 for c in str(year))}" not in text:
+    periods = bondora_periods(text)
+    if len(periods) != 1:
+        raise UnreadableStatement(f"{source}: " + ("it shows more than one period, so it isn't clear what the amounts cover" if periods else "the period that it covers could not be read"))
+    first, last = periods.pop()
+    if first.year > year or last.year < year:
         raise UnreadableStatement(f"{source} is not for {year}")
+    if first.year < year or last.year > year:
+        raise UnreadableStatement(f"{source} covers more than {year}")
+    if last != date(year, 12, 31):
+        raise UnreadableStatement(f"{source} does not cover the whole of {year}")
+    r = Records()
+    if first != date(year, 1, 1):
+        r.questions.append(starts_later(f"{first.day} {first:%b}", year, source))
     amounts = [a or b for a, b in re.findall(rf"{NUM} ?€|€ ?{NUM}", text)]
     if "Go & Grow" in text and amounts and not any(map(number, amounts)):       # an empty report: every amount in it is zero
-        return Records()
+        return r
     row = re.search(r"^Go & Grow " + " ".join([rf"{NUM}€"] * 6), text, re.M)
     if not row:
         raise UnreadableStatement(f"{source}: Go & Grow row not found")
     realized, accrued = (one(rf"^{re.escape(row.group(i))}$", row.group(i), "Go & Grow") for i in (4, 5))
     bonus = one(rf"^Bonus income received on Bondora account\*? {NUM}€", text, "bonus")
-    r = Records()
     r.income += [Income("Bondora", "603", realized, "EUR", source), Income("Bondora", "606", bonus, "EUR", source)]
     r.income.append(Income("Bondora", "accrued", accrued, "EUR", source))
     return r
@@ -188,8 +218,7 @@ def revolut_flexible_cash(text, year, source):
     r = Records()
     r.income.append(Income("Revolut Flexible Cash", "fund", earned, cur, source, isin=isin.group() if isin else ""))
     if period[1] != "1 Jan":
-        r.questions.append(Question("account start", f"The statement starts on {period[1]} {year}. Confirm that you opened the account that day. "
-                                    "If it is older, get the statement from 1 January.", source))
+        r.questions.append(starts_later(period[1], year, source))
     left = amounts("Closing Balance ", text)
     if not left:
         r.questions.append(Question("fund units", "The statement shows no closing balance. Check if you held fund units on 31 December.", source))

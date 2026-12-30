@@ -81,6 +81,15 @@ def test_the_missing_days_are_named(november, tmp_path):
     assert s.check(json.dumps({"iuvo.pdf": kind}), 2025)["iuvo.pdf"]["why"].endswith("are missing. Download it again in January.")
 
 
+def test_a_bondora_report_that_ends_early_has_only_that_wrong(november, tmp_path):
+    s, gone = web.Session(tmp_path), "It ends on 30 Nov 2025, so 1 Dec 2025 to 31 Dec 2025 are missing. Download it again in January."
+    for start, why, early in (("01/01/2025", gone, True), ("07/01/2024", f"It covers more than 2025. {gone}", False)):
+        name = f"{start[-4:]}.pdf"
+        s.add(name, pdf(FILES["bondora.pdf"].replace("01/01/2025 - 12/31/2025", f"{start} - 11/30/2025")))
+        got = s.check(json.dumps({name: "bondora"}), 2025)[name]
+        assert (got["why"], got["early"]) == (why, early)
+
+
 def test_a_statement_that_is_read_although_it_ends_early_says_so(november, tmp_path, monkeypatch):
     short = FILES["iuvo.pdf"].replace("2025-12-31", "2025-11-14")
     monkeypatch.setitem(cli.READERS, "iuvo", lambda text, year, source, read=cli.READERS["iuvo"]: read(text.replace("2025-11-14", "2025-12-31"), year, source))

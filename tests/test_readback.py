@@ -6,6 +6,7 @@ import pytest
 
 import samples
 from bgtax import cli, readback, web
+from bgtax.readers import p2p
 from test_page import FILES, fits, pdf, tab  # noqa: F401
 
 
@@ -98,7 +99,7 @@ def test_rows_that_are_left_out_have_a_reason():
 
 
 def test_letters_printed_twice_are_read_once():
-    assert readback._once("TToottaall 1100€€\nA hill 11€") == "Total 10€\nA hill 11€"
+    assert p2p.once("TToottaall 1100€€\nA hill 11€") == "Total 10€\nA hill 11€"
 
 
 def test_gaps_and_days_in_two_files_are_said():

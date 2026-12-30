@@ -339,8 +339,26 @@ def test_an_empty_bondora_report_is_zero():
     assert p2p.bondora(text, 2026, "b").income == []
     with pytest.raises(UnreadableStatement):
         p2p.bondora(text.replace("0€ 0€", "0€ 0.40€"), 2026, "b")
-    with pytest.raises(UnreadableStatement):
-        p2p.bondora(text, 2025, "b")
+    assert [q.text[:36] for q in p2p.bondora(text.replace("01/01/2026", "07/15/2026"), 2026, "b").questions] == ["The statement starts on 15 Jul 2026."]
+
+
+TWO, NONE = "b: it shows more than one period", "b: the period that it covers could not be read"
+
+
+@pytest.mark.parametrize("period, why", [("01/01/2025 - 12/31/2025", "b is not for 2026"), ("01/01/2027 - 12/31/2027", "b is not for 2026"), ("01/01/2025 - 12/31/2026", "b covers more than 2026"),
+                                         ("07/01/2026 - 06/30/2027", "b covers more than 2026"), ("01/01/2026 - 11/30/2026\nPaid out on 12/31/2026", "b does not cover the whole of 2026"),
+                                         ("01/01/2026 - 12/31/2026\n07/01/2026 - 12/31/2026", TWO), ("01/01/2026 - 12/31/2026\nCampaign 03/01/2026 - 03/31/2026", TWO),
+                                         ("12/31/2026", NONE), ("13/01/2026 - 12/31/2026", NONE), ("02/31/2026 - 12/31/2026", NONE)])
+def test_a_bondora_report_for_another_period_is_refused(period, why):
+    """Two years in one report, or two reports in one file, would count too much."""
+    with pytest.raises(UnreadableStatement, match=f"^{why}"):
+        p2p.bondora(f"Report {period}\nGo & Grow 100.00€ 50.00€ 1.00€ 5.00€ 7.00€ 4.00€\nBonus income received on Bondora account* 3.00€\n", 2026, "b")
+
+
+@pytest.mark.parametrize("period", ["01/01/2026 –\n12/31/2026", "01/01/2026-12/31/2026", "01/01/2026 - 12/31/2026\nPage 2\n01/01/2026 - 12/31/2026"])
+def test_the_period_of_a_bondora_report_can_be_printed_in_other_ways(period):
+    r = p2p.bondora(f"Report {period}\nGo & Grow 100.00€ 50.00€ 1.00€ 5.00€ 7.00€ 4.00€\nBonus income received on Bondora account* 3.00€\n", 2026, "b")
+    assert [i.amount for i in r.income] == [5, 3, 7] and not r.questions
 
 
 OTHER = "OTH(US0000TEST01) Cash Dividend USD 1.00 per Share"

@@ -1,0 +1,12 @@
+{
+ "layout": "the period starts later",
+ "year": 2026,
+ "income": [
+  {"platform": "Bondora", "code": "603", "amount": "6", "currency": "EUR"},
+  {"platform": "Bondora", "code": "606", "amount": "2", "currency": "EUR"},
+  {"platform": "Bondora", "code": "accrued", "amount": "8", "currency": "EUR"}
+ ],
+ "questions": [
+  {"topic": "account start", "says": ["starts on 1 Jul 2026."]}
+ ]
+}

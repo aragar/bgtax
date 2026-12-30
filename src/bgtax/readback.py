@@ -58,19 +58,10 @@ def _day(text):
             pass
 
 
-def _once(text):
-    """Bold letters can be printed twice: "TToottaall 1100€€"."""
-    return "\n".join(re.sub(r"(\S)\1", r"\1", line) if re.fullmatch(r"(?:(\S)\1|\s)+", line) else line for line in text.splitlines())
-
-
 def period(kind, text):
     """The first and last day that the statement says it covers, or None."""
     if kind == "bondora":
-        found = re.search(r"(\d\d)/(\d\d)/(\d{4}) [-–] (\d\d)/(\d\d)/(\d{4})", _once(text))
-        try:
-            return found and (date(*(int(found[i]) for i in (3, 1, 2))), date(*(int(found[i]) for i in (6, 4, 5))))
-        except ValueError:
-            return None
+        return found.pop() if len(found := p2p.bondora_periods(text)) == 1 else None
     if kind == "crowdestor":
         text = re.sub(r"\b(\d\d)/(\d\d)/(\d{4})\b", r"\1.\2.\3", text)
     day = rf"(\d{{4}}-\d\d-\d\d|\d{{1,2}}\.\d\d\.\d{{4}}|\d{{1,2}} [A-Z][a-z]{{2,3}} \d{{4}}|(?:{'|'.join(MONTHS)}) \d+, \d{{4}})"
@@ -109,7 +100,7 @@ def _lenders(text):
 def _rows(kind, text):
     """(row, what it is) for a statement with one line per kind of income. A whole number without a currency counts only below the first known row: above it stands the address."""
     above, table, explains, lenders = "", False, False, _lenders(text) if kind == "robocash" else []
-    for line in map(str.strip, (_once(text) if kind == "bondora" else text).splitlines()):
+    for line in map(str.strip, (p2p.once(text) if kind == "bondora" else text).splitlines()):
         alone = bool(re.fullmatch(AMOUNTS, line))            # the name of the figure is on the line above it
         name = f"{above} {line}" if alone else line
         what = next((w for sign, w in RULES[kind] if re.fullmatch(rf"(?:{sign}){AMOUNTS}", name)), None)
