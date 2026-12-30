@@ -12,7 +12,7 @@ One folder per document type, named as in `profile.toml`. Each known layout is t
 Work it out by hand from the text. Don't copy what the app gives.
 
 - `layout`: what is special about it, in a few words. `year`: the income year.
-- `trades`, `lots`, `income`, `gains`, `dividends`, `holdings`, `splits`, `names`: every record, with the fields from `src/bgtax/model.py`. Leave out a field that keeps its default there. A field without a default is always written, also when it is empty (`"isin": ""`) or zero (`"tax": "0"`). Leave out `seq`, and `source` unless it says more than the file (`"sample.txt, O-1"`).
+- `trades`, `lots`, `income`, `gains`, `dividends`, `holdings`, `splits`, `names`: every record, with the fields from `src/bgtax/model.py`. Leave out a field that keeps its default there. A field without a default is always written, also when it is empty (`"isin": ""`) or zero (`"tax": "0"`). Leave out `seq`, `row`, and `source` unless it says more than the file (`"sample.txt, O-1"`).
 - Numbers are text in their shortest form: `"0.5"`, not `0.5` or `"0.50"`. Dates are `"2026-06-01"`.
 - `questions` and `notes`: each one in order, with its `topic` and words that its text must hold (`says`). Add the word before a number (`"charged 0.25 EUR"`), or a wrong sign goes unnoticed.
 - For a layout that must be refused, only `refused`, with a part of the message. Its number starts at 90.

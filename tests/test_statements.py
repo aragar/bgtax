@@ -27,7 +27,7 @@ def plain(record):
     """What was read, without the fields that kept their default, a source that is only the file, and the row number."""
     if isinstance(record, (tuple, str)):
         return shown(record)
-    found = {f.name: shown(getattr(record, f.name)) for f in fields(record) if f.name != "seq" and (f.default is MISSING or getattr(record, f.name) != f.default)}
+    found = {f.name: shown(getattr(record, f.name)) for f in fields(record) if f.name not in ("seq", "row") and (f.default is MISSING or getattr(record, f.name) != f.default)}
     return {k: v for k, v in found.items() if (k, v) != ("source", "sample.txt")}
 
 

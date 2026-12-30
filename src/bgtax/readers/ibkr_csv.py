@@ -6,23 +6,35 @@ the Trade Confirmation Report still helps.
 import csv
 import re
 from collections import Counter
-from datetime import date, datetime
+from datetime import date
 
 from ..model import Question, Records, Trade
 from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, TITLES, _role, payments, place, same_second
 from .pdf import UnreadableStatement, number
+from .table import Row, of_kind
 
 ZERO = number("0")
+DAY = "%Y-%m-%d"
+PAID = "Currency", "Account", "Date", "Description", "Amount", "Code"
+COLUMNS = {     # of the sections that the app reads. A star stands for any name: other columns of the cash report are parts of its total, and the instruments have no amounts
+    "Trades": ("DataDiscriminator", "Asset Category", "Currency", "Account", "Symbol", "Date/Time", "Quantity", "T. Price", "C. Price", "Proceeds", "Notional Value", "Comm/Fee", "Comm in ???", "Basis",
+               "Realized P/L", "Realized P/L %", "MTM P/L", "MTM in ???", "Code"),
+    "Open Positions": ("DataDiscriminator", "Asset Category", "Currency", "Account", "Symbol", "Open", "Quantity", "Mult", "Cost Price", "Cost Basis", "Close Price", "Value", "Unrealized P/L", "Unrealized P/L %", "Code"),
+    "Corporate Actions": ("Asset Category", "Currency", "Account", "Report Date", "Date/Time", "Description", "Quantity", "Proceeds", "Value", "Realized P/L", "Code"),
+    "Transfers": ("Asset Category", "Currency", "Account", "Symbol", "Date", "Type", "Direction", "Xfer Company", "Xfer Account", "Qty", "Xfer Price", "Market Value", "Realized P/L", "Cash Amount", "Code"),
+    "Statement": ("Field Name", "Field Value"), "Cash Report": ("*",), "Financial Instrument Information": ("*",), **dict.fromkeys(TITLES, PAID)}
 
 
-def sections(text):
-    """{section: its rows as {column: value}}. Each row has the columns of the last heading above it, because a section can have several."""
+def sections(text, source=""):
+    """{section: its rows}. Each row has the columns of the last heading above it, because a section can have several."""
     out, heads = {}, {}
-    for row in csv.reader(text.lstrip("\ufeff").splitlines()):
+    for n, row in enumerate(csv.reader(text.lstrip("\ufeff").splitlines()), 1):
         if len(row) > 2 and row[1] == "Header":
             heads[row[0]] = row[2:]
         elif len(row) > 2 and row[1] == "Data" and row[0] in heads:
-            out.setdefault(row[0], []).append(dict(zip(heads[row[0]], row[2:])))
+            out.setdefault(row[0], []).append(Row(heads[row[0]], row[2:], COLUMNS.get(row[0], ("*",)), source, n, "."))
+        elif len(row) > 2 and row[0] in COLUMNS and row[1] not in ("Data", "SubTotal", "Total", "Notes", "Disclaimer"):
+            raise UnreadableStatement(f"{source}, row {n}: the app doesn't know the kind of row {row[1]!r} in {row[0]}")
     return out
 
 
@@ -31,10 +43,16 @@ def cash_report(parts):
     out = {}
     for r in parts.get("Cash Report", []):
         if CURRENCY.match(r["Currency"]):
-            exact = number(r["Total"])
+            exact = r.amount("Total")
             cents = round(exact, 2)
             out.setdefault(r["Currency"], {})[r["Currency Summary"].strip()] = cents if abs(exact - cents) < number("0.000001") else exact
     return out
+
+
+def _when(row):
+    """The day and the time of a row. Not every row has a time."""
+    time = row["Date/Time"].partition(", ")[2]
+    return row.day("Date/Time", DAY + ", %H:%M:%S" * bool(time)), time or "00:00:00"
 
 
 def _period(fields, year, source):
@@ -51,15 +69,7 @@ def _period(fields, year, source):
 
 
 def statement(text, year, source):
-    try:
-        return _statement(sections(text), year, source)
-    except KeyError as column:
-        raise UnreadableStatement(f"{source}: the column {column} is missing. Download the statement again, in English") from None
-    except ValueError as wrong:             # a date that another program wrote its own way
-        raise UnreadableStatement(f"{source}: {wrong}. If another program saved this file, such as Excel, download it again") from None
-
-
-def _statement(parts, year, source):
+    parts = sections(text, source)
     about = {r["Field Name"]: r["Field Value"] for r in parts.get("Statement", [])}
     last, names, cash = _period(about, year, source), {}, cash_report(parts)
     if not cash:
@@ -67,14 +77,14 @@ def _statement(parts, year, source):
     for r in parts.get("Financial Instrument Information", []):
         for symbol in r["Symbol"].split(", ") if r["Asset Category"] == "Stocks" else ():
             names[symbol] = (r["Security ID"] if re.fullmatch(ISIN, r.get("Security ID", "")) else "", r["Description"] or symbol, r.get("Type", ""))
-    changes = [f"{r['Currency']}\n{date.fromisoformat(r['Report Date'])} {datetime.fromisoformat(r['Date/Time'].replace(', ', ' ')):%Y-%m-%d, %H:%M:%S} {r['Description']} " + " ".join(r[k] or "0" for k in ("Quantity", "Proceeds", "Value", "Realized P/L"))
+    changes = [f"{r['Currency']}\n{r.day('Report Date', DAY)} {', '.join(map(str, _when(r)))} {r['Description']} " + " ".join(r[k] or "0" for k in ("Quantity", "Proceeds", "Value", "Realized P/L"))
                for r in parts.get("Corporate Actions", []) if CURRENCY.match(r["Currency"])]
-    rows = ["\t".join((title, r["Currency"], r["Date"], " ".join(r["Description"].split()), r["Amount"])) for title in TITLES for r in parts.get(title, []) if CURRENCY.match(r["Currency"])]
+    rows = ["\t".join((title, r["Currency"], str(r.day("Date", DAY)), " ".join(r["Description"].split()), r["Amount"])) for title in TITLES for r in parts.get(title, []) if CURRENCY.match(r["Currency"])]
     held, others = {}, set()
-    for r in parts.get("Open Positions", []):
-        if r["DataDiscriminator"] == "Summary" and r["Asset Category"] == "Stocks":
-            held[r["Symbol"], r["Currency"]] = held.get((r["Symbol"], r["Currency"]), ZERO) + number(r["Quantity"])
-        elif r["DataDiscriminator"] == "Summary" and KINDS.get(r["Asset Category"]) is None:
+    for r in of_kind(parts.get("Open Positions", []), "DataDiscriminator", ("Summary",), ("Lot",)):
+        if r["Asset Category"] == "Stocks":
+            held[r["Symbol"], r["Currency"]] = held.get((r["Symbol"], r["Currency"]), ZERO) + r.amount("Quantity")
+        elif KINDS.get(r["Asset Category"]) is None:
             others.add(f"{r['Symbol']} ({r['Asset Category']})")
     out = payments("\n".join((about.get("BrokerName", ""), "Corporate Actions", *changes, "Withholding Tax")) + CASH + "\n".join(rows), names, cash,
                    ([(symbol, n, cur) for (symbol, cur), n in held.items()], last == date(year, 12, 31)), source)
@@ -87,20 +97,20 @@ def _statement(parts, year, source):
 def _trades(rows, names, cash, source):
     """One record per order, with the day of the trade. Subtotals, and lots that a sale closed, are other kinds of rows."""
     r, moved, conversions = Records(), {}, {}
-    for n, x in enumerate(x for x in rows if x["DataDiscriminator"] == "Order"):
-        kind, cur, symbol, quantity, amount = x["Asset Category"], x["Currency"], x["Symbol"], number(x["Quantity"]), number(x["Proceeds"])
+    for n, x in enumerate(of_kind(rows, "DataDiscriminator", ("Order",), ("Trade", "SubTotal", "Total", "ClosedLot", "WashSale"))):
+        kind, cur, symbol = x["Asset Category"], x["Currency"], x["Symbol"]
         if KINDS.get(kind) is None:
-            raise UnreadableStatement(f"{source}: trades of type {kind} are not supported yet")
+            raise x.wrong(f"trades of type {kind} are not supported yet")
+        quantity, amount = x.amount("Quantity"), x.amount("Proceeds")
         for c, m in [(cur, amount)] + [(symbol.split(".")[0], quantity)] * (kind == "Forex"):
             moved[c, m > 0] = moved.get((c, m > 0), ZERO) + m
         if kind == "Forex":
             conversions.setdefault(cur, []).append(abs(amount))
             continue
-        day, _, time = x["Date/Time"].partition(", ")
         isin, _, sec_type = names.get(symbol, ("", "", ""))
-        role, day = _role(x["Code"] or "-"), date.fromisoformat(day)
+        role, (day, time) = _role(x["Code"] or "-"), _when(x)
         r.trades.append(Trade(PLATFORM, symbol, KINDS[kind], day, day, "", quantity, amount, cur, source, isin, place(time, n, quantity > 0 and role in ("close", "both")),
-                              "Ep" in x["Code"].split(";"), sec_type, role=role))
+                              "Ep" in x["Code"].split(";"), sec_type, role=role, row=x.n))
     same_second(r, source)
     for cur, amounts in conversions.items():
         r.notes.append(Question("currency_conversion", f"{len(amounts)} conversions between euro and {cur}, {sum(amounts)} {cur} in total.", source))
@@ -123,7 +133,7 @@ def _transfers(rows, source):
     r, moves = Records(), Counter()
     for x in rows:
         if x["Symbol"] and re.search(r"\d", x["Qty"]):
-            moves[x["Symbol"], x["Date"], x.get("Account", ""), x["Xfer Account"], number(x["Qty"])] += 1
+            moves[x["Symbol"], x["Date"], x.get("Account", ""), x["Xfer Account"], x.amount("Qty")] += 1
     outside = {}
     for (symbol, day, own, other, n), times in moves.items():
         if n and (alone := times - (own and moves.get((symbol, day, other, own, -n), 0) or 0)) > 0:             # a file for one account doesn't name its own

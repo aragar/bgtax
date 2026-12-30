@@ -152,12 +152,37 @@ def test_a_pdf_that_does_not_show_its_account(draft):  # noqa: F811
     ('"2026-06-10, 10:00:00"', '"10.6.2026 г. 10:00"', "Excel, download it again"), ("2026-07-14,ABC B", "14.7.2026,ABC B", "Excel, download it again"),
     ("Cash Report,Header", 'Corporate Actions,Header,Asset Category,Currency,Report Date,Date/Time,Description,Quantity,Proceeds,Value,Realized P/L,Code\nCorporate Actions,Data,Stocks,EUR,13.8.2026,12.8.2026 20:25,TST Split,1,0,0,0,\nCash Report,Header', "Excel, download it again"),
     ("January 1, 2026", "January 2, 2026", "must start on 2026-01-01"), ("December 31, 2026", "December 31, 2027", "end in 2026"), ("Order,Stocks,EUR", "Order,CFDs,EUR", "CFDs are not supported"),
-    ("C. Price,Proceeds", "C. Price,Something", "column 'Proceeds' is missing"), ("Cash Report,", "Other Report,", "Cash Report not found"), ("Trades (Sales),USD,44", "Trades (Sales),USD,45", "add up to 44"),
+    ("C. Price,Proceeds", "C. Price,Something", "row 24: the app doesn't know the column 'Something', and it says '-100'"), ("Cash Report,", "Other Report,", "Cash Report not found"), ("Trades (Sales),USD,44", "Trades (Sales),USD,45", "add up to 44"),
     ("Activity Summary", "", "not a CSV from Interactive Brokers"), ("Data,Order,Stocks,EUR,U0001,TST,\"2026-02-10, 10:00:00\",10", "Data,Order,Stocks,EUR,U0001,TST,\"2026-02-10, 10:00:00\",\"1,5\"", "not in a form")])
 def test_a_file_that_does_not_fit_is_refused(old, new, says):
     assert old in CSV
     with pytest.raises(UnreadableStatement, match=says):
         ibkr_csv.statement(CSV.replace(old, new), 2026, "a.csv")
+
+
+def test_a_row_or_a_column_that_the_app_does_not_know():
+    """It could be a fee, a tax or a trade. The cash report can have more columns, because they are parts of its total."""
+    order = next(line for line in CSV.splitlines(True) if line.startswith("Trades,Data,Order,Stocks,EUR"))
+    for text, says in ((CSV.replace(order, order.replace("Data,Order", "Data,Correction")), "row 24: the app doesn't know the kind of row 'Correction'"), (CSV.replace(order, order.replace("Data", "Fee")), "the kind of row 'Fee' in Trades"),
+                       (CSV.replace("Description,Amount,Code", "Description,Amount,Refund").replace(",-2.7,", ",-2.7,1"), "doesn't know the column 'Refund'")):
+        assert text != CSV
+        with pytest.raises(UnreadableStatement, match=says):
+            ibkr_csv.statement(text, 2026, "a.csv")
+    more = CSV.replace("Total,Securities,Futures,", "Total,Securities,Futures,Paxos").replace("Trades (Sales),USD,44,43,1,", "Trades (Sales),USD,44,40,1,3")
+    assert "Futures,Paxos" in more and "44,40,1,3" in more and ibkr_csv.statement(more, 2026, "a.csv") == ibkr_csv.statement(CSV, 2026, "a.csv")
+
+
+def test_a_time_can_be_missing_but_not_wrong():
+    first = CSV.index('"2026-02-10, 10:00:00"')
+    with_time = lambda new: ibkr_csv.statement(CSV[:first] + new + CSV[first + 22:], 2026, "a.csv").trades[0]
+    assert with_time("2026-02-10").traded == with_time('"2026-02-10, 10:00:00"').traded and with_time("2026-02-10").seq < with_time('"2026-02-10, 10:00:00"').seq
+    with pytest.raises(UnreadableStatement, match="row 24: Date/Time: '2026-02-10, 10:00 AM' is not a date as this file should write it"):
+        with_time('"2026-02-10, 10:00 AM"')
+
+
+def test_a_trade_knows_its_row():
+    lines = CSV.splitlines()
+    assert [("Order" in lines[t.row - 1], t.symbol in lines[t.row - 1]) for t in ibkr_csv.statement(CSV, 2026, "a.csv").trades] == [(True, True)] * 3
 
 
 def test_a_purchase_that_closes_and_opens_in_the_second_of_a_sale():

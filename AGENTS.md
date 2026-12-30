@@ -53,6 +53,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 |---|---|---|
 | `cli.py` | reads `profile.toml`, picks a reader for each document (`READERS`), writes the results | `test_people.py`, `test_whole_return.py`, `test_preliminary.py` |
 | `readers/pdf.py` | text and numbers from PDF and Word files | `test_readers.py`, `test_loans.py`, `test_statements.py` |
+| `readers/table.py` | tables by the names of their columns, and amounts and dates that can be read in one way only | `test_table.py` |
 | `readers/ibkr.py` | Interactive Brokers | `test_readers.py`, `test_statements.py` |
 | `readers/ibkr_csv.py` | its Activity Statement as a CSV | `test_ibkr_csv.py`, `test_statements.py` |
 | `readers/p2p.py` | iuvo, Mintos, Bondora, Robocash, Revolut Flexible Cash | `test_readers.py`, `test_statements.py` |
@@ -116,10 +117,11 @@ If your user wants something that has no issue, let them open one first and wait
 
 **Add a platform**
 1. Write `name(text, year, source)` in `src/bgtax/readers`. It returns `Records`, or raises `UnreadableStatement`.
-2. Refuse a file for another period, a line with a figure you have no name for, and parts that don't add up to the printed total.
-3. Add it to `READERS` in `cli.py` and to `NAMES` in `workbooks.py`.
-4. Add samples: one for each layout, and one that must be refused (number 90 and up).
-5. Add the platform to the README and `docs/usage.md`, and the reader to the table above.
+2. If the file is a table, such as a CSV, read it with `readers/table.py`. You name the columns, how the file writes amounts and dates, and each kind of row.
+3. Refuse a file for another period, a line with a figure you have no name for, and parts that don't add up to the printed total.
+4. Add it to `READERS` in `cli.py` and to `NAMES` in `workbooks.py`.
+5. Add samples: one for each layout, and one that must be refused (number 90 and up).
+6. Add the platform to the README and `docs/usage.md`, and the reader to the table above.
 
 **Add an income year**
 1. Copy the last `rules/<year>.toml`. Check every figure and quote against the law and the official form of that year, not only the ones you expect to change.
