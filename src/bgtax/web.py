@@ -117,8 +117,8 @@ class Session:
             start = data[:5000].decode("utf-8-sig", "ignore")
             if recognise.kind(start) in CSV:
                 return found | {"type": recognise.kind(start)}
-            if title := recognise.other(start):
-                return found | {"why": f"This is the file \"{title}\" of Interactive Brokers. Download the Activity Statement as a CSV instead"}
+            if other := recognise.other(start):
+                return found | {"why": f"This is {other}"}
             return found | {"why": "Not a PDF or a Word file" + "".join(f", and not an {what}" for what, _, _ in CSV.values())}
         try:
             with pdfplumber.open(self._path(name)) as pdf:
@@ -217,6 +217,8 @@ class Session:
             raise ValueError("Income needs the code 603 or 606")
         profile["payouts"] = [{k: r.get(k) for k in ("date", "currency")} | {k: str(_amount(r.get(k), f"Payout, {k}")) for k in ("units", "amount") if k == "units" or r.get(k) or r.get("payslip") != "yes"}
                               | ({"payslip": r["payslip"] == "yes"} if r.get("payslip") else {}) for r in s.get("payouts", [])]
+        if any(r.get("payslip") not in (None, "", "yes", "no") for r in s.get("payouts", [])):
+            raise ValueError("Payout: say if it was taxed with your salary, yes or no")
         profile["isins"] = {r["symbol"].strip(): r["isin"].strip().upper() for r in s["isins"] if r["symbol"].strip() and r["isin"].strip()}
         return profile, types
 

@@ -246,6 +246,17 @@ def test_a_payout_that_two_profiles_show_differently(tmp_path):
     assert twice(case(tmp_path / "2026", paid("2025-06-10", "12", "780"), more='earlier = ["../other/2026", "../2025"]').draft())        # the list has no units of the plan
 
 
+def test_a_payout_whose_amount_only_one_profile_has(tmp_path):
+    """Taxed with the salary, so the amount can be left out. 12 of the 22 units are left all the same, whichever profile has the amount."""
+    without = "[[payouts]]\ndate = 2025-06-10\nunits = 10\npayslip = true\n"
+    for older, own in ((without, paid("2025-06-10", payslip="true")), (paid("2025-06-10", payslip="true"), without), (without, without), (without, paid("2025-06-10", payslip=""))):
+        case(tmp_path / "2025", older, year=2025)
+        r = case(tmp_path / "2026", own, more='earlier = ["../2025"]').draft()
+        assert sum(h["quantity"] for h in r.holdings) == 12 and not asked(r, "entered twice")
+    r = case(tmp_path / "2026", paid("2025-06-10", "2", "130"), more='earlier = ["../2025"]').draft()          # another number of units is another payout
+    assert "2 units for 130 EUR on 2025-06-10. Payouts in ../2025/profile.toml: 10 units on 2025-06-10." in asked(r, "entered twice")[0]
+
+
 def test_payouts_in_three_profiles(tmp_path):
     """The same folder can be read twice, and two folders can have the same name. In each case 22 units, less what was paid out."""
     asks = lambda r: (sum(h["quantity"] for h in r.holdings), [q.count("units for") for q in asked(r, "entered twice")])

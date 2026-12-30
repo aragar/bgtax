@@ -108,7 +108,7 @@ def _owned(point, option):
         q, name = f"{left(p, option):,f}", f"{p['acquired']} {p['currency'] if twice else ''}".strip()
         rows.append(f"<span class=bar role=img aria-label='Bought {name}, {q} left' style='--wide:{wide}ch'><span>{name}</span><span class=track><i style='width:{100 * left(p, option) / most:.0f}%'></i></span><span>{q}</span></span>")
     if shown is not purchases:
-        rows.insert(2, f"<span class='soft more'>{len(purchases) - 4} more purchases</span>")
+        rows.insert(2, f"<span class='soft more'>{len(purchases) - 4} more purchase{'s' if len(purchases) > 5 else ''}</span>")
     return "".join(rows)
 
 
@@ -127,7 +127,7 @@ def _choices(case, result):
         if p.get("lists"):
             others = len(p["lists"]) - 1
             intro = f"<p class=soft>{e(about['short'])}</p><p style='margin-top:10px'>{e(p['lists'][0]['name'])}, shares left:</p>"
-            why = f"<details><summary class=soft>Why, and what you paid{f', also for {others} other shares' if others > 1 else ', also for another share' if others else ''}</summary>{report.lists(p, about, result.currency)}</details>"
+            why = f"<details><summary class=soft>Why, and what you paid{f', also for {others} other securities' if others > 1 else ', also for another security' if others else ''}</summary>{report.lists(p, about, result.currency)}</details>"
         out.append(f"<div class=card id={p['name']}><h3>{e(about['title'])}</h3>" + (f"<p class='msg warn'>{risks[p['name']]}</p>" if p["name"] in risks else "") + f"{intro}<div class=pick>{buttons}</div>{why}" +
                    (f"<details><summary class=soft>What others say</summary><small>{sources[4:]}</small></details>" if sources else "") + "</div>")
     return "".join(out)
@@ -214,6 +214,7 @@ def apply(case, out, form):
         review["settled"].pop(get("id"), None)
     elif action == "choice" and get("value") in case.rules["choices"].get(get("name"), {}).get("options", {}):
         review["choices"][get("name")] = get("value")
+        case.join()                      # some questions about older years depend on it
     elif action == "segment" and get("value") in ["", *segments(get("venue"))]:
         review["segments"][f"{get('isin')}|{get('venue')}"] = get("value")
     elif action == "foreign_tax":

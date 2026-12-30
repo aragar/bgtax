@@ -1,6 +1,7 @@
 """Amundi employee share plan: "Summary report" pages of subscriptions."""
 import re
 from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import reduce
@@ -97,6 +98,13 @@ def payouts(rows, year, source):
     return r
 
 
+def complete(parts):
+    """A payout that was taxed with the salary can be entered without its amount. If another profile has the amount, it's the same payout."""
+    known = {(t.traded, t.quantity): t for p in parts for t in [*p.earlier, *p.trades] if t.bought_back and t.amount}
+    for rows in (rows for p in parts for rows in (p.earlier, p.trades)):
+        rows[:] = [replace(t, amount=known[k].amount, currency=known[k].currency) if t.bought_back and not t.amount and (k := (t.traded, t.quantity)) in known else t for t in rows]
+
+
 def differing(parts, start):
     """A payout that two profiles show the same way counts once. If no profile has all payouts of a year, the draft counts every different one, so it asks. A saved list that starts in the year `start` leaves out what came before."""
     paid = [[t for t in [*p.earlier, *p.trades] if t.bought_back and t.traded.year >= start] for p in parts]
@@ -104,7 +112,7 @@ def differing(parts, start):
         found = [(rows[0].source, Counter((t.traded, -t.quantity, t.amount, t.currency) for t in rows)) for p in paid if (rows := [t for t in p if t.traded.year == year])]
         every = reduce(or_, (rows for _, rows in found))
         if all(every - rows for _, rows in found):
-            says = dict.fromkeys(f"{source}: " + ", ".join(f"{units:f} units for {amount:f} {currency} on {day}" for day, units, amount, currency in sorted(rows.elements())) for source, rows in found)
+            says = dict.fromkeys(f"{source}: " + ", ".join(f"{units:f} units{f' for {amount:f} {currency}' if amount else ''} on {day}" for day, units, amount, currency in sorted(rows.elements())) for source, rows in found)
             yield Question("entered twice", f"The payouts of {year} are not the same in all profiles. {'. '.join(says)}. The draft counts every one that differs. If two of them are the same payout, correct the wrong one.", "Amundi payouts")
 
 

@@ -3,6 +3,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+from ..recognise import other as unusable
 from . import ocr
 
 
@@ -87,6 +88,8 @@ def text_of(path, pictures=None, recognise=False, rows=None):
             return data.decode("utf-8-sig")
         except UnicodeDecodeError:
             raise UnreadableStatement(f"{Path(path).name} was saved by another program. Download it again, and don't open it in Excel first") from None
+    if start != b"%PDF" and (other := unusable(data[:5000].decode("utf-8-sig", "ignore"))):
+        raise UnreadableStatement(f"{Path(path).name} is {other}")
     if start == b"\xd0\xcf\x11\xe0":
         raise UnreadableStatement(f"{Path(path).name} is an old or password-protected Office file. Save it as a PDF")
     if start[:2] == b"PK":

@@ -84,6 +84,8 @@ def test_a_payout_of_an_employee_plan(session, tmp_path):
     assert session.case.draft().totals["gains"] == Decimal("186.69")
     for wrong, says in ((entered["payouts"][0] | {"units": ""}, "Payout, units: enter an amount"), ({"currency": "EUR"}, "Payout, units: enter an amount"), (entered["payouts"][0] | {"date": ""}, "needs a date")):
         assert says in json.loads(web.call(session, "draft", json.dumps(entered | {"payouts": [wrong]})))["error"]
+    for wrong in ("Yes", "true", True):
+        assert "say if it was taxed with your salary" in json.loads(web.call(session, "draft", json.dumps(entered | {"payouts": [entered["payouts"][0] | {"payslip": wrong}]})))["error"]
     for answer, amount, gains in (("yes", "", 0), ("yes", "650", 0), ("", "650", "186.69")):          # with the salary, so only the units matter. Not answered: a sale, and the tax without it too
         html = session.draft(json.dumps(entered | {"payouts": [entered["payouts"][0] | {"payslip": answer, "amount": amount}]}))["html"]
         r = session.case.draft()

@@ -216,6 +216,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     for path in rate_files:
         case.rates.eur |= Rates.load(path).eur
     listed, typed = max(reversed(lists), key=lambda x: x[0], default=None), []          # the newest list, yours before one from a folder
+    amundi.complete([records, *parts])
     records.questions += amundi.differing([records, *parts], listed[0] if listed and any(x.symbol == amundi.SYMBOL for x in listed[2]) else 0)
     for m in profile.get("manual_income", []):
         if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):

@@ -88,12 +88,13 @@ def shares_left(purchases, others=0):
 BAR = r"aria-label='Bought ([^']+), (\S+) left' style='--wide:(\d+)ch'>.*?width:(\d+)%"
 
 
-@pytest.mark.parametrize("more, says", [(1, "Why, and what you paid, also for another share<"), (2, "Why, and what you paid, also for 2 other shares<")])
+@pytest.mark.parametrize("more, says", [(1, "Why, and what you paid, also for another security<"), (2, "Why, and what you paid, also for 2 other securities<")])
 def test_the_question_about_shares_left_stays_short(more, says):
     """Six purchases of 10 shares, 30 of the 60 sold: 5 of each are left, or the newest three. The two oldest and the two newest show that. The others are in the table."""
     short, table = shares_left([(date(2020 + i, 1, 2), "EUR", D(5), D(10) if i > 2 else None) for i in range(6)], more)
     days = ["2020-01-02", "2021-01-02", "2024-01-02", "2025-01-02"]
     assert re.findall(BAR, short) == [(d, "5", "2", "50") for d in days] + [(d, q, "2", w) for d, q, w in zip(days, ("0", "0", "10", "10"), ("0", "0", "100", "100"))]
+    assert shares_left([(date(2020 + i, 1, 2), "EUR", D(5), D(5)) for i in range(5)])[0].count("1 more purchase<") == 2
     assert short.count("2 more purchases") == 2 and "Share 0" in short and "Share 1" not in short and says in table and f"Share {more}" in table and table.count("2022-01-02") == more + 1
 
 
@@ -136,6 +137,17 @@ def test_last_years_file_replaces_older_documents(tmp_path, monkeypatch):
     for file, units in ((head + 'AMUNDI,,2024-06-15,5,50,EUR,50.0000,EUR,"a.pdf, O-2024"\n', 10), (head, 10)):
         (tmp_path / "p.csv").write_text(file)
         assert [h.quantity for h in cli.load(tmp_path, tmp_path / "profile.toml").records.holdings] == [units]
+
+
+def test_a_choice_asks_the_questions_about_older_years_again(tmp_path):
+    """By the trade day, a purchase of 5 January can't be in the list of what was owned when the year began. By the settlement date it can."""
+    (tmp_path / "p.csv").write_text("symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency,source\nTST,,2026-01-05,10,1000,EUR,1000.0000,EUR,s\n")
+    (tmp_path / "profile.toml").write_text('year = 2026\nopening_purchases = "p.csv"\nemployment = {}\n')
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    asks = lambda: any("it has TST of 2026-01-05" in q.text for q in case.draft().questions)
+    for value, asked in (("settled", False), ("trade", True), ("settled", False)):
+        screen.apply(case, tmp_path / "out", {"action": ["choice"], "name": ["rate_date"], "value": [value]})
+        assert asks() == asked, value
 
 
 def test_a_question_about_what_you_typed_in_has_its_own_heading():

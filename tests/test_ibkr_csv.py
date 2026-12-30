@@ -114,6 +114,21 @@ def test_only_moves_between_two_accounts_of_the_file_cancel_out():
     assert says(CSV.replace(row, row.replace("U0001", "U0007"))) == ["10 TST went to an account that is not in this file (2026-05-14)", "10 TST came from an account that is not in this file (2026-05-14)"]
 
 
+def test_moves_without_an_account_number_do_not_cancel_out():
+    text = "".join(f"Transfers,Data,Stocks,EUR,SPL,2026-03-17,FOP,{way},SOMEONE,,{n},--,0,0,0,\n" for way, n in (("In", 400), ("Out", -400)))
+    one = samples.text("ibkr-csv/02-one-account").replace("Transfers,Data,Total", text + "Transfers,Data,Total")
+    assert sum(q.topic == "transfer" for q in ibkr_csv.statement(one, 2026, "a.csv").questions) == 3          # with the 400 and the 3 that the sample has: 800 in, 400 out, 3 out
+
+
+def test_another_report_or_another_program(session, tmp_path):  # noqa: F811
+    for text, says in (("Account,Header,Name\nAccount,Data,Test\n", "another report of Interactive Brokers. Download the Activity Statement as a CSV"), (CSV.replace(",", ";"), "a CSV that another program saved. Download it again"),
+                       (samples.text("ibkr-csv/91-transaction-history"), 'the file "Transaction History" of Interactive Brokers')):
+        assert says in session.add("a.csv", text.encode())["why"]
+        (tmp_path / "b.csv").write_text(text)
+        with pytest.raises(UnreadableStatement, match=f"b.csv is {says}"):
+            ibkr_csv.statement(cli.text_for(tmp_path / "b.csv", "ibkr-csv", []), 2026, "b.csv")
+
+
 def test_a_part_of_an_earlier_year_is_refused(draft):  # noqa: F811
     """Trades of the missing months would change what is still owned, and nothing else in the draft would show it."""
     old = CSV.replace("2026", "2025")
@@ -135,6 +150,7 @@ def test_a_pdf_that_does_not_show_its_account(draft):  # noqa: F811
 
 @pytest.mark.parametrize("old, new, says", [
     ('"2026-06-10, 10:00:00"', '"10.6.2026 г. 10:00"', "Excel, download it again"), ("2026-07-14,ABC B", "14.7.2026,ABC B", "Excel, download it again"),
+    ("Cash Report,Header", 'Corporate Actions,Header,Asset Category,Currency,Report Date,Date/Time,Description,Quantity,Proceeds,Value,Realized P/L,Code\nCorporate Actions,Data,Stocks,EUR,13.8.2026,12.8.2026 20:25,TST Split,1,0,0,0,\nCash Report,Header', "Excel, download it again"),
     ("January 1, 2026", "January 2, 2026", "must start on 2026-01-01"), ("December 31, 2026", "December 31, 2027", "end in 2026"), ("Order,Stocks,EUR", "Order,CFDs,EUR", "CFDs are not supported"),
     ("C. Price,Proceeds", "C. Price,Something", "column 'Proceeds' is missing"), ("Cash Report,", "Other Report,", "Cash Report not found"), ("Trades (Sales),USD,44", "Trades (Sales),USD,45", "add up to 44"),
     ("Activity Summary", "", "not a CSV from Interactive Brokers"), ("Data,Order,Stocks,EUR,U0001,TST,\"2026-02-10, 10:00:00\",10", "Data,Order,Stocks,EUR,U0001,TST,\"2026-02-10, 10:00:00\",\"1,5\"", "not in a form")])

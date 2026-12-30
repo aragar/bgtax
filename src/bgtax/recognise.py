@@ -19,9 +19,15 @@ SIGNS = {
 
 
 def other(text):
-    """The title of a CSV from Interactive Brokers that the app can't use, or nothing."""
-    found = None if kind(text) else re.search(r"^\ufeff?Statement,Header,Field Name[\s\S]*?\nStatement,Data,Title,\"?([^\",\r\n]+)", text)
-    return found[1] if found else ""
+    """What a CSV from Interactive Brokers is that the app can't use, or nothing."""
+    if kind(text):
+        return ""
+    if re.match(r"\ufeff?\"?Statement\"?[;\t]\"?Header", text):
+        return "a CSV that another program saved. Download it again, and don't open it in Excel first"
+    if not re.match(r"\ufeff?[A-Z][\w ]*,Header,", text):
+        return ""
+    title = re.search(r"^Statement,Data,Title,\"?([^\",\r\n]+)", text, re.M)
+    return (f'the file "{title[1]}"' if title else "another report") + " of Interactive Brokers. Download the Activity Statement as a CSV instead"
 
 
 def kind(text):

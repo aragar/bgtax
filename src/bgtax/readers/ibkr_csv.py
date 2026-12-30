@@ -6,7 +6,7 @@ the Trade Confirmation Report still helps.
 import csv
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
 
 from ..model import Question, Records, Trade
 from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, TITLES, _role, payments, place, same_second
@@ -67,7 +67,7 @@ def _statement(parts, year, source):
     for r in parts.get("Financial Instrument Information", []):
         for symbol in r["Symbol"].split(", ") if r["Asset Category"] == "Stocks" else ():
             names[symbol] = (r["Security ID"] if re.fullmatch(ISIN, r.get("Security ID", "")) else "", r["Description"] or symbol, r.get("Type", ""))
-    changes = [f"{r['Currency']}\n{r['Report Date']} {r['Date/Time']} {r['Description']} " + " ".join(r[k] or "0" for k in ("Quantity", "Proceeds", "Value", "Realized P/L"))
+    changes = [f"{r['Currency']}\n{date.fromisoformat(r['Report Date'])} {datetime.fromisoformat(r['Date/Time'].replace(', ', ' ')):%Y-%m-%d, %H:%M:%S} {r['Description']} " + " ".join(r[k] or "0" for k in ("Quantity", "Proceeds", "Value", "Realized P/L"))
                for r in parts.get("Corporate Actions", []) if CURRENCY.match(r["Currency"])]
     rows = ["\t".join((title, r["Currency"], r["Date"], " ".join(r["Description"].split()), r["Amount"])) for title in TITLES for r in parts.get(title, []) if CURRENCY.match(r["Currency"])]
     held, others = {}, set()
@@ -126,7 +126,7 @@ def _transfers(rows, source):
             moves[x["Symbol"], x["Date"], x.get("Account", ""), x["Xfer Account"], number(x["Qty"])] += 1
     outside = {}
     for (symbol, day, own, other, n), times in moves.items():
-        if n and (alone := times - moves.get((symbol, day, other, own, -n), 0)) > 0:
+        if n and (alone := times - (own and moves.get((symbol, day, other, own, -n), 0) or 0)) > 0:             # a file for one account doesn't name its own
             outside.setdefault((symbol, n > 0), []).append((day, n * alone))
     for (symbol, came), found in outside.items():
         what = f"{abs(sum(n for _, n in found)).normalize():f} {symbol} {'came from' if came else 'went to'} an account that is not in this file ({', '.join(sorted({day for day, _ in found}))}). "
