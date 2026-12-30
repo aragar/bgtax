@@ -6,17 +6,19 @@ differ are from two accounts, or one of them is out of date. Which of these it i
 import re
 from collections import Counter, defaultdict
 from dataclasses import replace
+from datetime import date, timedelta
 from decimal import Decimal
 
 from .model import Gain, Question, Records, Trade
-from .readers import trading212
+from .readers import revolut_excel, trading212
 from .readers.pdf import UnreadableStatement
 
 NUMBER = {"ibkr": r"^Account (U\S*\d)$", "iuvo": r"Investor ID:? ([^\s)]*\d[^\s)]*)", "mintos": r"^Investor ID: (\S*\d\S*)", "robocash": r"^Account ID: (\S*\d\S*)",
           "revolut-flexible-cash": r"Account Number (\S*\d\S*)"}
 CENTS = Decimal("0.05")          # a trade in several parts is rounded more than once
+MARKS = {"revolut-excel": revolut_excel.marks, "trading212": trading212.marks}          # two of these files are of one account if they have a row in common
 BOOKED = 10          # brokers can book the same split some days apart
-DATED = ("ibkr", "revolut-securities", "revolut-profit-loss", "trading212")            # they list each trade and payment. The others print only totals
+DATED = ("ibkr", "revolut-securities", "revolut-excel", "revolut-profit-loss", "trading212")            # they list each trade and payment. The others print only totals
 
 
 def account(kind, text):
@@ -108,6 +110,50 @@ def markets(parts):
         p.questions = [q for q in p.questions if q.topic not in ("settlement date", "same day", "market report")]
 
 
+def pdf_first(parts):
+    """The Excel file of Revolut's account statement has the same rows as its PDF, but says less about them. So what both show counts once, as the PDF shows it.
+    The rest of the Excel file still counts. parts: [(type, name, Records)] of all years. Returns what to ask."""
+    own_year, morning = lambda found: max(y for _, y in found.covered), lambda s: s.day + timedelta(1)
+
+    def sums(found, years, paid):
+        out = defaultdict(Decimal)
+        for t in (t for t in [*found.trades, *found.earlier] if t.traded.year in years):
+            for unit, n in (("shares", t.quantity), (t.currency, t.amount)):
+                out[t.traded, t.symbol, "bought" if t.quantity > 0 else "sold", unit] += abs(n)
+        for d in found.dividends if paid else ():
+            out[d.paid, d.symbol, "paid", d.currency] += d.gross
+        changed = [(morning(s), s.new[1], abs(s.after - s.before)) for s in found.splits]
+        for q in found.questions:               # a split whose ratio isn't clear is only here
+            if m := re.match(r"(\S+): a split on the morning of (\S+) (?:added|took away) ([\d.]+) shares", q.text):
+                changed.append((date.fromisoformat(m[2]), m[1], Decimal(m[3])))
+        return out | {(day, symbol, "split", "shares"): n for day, symbol, n in changed if day.year in years}
+
+    questions = []
+    for name, found in ((name, found) for kind, name, found in parts if kind == "revolut-excel"):
+        ask = lambda topic, says: questions.append(Question(topic, says, name))
+        done, others = set(), []
+        for its_name, its in [(n, p) for kind, n, p in parts if kind == "revolut-securities"]:
+            years, same_year = {y for _, y in its.covered if y <= own_year(found)}, own_year(its) == own_year(found)          # dividends are read only for the own year
+            one, two = sums(its, years, same_year), sums(found, years, same_year)
+            both = {k: (one.get(k, Decimal(0)), two.get(k, Decimal(0))) for k in sorted({*one, *two})}
+            differ = {k: (a, b) for k, (a, b) in both.items() if abs(a - b) > max(a / 1000, CENTS * (k[3] != "shares"))}
+            rows = [k in differ for k in two if k[3] == "shares" or k[2] == "paid"]          # the amounts of trades can differ by costs
+            if 2 * sum(rows) >= len(rows):
+                others += [(its_name, years)] if one and two else []
+                continue
+            done |= years
+            found.trades, found.earlier = ([t for t in those if t.traded.year not in years] for those in (found.trades, found.earlier))
+            found.splits, found.dividends = [s for s in found.splits if morning(s).year not in years], [] if same_year else found.dividends
+            split = lambda q: (m := re.search(r"on the morning of (\d{4})", q.text)) and int(m[1])
+            found.questions = [q for q in found.questions if split(q) not in years and not (same_year and q.topic in ("new file", "isin", "holding", "settlement date", "fees")) and (q.topic != "period" or found.trades or found.earlier)]
+            shown = [f"{symbol} {what} on {day}, {a.normalize():f} or {b.normalize():f} {unit}" for (day, symbol, what, unit), (a, b) in differ.items()]
+            ask("copy", f"{its_name} and {name} are of the same account, so what both show counts once, as the PDF shows it. " + ("They show the same trades, dividends and splits." if not shown else
+                f"They don't show the same: {'; '.join(shown[:5])}{f'; and {len(shown) - 5} more' if len(shown) > 5 else ''}. The draft uses the first figure, which is that of the PDF. Check which one is right."))
+        if others := [n for n, years in others if not years <= done]:
+            ask("two accounts", f"{name} and {' and '.join(others)} show other trades, dividends or splits for the same time, so the draft counts all of them. That is right only if they are of different accounts. If they are of one account, keep only the PDF.")
+    return questions
+
+
 def once(files, year):
     """The records of all statements together. files: [(type, name, text, Records)]."""
     kept, out = [], Records()
@@ -129,7 +175,7 @@ def once(files, year):
                     continue
                 its_rows = _money(its)
                 other_currency = not {x.currency for x in rows.values()} & {x.currency for x in its_rows.values()}
-                if (mine and number or kind == "trading212" and trading212.marks(text) & trading212.marks(its_text)) and not (other_currency and not kind.startswith(DATED)):
+                if (mine and number or kind in MARKS and MARKS[kind](text) & MARKS[kind](its_text)) and not (other_currency and not kind.startswith(DATED)):
                     raise UnreadableStatement(f"{name} and {its_name} are for the same account and year, but they don't show the same. Keep only the one that covers the whole year, or the newer one")
                 both = [x for row, x in rows.items() if row in its_rows]
                 if both or not other_currency and not kind.startswith(DATED):

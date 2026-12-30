@@ -79,8 +79,45 @@ def docx_text(path):
         raise UnreadableStatement(f"{Path(path).name} is not a Word file the app can read") from None
 
 
+def _written(cell):
+    """A cell of an Excel sheet as a CSV would write it. Excel shows a number with up to 15 digits, but its file can hold a trace of rounding after them.
+    1.375 becomes 1.3750, because as a text it could also be 1375."""
+    if isinstance(cell, float):
+        text = f"{Decimal(f'{cell:.15g}'):f}"
+        return text + "0" * (len(text.partition(".")[2]) == 3)
+    return cell.isoformat() if hasattr(cell, "isoformat") else cell
+
+
+def sheet_text(path):
+    """The sheet of an Excel file as the text of a CSV."""
+    import csv
+    import io
+
+    from openpyxl import load_workbook          # it refuses a path with another ending, which a phone can give the file
+    try:
+        sheets = [rows for rows in ([*sheet.values] for sheet in load_workbook(io.BytesIO(Path(path).read_bytes())).worksheets) if any(map(any, rows))]
+    except Exception:                       # a damaged or locked file can fail in many ways
+        raise UnreadableStatement(f"{Path(path).name} is not an Excel file the app can read") from None
+    if len(sheets) != 1:
+        raise UnreadableStatement(f"{Path(path).name} has {len(sheets) or 'no'} sheets with something in them. The app reads only files with one")
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(map(_written, row) for row in sheets[0])
+    return out.getvalue()
+
+
+def office_text(path):
+    """The text of a Word or Excel file."""
+    return sheet_text(path) if is_sheet(path) else docx_text(path)
+
+
+def is_sheet(path):
+    """If a file is one of Excel. All files of Office are a zip, and only the names inside tell them apart."""
+    import zipfile
+    return zipfile.is_zipfile(path) and "xl/workbook.xml" in zipfile.ZipFile(path).namelist()
+
+
 def text_of(path, pictures=None, recognise=False, rows=None):
-    """The text of a PDF, a Word file or a CSV. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
+    """The text of a PDF, a Word or Excel file or a CSV. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
     `rows` can read tables from the position of the words. Its lines go to the end of the text."""
     data = Path(path).read_bytes()
     start = data[:4]
@@ -94,7 +131,7 @@ def text_of(path, pictures=None, recognise=False, rows=None):
     if start == b"\xd0\xcf\x11\xe0":
         raise UnreadableStatement(f"{Path(path).name} is an old or password-protected Office file. Save it as a PDF")
     if start[:2] == b"PK":
-        text = docx_text(path)
+        text = office_text(path)
         if len(text.strip()) < 50:
             raise UnreadableStatement(f"{Path(path).name} has no readable text")
         return text

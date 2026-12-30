@@ -98,7 +98,7 @@ def test_a_trade_before_the_split_on_the_same_day_is_a_question():
 
 
 @pytest.mark.parametrize("before, added, ratio", [("10", "10", (2, 1)), ("4", "2", (3, 2)), ("40", "9", None), ("0.5", "0.5", (2, 1)), ("7", "0.35", (21, 20)), ("0.03", "0.02", (5, 3)), ("0.07", "0.03", (10, 7)),
-                                                  ("1.23456789", "0.61728395", (3, 2)), ("1.23456789", "0.61728393", (3, 2)), ("1.23456789", "0.61728385", None), ("0", "5", None), ("-5", "10", None), ("0.0333", "0.0001", None)])
+                                                  ("1.23456789", "0.61728395", (3, 2)), ("1.23456789", "0.61728393", (3, 2)), ("1.23456789", "0.61728385", None), ("0", "5", None), ("-5", "10", None), ("0.0333", "0.0001", None), ("1000", "-999.9", None)])
 def test_the_ratio_of_a_split(before, added, ratio):
     """49 for 40 is not a ratio that a company would use, so it's a question."""
     assert revolut._ratio(D(before), D(added), 2) == ratio

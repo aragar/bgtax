@@ -535,7 +535,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     for p in parts:
         for q in p.questions:
             isins = set(re.findall(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b", q.text))
-            if q.topic == "picture" or q.topic == "corporate action" and (not isins or isins & owned):
+            if q.topic in ("picture", "period") or q.topic == "corporate action" and (not isins or isins & owned):
                 questions.append(q)
         for d in p.dividends:
             if d.liquidating and needed.get(key(d), (0, []))[1]:

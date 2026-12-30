@@ -1,0 +1,5 @@
+{
+  "layout": "an older file, with the day first and amounts without a currency",
+  "year": 2026,
+  "refused": "sample.txt, row 2: Date: '08/10/2026 16:57:33' is not a time as this file should write it"
+}

@@ -2,8 +2,10 @@
 import re
 
 PROFIT_LOSS = r"\ufeff?\s*(?:\"?(?:Income from Sells|Other income & fees)\"?[,;\t]*\s+)+\"?Date[^,;\t\r\n]*"         # the start of the CSV from Revolut: the names of its tables, then a heading
-HISTORY = r"\ufeff?\"?Action\"?{}\"?Time(?: \(UTC\))?\"?[,;\t]"         # and that of the CSV from Trading 212
-HISTORY, SAVED = HISTORY.format(","), HISTORY.format(r"[;\t]")
+HISTORY = r"\ufeff?\"?Action\"?{0}\"?Time(?: \(UTC\))?\"?[,;\t]"         # and that of the CSV from Trading 212
+OPERATIONS = r"\ufeff?\"?Date\"?{0}\"?Ticker\"?{0}\"?Type\"?{0}"           # and that of Revolut's account statement as an Excel file or a CSV
+SAVED = "|".join(x.format(r"[;\t]") for x in (HISTORY, OPERATIONS))
+HISTORY, OPERATIONS = HISTORY.format(","), OPERATIONS.format(",")
 SIGNS = {
     "ibkr-csv": r"^\ufeff?Statement,Header,Field Name[\s\S]*Statement,Data,Title,\"?Activity (?:Statement|Summary)",
     "ibkr-trades": r"Trade Confirmation Report",
@@ -17,6 +19,7 @@ SIGNS = {
     "crowdestor": r"received the following income in the period from[\s\S]*CROWDESTOR platform",
     "revolut-flexible-cash": r"Flexible Cash Funds Statement",
     "revolut-securities": r"Account Statement[\s\S]*(?:Portfolio breakdown|Revolut Securities)",
+    "revolut-excel": rf"^{OPERATIONS}",
     "revolut-profit-loss": rf"^{PROFIT_LOSS},",
     "trading212": rf"^{HISTORY}",
     "return": r"ГОДИШНА ДАНЪЧНА ДЕКЛАРАЦИЯ[\s\S]*Данъчна година >> \d \d \d \d",
@@ -26,7 +29,7 @@ SIGNS = {
 
 def is_csv(text):
     """If a file starts like a CSV that the app reads."""
-    return bool(re.match(rf"\ufeff?Statement,Header,|{PROFIT_LOSS},|{HISTORY}", text))
+    return bool(re.match(rf"\ufeff?Statement,Header,|{PROFIT_LOSS},|{HISTORY}|{OPERATIONS}", text))
 
 
 def other(text):

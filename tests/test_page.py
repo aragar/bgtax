@@ -10,6 +10,7 @@ import zipfile
 from decimal import Decimal
 from pathlib import Path
 
+import openpyxl
 import pytest
 
 import samples
@@ -202,6 +203,21 @@ def tab(request, tmp_path):
 
 def fits(page):
     return page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_an_excel_file_in_the_page(tab):
+    """Python in the browser reads it, and the page no longer asks for the PDF."""
+    book, sheet = io.BytesIO(), openpyxl.Workbook()
+    for row in samples.text("revolut-excel/01-one-year").replace('"2,5"', "2.5").replace("2026", "2025").splitlines():
+        sheet.active.append([x or None for x in row.split(",")])
+    sheet.save(book)
+    tab.get_by_label("Income year").select_option("2025")
+    tab.get_by_label("Revolut investing").check()
+    tab.get_by_role("button", name="Next: files").click()
+    tab.locator("#statements").set_input_files([{"name": "r.xlsx", "mimeType": "application/octet-stream", "buffer": book.getvalue()}])
+    tab.locator(".read").wait_for(timeout=90000)
+    assert tab.locator(".read").get_by_text("2 purchases").is_visible() and tab.get_by_text("Account Statement as an Excel file or a CSV").is_visible()
+    assert tab.get_by_text("Missing", exact=True).count() == 0 and fits(tab) and not tab.errors
 
 
 def test_from_ticks_to_download(tab, session, tmp_path):

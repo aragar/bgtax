@@ -1,0 +1,2 @@
+Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate
+2026-03-02T14:30:00.000Z,TSTA,GIFT,1,,$5,USD,1.25

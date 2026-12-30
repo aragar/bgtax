@@ -81,8 +81,8 @@ class Row(dict):
         except UnreadableStatement as wrong:
             raise wrong if column not in self else self.wrong(f"{column}: {wrong}") from None
 
-    def amount(self, column):
-        return self._read(amount, column, self.decimal)
+    def amount(self, column, decimal=None):
+        return self._read(amount, column, self.decimal if decimal is None else decimal)
 
     def money(self, column, currency=""):
         return self._read(money, column, currency, self.decimal)

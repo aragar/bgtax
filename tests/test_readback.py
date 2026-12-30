@@ -20,7 +20,7 @@ def card(name, change=lambda text: text, year=2026):
 def test_nothing_is_called_unread_in_a_statement_that_is_read_in_full(name):
     c = card(name, year=2025 if name.startswith("return/") else 2026)
     assert not c["unread"] and not c["differs"]
-    assert bool(c["first"]) == (not name.startswith(("amundi", "return/", "revolut-profit-loss/", "trading212/"))) and (c["read"] or name.endswith("-empty"))
+    assert bool(c["first"]) == (not name.startswith(("amundi", "return/", "revolut-excel/", "revolut-profit-loss/", "trading212/"))) and (c["read"] or name.endswith("-empty"))
 
 
 def test_the_card_of_a_yearly_statement_of_an_employee_plan():

@@ -1,0 +1,21 @@
+{
+  "layout": "rows that public descriptions name but don't explain, a bond, and a dividend taken back",
+  "year": 2026,
+  "earlier": [
+    {"platform": "Revolut", "symbol": "TSTF", "kind": "stock", "traded": "2025-02-04", "settled": "2025-02-04", "venue": "", "quantity": "3", "amount": "-210", "currency": "USD"}
+  ],
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions"]},
+    {"topic": "period", "says": ["Its first row is of 2025-02-03", "in UTC. Check that you downloaded it for all time"]},
+    {"topic": "corporate action", "says": ["Row 4: MERGER - STOCK on 2025-10-06, TSTF, -3 shares, 0 USD. The draft leaves it out"]},
+    {"topic": "corporate action", "says": ["Row 5: MERGER - CASH on 2025-10-06, TSTF, 240 USD. The draft leaves it out", "that is a sale to declare"]},
+    {"topic": "other income", "says": ["Row 6: BUY - MARKET on 2026-02-05, XS0000TEST01, 1 share, 1010 USD. This looks like a bond"]},
+    {"topic": "corporate action", "says": ["Row 7: SPINOFF on 2026-03-05, TSTG, 5 shares, 0 USD. The draft leaves it out"]},
+    {"topic": "other income", "says": ["Row 9: BOND COUPON on 2026-05-07, XS0000TEST01, 21.30 USD. The draft leaves it out"]},
+    {"topic": "other income", "says": ["Row 10: RETURN OF CAPITAL on 2026-06-08, TSTH, 4.70 USD. The draft leaves it out"]},
+    {"topic": "corporate action", "says": ["Row 11: POSITION CLOSURE on 2026-07-09, TSTI, 2 shares, 3.10 USD. The draft leaves it out"]},
+    {"topic": "other income", "says": ["Row 12: DIVIDEND on 2026-08-10, TSTH, -0.80 USD. The draft leaves it out"]},
+    {"topic": "corporate action", "says": ["TSTG: a split on the morning of 2026-04-07 added 5 shares, but it isn't clear how many there were before it. The draft leaves the split out"]},
+    {"topic": "holding", "says": ["doesn't list the shares that you own"]}
+  ]
+}

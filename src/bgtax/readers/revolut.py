@@ -46,7 +46,7 @@ def _ratio(before, added, rows, most=20):
     for allowed in (0, error if error * 400 < before else 0):           # with too few shares, one ratio is as close as another
         for old in range(1, most + 1):
             new = round((before + added) * old / before)
-            if abs(before * new - (before + added) * old) <= allowed * old:
+            if new > 0 and abs(before * new - (before + added) * old) <= allowed * old:
                 return Decimal(new), Decimal(old)
 
 

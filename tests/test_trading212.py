@@ -59,6 +59,12 @@ def test_a_purchase_of_an_earlier_year_counts_once(draft):  # noqa: F811
         assert [(s.symbol, s.quantity, s.proceeds, s.cost) for s in r.sales] == [("AAA", 4, 44, 40)] and not said(r, "missing purchase")
 
 
+def test_the_days_of_an_older_file_are_still_asked_about(draft):  # noqa: F811
+    """Purchases that it lacks change the gain of this year too."""
+    r = draft({"t.csv": (KIND, HEAD + BUY)}, earlier={"old.csv": (KIND, OLDER.replace("2026", "2025"))})
+    assert [q.source for q in r.questions if q.topic == "period"] == ["t.csv", "old.csv"]
+
+
 def test_the_price_of_a_share_after_a_split(draft):  # noqa: F811
     """5 for 300 USD became 15, so 6 of them cost 120 USD, 60 EUR. They were sold for 150 USD, 75 EUR."""
     r = draft({"t.csv": (KIND, SPLITS)})

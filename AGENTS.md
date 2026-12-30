@@ -52,13 +52,14 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | File in `src/bgtax` | What it does | Its tests |
 |---|---|---|
 | `cli.py` | reads `profile.toml`, picks a reader for each document (`READERS`), writes the results | `test_people.py`, `test_whole_return.py`, `test_preliminary.py` |
-| `readers/pdf.py` | text and numbers from PDF and Word files | `test_readers.py`, `test_loans.py`, `test_statements.py` |
+| `readers/pdf.py` | text and numbers from PDF, Word and Excel files | `test_readers.py`, `test_loans.py`, `test_statements.py` |
 | `readers/table.py` | tables by the names of their columns, and amounts and dates that can be read in one way only | `test_table.py` |
 | `readers/ibkr.py` | Interactive Brokers | `test_readers.py`, `test_statements.py` |
 | `readers/ibkr_csv.py` | its Activity Statement as a CSV | `test_ibkr_csv.py`, `test_statements.py` |
 | `readers/p2p.py` | iuvo, Mintos, Bondora, Robocash, Revolut Flexible Cash | `test_readers.py`, `test_statements.py` |
 | `readers/loans.py` | Lendermarket, PeerBerry, Crowdestor | `test_loans.py`, `test_statements.py` |
 | `readers/revolut.py` | Revolut Securities, and the foreign tax in its profit and loss statement | `test_revolut.py`, `test_profit_loss.py`, `test_statements.py` |
+| `readers/revolut_excel.py` | the account statement of Revolut Securities as an Excel file or a CSV | `test_revolut_excel.py`, `test_statements.py` |
 | `readers/trading212.py` | the history of Trading 212 | `test_trading212.py`, `test_statements.py` |
 | `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_pictures.py`, `test_statements.py` |
 | `model.py` | the records that readers produce and the engine uses | all |

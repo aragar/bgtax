@@ -19,13 +19,13 @@ from . import compare, copies, example, filed, history, phone, readback, report,
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
-from .readers import amundi, ibkr, ibkr_csv, loans, p2p, revolut, trading212
+from .readers import amundi, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement, text_of
 
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
-           "revolut-securities": revolut.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "amundi": amundi.transactions, filed.TYPE: filed.read}
+           "revolut-securities": revolut.statement, "revolut-excel": revolut_excel.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "amundi": amundi.transactions, filed.TYPE: filed.read}
 
 
 def rows(path):
@@ -33,8 +33,8 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
-SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "trading212": trading212.PLATFORM, "amundi": ""}     # what can say which shares you own, and whose trades it covers
-BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM, "trading212": trading212.PLATFORM}
+SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM, "amundi": ""}     # what can say which shares you own, and whose trades it covers
+BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM, "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM}
 TYPED = {**{p.casefold(): p for p in BROKERS.values()}, "ibkr": ibkr.PLATFORM, "revolut securities": revolut.PLATFORM, "trading212": trading212.PLATFORM}          # how people can write them
 
 
@@ -218,7 +218,9 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             found.questions.append(Question("missing days", f"{short} Download one that covers the whole year.", doc["file"]))
         if mark == "preliminary" and doc["type"] in SHARES and (days := readback.period(doc["type"], text)):
             ends.append(days[1])
-    records = copies.once(files, profile["year"]).add(amundi.payouts(profile.get("payouts", []), profile["year"], "Payouts that you entered"))
+    parts, entered, lists, rate_files = before(base, folder, profile)
+    asks = copies.pdf_first([*((kind, name, found) for kind, name, _, found in files), *((kind, name, p) for p in parts for name, kind in p.types.items())])
+    records = copies.once(files, profile["year"]).add(Records(questions=asks)).add(amundi.payouts(profile.get("payouts", []), profile["year"], "Payouts that you entered"))
     if "employment" not in profile:
         records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
     saved, other = base / "review.json", base / "review preliminary.json"
@@ -231,7 +233,6 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     elif other.exists():             # a question settled before the year was over, or the other way round, is asked again
         case.review |= json.loads(other.read_text("utf-8")) | {"settled": {}}
     identified(records, profile.get("isins", {}))
-    parts, entered, lists, rate_files = before(base, folder, profile)
     for year in {y for p in parts for _, y in p.covered}:
         copies.markets([(kind, name, p, p.accounts[name]) for p in parts if year in {y for _, y in p.covered} for name, kind in p.types.items()])
     for path in rate_files:

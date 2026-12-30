@@ -1,0 +1,25 @@
+{
+  "layout": "amounts written in several ways, a quantity with a decimal comma, a split, a sale and a purchase with costs in their totals",
+  "year": 2026,
+  "trades": [
+    {"platform": "Revolut", "symbol": "TSTA", "kind": "stock", "traded": "2026-02-03", "settled": "2026-02-03", "venue": "", "quantity": "10", "amount": "-200", "currency": "USD"},
+    {"platform": "Revolut", "symbol": "TSTB", "kind": "stock", "traded": "2026-02-04", "settled": "2026-02-04", "venue": "", "quantity": "2.5", "amount": "-121", "currency": "USD"},
+    {"platform": "Revolut", "symbol": "TSTA", "kind": "stock", "traded": "2026-05-05", "settled": "2026-05-05", "venue": "", "quantity": "-8", "amount": "99.98", "currency": "USD"}
+  ],
+  "dividends": [
+    {"symbol": "TSTA", "isin": "", "payer": "TSTA", "paid": "2026-06-15", "gross": "2.55", "tax": "0", "currency": "USD", "after_tax": true}
+  ],
+  "splits": [
+    {"day": "2026-03-31", "old": ["", "TSTA"], "new": ["", "TSTA"], "new_for": "2", "old_for": "1", "before": "10", "after": "20", "platforms": ["Revolut"]}
+  ],
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions", "as a PDF, which shows more"]},
+    {"topic": "period", "says": ["Its first row is of 2026-02-02", "its last one up to the end of 2026 is of 2026-07-30, in UTC. Check that you downloaded it for all time"]},
+    {"topic": "corporate action", "says": ["TSTA: a split on the morning of 2026-04-01 added 10 shares. By the rows before it you had 10, so the draft takes it as 2 for 1"]},
+    {"topic": "isin", "says": ["no ISIN for TSTA, TSTB."]},
+    {"topic": "holding", "says": ["doesn't list the shares that you own", "Appendix 8, part I"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]},
+    {"topic": "fees", "says": ["differ from shares x price by 1.25 USD"]},
+    {"topic": "fees", "says": ["charged 0.17 USD in fees"]}
+  ]
+}

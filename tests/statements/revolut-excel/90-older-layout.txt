@@ -1,0 +1,2 @@
+Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate
+08/10/2026 16:57:33,,CASH TOP-UP,,,10.00,USD,0.25

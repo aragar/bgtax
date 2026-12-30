@@ -72,9 +72,10 @@ if sys.platform == "emscripten":
 from . import __version__, cli, example, filed, mask, readback, recognise, report, screen, workbooks  # noqa: E402
 from .engine import load_rules  # noqa: E402
 from .model import Question  # noqa: E402
-from .readers.pdf import docx_text  # noqa: E402
+from .readers.pdf import is_sheet, office_text  # noqa: E402
 
-CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",))}      # what it replaces, and what is then optional
+CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",)),
+       "revolut-excel": ("Account Statement as an Excel file or a CSV", ("revolut-securities",), ())}      # what it replaces, and what is then optional
 
 
 EXTRA = {"revolut-profit-loss": "Shows the foreign tax on your dividends, so you don't have to type it in. The app knows this file only from public examples, so compare one tax with the Revolut app"}      # files that nobody has to add, and what each is good for
@@ -111,9 +112,9 @@ class Session:
         self._path(name).write_bytes(data)
         self.texts, self.cards = ({k: v for k, v in kept.items() if k[0] != name} for kept in (self.texts, self.cards))
         found = {"id": hashlib.sha256(data).hexdigest(), "type": None, "why": "", "text": False}       # text: a copy of it can be reported
-        if data[:2] == b"PK":                        # a Word file
+        if data[:2] == b"PK":                        # a Word or Excel file
             try:
-                found["type"], found["text"] = recognise.kind(docx_text(self._path(name))), True
+                found["type"], found["text"] = recognise.kind(office_text(self._path(name))), not is_sheet(self._path(name))
             except cli.UnreadableStatement:
                 pass
             return found | {"why": "" if found["type"] else "Not a statement the app knows"}
@@ -123,7 +124,7 @@ class Session:
                 return found | {"type": recognise.kind(start)}
             if other := recognise.other(start):
                 return found | {"why": f"This is {other}"}
-            return found | {"why": "Not a PDF, a Word file or a CSV that the app knows"}
+            return found | {"why": "Not a PDF, a Word or Excel file or a CSV that the app knows"}
         try:
             with pdfplumber.open(self._path(name)) as pdf:
                 text = pdf.pages[0].extract_text() or "" if pdf.pages else ""

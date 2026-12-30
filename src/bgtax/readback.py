@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import copies
-from .readers import ibkr, ibkr_csv, p2p, revolut, trading212
+from .readers import ibkr, ibkr_csv, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import number
 
 ZERO = Decimal(0)
@@ -246,6 +246,16 @@ def _history(text, year, found):
             asked if kind == "split" and (row["Ticker"], time.date()) not in splits or kind in ("dividend", "interest") and trading212.money(row, "Total")[0] < 0 else kinds.get(kind, READ)
 
 
+def _operations(text, year, found):
+    """(row, what it is) in Revolut's account statement as an Excel file or a CSV."""
+    asked, splits = "asked about in your draft", {(s.new[1], s.day + timedelta(1)) for s in found.splits}
+    kinds = {"moved": MOVED, "transfer": "shares or money that Revolut moved between its companies", "fee": FEE, "tax": "a correction of the foreign tax", "bond": asked, "shares": asked, "other": asked, "": UNKNOWN}
+    for time, row in revolut_excel.table(text):
+        kind, this = revolut_excel.what(row), time.year
+        yield ",".join(v for v in row.values() if v), f"after {year}" if this > year else f"before {year}" if this < year and kind not in ("bought", "sold", "split", "shares", "") else \
+            SPLIT if kind == "split" and (row["Ticker"], time.date()) not in splits else asked if kind == "dividend" and row.money("Total Amount", row["Currency"])[0] <= 0 else kinds.get(kind, READ)
+
+
 def _sum(rows):
     out = {}
     for amount, currency in rows:
@@ -367,7 +377,7 @@ def missing(kind, text, year):
 def card(kind, text, found, year, pictures=()):
     """Everything that the page shows about one file."""
     rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
-                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
+                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _operations(text, year, found) if kind == "revolut-excel" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
     left = {}
     for row, what in rows:
         if what not in (READ, UNKNOWN):

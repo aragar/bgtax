@@ -25,7 +25,7 @@ same_share = [["TST at Revolut", "DE000TEST001"]]       # optional, two names of
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
 [[documents]]
-type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-profit-loss, trading212, amundi
+type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-excel, revolut-profit-loss, trading212, amundi
 file = "trades.pdf"
 
 [[market_segments]]                  # a segment for which ESMA's register lists this ISIN on the day of the sale. The question in the draft says how to pick it
@@ -103,7 +103,7 @@ The tax on a sale depends on what you paid, also if that was years ago. If a pur
 ```toml
 [[earlier_documents]]
 year = 2025
-type = "ibkr-trades"                 # also ibkr-csv, ibkr-activity (for splits), revolut-securities, trading212 and amundi
+type = "ibkr-trades"                 # also ibkr-csv, ibkr-activity (for splits), revolut-securities, revolut-excel, trading212 and amundi
 file = "2025/trades.pdf"
 ```
 
@@ -183,5 +183,7 @@ Interactive Brokers (Trade Confirmation Report and Activity Statement for the wh
 The Activity Statement of Interactive Brokers can be a CSV instead of a PDF (`ibkr-csv`), also one for several accounts together. It has the trades too, but not the market of each sale. If you sold shares on a market in the EU, add the Trade Confirmation Report for the same accounts and days. The app checks that both show the same trades, and counts them once. A CSV that you opened and saved in Excel can't be read. Download it again.
 
 Revolut's account statement shows dividends after foreign tax. That tax is in its profit and loss statement, so add this one too, as a CSV (`revolut-profit-loss`). Both are in the Revolut app under Invest, More, Documents, Stocks ([Revolut's help](https://help.revolut.com/help/wealth/stocks/getting-started-with-trading/managing-your-trading-account/trading-statements/accessing-my-trading-statements-and-reports/)). The dividends still come from the account statement, and only their tax from the other file. If that file is in another currency than the dividend, the app uses only the share of the tax in the full amount, and compares what was left at the exchange rate of that day. If the two files don't show the same dividend, or this one shows no tax, the app asks, and you enter the tax by hand. The app knows this file only from public examples, and nobody has tried a real one yet. So compare one tax with the details of the dividend in the Revolut app.
+
+Revolut gives the account statement as an Excel file too, and the same table can be a CSV (`revolut-excel`). The PDF is better, because the other one has no ISINs, no list of the shares that you own, and only one amount for each trade with Revolut's costs in it. The app takes these costs out if the total differs from shares x price by more than the price can be rounded. A smaller amount stays in the price. If you only have this file, download it for all time: it shows how many shares a split added, but not how many you had, so the app counts them from your first purchase and asks you to check. Bonds, mergers, spin-offs and money that a company gave back are not in the draft. Each such row becomes a question. If you add both files of an account, the app compares them and uses the PDF. The app knows this file only from public descriptions, and nobody has tried a real one yet, so it asks you to compare a few figures.
 
 Trading 212 gives its history as a CSV (`trading212`): in its app, open the menu, then History, and the export button ([Trading 212's help](https://helpcentre.trading212.com/hc/en-us/articles/360016898917-Can-I-export-the-trading-data-from-my-account)). Choose 1 January to 31 December and all kinds of data. The app counts the price of the shares without fees, dividends before their foreign tax, and interest. Its days are in UTC. The file doesn't show on which market a share was sold, so the app asks if that could make a sale tax-free. It doesn't ask about American shares sold in dollars. The same goes for Revolut's account statement and for the CSV of Interactive Brokers. It has no list of the shares that you own either, so the draft's list for Appendix 8, part I leaves them out. Compare them with the confirmation of holdings that Trading 212 has under Documents. The app knows this file only from public descriptions, and nobody has tried a real one yet, so it asks you to compare a few figures. A row that these descriptions name but don't explain, such as a spin-off, becomes a question. One that they don't have stops the reading. The history of a CFD account can't be read.

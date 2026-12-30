@@ -1,0 +1,28 @@
+{
+  "layout": "several years without the first rows, a split into fewer shares, shares moved between Revolut's companies, corrections of foreign tax, and a row after the year",
+  "year": 2026,
+  "trades": [
+    {"platform": "Revolut", "symbol": "TSTC", "kind": "stock", "traded": "2026-01-12", "settled": "2026-01-12", "venue": "", "quantity": "-2", "amount": "190", "currency": "EUR"},
+    {"platform": "Revolut", "symbol": "TSTE", "kind": "stock", "traded": "2026-03-16", "settled": "2026-03-16", "venue": "", "quantity": "-1", "amount": "40", "currency": "EUR"}
+  ],
+  "earlier": [
+    {"platform": "Revolut", "symbol": "TSTC", "kind": "stock", "traded": "2024-03-04", "settled": "2024-03-04", "venue": "", "quantity": "6", "amount": "-180", "currency": "EUR"},
+    {"platform": "Revolut", "symbol": "TSTD", "kind": "stock", "traded": "2024-09-02", "settled": "2024-09-02", "venue": "", "quantity": "1200.5", "amount": "-135.66", "currency": "EUR"}
+  ],
+  "dividends": [
+    {"symbol": "TSTD", "isin": "", "payer": "TSTD", "paid": "2026-05-04", "gross": "3.4", "tax": "0", "currency": "EUR", "after_tax": true}
+  ],
+  "splits": [
+    {"day": "2025-08-03", "old": ["", "TSTC"], "new": ["", "TSTC"], "new_for": "1", "old_for": "3", "before": "6", "after": "2", "platforms": ["Revolut"]}
+  ],
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions"]},
+    {"topic": "period", "says": ["Its first row is of 2024-03-04", "its last one up to the end of 2026 is of 2026-05-06", "The first one isn't money that you paid in, so older rows are probably missing"]},
+    {"topic": "corporate action", "says": ["Row 6: Revolut moved 4 TSTE to another of its companies on 2025-03-03, but the rows before it show 4 fewer"]},
+    {"topic": "corporate action", "says": ["TSTC: a split on the morning of 2025-08-04 took away 4 shares. By the rows before it you had 6, so the draft takes it as 1 for 3"]},
+    {"topic": "isin", "says": ["no ISIN for TSTC, TSTD, TSTE."]},
+    {"topic": "holding", "says": ["doesn't list the shares that you own"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]},
+    {"topic": "tax correction", "says": ["on dividends: TSTD by -0.34 EUR on 2026-05-06."]}
+  ]
+}
