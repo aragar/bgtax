@@ -29,12 +29,15 @@ def test_nothing_private_is_left(name, place):
         for value in values:
             before = place.format(value, text)
             row = next(i for i, line in enumerate(before.splitlines()) if value in line)
-            after = mask.Mask(2026).text(before)
-            line = after.splitlines()[row]
-            assert value.lower() in text.lower() or value.lower() not in after.lower()
-            around = place.replace("{1}", "").strip().split("{0}")
-            hidden = line.removeprefix(around[0]) if line.startswith(around[0]) else line
-            left = [a for a, b in zip(words(value), words(hidden)) if a == b and len(a) > 1 and not re.fullmatch(r"\d{2,3}", a)]        # short numbers can become themselves
+            for _ in range(5):                                  # random letters can make up a word of 2 or 3 letters again, but not every time
+                after = mask.Mask(2026).text(before)
+                line = after.splitlines()[row]
+                assert value.lower() in text.lower() or value.lower() not in after.lower()
+                around = place.replace("{1}", "").strip().split("{0}")
+                hidden = line.removeprefix(around[0]) if line.startswith(around[0]) else line
+                left = [a for a, b in zip(words(value), words(hidden)) if a == b and len(a) > 1 and not re.fullmatch(r"\d{2,3}", a)]        # short numbers can become themselves
+                if not left or max(map(len, left)) > 3:         # a longer one is a leak, even if it is there only once
+                    break
             assert not left, (kind, value, line)
 
 
