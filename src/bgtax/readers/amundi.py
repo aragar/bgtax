@@ -295,12 +295,12 @@ def _left(records, day):
     return left
 
 
-def gone(merge, plans, listed):
-    """The units that a yearly statement no longer lists, and no payout explains. merge: puts all years together with these payouts, next to that list."""
+def gone(merge, plans):
+    """The units that a yearly statement no longer lists, and no payout explains. merge: puts all years together with these payouts, as far as that day needs them."""
     paid = []
     for day, file, rows in plans:
         shown = dict(rows)
-        left = _left(merge(paid, listed if listed and listed[0] <= day.year else None), day)            # the list says nothing about the time before it
+        left = _left(merge(paid, day), day)
         if all(units <= left.get(symbol, 0) for symbol, units in rows):                 # or else a plan can have another name in the statement, see finish
             paid = paid + [Trade("", symbol, "stock", day, day, "", shown.get(symbol, 0) - units, Decimal(0), "EUR", file, bought_back=True, in_payslip=True, unseen=True)
                            for symbol, units in left.items() if units > shown.get(symbol, 0)]

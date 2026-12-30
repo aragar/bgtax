@@ -360,7 +360,7 @@ def _not_saved(typed, saved, key):
     return out
 
 
-def _gaps(covered, listed, year):
+def gaps(covered, listed, year):
     """Years without statements between the first one on file and this year."""
     for name in sorted({p for p, _ in covered}):
         years = {y for p, y in covered if p == name}
@@ -545,5 +545,5 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     for rows in (records.trades, records.earlier, records.dividends):           # an ISIN that only another document shows
         rows[:] = [x if x.isin else replace(x, isin=key.isin(key(x))) for x in rows]
     records.key = key
-    records.questions += [*key.questions(), *questions] + [Question(TOPIC, text) for text in _gaps(records.covered, listed, year)]
+    records.questions += [*key.questions(), *questions] + [Question(TOPIC, text) for text in gaps(records.covered, listed, year)]
     return records

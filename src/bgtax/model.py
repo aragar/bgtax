@@ -46,6 +46,7 @@ class Lot:
     broker: str = ""         # where it was bought, if that is known
     now_at: tuple = ()       # ((broker, shares), ...) in the order of purchase: where all shares of this security were when the year began. `broker` can't say it, because with the average price a sale takes a part of every purchase
 
+
     @property
     def since(self):
         """The day that decides if it came before a sale or a split."""
@@ -119,6 +120,23 @@ class Split:
 
 
 @dataclass(frozen=True)
+class Filed:
+    """A line of the list of shares in a filed return. It doesn't say which share it is."""
+    name: str               # as in the form, for example "Акции 1"
+    country: str
+    quantity: Decimal
+    acquired: date          # people who add several purchases into one line can write any day
+    paid: Decimal           # in a currency that the form doesn't name
+    leva: Decimal
+    source: str
+
+    @property
+    def id(self):
+        """Stays the same while the line does, so that an answer about it can't end up at another one."""
+        return f"{self.name}|{self.country}|{self.quantity}|{self.leva}"
+
+
+@dataclass(frozen=True)
 class Question:
     """Something the app will not decide by itself."""
     topic: str
@@ -151,6 +169,8 @@ class Records:
     lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
 
     plans: list = field(default_factory=list)      # (day, file, ((plan, units), ...)) from each yearly statement of an employee plan. A plan that it leaves out has no units left
+
+    filed: list = field(default_factory=list)      # the lines of last year's filed return
 
     key: object = None         # which symbols and ISINs are one security, once all years are together
 

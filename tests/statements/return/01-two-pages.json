@@ -1,0 +1,9 @@
+{
+ "layout": "a filed return from NAP's site: the list of shares in part I of Appendix 8, on two pages",
+ "year": 2025,
+ "filed": [
+  {"name": "Акции 1", "country": "САЩ", "quantity": "12", "acquired": "2024-03-14", "paid": "840", "leva": "1504.2"},
+  {"name": "Акции 2", "country": "Великобритания", "quantity": "7.5", "acquired": "2025-12-31", "paid": "300.1", "leva": "673.4"},
+  {"name": "Дялове 1", "country": "Франция", "quantity": "250.1234", "acquired": "2023-06-05", "paid": "1500", "leva": "2933.75"}
+ ]
+}

@@ -61,6 +61,8 @@ def _day(text):
 
 def period(kind, text):
     """The first and last day that the statement says it covers, or None."""
+    if kind == "return":
+        return None             # it's about the year before
     if kind == "bondora":
         return found.pop() if len(found := p2p.bondora_periods(text)) == 1 else None
     if kind == "crowdestor":
@@ -234,6 +236,8 @@ def _read(kind, found, year):
             out.append((many(len(rows), name), _sum((abs(t.amount), t.currency) for t in rows) or ["0.00"]))
     if found.lots:
         out.append((many(len(found.lots), "purchase"), _sum((x.cost, x.currency) for x in found.lots)))
+    if found.filed:
+        out.append((f"{many(len(found.filed), 'line')} of shares you owned", _sum((x.leva, "BGN") for x in found.filed)))
     if gone := [t for t in found.trades if t.delisted]:
         out.append((many(len(gone), "security removed without a payment", "securities removed without a payment"), []))
     if found.earlier:

@@ -11,6 +11,7 @@ from urllib.parse import parse_qs
 
 from . import report, withheld, workbooks
 from .engine import ZERO, _table as data, segments
+from .filed import NONE
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}
@@ -24,6 +25,7 @@ GROUPS = {   # question topic: (title, what to do)
     "payslip": ("Payouts of the employee plan", "Were they taxed with your salary?"),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
     "earlier years": ("Purchases from earlier years", "Two sources disagree, or a year is missing."),
+    "filed return": ("Shares from last year's return", "It lists no names, so check what the app suggests."),
     "broker": ("Where you bought your shares", "With the oldest first, a sale takes the shares of its own broker."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market."),
@@ -61,7 +63,8 @@ summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;m
 .bar{display:grid;grid-template-columns:auto 1fr var(--wide);gap:10px;align-items:center;margin-top:6px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}.bar>:last-child{text-align:right}.more{display:block;margin-top:6px;font-weight:500}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}
 blockquote{margin:4px 0;padding-left:10px;border-left:3px solid var(--line)}a{color:inherit}
-@media(max-width:560px){.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}}"""
+.q form.lines{display:grid;gap:10px}.lines label{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}.lines button{justify-self:start}
+@media(max-width:560px){.lines label{grid-template-columns:1fr}.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}}"""
 
 
 def _form(action, hidden, inside, button, attrs=""):
@@ -78,7 +81,19 @@ def _share(one, two, value, button):
     return _form("share", {"one": one, "two": two, "value": value}, "", button)
 
 
-def _questions(result, add=None, same={}):
+def _filed(filed):
+    """All lines of the filed return in one form, with the share that the app suggests already picked."""
+    rows, names = [], sorted(filed.names, key=lambda k: (filed.names[k], k))
+    for x in filed.lines:
+        m = filed.matches[x]
+        picked = (filed.said[x] or NONE) if x in filed.said else m.fits[0] if m.sure else ""
+        pick = lambda value, text: f"<option value='{e(value)}'{' selected' if value == picked else ''}>{e(text)}</option>"
+        options = pick("", "Choose") + "".join(pick(k, filed.name(k) + " fits" * (k in m.fits)) for k in [*m.fits, *(k for k in names if k not in m.fits)]) + pick(NONE, "Don't use this line")
+        rows.append(f"<label><span><b>{x.quantity.normalize():f} {'units' if x.name.startswith('Дялове') else 'shares'}</b>, {e(x.country)}, {x.leva:,.2f} лв.<br><small>{e(x.name)}, {x.acquired}. It {e(filed.says(x))}.</small></span><select name='{e(x.id)}'>{options}</select></label>")
+    return f"<form method=post class=lines><input type=hidden name=action value=filed>{''.join(rows)}<button class=go>Use these</button></form>"
+
+
+def _questions(result, add=None, same={}, filed=None):
     groups = {}
     words = report.on_the_page if add is not None else str
     for q in result.questions:
@@ -91,6 +106,9 @@ def _questions(result, add=None, same={}):
         if sum(x.elsewhere for x in result.unknown_tax.values()) > 1 and found[0].topic == "dividend tax":
             out.append(_form("foreign_tax", {"dividends": "elsewhere", "value": "0"}, "", "No tax was withheld outside the USA"))
         for q in found:
+            if filed and q == filed.asks:
+                out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{e(q.source)}</small>{_filed(filed)}</div>")
+                continue
             out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else
                        _share(*pair, "same", "Same share") + _share(*pair, "different", "Different shares") if (pair := same.get(q)) else _form("settle", {"id": q.id},
                        "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled")) + "</div>")
@@ -173,6 +191,13 @@ def _shares(case):
     return f"<details class=group><summary><h3>Same share or not</h3><small>{len(case.answers)}</small></summary>{''.join(rows)}</details>" if rows else ""
 
 
+def _last_return(case, result):
+    """What you said about the lines of the filed return, to change it."""
+    if not case.filed or case.filed.asks in result.questions:
+        return ""
+    return f"<details class=group><summary><h3>Shares from last year's return</h3><small>{len(case.filed.lines)}</small></summary><div class=q>{_filed(case.filed)}</div></details>"
+
+
 def body(case, result, message, save, where, add=None):
     """The inside of the page. `add` maps a question topic to a button that leads to where it can be answered."""
     t, cur, left, done = result.totals, result.currency, len(result.questions), len(result.settled)
@@ -188,8 +213,8 @@ def body(case, result, message, save, where, add=None):
             + (f"<p class='msg warn'>{e(report.MARKS[case.mark][1])}</p>" if case.mark == "preliminary" else "")
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is not the advisable one. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
-            + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions())}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
-            + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result) + _taxed_abroad(case, result) + _shares(case)
+            + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
+            + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result) + _taxed_abroad(case, result) + _shares(case) + _last_return(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
 
@@ -226,6 +251,9 @@ def apply(case, out, form):
             raise ValueError("That change was not understood")
         message = "; ".join(f"{known[key][0]}: {withheld.told(*known[key], get('value'))}" for key in asked) + "."          # stops here if it can't be right
         review["foreign_tax"] |= {key: get("value").strip() for key in asked}
+    elif action == "filed" and case.filed and all(get(x.id) in ("", NONE, *case.filed.names) for x in case.filed.lines):
+        review["filed"] = {x.id: get(x.id) for x in case.filed.lines if get(x.id)}
+        case.join()
     elif action == "share" and (pair := tuple(sorted((get("one"), get("two"))))) and (
             pair in case.answers if get("value") == "" else get("value") in ("same", "different") and pair[0] != pair[1] and {*pair} <= {*case.records.key.root}):
         review["shares"]["|".join(pair)] = get("value")

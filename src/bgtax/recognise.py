@@ -14,6 +14,7 @@ SIGNS = {
     "crowdestor": r"received the following income in the period from[\s\S]*CROWDESTOR platform",
     "revolut-flexible-cash": r"Flexible Cash Funds Statement",
     "revolut-securities": r"Account Statement[\s\S]*(?:Portfolio breakdown|Revolut Securities)",
+    "return": r"ГОДИШНА ДАНЪЧНА ДЕКЛАРАЦИЯ[\s\S]*Данъчна година >> \d \d \d \d",
     "amundi": r"SUBSCRIPTION[\s\S]*Reference number of this transaction|Detailed account situation as ?of \d\d/\d\d/\d{4}\s[\s\S]*Investment ?instrument Quantity Price",
 }
 

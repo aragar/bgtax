@@ -28,7 +28,7 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
     "peerberry": ("PeerBerry", {"peerberry": "Yearly tax statement"}, True),
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
-ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
+ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "filed return": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
@@ -68,7 +68,7 @@ def stand_ins():
 if sys.platform == "emscripten":
     stand_ins()
 
-from . import __version__, cli, example, mask, readback, recognise, report, screen, workbooks  # noqa: E402
+from . import __version__, cli, example, filed, mask, readback, recognise, report, screen, workbooks  # noqa: E402
 from .engine import load_rules  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import docx_text  # noqa: E402
@@ -129,7 +129,8 @@ class Session:
             return found | {"why": "This is a picture, so its text can't be read here"}
         if example.NOTE in text and self.mark != "example":
             return found | {"why": "This is from the example, not a real statement"}
-        found["type"], found["text"] = recognise.kind(text), True
+        found["type"] = recognise.kind(text)
+        found["text"] = found["type"] != filed.TYPE             # a copy of a return would be about nothing but its owner
         return found | {"why": "" if found["type"] else "Not a statement the app knows"}
 
     def example(self):
@@ -164,7 +165,7 @@ class Session:
     def _card(self, name, kind, year):
         if (name, kind, year) not in self.cards:
             try:
-                found, text, pictures = cli.read({"type": kind}, self._path(name), year, name, self._text, self.mark)
+                found, text, pictures = cli.read({"type": kind}, self._path(name), year - (kind == filed.TYPE), name, self._text, self.mark)
                 seen = {"card": readback.card(kind, text, found, year, pictures), "short": self._short(name, kind, year)}
             except (cli.UnreadableStatement, ValueError, OSError) as err:
                 why = re.sub(rf"^{re.escape(name)} ", "It ", str(err)).removeprefix(f"{name}: ")
@@ -185,6 +186,8 @@ class Session:
     def _profile(self, s):
         used, files = set(s["used"]), s["files"]
         profile = {"year": int(s["year"]), "documents": [{"type": f["type"], "file": n} for n, f in files.items() if f["type"]]}
+        profile["earlier_documents"] = [d | {"year": profile["year"] - 1} for d in profile["documents"] if d["type"] == filed.TYPE]
+        profile["documents"] = [d for d in profile["documents"] if d["type"] != filed.TYPE]
         types = [d["type"] for d in profile["documents"]]
         for name, needs, once in USES.values():
             for t in [*needs, *(c for c, (_, replaced, _) in CSV.items() if set(replaced) & set(needs))]:
@@ -239,7 +242,7 @@ class Session:
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
-                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "settled": dict(saved.get("settled", {}))}
+                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "settled": dict(saved.get("settled", {}))}
         case.join()
         self.case, case.page = case, True
         return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] else "")

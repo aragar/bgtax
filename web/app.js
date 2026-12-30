@@ -144,7 +144,7 @@ const drawFiles = () => {
   });
   const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));       // its tick was taken off, but the file still counts
   if (more.length) out.push(make("h3", {textContent: "Also counted", style: "margin-top:24px"}), ...more.map(([name, f]) => make("div", {className: "need"},
-    make("div", {}, make("b", {textContent: USES[owner(f.type)]?.name ?? ""})), make("span", {className: "tag", textContent: "Added"}), drawCard(name))));
+    make("div", {}, make("b", {textContent: f.type === "return" ? "The return you filed last year" : USES[owner(f.type)]?.name ?? ""})), make("span", {className: "tag", textContent: "Added"}), drawCard(name))));
   const rest = files.filter(([, f]) => !f.type && !shown.includes(f.kind));
   if (rest.length) out.push(make("h3", {textContent: "Not used", style: "margin-top:24px"}), ...rest.map(([name, f]) => {
     const pick = make("select", {ariaLabel: "What is " + name}, make("option", {value: "", textContent: "Leave it out"}), ...(f.why.includes("picture") ? [make("option", {value: "amundi", textContent: "It is from Amundi"})] : []));

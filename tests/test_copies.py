@@ -58,7 +58,7 @@ def test_the_number_of_the_account(name, number):
     assert copies.account(name.split("/")[0], samples.text(name)) == number
 
 
-SAMPLES = [name for name, _, refused in samples.layouts() if not refused]
+SAMPLES = [name for name, _, refused in samples.layouts() if not refused and not name.startswith("return/")]          # a filed return is about the year before, and only one can be there
 
 
 @pytest.mark.parametrize("name", SAMPLES)

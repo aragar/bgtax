@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from . import compare, copies, example, history, phone, readback, report, screen, withheld, workbooks
+from . import compare, copies, example, filed, history, phone, readback, report, screen, withheld, workbooks
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
@@ -25,7 +25,7 @@ from .readers.pdf import UnreadableStatement, text_of
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
-           "revolut-securities": revolut.statement, "amundi": amundi.transactions}
+           "revolut-securities": revolut.statement, "amundi": amundi.transactions, filed.TYPE: filed.read}
 
 
 def rows(path):
@@ -141,7 +141,9 @@ def before(base, folder, profile, seen=()):
     def add(doc, path, its_year, source):
         if its_year >= year:
             raise ValueError(f"{source} is listed as an earlier document, but its year {its_year} is not before {year}")
-        if doc["type"] not in SHARES:
+        if doc["type"] == filed.TYPE and its_year != year - 1:
+            raise ValueError(f"{source} is a filed return for {its_year}. Only the one for {year - 1} says what you owned when {year} began")
+        if doc["type"] not in (*SHARES, filed.TYPE):
             raise ValueError(f"{source}: only documents that show purchases of shares are used from earlier years. Known types: {', '.join(SHARES)}")
         found, text, _ = read(doc, path, its_year, source)
         if doc["type"] == "ibkr-csv" and (short := readback.missing(doc["type"], text, its_year)):         # the PDF of a part of a year is refused too
@@ -165,6 +167,8 @@ def before(base, folder, profile, seen=()):
             if its["year"] >= year:
                 raise ValueError(f"{name} is listed as an earlier year, but its year {its['year']} is not before {year}")
             older = before(place, place, its, (*seen, base.resolve(), place))
+            if any(p.filed for p in older[0]):
+                raise ValueError(f"{name} uses a filed return of an even earlier year. Name the folder that the app saved for {its['year']} instead, with the file Покупки за {its['year'] + 1}.csv")
             for mine, more in zip((parts, entered, lists, rates), older):
                 mine += more
             for doc in its.get("documents", []):
@@ -200,6 +204,8 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     mark = mark or ("preliminary" if running(profile["year"]) else "")
     for doc in profile.get("documents", []):
         path, label = folder / doc["file"], None
+        if doc["type"] == filed.TYPE:
+            raise ValueError(f"{doc['file']} is a filed return. Name last year's under earlier_documents")
         found, text, pictures = read(doc, path, profile["year"], doc["file"], text_for, mark)
         if doc["type"] == "amundi":
             years = {x.acquired.year for x in found.lots}
@@ -232,6 +238,9 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
         case.rates.eur |= Rates.load(path).eur
     listed, typed = max(reversed(lists), key=lambda x: x[0], default=None), []          # the newest list, yours before one from a folder
     entered, listed = amundi.together([records, *parts], entered, listed)
+    lines = [x for p in parts for x in p.filed]
+    if len(sources := sorted({x.source for x in lines} | ({listed[1]} if lines and listed else set()))) > 1:
+        raise ValueError(f"{' and '.join(sources)} each say what you owned when {profile['year']} began. Keep only one")
     amundi.complete([records, *parts])
     records.questions += amundi.differing([records, *parts], listed[0] if listed and any(amundi.ours(x.symbol) for x in listed[2]) else 0)
     for m in profile.get("manual_income", []):
@@ -240,14 +249,31 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
         typed.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date"),
                                      tax=Decimal(str(m.get("tax", 0))), taxed=Decimal(str(m["amount"])) if m.get("tax") else Decimal(0), country=m.get("country", "").upper()))
 
-    def join():
-        def merge(paid, listed=listed):
-            own = records.copy().add(Records(trades=[t for t in paid if t.traded.year == profile["year"]]))
-            return history.merge(own, [*parts, Records(earlier=[t for t in paid if t.traded.year < profile["year"]])], entered, listed, profile["year"], case.engine, case.answers)
+    if profile.get("filed_lines") and not lines:
+        raise ValueError(f'filed_lines is about the lines of a filed return, but there is none under earlier_documents, with type = "{filed.TYPE}"')
 
-        went = amundi.gone(merge, records.plans, listed)
-        case.records = found = merge(went)
+    def built(returned=None):
+        def merge(paid, day=date(profile["year"], 12, 31)):
+            own = records.copy().add(Records(trades=[t for t in paid if t.traded.year == profile["year"]]))
+            older, typed_in = [*parts, Records(earlier=[t for t in paid if t.traded.year < profile["year"]])], entered
+            if returned and day.year >= profile["year"] - 1:             # neither it nor a saved list says anything about the time before it
+                own, *older = (returned.cut(p) for p in [own, *older])
+                typed_in = [*((name, *(returned.cut(Records(lots=rows)).lots for rows in both)) for name, *both in entered), (lines[0].source, [], returned.rows)]
+            return history.merge(own, older, typed_in, listed if listed and listed[0] <= day.year else None, profile["year"], case.engine, case.answers)
+
+        went = amundi.gone(merge, records.plans)
+        found = merge(went)
         amundi.finish(found, profile["year"], went, bool(listed and listed[0] == profile["year"]) or any(day.year == profile["year"] - 1 for day, *_ in records.plans))
+        return found, went
+
+    def join():
+        found, went = built()
+        if lines:
+            case.filed = filed.Return(found, [records, *parts, Records(earlier=went)], lines, profile.get("filed_lines", {}), case.review["filed"], case.engine, profile["year"])
+            if case.filed.rows:
+                found, _ = built(case.filed)
+            found.questions += case.filed.questions
+        case.records = found
         found.questions = [q for q in found.questions if q.topic != "isin" or any(not x.isin for x in [*found.trades, *found.dividends] if x.source == q.source)]
         found.questions += copies.entered(typed, found)
         found.income += typed
@@ -270,11 +296,12 @@ class Case:
     rates: Rates
     documents: list
     saved: Path
-    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "settled": {}})
+    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
     page: bool = False           # made by the web page
     more: list = field(default_factory=list)         # questions of the web page
+    filed: object = None         # the lines of last year's filed return, see filed.Return
     join: object = None          # puts all years together again, after an answer about which shares are the same
 
     @property

@@ -93,10 +93,11 @@ If Interactive Brokers sold all your shares and more in one sale, the rest is a 
 
 ## Shares bought in earlier years
 
-The tax on a sale depends on what you paid, also if that was years ago. If a purchase is missing, its cost counts as zero. The draft then says so next to the tax, with the number of shares and the years to look in. There are three ways to add older purchases:
+The tax on a sale depends on what you paid, also if that was years ago. If a purchase is missing, its cost counts as zero. The draft then says so next to the tax, with the number of shares and the years to look in. There are four ways to add older purchases:
 
 - **The folder that the app made last year.** Name it under `earlier`. Its file `Покупки за <year>.csv` lists the shares you still owned, what you paid, and how much of that later sales may still deduct.
 - **The statements of an earlier year**, if they are in a folder with their own `profile.toml`. Name that folder under `earlier`.
+- **The return that you filed last year**, if you have nothing else. Name the PDF from NAP's site as an earlier document with `type = "return"`. See "The return that you filed last year".
 - **Single statements:**
 
 ```toml
@@ -106,7 +107,7 @@ type = "ibkr-trades"                 # also ibkr-csv, ibkr-activity (for splits)
 file = "2025/trades.pdf"
 ```
 
-Only purchases, sales and splits of shares are taken from them. Their income and their sales stay in the returns of their own years. Add every year since the purchase, because a sale in between lowers what is left. If you use your own `rates`, the days of these purchases have to be in it.
+Only purchases, sales and splits of shares are taken from the statements. Their income and their sales stay in the returns of their own years. Add every year since the purchase, because a sale in between lowers what is left. If you use your own `rates`, the days of these purchases have to be in it.
 
 A purchase that two sources show counts once. If they disagree, the app asks. Type in a purchase as it was made, with the day of the trade: the sales in the earlier statements are taken off, and a later split is applied. If the number of shares fits only after the split, the app takes it like that and says so. A typed purchase that has to count next to one that a statement shows needs `yes` in a column named `separate`. A purchase from after the year of the return can stay in your list: the draft leaves it out and asks you to check its day.
 
@@ -114,7 +115,21 @@ A split covers your shares at every broker, also if only one statement shows it.
 
 The app's folder of last year is complete for the time before it, so older lines that you typed in don't count next to it. Delete them. If you find an old purchase that was missing, add what was left of it to `Покупки за <year>.csv` in that folder. Leave `deductible` empty there. A mistake in an older line has to be corrected in that file too. If you make the return of that year again with `--replace`, the app writes the file anew without your changes.
 
-Don't copy the list of shares from an old return. After a sale, that can deduct the same money twice.
+### The return that you filed last year
+
+Its Appendix 8 lists the shares you owned, but only with the country, the number, a day and the price. So the app works out from this year's statements how many shares of each kind you had when the year began, and suggests which share each line is. You confirm it on the review screen, where all lines are in one form, or in `profile.toml`:
+
+```toml
+filed_lines = {"Акции 1" = "TST", "Акции 2" = "DE000TEST001", "Дялове 1" = "none"}     # the line as in the return, and the ticker, the ISIN or none
+```
+
+- The app uses no line before you confirm it. It picks a share for you only if the country and the number fit no other share. If each share has a line with its number, it doesn't look further. If the lines can be split over the shares in several ways, or the country is another one or unknown, it shows what fits and you choose.
+- The day doesn't matter, because many people add several purchases into one line and write the day of the last one, or the last day of the year.
+- If one line is about several shares, it has only one price for all of them. Type in what you paid for each.
+- The app takes the price in leva as what later sales may still deduct. If you had sold some of these shares before, the line can have more than that, and the same money would be deducted twice. So the app asks. In that case use the older statements.
+- With `lots = "fifo"` each purchase needs its own price, so type in what a line adds together.
+- Keep the documents of the purchases too. By law a price counts only if documents prove it (чл. 33, ал. 6, т. 3), otherwise it is zero.
+- The return replaces the folder of last year. Keep only one of them. If you add older statements or purchases too, and they show everything that you owned of a share, they count and its lines aren't needed. If something is missing in them, the lines count instead, but only if they add up to what you owned when the year began. The app never adds up both, because one line can have a purchase in it that is on file too.
 
 ## Payouts of an employee plan
 
@@ -163,6 +178,6 @@ Some points, such as whether a sale is converted at the trade date or the settle
 
 ## What it reads
 
-Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plans (the subscription reports and the yearly account statement, in English). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. Other income can be entered by hand.
+Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plans (the subscription reports and the yearly account statement, in English). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. The return that you filed last year is read for its list of shares, as the PDF from NAP's site. Other income can be entered by hand.
 
 The Activity Statement of Interactive Brokers can be a CSV instead of a PDF (`ibkr-csv`), also one for several accounts together. It has the trades too, but not the market of each sale. If you sold shares on a market in the EU, add the Trade Confirmation Report for the same accounts and days. The app checks that both show the same trades, and counts them once. A CSV that you opened and saved in Excel can't be read. Download it again.
