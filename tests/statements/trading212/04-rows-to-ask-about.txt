@@ -1,0 +1,13 @@
+Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,Currency (Price / share),Exchange rate,Total,Currency (Total),Withholding tax,Currency (Withholding tax),ID
+Custom stock distribution,2025-10-01 06:00:00,US0000TEST08,GGG,Test Eta,2.0000000000,,,,,,,,test-1
+Market buy,2026-01-12 15:00:00,US0000TEST01,AAA,Test Alpha,5.0000000000,60.00,USD,1,300.00,USD,,,EOF1
+Spin off,2026-02-02 06:00:00,US0000TEST09,HHH,Test Theta,1.2500000000,,,,,,,,test-2
+Lending interest,2026-03-31 22:00:00,,,,,,,,0.70,USD,,,test-3
+Interest on cash,2026-03-31 22:10:00,,,,,,,,0.20,USD,,,test-4
+Interest on cash,2026-04-30 22:10:00,,,,,,,,0.30,USD,,,test-5
+Dividend (Return of capital),2026-05-04 08:00:00,US0000TEST01,AAA,Test Alpha,5.0000000000,0.34,USD,Not available,1.70,USD,0.30,USD,
+Dividend (Dividend),2026-05-05 08:00:00,US0000TEST01,AAA,Test Alpha,5.0000000000,0.17,USD,Not available,-0.85,USD,0.15,USD,
+Spending cashback,2026-06-01 08:00:00,,,,,,,,0.55,USD,,,test-6
+Stock split close,2026-07-01 06:00:00,US0000TEST01,AAA,Test Alpha,5.0000000000,,,,,,,,test-7
+Market sell,2026-09-01 08:00:00,US0000TEST01,AAA,Test Alpha,5.0000000000,0.00,USD,1,0.00,USD,,,EOF2
+Market buy,2026-09-01 08:00:01,US0000TEST10,III,Test Iota,3.0000000000,0.00,USD,1,0.00,USD,,,EOF3

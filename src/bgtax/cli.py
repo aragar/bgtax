@@ -19,13 +19,13 @@ from . import compare, copies, example, filed, history, phone, readback, report,
 from .engine import Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
-from .readers import amundi, ibkr, ibkr_csv, loans, p2p, revolut
+from .readers import amundi, ibkr, ibkr_csv, loans, p2p, revolut, trading212
 from .readers.pdf import UnreadableStatement, text_of
 
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
-           "revolut-securities": revolut.statement, "revolut-profit-loss": revolut.profit_and_loss, "amundi": amundi.transactions, filed.TYPE: filed.read}
+           "revolut-securities": revolut.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "amundi": amundi.transactions, filed.TYPE: filed.read}
 
 
 def rows(path):
@@ -33,9 +33,9 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
-SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
-BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM}
-TYPED = {**{p.casefold(): p for p in BROKERS.values()}, "ibkr": ibkr.PLATFORM, "revolut securities": revolut.PLATFORM}          # how people can write them
+SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "trading212": trading212.PLATFORM, "amundi": ""}     # what can say which shares you own, and whose trades it covers
+BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM, "trading212": trading212.PLATFORM}
+TYPED = {**{p.casefold(): p for p in BROKERS.values()}, "ibkr": ibkr.PLATFORM, "revolut securities": revolut.PLATFORM, "trading212": trading212.PLATFORM}          # how people can write them
 
 
 def now():

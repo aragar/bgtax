@@ -25,7 +25,7 @@ same_share = [["TST at Revolut", "DE000TEST001"]]       # optional, two names of
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
 [[documents]]
-type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-profit-loss, amundi
+type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-profit-loss, trading212, amundi
 file = "trades.pdf"
 
 [[market_segments]]                  # a segment for which ESMA's register lists this ISIN on the day of the sale. The question in the draft says how to pick it
@@ -53,7 +53,7 @@ plan = "PLAN A 2021"                 # only if you had several plans and the app
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
 
-[foreign_tax]                        # on dividends that Revolut shows after foreign tax, if you don't have its profit and loss statement. The symbol, as in the statement
+[foreign_tax]                        # on dividends that Revolut shows after foreign tax, if you don't have its profit and loss statement, or for which Trading 212 shows no tax. The symbol, as in the statement
 TST = "10%"                          # a rate, the amount for each dividend such as "1.50 + 2.10 USD", or "0" if there was none. Check it when you copy this file for another year
 
 [choices]                            # optional
@@ -103,7 +103,7 @@ The tax on a sale depends on what you paid, also if that was years ago. If a pur
 ```toml
 [[earlier_documents]]
 year = 2025
-type = "ibkr-trades"                 # also ibkr-csv, ibkr-activity (for splits), revolut-securities and amundi
+type = "ibkr-trades"                 # also ibkr-csv, ibkr-activity (for splits), revolut-securities, trading212 and amundi
 file = "2025/trades.pdf"
 ```
 
@@ -178,8 +178,10 @@ Some points, such as whether a sale is converted at the trade date or the settle
 
 ## What it reads
 
-Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plans (the subscription reports and the yearly account statement, in English). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. The return that you filed last year is read for its list of shares, as the PDF from NAP's site. Other income can be entered by hand.
+Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Trading 212, Mintos, and Amundi employee plans (the subscription reports and the yearly account statement, in English). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. The return that you filed last year is read for its list of shares, as the PDF from NAP's site. Other income can be entered by hand.
 
 The Activity Statement of Interactive Brokers can be a CSV instead of a PDF (`ibkr-csv`), also one for several accounts together. It has the trades too, but not the market of each sale. If you sold shares on a market in the EU, add the Trade Confirmation Report for the same accounts and days. The app checks that both show the same trades, and counts them once. A CSV that you opened and saved in Excel can't be read. Download it again.
 
 Revolut's account statement shows dividends after foreign tax. That tax is in its profit and loss statement, so add this one too, as a CSV (`revolut-profit-loss`). Both are in the Revolut app under Invest, More, Documents, Stocks ([Revolut's help](https://help.revolut.com/help/wealth/stocks/getting-started-with-trading/managing-your-trading-account/trading-statements/accessing-my-trading-statements-and-reports/)). The dividends still come from the account statement, and only their tax from the other file. If that file is in another currency than the dividend, the app uses only the share of the tax in the full amount, and compares what was left at the exchange rate of that day. If the two files don't show the same dividend, or this one shows no tax, the app asks, and you enter the tax by hand. The app knows this file only from public examples, and nobody has tried a real one yet. So compare one tax with the details of the dividend in the Revolut app.
+
+Trading 212 gives its history as a CSV (`trading212`): in its app, open the menu, then History, and the export button ([Trading 212's help](https://helpcentre.trading212.com/hc/en-us/articles/360016898917-Can-I-export-the-trading-data-from-my-account)). Choose 1 January to 31 December and all kinds of data. The app counts the price of the shares without fees, dividends before their foreign tax, and interest. Its days are in UTC. The file doesn't show on which market a share was sold, so the app asks if that could make a sale tax-free. It doesn't ask about American shares sold in dollars. The same goes for Revolut's account statement and for the CSV of Interactive Brokers. It has no list of the shares that you own either, so the draft's list for Appendix 8, part I leaves them out. Compare them with the confirmation of holdings that Trading 212 has under Documents. The app knows this file only from public descriptions, and nobody has tried a real one yet, so it asks you to compare a few figures. A row that these descriptions name but don't explain, such as a spin-off, becomes a question. One that they don't have stops the reading. The history of a CFD account can't be read.

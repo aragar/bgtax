@@ -37,14 +37,14 @@ def _day(text):
     return datetime.strptime(text, "%d %b %Y").date()
 
 
-def _ratio(before, added, rows):
+def _ratio(before, added, rows, most=20):
     """(2, 1) if 10 shares get 10 more. Each of the rows can round a part of a share, so with those the ratio is only close."""
     if before <= 0:
         return None
     digits = max(0, *(-x.normalize().as_tuple().exponent for x in (before, added)))
     error = rows * Decimal(1).scaleb(-digits) if digits else 0
     for allowed in (0, error if error * 400 < before else 0):           # with too few shares, one ratio is as close as another
-        for old in range(1, 21):
+        for old in range(1, most + 1):
             new = round((before + added) * old / before)
             if abs(before * new - (before + added) * old) <= allowed * old:
                 return Decimal(new), Decimal(old)

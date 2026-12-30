@@ -17,7 +17,8 @@ NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_8141", 
          "mintos": "P2P_mintos_EUR", "bondora": "P2P_bondora_EUR", "robocash": "P2P_robocash_EUR_603", "lendermarket": "P2P_lendermarket_EUR_603_606",
          "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603_508_606",
          "amundi": "Amundi_EN_8{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_603",
-         "revolut-securities": "Revolut_Securities_{year}_508_8141", "revolut-profit-loss": "Revolut_Securities_PnL_{year}_8141"}
+         "revolut-securities": "Revolut_Securities_{year}_508_8141", "revolut-profit-loss": "Revolut_Securities_PnL_{year}_8141",
+         "trading212": "Trading212_{year}_508_8141"}
 BOLD, FILL = Font(bold=True), PatternFill("solid", fgColor="D9E6F2")
 MONEY, DATE = "#,##0.00", 'dd.mm.yyyy "г."'
 
@@ -290,7 +291,7 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
         raise FileExistsError(f"{folder} already has {', '.join(there)}. Use --replace to write them again.")
     folder.mkdir(parents=True, exist_ok=True)
     for kind, path, label in documents:
-        name = NAMES[kind].format(cur=label or "EUR", label=label, year=year) + (".csv" if kind in ("ibkr-csv", "revolut-profit-loss") else path.suffix.lower())         # a phone can give a CSV another ending
+        name = NAMES[kind].format(cur=label or "EUR", label=label, year=year) + (".csv" if kind in ("ibkr-csv", "revolut-profit-loss", "trading212") else path.suffix.lower())         # a phone can give a CSV another ending
         target = folder / named(path.name if kind == "amundi" and label is None else name, mark if mark == "example" else "")      # a real statement keeps its name
         if not target.exists():          # an original document is never overwritten
             shutil.copy2(path, target)

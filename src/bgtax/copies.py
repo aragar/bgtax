@@ -9,13 +9,14 @@ from dataclasses import replace
 from decimal import Decimal
 
 from .model import Gain, Question, Records, Trade
+from .readers import trading212
 from .readers.pdf import UnreadableStatement
 
 NUMBER = {"ibkr": r"^Account (U\S*\d)$", "iuvo": r"Investor ID:? ([^\s)]*\d[^\s)]*)", "mintos": r"^Investor ID: (\S*\d\S*)", "robocash": r"^Account ID: (\S*\d\S*)",
           "revolut-flexible-cash": r"Account Number (\S*\d\S*)"}
 CENTS = Decimal("0.05")          # a trade in several parts is rounded more than once
 BOOKED = 10          # brokers can book the same split some days apart
-DATED = ("ibkr", "revolut-securities", "revolut-profit-loss")            # they list each trade and payment. The others print only totals
+DATED = ("ibkr", "revolut-securities", "revolut-profit-loss", "trading212")            # they list each trade and payment. The others print only totals
 
 
 def account(kind, text):
@@ -121,14 +122,14 @@ def once(files, year):
                 other[3] = _merged(its, found)
                 break
         else:
-            for _, its_name, _, its, number in others:
+            for _, its_name, its_text, its, number in others:
                 if apart(mine, number):
                     if rows and _same(found, its, year):
                         ask("two accounts", f"{name} and {its_name} show the same trades and income, but not the same account number. The draft counts both. If they are one account, keep only one.")
                     continue
                 its_rows = _money(its)
                 other_currency = not {x.currency for x in rows.values()} & {x.currency for x in its_rows.values()}
-                if mine and number and not (other_currency and not kind.startswith(DATED)):
+                if (mine and number or kind == "trading212" and trading212.marks(text) & trading212.marks(its_text)) and not (other_currency and not kind.startswith(DATED)):
                     raise UnreadableStatement(f"{name} and {its_name} are for the same account and year, but they don't show the same. Keep only the one that covers the whole year, or the newer one")
                 both = [x for row, x in rows.items() if row in its_rows]
                 if both or not other_currency and not kind.startswith(DATED):

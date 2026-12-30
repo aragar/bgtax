@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import copies
-from .readers import ibkr, ibkr_csv, p2p, revolut
+from .readers import ibkr, ibkr_csv, p2p, revolut, trading212
 from .readers.pdf import number
 
 ZERO = Decimal(0)
@@ -62,8 +62,8 @@ def _day(text):
 
 def period(kind, text):
     """The first and last day that the statement says it covers, or None."""
-    if kind == "return":
-        return None             # it's about the year before
+    if kind in ("return", "trading212"):
+        return None             # one is about the year before, and the other doesn't say it
     if kind == "bondora":
         return found.pop() if len(found := p2p.bondora_periods(text)) == 1 else None
     if kind == "crowdestor":
@@ -235,6 +235,17 @@ def _taxes(text, year, found):
             yield line, UNKNOWN
 
 
+def _history(text, year, found):
+    """(row, what it is) in the history of Trading 212."""
+    asked, splits = "asked about in your draft", {(symbol, s.day + timedelta(n)) for s in found.splits for symbol in (s.old[1], s.new[1]) for n in (0, 1)}
+    kinds = {"moved": MOVED, "shares": asked, "other": asked, "": UNKNOWN}
+    for time, row in trading212.table(text):
+        kind, this = trading212.what(row["Action"]), time.year
+        paid = kind in ("dividend", "interest", "other")
+        yield ",".join(v for v in row.values() if v), f"after {year}" if this > year else f"before {year}" if this < year and paid else \
+            asked if kind == "split" and (row["Ticker"], time.date()) not in splits or kind in ("dividend", "interest") and trading212.money(row, "Total")[0] < 0 else kinds.get(kind, READ)
+
+
 def _sum(rows):
     out = {}
     for amount, currency in rows:
@@ -356,7 +367,7 @@ def missing(kind, text, year):
 def card(kind, text, found, year, pictures=()):
     """Everything that the page shows about one file."""
     rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
-                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
+                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
     left = {}
     for row, what in rows:
         if what not in (READ, UNKNOWN):

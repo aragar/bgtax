@@ -1,0 +1,25 @@
+{
+  "layout": "each amount with a column for its currency, a price in pence, and a dividend in another currency than the account",
+  "year": 2026,
+  "trades": [
+    {"platform": "Trading 212", "symbol": "AAA", "kind": "stock", "traded": "2026-02-03", "settled": "2026-02-03", "venue": "", "quantity": "8", "amount": "-200", "currency": "USD", "isin": "US0000TEST01", "ref": "EOF1"},
+    {"platform": "Trading 212", "symbol": "BBB", "kind": "stock", "traded": "2026-03-04", "settled": "2026-03-04", "venue": "", "quantity": "20", "amount": "-30", "currency": "GBP", "isin": "GB0000TEST02", "ref": "EOF2"},
+    {"platform": "Trading 212", "symbol": "CCC", "kind": "stock", "traded": "2026-03-05", "settled": "2026-03-05", "venue": "", "quantity": "2.5", "amount": "-100", "currency": "EUR", "isin": "IE0000TEST03", "ref": "EOF3", "sec_type": "ETF"},
+    {"platform": "Trading 212", "symbol": "AAA", "kind": "stock", "traded": "2026-05-05", "settled": "2026-05-05", "venue": "", "quantity": "-3", "amount": "90", "currency": "USD", "isin": "US0000TEST01", "ref": "EOF4"}
+  ],
+  "dividends": [
+    {"symbol": "AAA", "isin": "US0000TEST01", "payer": "Test Alpha, Inc", "paid": "2026-06-15", "gross": "3", "tax": "0.45", "currency": "USD"},
+    {"symbol": "BBB", "isin": "GB0000TEST02", "payer": "Test Beta PLC", "paid": "2026-06-22", "gross": "0.5", "tax": "0", "currency": "GBP", "after_tax": true, "says_none": true}
+  ],
+  "income": [
+    {"platform": "Trading 212", "code": "603", "amount": "0.75", "currency": "EUR"}
+  ],
+  "names": {"AAA": "Test Alpha, Inc", "BBB": "Test Beta PLC", "CCC": "Test World UCITS ETF (Acc)"},
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions"]},
+    {"topic": "period", "says": ["Its first row is of 2026-02-02 and its last of 2026-08-03", "1 January to 31 December 2026"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]},
+    {"topic": "holding", "says": ["doesn't list the shares", "Appendix 8, part I"]},
+    {"topic": "fees", "says": ["charged 0.60 EUR in fees"]}
+  ]
+}

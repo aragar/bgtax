@@ -1,0 +1,9 @@
+Action,Time (UTC),ISIN,Ticker,Name,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result (EUR),Total (EUR),Withholding tax,Currency (Withholding tax),Finra fee (EUR),Currency conversion fee (EUR),Notes,ID
+Stop buy,2025-11-03 15:00:00,US0000TEST01,AAA,Test Alpha,4,20.00,USD,1.10,,72.84,,,,0.11,,EOF1
+Interest on cash,2025-12-31 23:00:00,,,,,,,,,0.20,,,,,Interest on cash,test-1
+Market buy,2026-01-12 09:00:00+00:00,DE0000TEST04,DDD,Test Delta AG,10,12.50,EUR,1,,125.00,,,,,,EOF2
+Stop limit sell,2026-02-09 16:00:00+00:00,US0000TEST01,AAA,Test Alpha,4,22.00,USD,1.10,7.16,79.75,,,0.13,0.12,,EOF3
+Dividend (Dividend),2026-05-20 08:00:00+00:00,DE0000TEST04,DDD,Test Delta AG,10,1.00,EUR,Not available,,7.36,2.64,EUR,,,,
+Dividend (Dividend),2026-05-27 08:00:00+00:00,IE0000TEST03,CCC,Test World UCITS ETF (Dist),6,0.35,EUR,Not available,,2.10,,,,,,
+Dividend (Dividend),2026-06-03 08:00:00+00:00,FR0000TEST05,EEE,Test Epsilon SA,2,1.50,EUR,Not available,,3.00,1.00,EUR,,,,
+Market sell,2027-01-04 09:00:00+00:00,DE0000TEST04,DDD,Test Delta AG,10,13.00,EUR,1,5.00,130.00,,,,,,EOF4

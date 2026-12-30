@@ -42,13 +42,14 @@ def _doubt(d, row, shown, rates):
 def matched(dividends, rows, rates):
     """The dividends, with the tax that a file shows for them, and what to ask. rows: what the file has, see model.Withheld.
 
+    A dividend from a file that has a place for the tax itself has nothing to do with these rows.
     A dividend and a row belong together if they are about the same share on the same day, and nothing else is. If the row is in another
     currency, only the share of the tax in it counts. rates: only to see if both are about the same amount.
     """
-    same = lambda d, row: d.after_tax and d.paid == row.paid and (d.symbol == row.symbol or bool(d.isin) and d.isin == row.isin)
+    same = lambda d, row: d.after_tax and not d.says_none and d.paid == row.paid and (d.symbol == row.symbol or bool(d.isin) and d.isin == row.isin)
     files, out = " and ".join(sorted({row.source for row in rows})), []
     for d in dividends:
-        if not d.after_tax or not rows:
+        if not d.after_tax or d.says_none or not rows:
             out.append(d)
             continue
         its = [row for row in rows if same(d, row)]

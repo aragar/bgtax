@@ -1,0 +1,33 @@
+{
+  "layout": "rows that change the shares or the income in a way that no public description explains, and an exchange of shares at a price of zero",
+  "year": 2026,
+  "trades": [
+    {"platform": "Trading 212", "symbol": "AAA", "kind": "stock", "traded": "2026-01-12", "settled": "2026-01-12", "venue": "", "quantity": "5", "amount": "-300", "currency": "USD", "isin": "US0000TEST01", "ref": "EOF1"},
+    {"platform": "Trading 212", "symbol": "AAA", "kind": "stock", "traded": "2026-09-01", "settled": "2026-09-01", "venue": "", "quantity": "-5", "amount": "0", "currency": "USD", "isin": "US0000TEST01", "ref": "EOF2", "delisted": true},
+    {"platform": "Trading 212", "symbol": "III", "kind": "stock", "traded": "2026-09-01", "settled": "2026-09-01", "venue": "", "quantity": "3", "amount": "0", "currency": "USD", "isin": "US0000TEST10", "ref": "EOF3"}
+  ],
+  "dividends": [
+    {"symbol": "AAA", "isin": "US0000TEST01", "payer": "Test Alpha", "paid": "2026-05-04", "gross": "2", "tax": "0.3", "currency": "USD"}
+  ],
+  "income": [
+    {"platform": "Trading 212", "code": "603", "amount": "0.7", "currency": "USD", "on": "2026-03-31"},
+    {"platform": "Trading 212", "code": "603", "amount": "0.2", "currency": "USD", "on": "2026-03-31"},
+    {"platform": "Trading 212", "code": "603", "amount": "0.3", "currency": "USD", "on": "2026-04-30"}
+  ],
+  "names": {"AAA": "Test Alpha", "III": "Test Iota"},
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions"]},
+    {"topic": "period", "says": ["Its first row is of 2025-10-01 and its last of 2026-09-01", "1 January to 31 December 2026"]},
+    {"topic": "corporate action", "says": ["Row 2: Custom stock distribution on 2025-10-01, GGG, 2 shares. The draft leaves it out"]},
+    {"topic": "corporate action", "says": ["Row 4: Spin off on 2026-02-02, HHH, 1.25 shares"]},
+    {"topic": "dividend kind", "says": ["Row 8: Dividend (Return of capital) on 2026-05-04, AAA, 5 shares, 1.70 USD. The draft counts it as a dividend"]},
+    {"topic": "other income", "says": ["Row 9: Dividend (Dividend) on 2026-05-05, AAA, 5 shares, -0.85 USD. The draft leaves it out"]},
+    {"topic": "other income", "says": ["Row 10: Spending cashback on 2026-06-01, 0.55 USD. The draft leaves it out"]},
+    {"topic": "no price", "says": ["Row 12: Market sell on 2026-09-01, AAA, 5 shares, 0.00 USD", "takes the shares as removed without a payment"]},
+    {"topic": "no price", "says": ["Row 13: Market buy on 2026-09-01, III, 3 shares, 0.00 USD", "with a cost of zero"]},
+    {"topic": "lent shares", "says": ["You got 0.70 USD for shares that you lent", "so 606, other income, is possible too"]},
+    {"topic": "corporate action", "says": ["Row 11: Stock split close on 2026-07-01, AAA, 5 shares. The row with the new number of shares is missing"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]},
+    {"topic": "holding", "says": ["doesn't list the shares", "Appendix 8, part I"]}
+  ]
+}

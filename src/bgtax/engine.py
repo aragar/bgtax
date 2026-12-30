@@ -129,7 +129,7 @@ def venue_status(trade, answers):
         return "taxable", "Options are not on the list of exempt instruments"
     venue = next((v for v in _table("venues.csv") if v["platform"] == trade.platform and v["code"] == trade.venue), None)
     if venue is None:
-        if not trade.isin or trade.currency != "USD":
+        if not trade.isin or trade.currency != "USD" or not trade.venue and not trade.isin.startswith("US"):           # funds and shares from elsewhere are traded in dollars in the EU too
             return "doubtful", f"Venue {trade.venue} is not known to the app" if trade.venue else "The statement doesn't show the market"
         return "taxable", f"{trade.venue or 'No venue'}: US dollar trade outside the EU venues the app knows"
     if venue["status"] == "not_regulated":
@@ -723,10 +723,11 @@ class Engine:
         rate, rows, treaties = Decimal(self.rules["dividend_tax_rate"]), {}, {t["country"]: t for t in _table("dividend_treaties.csv")}
         for x in withheld.asked(records.dividends):
             d = next(d for d in records.dividends if d.symbol == x.symbol and d.after_tax)
-            how = ", after foreign tax. The Revolut app shows the tax in the details of each dividend. Enter it" if d.isin.startswith("US") else \
+            how = f". The file shows no foreign tax. Compare this with the {d.platform} app. If some was withheld, enter it, and if there was none, enter 0" if d.says_none else \
+                ", after foreign tax. The Revolut app shows the tax in the details of each dividend. Enter it" if d.isin.startswith("US") else \
                 ". Compare this with the details of each dividend in the Revolut app. If it is what was left after foreign tax, enter that tax, and if there was none, enter 0"
             q = Question("dividend tax", f"{x.symbol}: {x.paid}{how} under [foreign_tax] in profile.toml. "
-                         + (x.unclear or "Or add Revolut's profit and loss statement as a CSV, which has the tax."), d.source)
+                         + (x.unclear or "Or add Revolut's profit and loss statement as a CSV, which has the tax." * (not d.says_none)), d.source)
             out.questions.append(q)
             out.unknown_tax[q.id] = x
         for d in [*records.dividends, *out.fund_dividends]:

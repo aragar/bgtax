@@ -91,6 +91,7 @@ class Dividend:
     source: str
     liquidating: bool = False   # paid by a company that may be closing down
     after_tax: bool = False     # `gross` is what was left after foreign tax, and the statement doesn't show the tax
+    says_none: bool = False     # `after_tax`, from a file that has a place for the tax but shows none there
     platform: str = ""
     unclear: str = ""           # why a file that has the tax doesn't say it for this one
 

@@ -1,0 +1,24 @@
+{
+  "layout": "the older one, with the currency in the heading, rows of three years, and dividends in the currency of the account with a price before or after tax",
+  "year": 2026,
+  "trades": [
+    {"platform": "Trading 212", "symbol": "DDD", "kind": "stock", "traded": "2026-01-12", "settled": "2026-01-12", "venue": "", "quantity": "10", "amount": "-125", "currency": "EUR", "isin": "DE0000TEST04", "ref": "EOF2"},
+    {"platform": "Trading 212", "symbol": "AAA", "kind": "stock", "traded": "2026-02-09", "settled": "2026-02-09", "venue": "", "quantity": "-4", "amount": "88", "currency": "USD", "isin": "US0000TEST01", "ref": "EOF3"}
+  ],
+  "earlier": [
+    {"platform": "Trading 212", "symbol": "AAA", "kind": "stock", "traded": "2025-11-03", "settled": "2025-11-03", "venue": "", "quantity": "4", "amount": "-80", "currency": "USD", "isin": "US0000TEST01", "ref": "EOF1"}
+  ],
+  "dividends": [
+    {"symbol": "DDD", "isin": "DE0000TEST04", "payer": "Test Delta AG", "paid": "2026-05-20", "gross": "10", "tax": "2.64", "currency": "EUR"},
+    {"symbol": "CCC", "isin": "IE0000TEST03", "payer": "Test World UCITS ETF (Dist)", "paid": "2026-05-27", "gross": "2.1", "tax": "0", "currency": "EUR", "after_tax": true, "says_none": true},
+    {"symbol": "EEE", "isin": "FR0000TEST05", "payer": "Test Epsilon SA", "paid": "2026-06-03", "gross": "4", "tax": "1", "currency": "EUR"}
+  ],
+  "names": {"AAA": "Test Alpha", "DDD": "Test Delta AG", "CCC": "Test World UCITS ETF (Dist)", "EEE": "Test Epsilon SA"},
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions"]},
+    {"topic": "period", "says": ["Its first row is of 2025-11-03 and its last of 2027-01-04", "1 January to 31 December 2026"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]},
+    {"topic": "holding", "says": ["doesn't list the shares", "Appendix 8, part I"]},
+    {"topic": "fees", "says": ["charged 0.25 EUR in fees"]}
+  ]
+}
