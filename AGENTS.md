@@ -4,7 +4,7 @@ For AI coding agents of any brand, and for people. This file and the code are al
 
 bgtax turns statements of brokers and lending platforms into a draft of the Bulgarian yearly tax return. A wrong figure can cost its user money, so these rules come first:
 
-1. **Never guess.** What a statement or the law doesn't settle becomes a question in the draft, or the file is refused. It never becomes zero or an assumption.
+1. **Never assume.** This holds for everything, not only for tax: what the code does, what the official form looks like, what a text or a picture says, what a tool can do, what your user wants. Check it at its source. If that doesn't settle it, ask. For example, before you show a figure next to a code, a row or a column, look at that place in the [official form](docs/law/README.md) of the same year. The app works the same way: what a statement or the law doesn't settle becomes a question in the draft, or the file is refused. It never becomes zero or a guess.
 2. **Invented data only,** in code, tests, commit messages, issues and pull requests. That means invented amounts, dates and securities, not real ones with the names changed. Never open, copy or quote a real statement for an example, even if your user has one.
 3. **Nothing leaves the computer.** The app uploads nothing, calls no online service and doesn't use AI.
 
@@ -138,12 +138,13 @@ What the law, the treaties and NAP say on each subject, with quotes and sources,
 
 ## Before you say it's done
 
+- [ ] Everything the change says or shows was checked at its source, texts and pictures too. What you couldn't check is a question in the pull request.
 - [ ] The tests cover this change, not just pass.
 - [ ] This file, the README and `docs/usage.md` still match the code. Change them only if your change affects them.
 - [ ] The title, description and closing note of the issue or pull request say what was really done.
 
 ## Review
 
-Every change is reviewed before it's merged, whoever made it. The reviewer looks for a wrong or missing figure, a guess that should be a question, a real detail in the examples, a test that would pass without the change, and more code than the issue needs.
+Every change is reviewed before it's merged, whoever made it. The reviewer looks for a wrong or missing figure, something assumed that nobody checked or asked, a real detail in the examples, a test that would pass without the change, and more code than the issue needs.
 
 The maintainer does this with Fable, an AI model, and writes its verdict in the issue or pull request. For a tax change, Fable gets the law, the inputs and the result, but not the author's reasoning, and tries to prove the result wrong. The maintainer also tries the change on statements that can't be shared. You can't run that part and don't need to. If your tool can start a fresh session, let it review your change the same way first. If it can't, say in the pull request that nobody has reviewed it yet.
