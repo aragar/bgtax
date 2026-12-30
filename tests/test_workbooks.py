@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from bgtax.engine import Engine, country_of, load_rules
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade
 from bgtax.rates import Rates
-from bgtax.workbooks import p2p, write_year
+from bgtax.workbooks import dividends, p2p, write_year
 
 DAY = date(2026, 3, 2)
 RATES = Rates([dict(date="2026-03-02", base="EUR", quote="USD", units="1", rate="1.25")])
@@ -51,3 +51,12 @@ def test_sold_loans_in_another_currency_reach_the_total():
     rates = Rates([dict(date="2026-12-31", base="EUR", quote="USD", units="1", rate="1.25")])
     ws = p2p(Engine(load_rules(2026), rates).run(Records(gains=[Gain("P2P", D(125), D(25), "USD", "p")]))).active
     assert [ws["C3"].value, ws["C5"].value] == [100, 80]
+
+
+def test_the_credit_limit_follows_the_treaty():
+    """5% of 100, or nothing where the treaty gives no credit. The company in Malta also made a liquidating payment, which gets none."""
+    pay = lambda country, gross, tax, **more: Dividend("TST", f"{country}0000000001", f"Test {country}", DAY, D(gross), D(tax), "EUR", "d", **more)
+    rec = Records(dividends=[*(pay(country, 100, 7) for country in ("US", "QA", "JP", "MT")), pay("MT", 60, 0, liquidating=True)])
+    ws = dividends(Engine(load_rules(2026), RATES, choices={"malta_dividends": "credit"}).run(rec), rec, RATES, country_of).active
+    row = {ws.cell(r, 12).value: r for r in range(9, 18)}
+    assert [ws.cell(row[f"Test {country}"], 15).value for country in ("US", "QA", "JP", "MT")] == [f"=M{row['Test US']}*0.05", 0, 0, 5]

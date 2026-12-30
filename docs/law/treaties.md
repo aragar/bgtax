@@ -4,15 +4,16 @@ A treaty comes before ЗДДФЛ (чл. 75). It limits the tax the other country
 
 **By that reading the credit is the smallest of:** the tax paid abroad, the treaty limit, and the Bulgarian tax on that income (5% on dividends, 10% on interest).
 
-- **Dividends:** most limits are 5% or more, so they change nothing. The exception is Qatar with 0. Malta is unclear.
+- **Dividends:** the limits are 5% or more, so they change nothing. The exception is Qatar with 0: чл. 10, ал. 1 lets only the country of the shareholder tax them.
 - **Interest:** limits below 10% matter. With 0, only Bulgaria may tax it and there is no credit.
 - **Above the limit:** the cap follows from the treaties and from NAP letter 20-00-219 of 02.12.2013, point 5. It says Bulgaria gives no relief when the other country taxes „в нарушение на текстовете на приложимата СИДДО“, and that the person should claim the money back there. The letter names no rate, so the cap is an inference. Its full text was found only as [a forum copy](https://kik-info.com/forum/index.php?topic=14879.0).
 - **No treaty:** чл. 76 gives the credit, per country and per kind of income, up to the Bulgarian tax.
-- **Method:** every treaty here gives a credit for dividends and interest, unless the note says otherwise.
+- **Method:** every treaty here gives a credit for dividends and interest, unless the note says otherwise. For dividends the article on double taxation was read again in each treaty on 2026-12-30. Many treaties exempt income in general, but name dividends as an exception that gets a credit. Japan and Indonesia don't, so their dividends are exempt here.
+- **Malta:** чл. 9, ал. 2 lets Malta tax a dividend. Чл. 17, ч. I exempts income taxed in Malta „които не са доходи от дивиденти“ and gives a credit only for royalties, so for dividends it names no way. Чл. 76 gives a credit „извън случаите по чл. 75“. Whether that covers this case is open. NAP answered [a question about a dividend from Malta](https://kik-info.com/stanovishta-na-nap/ad7e841aa9b3d40a0a781eec020d269c): 5% by чл. 38, and the treaty doesn't change that. Only its public summary was read, and it says nothing about tax taken in Malta.
 
 *App:* for interest it knows these limits (`src/bgtax/data/interest_treaties.csv`), but it starts with the full credit, up to the Bulgarian tax. That is the maintainer's decision. If more than the limit was withheld, the draft says that this is not the advisable way, links the letter and shows the result with the limit (choice `interest_credit`). Where the limit is 0, nothing is credited and there is no switch. For Malta, Russia and any country without a rate, nothing is credited either, and the draft asks.
 
-*App:* for dividends it knows no treaty limits. It credits foreign tax up to the Bulgarian 5% for every country. So the tax can come out wrong: too low for Qatar (limit 0) if tax was withheld there. For Indonesia and Japan, whose dividends are exempt here with progression, the method code is 1, or 3 if nothing was withheld, instead of 2, and tax is charged if less than 5% was withheld.
+*App:* for dividends it credits foreign tax up to the Bulgarian 5%, except for the countries in `src/bgtax/data/dividend_treaties.csv`. Qatar: no credit, and the draft says so if tax was withheld. Indonesia and Japan: method code 2 and no tax. Malta: no credit, and if tax was withheld the draft shows the result with it (choice `malta_dividends`). For a liquidating payment from these four the draft doesn't use the treaty's rule, subtracts no foreign tax, and asks. The country is the one in the ISIN.
 
 ## Limits for a private person, in %
 
@@ -56,7 +57,7 @@ The rate is for an ordinary shareholder or lender. Lower rates for companies wit
 | LB | Lebanon | 5 | 7 |  |
 | LT | Lithuania | 10 | 10 |  |
 | LU | Luxembourg | 15 | 10 |  |
-| MT | Malta | unclear | unclear, probably 0 | only dividends get a credit, other income taxed in Malta is exempt here |
+| MT | Malta | 30 | unclear, probably 0 | see above for dividends. Royalties get a credit, other income taxed in Malta is exempt here |
 | MD | Moldova | 15 | 10 |  |
 | MN | Mongolia | 10 | 10 |  |
 | ME | Montenegro | 15 | 10 | the treaty with Yugoslavia |

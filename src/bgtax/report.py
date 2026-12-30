@@ -47,6 +47,10 @@ def _why(rules, ids):
     return "<details><summary>Why</summary>" + "".join(parts) + "</details>" if parts else ""
 
 
+def _treaty(t):
+    return f"<small><a href='{escape(t['url'])}'>{escape(t['article'])}</a>: „{escape(t['quote'])}“</small>"
+
+
 def _table(head, rows):
     cells = "".join(f"<th{' class=n' if h.startswith('#') else ''}>{escape(h.lstrip('#'))}</th>" for h in head)
     body = "".join("<tr>" + "".join(f"<td{' class=n' if h.startswith('#') else ''}>{c}</td>" for h, c in zip(head, r)) + "</tr>" for r in rows)
@@ -62,7 +66,9 @@ def warning(result):
     if result.unsure_price:
         out.append(f"<b>The tax can be wrong.</b> Older purchases of {both(sorted(result.unsure_price))} are missing.")
     if result.unknown_tax:
-        out.append(f"<b>The tax on dividends can be too high.</b> The foreign tax on {both(sorted(x.symbol for x in result.unknown_tax.values()))} is not known, so the full dividend and the credit are missing in Appendix 8, part III.")
+        own = any(d["treaty"] and not d["tax_known"] for d in result.dividends)          # there the treaty may give no credit, so the tax can also be too low
+        out.append(f"<b>The tax on dividends can be {'wrong' if own else 'too high'}.</b> The foreign tax on {both(sorted(x.symbol for x in result.unknown_tax.values()))} is not known, "
+                   f"so the full dividend and {'any' if own else 'the'} credit are missing in Appendix 8, part III.")
     return "<br>".join(out)
 
 
@@ -150,14 +156,18 @@ def figures(result, rules, held=YEAR_END):
     if result.credits:
         out += ["<h2>Tax on interest already paid abroad (Appendix 9, part II)</h2>", _table(["Country (column 2)", "Code (3)", "#Interest (4 and 7)", "#Withheld abroad", "#Treaty limit", "#Tax paid abroad (8)", "#Bulgarian tax (9)", "#Credit used (10)", "Reason"],
                 [[e(c["name"]), "603", c["income"], c["foreign_tax"], f"{c['within_treaty']}<br><small>{e(c['treaty_rate'])}%</small>", c["counted"], c["bulgarian_tax"], f"<b>{c['credit']}</b>",
-                  _why(rules, ["interest_credit"]) + f"<small><a href='{e(c['treaty']['url'])}'>{e(c['treaty']['article'])}</a>: „{e(c['treaty']['quote'])}“</small>"] for c in result.credits]),
+                  _why(rules, ["interest_credit"]) + _treaty(c["treaty"])] for c in result.credits]),
                 "<p><small>The interest itself still goes in Appendix 6. The columns are those of the 2025 form, where column 10 is the smaller of columns 8 and 9.</small></p>"]
         out += [f"<p class=q>{said}</p>" for name, said in risks(result, rules).items() if name == "interest_credit"]
         if any(c["counted"] < c["foreign_tax"] for c in result.credits):
             out.append("<p><small>More was withheld than the treaty allows. The form has no place for that limit, so here column 8 holds only the part within it. "
                        "This is the app's reading, not an instruction from NAP. You can choose to count all of it.</small></p>")
+    def abroad(d):                  # by the instructions of the form, column 9 is only for a credit
+        return "not known" if not d["tax_known"] else d["foreign_tax"] if d["method"] == "1" or not d["foreign_tax"] else f"{d['foreign_tax']}<br><small>leave column 9 empty</small>"
     out += ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Code", "Method", "#Gross", "#Purchase price", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
-            [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "", d["foreign_tax"] if d["tax_known"] else "not known", d["allowed_credit"], d["credit"], d["due"], _why(rules, d["decision"])] for d in result.dividends])]
+            [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "",
+              *(["", "", "", ""] if d["method"] == "2" else [abroad(d), d["allowed_credit"], d["credit"], d["due"]]),     # by the notes of the form
+              _why(rules, d["decision"]) + (_treaty(d["treaty"]) if d["treaty"] else "")] for d in result.dividends])]
     out += [f"<h2>Foreign holdings on {held} (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
             [[e(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"]])] for h in result.holdings])]
     return "".join(out)

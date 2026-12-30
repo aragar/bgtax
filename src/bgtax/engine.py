@@ -19,7 +19,8 @@ ZERO = Decimal(0)
 CENT = Decimal("0.01")
 COUNTRY = {"US": "САЩ", "IE": "Ирландия", "LU": "Люксембург", "DE": "Германия", "FR": "Франция", "PL": "Полша",
            "NL": "Нидерландия", "SE": "Швеция", "JP": "Япония", "GB": "Великобритания", "CA": "Канада",
-           "CH": "Швейцария", "AT": "Австрия", "ES": "Испания", "IT": "Италия", "BG": "България"}
+           "CH": "Швейцария", "AT": "Австрия", "ES": "Испания", "IT": "Италия", "BG": "България",
+           "ID": "Индонезия", "MT": "Малта", "QA": "Катар"}
 EXEMPT_TYPES = {"COMMON", "ETF"}
 
 
@@ -694,7 +695,7 @@ class Engine:
             out.credits.append(row)
 
     def _dividends(self, records, out):
-        rate, rows = Decimal(self.rules["dividend_tax_rate"]), {}
+        rate, rows, treaties = Decimal(self.rules["dividend_tax_rate"]), {}, {t["country"]: t for t in _table("dividend_treaties.csv")}
         for x in withheld.asked(records.dividends):
             d = next(d for d in records.dividends if d.symbol == x.symbol and d.after_tax)
             how = ", after foreign tax. The Revolut app shows the tax in the details of each dividend. Enter it" if d.isin.startswith("US") else \
@@ -703,24 +704,42 @@ class Engine:
             out.questions.append(q)
             out.unknown_tax[q.id] = x
         for d in [*records.dividends, *out.fund_dividends]:
-            share = d.liquidating and self.choices["liquidating_payment"] == "liquidation"
-            row = rows.setdefault((d.isin or d.symbol, share), dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
-                                  code="8142" if share else "8141", cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True))
+            share, treaty = d.liquidating and self.choices["liquidating_payment"] == "liquidation", treaties.get(d.isin[:2])
+            row = rows.setdefault((d.isin or d.symbol, share or bool(treaty and d.liquidating)), dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
+                                  code="8142" if share else "8141", cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True,
+                                  treaty=treaty))
             row["gross"] += self.money(d.gross, d.currency, d.paid)
             row["foreign_tax"] += self.money(d.tax, d.currency, d.paid)
             row["tax_known"] &= not d.after_tax
             if d.liquidating and "liquidating_payment" not in row["decision"]:
                 row["decision"].append("liquidating_payment")
-        for (security, share), row in rows.items():
-            if share:
+        for (security, _), row in rows.items():
+            if row["code"] == "8142":
                 row["cost"] = cents(out.liquidation_cost.get(security, ZERO))
             row["gross"], row["foreign_tax"] = cents(row["gross"]), cents(row["foreign_tax"])
             due = cents(max(row["gross"] - row["cost"], ZERO) * rate)
-            row["method"] = "1" if row["foreign_tax"] else "3"
-            row["allowed_credit"] = due if row["foreign_tax"] else ZERO
-            row["credit"] = max(min(due, row["foreign_tax"]), ZERO)
+            row["method"], row["allowed_credit"], due = self._by_treaty(row, due, out) if row["treaty"] else ("1", due, due) if row["foreign_tax"] else ("3", ZERO, due)
+            row["credit"] = cents(max(min(row["allowed_credit"], row["foreign_tax"]), ZERO))
             row["due"] = due - row["credit"]
             out.dividends.append(row)
+
+    def _by_treaty(self, row, due, out):
+        """(method, allowed credit, Bulgarian tax) of dividends from a country whose treaty doesn't let you simply subtract its tax."""
+        treaty = row["treaty"]
+        row["decision"][1] = "dividend_treaty"
+        if "liquidating_payment" in row["decision"]:
+            out.questions.append(Question("foreign tax", f"{row['payer']}: the treaty with {row['country']} has its own rule for dividends. The app doesn't know if a liquidating payment is one for the treaty, "
+                                          f"so the draft doesn't use that rule for it and subtracts no foreign tax. Check {treaty['article']} of the treaty.", row["source"]))
+        elif treaty["credit"] == "exempt":
+            return "2", ZERO, ZERO
+        elif treaty["credit"] == "unclear":
+            row["decision"].append("malta_dividends")
+            if row["foreign_tax"] and self.choices["malta_dividends"] == "credit":
+                return "1", due, due
+        elif row["foreign_tax"] > 0:
+            out.questions.append(Question("foreign tax", f"{row['foreign_tax']} {out.currency} of tax on dividends was withheld in {row['country']}, but the treaty lets only Bulgaria tax them. "
+                                          "It is not subtracted. You can ask that country for it back.", row["source"]))
+        return "3", ZERO, due
 
     def _totals(self, out, statuses):
         r = self.rules

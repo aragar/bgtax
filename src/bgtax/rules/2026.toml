@@ -86,7 +86,7 @@ basis = "open"
 
 [decisions.dividend_method]
 article = "Приложение № 8, забележка 1"
-explain = "The method code is 1 when foreign tax is credited and 3 when no method applies."
+explain = "The method code is 1 when foreign tax is credited, 2 when a treaty exempts the dividend here, and 3 when no method applies. With 2, columns 9 to 12 stay empty (забележка 2)."
 quote = "не се прилага метод за избягване на двойното данъчно облагане"
 basis = "form"
 
@@ -157,10 +157,22 @@ quote = "Ставката на данъка е 5 на сто за доходит
 basis = "law"
 
 [decisions.dividend_credit]
-article = "чл. 76, ал. 3"
-explain = "Tax already paid abroad is subtracted, but never more than the Bulgarian tax on the same dividend."
+article = "чл. 75 и чл. 76, ал. 3"
+explain = "Tax already paid abroad is subtracted, but never more than the Bulgarian tax on the same dividend. The tax treaty with the country says so, or чл. 76 where there is no treaty."
 quote = "ограничава до сумата на българския данък"
 basis = "law"
+
+[decisions.dividend_treaty]
+article = "чл. 75"
+explain = "A tax treaty comes before the law. The treaty with this country has its own rule for dividends, quoted below."
+quote = "прилагат се разпоредбите на съответната данъчна спогодба или договор"
+basis = "law"
+
+[decisions.malta_dividends]
+article = "чл. 76, ал. 1"
+explain = "Malta may tax its dividends, and the treaty doesn't say how Bulgaria then avoids taxing them twice. The law lets you subtract foreign tax only outside the cases that a treaty settles, and it isn't clear if this is one."
+quote = "Извън случаите по чл. 75"
+basis = "open"
 
 [decisions.interest_credit]
 article = "чл. 75"
@@ -273,6 +285,16 @@ url = "https://kik-info.com/forum/index.php?topic=14879.0"
 [[choices.interest_credit.sources]]
 says = "FinOro subtracts up to 10% and says that NAP has not confirmed the part above the treaty rate"
 url = "https://finoro.bg/help/ibkr-danachna-deklaracia"
+
+[choices.malta_dividends]
+title = "Tax that Malta took from dividends"
+cautious = "none"
+alternative = "credit"
+options = { "none" = "not subtracted", "credit" = "subtracted, up to the Bulgarian tax" }
+
+[[choices.malta_dividends.sources]]
+says = "NAP taxes a dividend from Malta with 5% and says that the treaty doesn't change this. The public summary of its answer doesn't mention tax that Malta took"
+url = "https://kik-info.com/stanovishta-na-nap/ad7e841aa9b3d40a0a781eec020d269c"
 
 [choices.late_fees]
 title = "Late fees from borrowers"

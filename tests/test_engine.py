@@ -497,6 +497,71 @@ def test_the_full_credit_is_the_default_every_year_and_comes_with_a_warning(year
     assert "advisable" not in within and "advisable" not in switched
 
 
+def from_treaty(country, tax, isin="0000000001", choices=None, year=2026, **more):
+    cur = load_rules(year)["currency"]
+    return run(year=year, choices=choices, dividends=[Dividend("TST", country + isin, "Test", date(year, 3, 2), D(100), D(tax), cur, "d.pdf", **more)])
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
+@pytest.mark.parametrize("country, tax, method, allowed, credit, due, asks", [
+    ("US", 10, "1", 5, 5, 0, 0),                      # 5% of 100, all of it covered by the 10
+    ("QA", 5, "3", 0, 0, 5, 1), ("QA", 0, "3", 0, 0, 5, 0),                     # only Bulgaria may tax it
+    ("JP", 15, "2", 0, 0, 0, 0), ("ID", 0, "2", 0, 0, 0, 0),                    # exempt here, whatever was taken there
+    ("MT", 5, "3", 0, 0, 5, 0), ("MT", 0, "3", 0, 0, 5, 0)])
+def test_dividends_from_countries_whose_treaty_gives_no_credit(year, country, tax, method, allowed, credit, due, asks):
+    r = from_treaty(country, tax, year=year, choices={"malta_dividends": "none"})
+    row = r.dividends[0]
+    assert (row["method"], row["allowed_credit"], row["credit"], row["due"], r.totals["dividend_tax_due"], len(r.questions)) == (method, allowed, credit, due, due, asks)
+    assert row["country"] != "?" and ("dividend_treaty" in row["decision"]) == (country != "US") != ("dividend_credit" in row["decision"])
+
+
+def test_the_draft_says_why_and_leaves_the_columns_of_an_exempt_dividend_empty():
+    cells = lambda r: as_html(r, load_rules(2026)).split("Appendix 8, part III)</h2>")[1].split("<tr>")[2].split("</td>")
+    exempt, taxed = cells(from_treaty("JP", 15)), cells(from_treaty("QA", 5))
+    assert [c.split(">")[-1] for c in exempt[3:10]] == ["2", "100.00", "", "", "", "", ""] and "освобождават от данък в България" in exempt[10]
+    assert [c.split("<td class=n>")[-1].split("<small>")[-1].split("<td>")[-1] for c in taxed[3:10]] == ["3", "100.00", "", "leave column 9 empty</small>", "0", "0.00", "5.00"] and "само в тази друга държава" in taxed[10]
+    assert "only Bulgaria tax them. It is not subtracted" in from_treaty("QA", 5).questions[0].text
+
+
+def test_the_tax_of_malta_is_a_point_that_the_law_leaves_open():
+    """The treaty names no way for dividends. 5 of the 7 that were withheld are the Bulgarian tax."""
+    assert load_rules(2026)["choices"]["malta_dividends"]["cautious"] == "none"
+    for chosen, due, change in (("none", 5, -5), ("credit", 0, 5)):
+        r = from_treaty("MT", 7, choices={"malta_dividends": chosen})
+        assert r.totals["dividend_tax_due"] == due and [(p["name"], p["tax_change"]) for p in r.open_points] == [("malta_dividends", change)]
+    assert not from_treaty("MT", 0).open_points and not from_treaty("US", 7).open_points
+
+
+@pytest.mark.parametrize("country", ["JP", "QA", "MT"])
+@pytest.mark.parametrize("choice, code", [("dividend", "8141"), ("liquidation", "8142")])
+def test_a_liquidating_payment_is_taxed_and_asked_about_where_the_treaty_has_its_own_rule(country, choice, code):
+    r = from_treaty(country, 15, choices={"liquidating_payment": choice}, liquidating=True)
+    assert (r.dividends[0]["code"], r.dividends[0]["method"], r.dividends[0]["due"]) == (code, "3", 5) and any("a liquidating payment is one for the treaty" in q.text for q in r.questions)
+
+
+@pytest.mark.parametrize("country, says", [("US", "too high"), ("QA", "wrong")])
+def test_what_an_unknown_foreign_tax_does_to_the_draft(country, says):
+    """Without the credit it is too high. From Qatar there is none, and 5% of what was left is less than 5% of the full dividend."""
+    r = from_treaty(country, 0, after_tax=True)
+    assert f"The tax on dividends can be {says}." in as_html(r, load_rules(2026))
+
+
+@pytest.mark.parametrize("country, tax, choice, due", [("JP", 15, "none", 0), ("MT", 7, "credit", 0), ("MT", 7, "none", 5), ("QA", 0, "none", 5), ("US", 10, "none", 0)])
+def test_a_liquidating_payment_does_not_change_the_other_dividends(country, tax, choice, due):
+    """100 like every year, and 50 as a liquidating payment without foreign tax. 5% of the 50 is 2.50."""
+    pay = lambda gross, tax, **more: Dividend("TST", f"{country}0000000001", "Test", DAY, D(gross), D(tax), "EUR", "d.pdf", **more)
+    r = run(dividends=[pay(100, tax), pay(50, 0, liquidating=True)], choices={"liquidating_payment": "dividend", "malta_dividends": choice})
+    # The USA has no rule of its own, so there both are one line: 5% of 150 less the 10 withheld.
+    assert [d["due"] for d in r.dividends] == ([0] if country == "US" else [due, D("2.50")]) and all(d["code"] == "8141" for d in r.dividends)
+    assert len([q for q in r.questions if "a liquidating payment is one" in q.text]) == (country != "US")
+
+
+def test_every_treaty_with_its_own_rule_for_dividends_has_its_quote():
+    rows = {t["country"]: t for t in _table("dividend_treaties.csv")}
+    assert {c: t["credit"] for c, t in rows.items()} == {"ID": "exempt", "JP": "exempt", "MT": "unclear", "QA": "none"}
+    assert all(t["article"] and t["quote"] and t["url"].startswith("https://kik-info.com/normativna-baza/siddo/") for t in rows.values())
+
+
 def test_foreign_tax_that_cannot_be_credited_is_asked_about():
     for income in (abroad(1000, 200, "XX"), abroad(1000, 200, ""), abroad(1000, 200, code="606")):
         r = run(income=[income])

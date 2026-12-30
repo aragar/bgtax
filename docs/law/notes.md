@@ -54,6 +54,7 @@ Each note ends with what it means for the app. "Open" means the law does not set
 
 - Method code: 1 for any tax credit, 2 for exemption with progression, 3 when no method applies.
 - The credit columns (9 to 12) are filled in with a credit method. The credit is per row. ЗДДФЛ чл. 76, ал. 3 says „за всяка държава и за всеки вид доход поотделно“, but only for countries without a treaty.
+- With code 3 the instructions keep columns 9 to 12 for a credit too, but the tax still has to go in column 12, because the total adds it up. So the draft shows it there and says to leave column 9 empty.
 - Proof of the foreign tax is attached. It is not needed with exemption with progression.
 
 *Open:* the code when a treaty gives a credit but no tax was withheld. The app uses 3. The instructions would also allow 1 with a credit of zero. The tax is the same.

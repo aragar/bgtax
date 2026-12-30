@@ -181,8 +181,12 @@ def dividends(result, records, rates, country_of):
         last = 8 + len(items)
         s.table(8, last, 8)
         s.head(8, 11, ["Държава", "Компания", f"Сума {base}", f"Сума Данък {base}", "Кредитен Лимит"])
-        _by_country(s, 8, last, {(country_of(d.isin), d.payer) for d in items},
-                    {13: (_sumifs("H"), MONEY), 14: (_sumifs("I"), MONEY), 15: (lambda r, a, b: f"=M{r}*0.05", MONEY)})
+        own = defaultdict(Decimal)          # where the treaty has its own rule for dividends
+        for d in result.dividends:
+            if d["treaty"]:
+                own[d["country"], d["payer"]] += d["allowed_credit"]
+        limit = lambda r, a, b: float(own[k]) if (k := (s.ws.cell(r, 11).value, s.ws.cell(r, 12).value)) in own else f"=M{r}*0.05"
+        _by_country(s, 8, last, {(country_of(d.isin), d.payer) for d in items}, {13: (_sumifs("H"), MONEY), 14: (_sumifs("I"), MONEY), 15: (limit, MONEY)})
     return s.book
 
 
