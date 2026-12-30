@@ -10,10 +10,12 @@ from types import SimpleNamespace
 from urllib.parse import urlencode
 
 import pytest
+from hypothesis import given
 
 from bgtax import cli, report, screen, web
+from test_random_returns import RULES, draft, returns
 from bgtax.securities import Securities
-from bgtax.model import Holding, Lot, Question, Records, Trade
+from bgtax.model import Dividend, Holding, Lot, Question, Records, Trade
 
 
 @pytest.fixture
@@ -75,6 +77,54 @@ def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):
     [_, one, two, amundi] = (folder / "Покупки за 2027.csv").read_text("utf-8-sig").splitlines()
     # 38000 of the 47500 are not deducted yet, 11.875 for each of the 3200.
     assert one == "TST,,2020-01-02,200,2000.00,EUR,2375.0000,EUR,s,P,,? 3200" and two.startswith("TST,,2021-01-04,3000,37500.00,EUR,35625.0000")
+
+
+def lines(html):
+    """What a person reads under "Where the tax comes from": {name: (what is said, tax)}, what each line is made of, and the sums below."""
+    part = html[html.index("Where the tax comes from"):html.index("<h2>Details")]
+    kinds, inside = {}, {}
+    for block in re.findall(r"class='(?:group|card) kind'>.*?(?=<details class='group kind'|<div class='card kind'|<div class=sums)", part):
+        name, says, tax = re.search(r"<h3>(.*?)</h3><small>(.*?)</small>.*?<b>(.*?)</b>", block).groups()
+        kinds[name], inside[name] = (says, tax), ITEM.findall(block.partition("</summary>")[2])
+    return kinds, inside, ITEM.findall(part.partition("<div class=sums>")[2].partition("<h2>")[0])
+
+
+ITEM = re.compile(r"<div class=item><span>(?:<b>)?(.*?)(?:</b>)?(?:<br><small>(.*?)</small>)?</span><(?:b|span)>(?:<b>)?(.*?)<")
+
+
+def test_the_lines_say_where_the_tax_comes_from(tmp_path):
+    """Two gains of 100 and 60 and a loss of 30, and a gain of 500 that is tax-free: 130 less 10% is 117, and the tax on it 11.70. Salary 1,000: 100. Interest 200: 20, with 8 paid abroad.
+    A dividend of 40 with 1 paid abroad: 2 less 1. In all 131.70 less 8, less 90 withheld: 33.70, 5% off is 1.69 (rounded up), 32.01 left, 32 in whole euros. With the dividend 33."""
+    (tmp_path / "profile.toml").write_text('year = 2026\n[employment]\ntaxable = "1000"\ntax_withheld = "90"\n[[manual_income]]\nplatform = "A & B"\ncode = 603\namount = "200"\ncurrency = "EUR"\nsource = "s"\ntax = "8"\ncountry = "IE"\n'
+                                           + "".join(f'[[market_segments]]\nisin = "{isin}"\nvenue = "IBIS"\nsegment = "{segment}"\n' for isin, segment in (("DE000TEST004", "XETA"), ("US0000TEST01", "XETB"), ("US0000TEST02", "XETB"))))
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    day = date(2026, 5, 4)
+    for n, (symbol, venue, paid, got) in enumerate((("ONE", "IBIS", 10, 70), ("ONE", "IBIS", 10, 50), ("TWO", "IBIS", 10, 70), ("BAD", "NYSE", 40, 10), ("FREE", "IBIS", 10, 510))):
+        isin = {"ONE": "US0000TEST01", "TWO": "US0000TEST02", "BAD": "US0000TEST03", "FREE": "DE000TEST004"}[symbol]
+        case.records.lots.append(Lot(symbol, date(2020, 1, 2), D(3), D(paid), "EUR", "s"))
+        sold = date(2026, 5, 4 + n)
+        case.records.trades.append(Trade("Interactive Brokers", symbol, "stock", sold, sold, venue, D(-3), D(got), "EUR", "s", isin, n, sec_type="COMMON"))
+    case.records.dividends.append(Dividend("ONE", "US0000TEST01", "One <Inc>", day, D(40), D(1), "EUR", "s"))
+    case.records.key = Securities(case.records)
+    result = case.draft()
+    kinds, inside, sums = lines(screen.page(case, result, tmp_path / "out"))
+    assert kinds == {"Salary": ("1,000 taxed", "100.00"), "Sales": ("117.00 taxed", "11.70"), "Interest": ("200.00 taxed", "20.00"), "Dividends": ("40.00 received", "1.00")}
+    assert inside == {"Salary": [], "Interest": [("A &amp; B", "", "200.00")], "Dividends": [("One &lt;Inc&gt;", "40.00 received, 1.00 paid abroad", "1.00")],
+                      "Sales": [("Gains", "", "+160.00"), ("Losses", "", "−30.00"), ("10% off for costs", "", "−13.00"), ("Taxed", "", "117.00"),
+                                ("FREE", "3 in 1 sale, tax-free", "+500.00"), ("ONE", "6 in 2 sales", "+100.00"), ("TWO", "3 in 1 sale", "+60.00"), ("BAD", "3 in 1 sale, taxed until confirmed", "−30.00")]}
+    assert sums == [("Tax on interest paid abroad", "", "−8.00"), ("Withheld by your employer", "", "−90.00"), ("5% off, if you file and pay by 31 March", "", "−1.69"), ("Rounding", "", "−0.01"), ("To pay", "", "33.00 EUR")]
+
+
+@given(returns())
+def test_the_lines_add_up_to_what_is_to_be_paid(made):
+    result = draft(*made[:3])
+    kinds, inside, sums = lines("Where the tax comes from" + screen._came_from(SimpleNamespace(rules=RULES), result) + "<h2>Details")
+    number = lambda text: D(text.split()[0].replace(",", "").replace("−", "-"))
+    assert bool(kinds) == bool(sums) and sum(number(tax) for _, tax in kinds.values()) + sum(number(x[2]) for x in sums[:-1]) == (number(sums[-1][2]) if sums else 0) == result.totals["due"] + result.totals["dividend_tax_due"]
+    assert all(abs(number(x[2])) < 2 for x in sums if x[0] == "Rounding")
+    if "Sales" in kinds:
+        gains, losses = (number(x[2]) for x in inside["Sales"][:2])
+        assert abs(gains + losses - sum(number(value) for _, says, value in inside["Sales"][4:] if says and "tax-free" not in says)) < D("0.5")
 
 
 def shares_left(purchases, others=0):
@@ -198,7 +248,7 @@ def test_the_full_credit_for_foreign_tax_is_said_next_to_the_tax_and_can_be_swit
     case = cli.load(tmp_path, tmp_path / "profile.toml")
     before = show()
     assert "<h1>0 EUR</h1>" in before and "<a href='#interest_credit'>" in before and "id=interest_credit>" in before
-    card = before[before.index("id=interest_credit>"):before.index("<h2>What is taxed")]
+    card = before[before.index("id=interest_credit>"):before.index("<h2>Details")]
     assert "not the advisable way" in card and "topic=14879.0" in card and "you pay 50.00 EUR more" in card and "+50.00 EUR tax" in card and "Used now" in card
     screen.apply(case, tmp_path / "out", {"action": ["choice"], "name": ["interest_credit"], "value": ["treaty"]})
     after = show()

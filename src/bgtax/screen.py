@@ -5,12 +5,13 @@ Only this computer can open it. The address holds a random key, and nothing is l
 import json
 import secrets
 import webbrowser
+from decimal import Decimal
 from html import escape as e
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
 from . import report, withheld, workbooks
-from .engine import FREE, ZERO, markets, sale_id, segments, venue_status
+from .engine import FREE, ZERO, cents, markets, sale_id, segments, venue_status
 from .filed import NONE
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
@@ -44,6 +45,7 @@ GROUPS = {   # question topic: (title, what to do)
     "missing file": ("Files still missing", "Nothing from them is in the draft."),
 }
 OTHER = ("Other things to check", "")
+SOLD = {"taxable": "", "doubtful": ", taxed until confirmed", "exempt": ", tax-free", "not counted": ", not a sale"}         # what is said about a sale, by its status
 
 CSS = """:root{color-scheme:light dark;--bg:light-dark(#f3f4f1,#11161b);--card:light-dark(#fff,#1a2128);--ink:light-dark(#152019,#e8ecef);--soft:light-dark(#56635b,#9ba8b3);
 --line:light-dark(#d5dbd3,#303a44);--go:light-dark(#1f6b3a,#a9dfb4);--on:light-dark(#fff,#0f2a17);--wait:light-dark(#8a5a00,#f0b44c)}
@@ -62,10 +64,13 @@ summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;m
 .pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
 .pick button[aria-pressed=true]{border:2px solid var(--go);font-weight:700}.pick b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
 .bar{display:grid;grid-template-columns:auto 1fr var(--wide);gap:10px;align-items:center;margin-top:6px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}.bar>:last-child{text-align:right}.more{display:block;margin-top:6px;font-weight:500}
+.kind{padding:8px 16px}.kind>summary{display:grid}.kind .row{padding:0}.kind .row{grid-template-columns:minmax(90px,150px) 1fr auto 10px}.group>summary::after{content:"";width:8px;height:8px;margin-right:2px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}.group[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+.sides{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.kind h4{font-size:14px;margin:14px 0 0;color:var(--soft)}.kind[open]>summary{padding-bottom:8px}
+.item{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-variant-numeric:tabular-nums}.item span:first-child{overflow-wrap:anywhere}.item>:last-child{white-space:nowrap;flex:none}.sums{padding:4px 17px}.sums .item:first-child{border:0}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}
 blockquote{margin:4px 0;padding-left:10px;border-left:3px solid var(--line)}a{color:inherit}
 .q form.lines{display:grid;gap:10px}.lines label{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}.lines button{justify-self:start}
-@media(max-width:560px){.lines label{grid-template-columns:1fr}.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}}"""
+@media(max-width:560px){.lines label{grid-template-columns:1fr}.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}.kind .row{grid-template-columns:1fr auto 10px}}"""
 
 
 def _form(action, hidden, inside, button, attrs=""):
@@ -233,14 +238,53 @@ def _last_return(case, result):
     return f"<details class=group><summary><h3>Shares from last year's return</h3><small>{len(case.filed.lines)}</small></summary><div class=q>{_filed(case.filed)}</div></details>"
 
 
+def _came_from(case, result):
+    """What each kind of income brings in tax, down to what is to be paid. A line opens to show what it is made of."""
+    t, rate, cur = result.totals, Decimal(case.rules["income_tax_rate"]), result.currency
+    signed = lambda x: f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(cents(x)):,}"
+    item = lambda name, says, value: f"<div class=item><span>{e(name)}<br><small>{e(says)}</small></span><b>{value}</b></div>"
+    added = lambda pairs: "".join(f"<div class=item><span>{name}</span><span>{value}</span></div>" for name, value in pairs)
+    kinds = []              # (name, amount, what the amount is, tax, what it is made of)
+    if t["employment"]:
+        kinds.append(("Salary", t["employment"], "taxed", cents(t["employment"] * rate), ""))
+    sold = {}
+    for s in result.sales:
+        sold.setdefault((s.security or s.isin or s.symbol, s.status), []).append(s)
+    loans = [g for g in result.platform_gains if g["gains"] or g["losses"]]
+    if sold or loans:
+        cost_rate = Decimal(case.rules["sale_cost_rate"])
+        made = [("Gains", signed(t["gains"])), ("Losses", signed(-t["losses"]))] + ([(f"{cost_rate:.0%} off for costs", signed(-t["sale_costs"]))] if cost_rate else []) + [("<b>Taxed</b>", f"<b>{t['taxable_sales']:,}</b>")]
+        rows = [(ZERO if status == "not counted" else sum(x.result for x in its), its[-1].symbol, f"{sum(abs(x.quantity) for x in its).normalize():,f} in {len(its)} sale{'s' if len(its) > 1 else ''}" + SOLD[status]) for (_, status), its in sold.items()]
+        rows += [(g["gains"] - g["losses"], g["platform"], "sold loans") for g in loans]
+        kinds.append(("Sales", t["taxable_sales"], "taxed", cents(t["taxable_sales"] * rate), added(made) + "<h4>Gain or loss of each</h4>" + "".join(item(name, says, signed(x)) for x, name, says in sorted(rows, key=lambda r: -abs(r[0])))))
+    for name, code in (("Interest", "603"), ("Other income", "606")):
+        paid = {}
+        for i in result.income:
+            if i["code"] == code:
+                paid[i["platform"]] = paid.get(i["platform"], ZERO) + i["amount"]
+        if paid:
+            kinds.append((name, t[code], "taxed", cents(t[code] * rate), added((e(k), f"{cents(v):,}") for k, v in sorted(paid.items(), key=lambda x: -x[1]))))
+    if result.dividends:
+        abroad = lambda d: "foreign tax not known" if not d["tax_known"] else f"{d['foreign_tax']:,} paid abroad" if d["foreign_tax"] else "no foreign tax"
+        kinds.append(("Dividends", sum(d["gross"] for d in result.dividends), "received", t["dividend_tax_due"],
+                      "<h4>Tax on each</h4>" + "".join(item(d["payer"], f"{d['gross']:,} received, {abroad(d)}", f"{d['due']:,}") for d in sorted(result.dividends, key=lambda d: -d["gross"]))))
+    if not kinds:
+        return "<p class=soft>Nothing yet</p>"
+    most, out = max(k[1] for k in kinds) or 1, []
+    for name, amount, what, tax, inside in kinds:
+        line = f"<span><h3>{name}</h3><small>{amount:,} {what}</small></span><span class=track><i style='width:{max(1, round(100 * amount / most))}%'></i></span><b>{tax:,}</b>"
+        out.append(f"<details class='group kind'><summary class=row>{line}</summary>{inside}</details>" if inside else f"<div class='card kind'><div class=row>{line}</div></div>")
+    total = t["due"] + t["dividend_tax_due"]
+    less = [("Tax on interest paid abroad", -t["foreign_credit"]), ("Withheld by your employer", -t["withheld"]), (f"{Decimal(case.rules['discount_rate']):.0%} off, if you file and pay by 31 March", -t["discount"])]
+    less = [x for x in less if x[1]]
+    if rounding := total - sum(k[3] for k in kinds) - sum(x for _, x in less):
+        less.append(("Rounding", rounding))
+    return "".join(out) + "<div class=sums>" + added([(name, signed(x)) for name, x in less] + [("<b>To pay</b>", f"<b>{total:,} {cur}</b>")]) + "</div>"
+
+
 def body(case, result, message, save, where, add=None):
     """The inside of the page. `add` maps a question topic to a button that leads to where it can be answered."""
     t, cur, left, done = result.totals, result.currency, len(result.questions), len(result.settled)
-    parts = [(name, t[k]) for name, k in (("Salary", "employment"), ("Sales", "taxable_sales"), ("Interest", "603"), ("Other income", "606")) if t[k]]
-    if gross := sum(d["gross"] for d in result.dividends):
-        parts.append(("Dividends", gross))
-    most = max((v for _, v in parts), default=1)
-    bars = "".join(f"<div class=row><span>{n}</span><span class=track><i style='width:{max(1, round(100 * v / most))}%'></i></span><b>{v}</b></div>" for n, v in parts)
     words = report.on_the_page if add is not None else str
     settled = "".join(f"<div class=q>{e(words(q.text))} <small>{e(note)}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
     return (f"<div class=top><div>{f'<b class=mark>{e(report.MARKS[case.mark][0])}</b>' if case.mark else ''}<small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
@@ -248,8 +292,9 @@ def body(case, result, message, save, where, add=None):
             + (f"<p class='msg warn'>{e(report.MARKS[case.mark][1])}</p>" if case.mark == "preliminary" else "")
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is not the advisable one. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
+            + f"<div class=sides><h2>Where the tax comes from</h2><small>Tax, {cur}</small></div>{_came_from(case, result)}"
             + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
-            + f"<h2>What is taxed, {cur}</h2>{bars or '<p class=soft>Nothing yet</p>'}<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _last_return(case, result)
+            + "<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _last_return(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
 
