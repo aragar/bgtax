@@ -80,7 +80,7 @@ def test_purchases_of_earlier_years(draft):  # noqa: F811
 def test_what_an_older_file_leaves_open_is_still_asked(draft):  # noqa: F811
     old = YEARS.split("2026-01-12")[0]
     r = draft({"t.csv": (KIND, HEAD + BUY)}, earlier={"old.csv": (KIND, old)})
-    assert any("Its first row is of 2024-03-04" in text for text in said(r, "period")) and any("takes it as 1 for 3" in text for text in said(r, "corporate action"))
+    assert any("Its first row is of 2024-03-04" in text for text in said(r, "period")) and any("looks like 1 for 3" in text for text in said(r, "corporate action"))
 
 
 @pytest.mark.parametrize("quantity, price, total, sold, amount, costs", [
@@ -172,7 +172,7 @@ def test_the_ratio_of_a_split(before, rows, ratio):
     if ratio is None:
         assert not r.splits and "it isn't clear how many there were before it" in asked
     else:
-        assert [(s.day, s.new_for, s.old_for) for s in r.splits] == [(date(2026, 3, 31), *ratio)] and f"the draft takes it as {ratio[0]} for {ratio[1]}" in asked
+        assert [(s.day, s.new_for, s.old_for) for s in r.splits] == [(date(2026, 3, 31), *ratio)] and f"it looks like {ratio[0]} for {ratio[1]}" in asked
 
 
 @pytest.mark.parametrize("row", ["2026-03-05T06:00:00.000Z,TSTA,SPINOFF,1,,$0,USD,1.25\n", "2025-11-04T06:00:00.000Z,TSTA,REWARD,1,,$24,USD,1.25\n"])
@@ -189,6 +189,14 @@ def test_a_split_that_takes_away_every_share(draft, bought, taken):  # noqa: F81
     assert "TSTA: a split on the morning of 2026-04-01 took away 4 shares, and by the rows before it that is all you had" in said(r, "corporate action")[0]
     with pytest.raises(UnreadableStatement, match="the split doesn't change the number of shares"):
         read(PAID_IN, BUY, SPLIT.format(0))
+
+
+def test_money_from_a_split():
+    row = SPLIT.format(4).replace("$0", "$3.20")
+    money, ratio = said(read(PAID_IN, BUY, row), "corporate action")
+    assert money.startswith("Row 4: STOCK SPLIT on 2026-04-01, TSTA, 4 shares, 3.20 USD. The money is not in the draft.") and "2 for 1" in ratio
+    assert len(said(read(PAID_IN, BUY, row.replace("$3.20", "")), "corporate action")) == 1
+    assert len(said(read(PAID_IN, BUY.replace("2026", "2025"), row.replace("2026", "2025")), "corporate action")) == 1            # that belongs to the return of 2025
 
 
 def test_a_reward_in_money():
@@ -248,7 +256,7 @@ def test_the_excel_file_doesnt_know_what_was_owned_before(draft):  # noqa: F811
     """The PDF starts in 2025 with 2 more TSTA, so a split of 2 for 1 added 12. The Excel file starts with 10 and takes it as 11 for 5. The PDF counts."""
     pdf = SAME.replace("Period 01 Jan 2026", "Period 01 Jan 2025").replace("02 Feb 2026 09", "02 Feb 2025 14:30:00 GMT TSTA Trade - Market 2 US$30 Buy US$60 US$0 US$0\n02 Feb 2026 09").replace("Stock split 10 ", "Stock split 12 ").replace("TEST01 12 ", "TEST01 16 ")
     text = ONE.replace("STOCK SPLIT,10", "STOCK SPLIT,12")
-    assert "it as 11 for 5" in said(revolut_excel.statement(text, 2026, "t.csv"), "corporate action")[0]
+    assert "it looks like 11 for 5" in said(revolut_excel.statement(text, 2026, "t.csv"), "corporate action")[0]
     alone, both = draft({"s.pdf": (PDF, pdf)}), draft({"s.pdf": (PDF, pdf), "t.csv": (KIND, text)})
     assert both.sales == alone.sales and shares(both) == shares(alone) and said(both, "corporate action") == said(alone, "corporate action")
     assert "They don't show the same: TSTA bought on 2025-02-02, 60 or 0 USD; TSTA bought on 2025-02-02, 2 or 0 shares." in said(both, "copy")[0]
@@ -274,6 +282,58 @@ def test_a_split_that_neither_file_explains(draft):  # noqa: F811
     assert "They show the same trades, dividends and splits" in said(both, "copy")[0] and said(both, "corporate action") == said(alone, "corporate action") and len(said(alone, "corporate action")) == 1
     other = draft({"s.pdf": (PDF, pdf), "t.csv": (KIND, text.replace("SPLIT,10", "SPLIT,20"))})
     assert not said(other, "copy") and "show other trades, dividends or splits" in said(other, "two accounts")[0]
+
+
+def test_two_accounts_with_the_same_split_and_dividend(draft):  # noqa: F811
+    """Each has 10 TSTA, so the 10 more and the dividend are the same in both. Only the Excel file has a sale: 20 for 500 USD, 250 EUR."""
+    left_out = "TSTB|Trade"
+    more = "16 Jun 2026 10:00:00 GMT TSTA Dividend US$1.55 US$0 US$0\n30 Jun"
+    pdf = "\n".join(line for line in SAME.replace("TEST01 12 ", "TEST01 20 ").replace("30 Jun", more).splitlines() if not re.search(left_out, line))
+    text = HEAD + PAID_IN.replace("2026", "2025") + BUY.replace("2026", "2025").replace(",4,$25.00,$100", ",10,$20.00,$200") + "".join(x for x in ONE.splitlines(True) if "SPLIT" in x or "DIVIDEND" in x) + "2026-06-16T10:00:00.000Z,TSTA,DIVIDEND,,,$1.55,USD,1.25\n" + SELL.replace(",4,$30.00,$120", ",20,$25.00,$500")
+    r = draft({"s.pdf": (PDF, pdf), "t.csv": (KIND, text)})
+    assert [(s.proceeds, s.cost) for s in r.sales] == [(250, 100)] and sum(d["gross"] for d in r.dividends) == D("4.10") and said(r, "two accounts") and not said(r, "copy")
+
+
+def test_two_accounts_with_one_purchase_in_common(draft):  # noqa: F811
+    """Both bought 10 TSTA on 3 February. The Excel file has 30 more from the year before, so 40 more in the split and a dividend of 10 USD. 12.55 USD are 6.28 EUR."""
+    text = HEAD + PAID_IN.replace("2026", "2025") + BUY.replace("2026", "2025").replace(",4,$25.00,$100", ",30,$20.00,$600") + "".join(
+        x for x in ONE.replace("SPLIT,10", "SPLIT,40").replace("2.55", "10.00").splitlines(True)[1:] if "TSTA" in x and "SELL" not in x)
+    r = draft({"s.pdf": (PDF, "\n".join(line for line in SAME.splitlines() if "TSTB" not in line)), "t.csv": (KIND, text)})
+    assert sum(d["gross"] for d in r.dividends) == D("6.28") and said(r, "two accounts") and not said(r, "copy") and sum(x["quantity"] for x in r.purchases_left) == 92
+
+
+def test_files_that_show_nothing_of_the_same_time(draft):  # noqa: F811
+    r = draft({"t.csv": (KIND, HEAD + PAID_IN + BUY)}, earlier={"s.pdf": (PDF, SAME.replace("2026", "2025"))})
+    assert not said(r, "copy") + said(r, "two accounts") and sum(x["quantity"] for x in r.purchases_left) == D("18.5")
+
+
+def test_two_excel_files_with_a_split_at_the_same_moment(draft):  # noqa: F811
+    """Revolut can book it for all accounts at once. Another number of shares shows that these are two."""
+    one, two = PAID_IN + BUY + SPLIT.format(4), PAID_IN.replace("T09", "T10") + BUY.replace("T14", "T15").replace(",4,$25.00,$100", ",10,$20.00,$200") + SPLIT.format(10)
+    r = draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + two)})
+    assert sorted(x["quantity"] for x in r.purchases_left) == [8, 20] and not said(r, "split")
+    with pytest.raises(UnreadableStatement, match="b.csv and a.csv are for the same account"):
+        draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + PAID_IN.replace("T09", "T10") + SPLIT.format(4))})
+
+
+@pytest.mark.parametrize("amount, gross", [("$2.55", "1.28"), ("$3.55", "3.05")])
+def test_a_dividend_is_all_that_both_files_show(draft, amount, gross):  # noqa: F811
+    """The same one counts once, 2.55 USD. Another one is of another account: 6.10 USD."""
+    pdf = "\n".join(line for line in SAME.splitlines() if not re.search("TSTB|Trade|split", line))
+    r = draft({"s.pdf": (PDF, pdf), "t.csv": (KIND, HEAD + PAID_IN + f"2026-06-15T10:00:00.000Z,TSTA,DIVIDEND,,,{amount},USD,1.25\n")})
+    assert sum(d["gross"] for d in r.dividends) == D(gross) and bool(said(r, "copy")) == (amount == "$2.55") == (not said(r, "two accounts"))
+
+
+@pytest.mark.parametrize("same_year", [True, False])
+def test_two_accounts_with_another_ratio_for_the_same_split(draft, same_year):  # noqa: F811
+    """The Excel file has 10 TSTA for 200 USD and 5 more, 3 for 2. The PDF of another account has 12 more, 2 for 1. Only one can be right.
+    15 for 200 USD: 8 of them cost 106.67 USD, 53.33 EUR. With both, or with 2 for 1, it would be less."""
+    year = 2026 if same_year else 2025
+    pdf = "\n".join(line for line in SAME.replace("2026", str(year)).replace("split 10 ", "split 12 ").replace("TEST01 12 ", "TEST01 24 ").splitlines() if not re.search("TSTB|Trade|Dividend", line))
+    text = HEAD + PAID_IN.replace("2026", "2024") + BUY.replace("2026", "2024").replace(",4,$25.00,$100", ",10,$20.00,$200") + SPLIT.format(5).replace("2026", str(year)) + SELL.replace(",4,$30.00,$120", ",8,$12.50,$100")
+    r = draft({"t.csv": (KIND, text)} | ({"s.pdf": (PDF, pdf)} if same_year else {}), earlier={} if same_year else {"s.pdf": (PDF, pdf)})
+    assert [(s.proceeds, round(s.cost, 2)) for s in r.sales] == [(50, D("53.33"))] and sum(x["quantity"] for x in r.purchases_left) == 7
+    assert any("s.pdf shows a split of TSTA, 2 for 1" in q and "t.csv shows 3 for 2" in q and "The draft uses 3 for 2 for all shares" in q for q in said(r, "split")), said(r, "split")
 
 
 def test_the_pdf_goes_on_after_the_excel_file(draft):  # noqa: F811

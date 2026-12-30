@@ -19,7 +19,7 @@
     {"topic": "new file", "says": ["only from public descriptions"]},
     {"topic": "period", "says": ["Its first row is of 2024-03-04", "its last one up to the end of 2026 is of 2026-05-06", "The first one isn't money that you paid in, so older rows are probably missing"]},
     {"topic": "corporate action", "says": ["Row 6: Revolut moved 4 TSTE to another of its companies on 2025-03-03, but the rows before it show 4 fewer"]},
-    {"topic": "corporate action", "says": ["TSTC: a split on the morning of 2025-08-04 took away 4 shares. By the rows before it you had 6, so the draft takes it as 1 for 3"]},
+    {"topic": "corporate action", "says": ["TSTC: a split on the morning of 2025-08-04 took away 4 shares. By the rows before it you had 6, so it looks like 1 for 3"]},
     {"topic": "isin", "says": ["no ISIN for TSTC, TSTD, TSTE."]},
     {"topic": "holding", "says": ["doesn't list the shares that you own"]},
     {"topic": "settlement date", "says": ["The day of the trade is used"]},

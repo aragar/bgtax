@@ -229,7 +229,65 @@ def test_two_ratios_for_one_split_are_a_question(order):
     given = [at("A", 10, 20), at("B", 5, 15, day=date(2026, 4, 2), new_for=3), at("C", 4, 12, day=date(2026, 4, 3), new_for=3)]
     (found,), asked = copies.split([("", given[n]) for n in order], KEY)
     assert (found.new_for, found.before, found.after) == (2, 19, 38)
-    assert asked[0].text == "A.pdf shows a split of TST, 2 for 1, on 2026-04-01, but B.pdf shows 3 for 1 on 2026-04-02. The draft uses 2 for 1 for all shares. Check which one is right."
+    assert asked[0].text == "A.pdf shows a split of TST, 2 for 1, after the close of 2026-04-01, but B.pdf shows 3 for 1 after the close of 2026-04-02. The draft uses 2 for 1 for all shares, because a split looks bigger than it was if the file lacks an older purchase. Check which one is right."
+
+
+@pytest.mark.parametrize("order", permutations(range(3)))
+def test_two_ratios_in_two_accounts_of_one_broker(order):
+    """12 more are 2 for 1 of 12, but 5 for 2 if the file knows only 8 of them. Broker B booked the split a day before, for 5 shares. All 25 are split 2 for 1, also if its row comes first."""
+    given = [replace(at("A", 12, 24), source="one.pdf"), replace(at("A", 8, 20, new_for=5, old_for=2), source="two.pdf"), at("B", 5, 10, day=date(2026, 3, 31))]
+    (found,), asked = copies.split([("", given[n]) for n in order], KEY)
+    assert (found.new_for, found.old_for, found.before, found.after, found.platforms) == (2, 1, 25, 50, ("B", "A"))
+    assert [q.text for q in asked] == ["one.pdf shows a split of TST, 2 for 1, after the close of 2026-04-01, but two.pdf shows 5 for 2 after the close of 2026-04-01. "
+                                       "The draft uses 2 for 1 for all shares, because a split looks bigger than it was if the file lacks an older purchase. Check which one is right."]
+
+
+def test_the_smaller_of_two_ratios_counts_also_if_it_is_from_fewer_shares():
+    """In a reverse split it's the one that takes away the smaller part: 1 for 2 and not 1 for 4."""
+    for low, high in ((at("A", 10, 15, new_for=3, old_for=2), at("A", 20, 40)), (at("A", 10, 5, new_for=1, old_for=2), at("A", 20, 5, new_for=1, old_for=4))):
+        (found,), asked = copies.split([("", replace(high, source="high.pdf")), ("", replace(low, source="low.pdf"))], KEY)
+        assert (found.new_for / found.old_for, found.before, found.after) == (low.new_for / low.old_for, 30, 30 * low.new_for / low.old_for) and len(asked) == 1
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_ratio_that_looks_smaller_because_a_part_of_a_share_was_paid_in_cash(order):
+    """3 for 2: 10 became 15. The other 5 became 7 and cash for half a share, which looks like 7 for 5."""
+    few, many = replace(at("A", 5, 7, new_for=7, old_for=5), source="few.pdf"), replace(at("A", 10, 15, new_for=3, old_for=2), source="many.pdf")
+    (found,), (asked,) = copies.split([("", few), ("", many)][::order], KEY)
+    assert (found.new_for, found.old_for, found.before, found.after) == (3, 2, 15, 22) and "uses 3 for 2 for all shares, because it also fits few.pdf if a part of a share was paid in cash. Check" in asked.text
+
+
+@pytest.mark.parametrize("low, high", [
+    (at("A", 2, 3, new_for=3, old_for=2), at("A", 8, 13, new_for=13, old_for=8)),              # 2 would be 3.25, but nobody splits 13 for 8
+    (at("A", 3, 2, new_for=2, old_for=3), at("A", 10, 5, new_for=1, old_for=2)),                # 3 would be 1.5, less than the 2 there are
+    (at("A", 5, 7, new_for=7, old_for=5), at("A", 10, 20)),                                    # 5 would be 10
+    (at("A", 5, D("7.2"), new_for=36, old_for=25), at("A", 10, 15, new_for=3, old_for=2)),       # this account can hold parts of a share
+])
+def test_a_smaller_ratio_that_no_part_of_a_share_explains(low, high):
+    (found,), (asked,) = copies.split([("", replace(low, source="low.pdf")), ("", replace(high, source="high.pdf"))], KEY)
+    assert (found.new_for, found.old_for) == (low.new_for, low.old_for) and "lacks an older purchase" in asked.text
+
+
+def test_two_splits_in_one_file_stay_two():
+    """Another file that shows one of them, with the same ratio or another one, changes nothing."""
+    one, two = at("A", 10, 20), at("A", 20, 60, new_for=3)
+    count = lambda *found: len(copies.split([*found], KEY)[0])
+    assert count(("", one), ("", replace(two, source="b.pdf"))) == 1
+    assert count(("", one), ("", two), ("", replace(one, before=D(5), after=D(10), source="b.pdf"))) == 2
+    assert count(("", one), ("", two), ("", replace(one, before=D(10), after=D(15), new_for=D(3), old_for=D(2), source="b.pdf"))) == 2
+    assert count(("", at("A", 30, 60)), ("", replace(two, source="b.pdf")), ("", replace(at("A", 5, 25, new_for=5), source="b.pdf"))) == 2
+    assert count(("1", one), ("1", replace(one, source="copy.pdf")), ("1", replace(two, source="copy.pdf"))) == 2             # the same account twice
+
+
+def test_splits_of_two_accounts_on_another_day_or_of_another_share_stay_two():
+    for other in (dict(day=date(2026, 4, 3)), dict(new=("DE000TEST009", "NEW"))):
+        assert len(copies.split([("", at("A", 10, 20)), ("", replace(at("A", 10, 30, new_for=3, **other), source="b.pdf"))], KEY)[0]) == 2
+
+
+def test_the_fraction_that_a_broker_paid_in_cash_stays_known():
+    """5 become 7 and cash for half a share at the broker with the right ratio. The other 4 become 6."""
+    (found,), _ = copies.split([("", at("A", 5, 7, new_for=3, old_for=2)), ("", replace(at("A", 4, 8), source="b.pdf"))], KEY)
+    assert (found.before, found.after) == (9, 13)
 
 
 def test_a_split_of_an_earlier_year_at_two_brokers():

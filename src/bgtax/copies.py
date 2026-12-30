@@ -137,8 +137,9 @@ def pdf_first(parts):
             one, two = sums(its, years, same_year), sums(found, years, same_year)
             both = {k: (one.get(k, Decimal(0)), two.get(k, Decimal(0))) for k in sorted({*one, *two})}
             differ = {k: (a, b) for k, (a, b) in both.items() if abs(a - b) > max(a / 1000, CENTS * (k[3] != "shares"))}
-            rows = [k in differ for k in two if k[3] == "shares" or k[2] == "paid"]          # the amounts of trades can differ by costs
-            if 2 * sum(rows) >= len(rows):
+            rows = [k for k in two if k[3] == "shares" or k[2] == "paid"]               # the amounts of trades can differ by costs
+            trades = [k for k in rows if k[2] in ("bought", "sold")]            # two accounts can have the same split and dividend, but hardly the same trades
+            if not rows or any(2 * sum(k in differ for k in some) >= len(some) for some in (rows, trades) if some):
                 others += [(its_name, years)] if one and two else []
                 continue
             done |= years
@@ -197,23 +198,40 @@ def split(found, key):
         if not any(mine and mine == number or not apart(mine, number) and (s.before, s.after) == (x.before, x.after) for number, x in seen):
             kept.append(s)
         seen.append((mine, s))
-    out, questions = [], []
-    says = lambda s: f"{s.new_for.normalize():f} for {s.old_for.normalize():f}"
-    for s in sorted((_together(kept) for kept, _ in groups.values()), key=lambda s: (s.day, -s.before, s.platforms)):
-        its = {*key.ends(s)}
-        ratio = s.new_for / s.old_for
-        near = [x for x in out if x.platforms and s.platforms and not {*x.platforms} & {*s.platforms} and (s.day - x.day).days <= BOOKED and its & {*key.ends(x)}]
-        if not near:
-            out.append(s)
-            continue
-        x = min(near, key=lambda x: (x.new_for / x.old_for != ratio, s.day - x.day))
-        if x.new_for / x.old_for != ratio:
-            questions.append(Question("split", f"{x.source} shows a split of {x.new[1]}, {says(x)}, on {x.day}, but {s.source} shows {says(s)} on {s.day}. "
-                                      f"The draft uses {says(x)} for all shares. Check which one is right.", s.source))
-            s = replace(s, after=s.before * x.new_for / x.old_for)
-        named = next((y for y in (x, s) if y.new[0]), x)         # not every broker prints the ISIN
-        out[out.index(x)] = replace(_together([x, s]), old=named.old, new=named.new, platforms=(*x.platforms, *s.platforms))
-    return out, questions
+    out, questions = [(_together(kept), {s.source for _, s in seen}) for kept, seen in groups.values()], []            # (the split, the files that show it)
+    says, ratio = lambda s: f"{s.new_for.normalize():f} for {s.old_for.normalize():f}", lambda s: s.new_for / s.old_for
+
+    def on_one_day(x, y):
+        """Two accounts can show one split, and a file that lacks a purchase makes another ratio of it. But two rows of one file are two splits."""
+        (one, its), (two, others) = x, y
+        return one.day == two.day and key.ends(one) == key.ends(two) and not its & others
+
+    def at_two_brokers(x, y):
+        one, two = x[0], y[0]
+        return one.platforms and two.platforms and not {*one.platforms} & {*two.platforms} and (two.day - one.day).days <= BOOKED and {*key.ends(one)} & {*key.ends(two)}
+
+    for same in (on_one_day, at_two_brokers):
+        rows, out = sorted(out, key=lambda x: (x[0].day, x[0].platforms)), []
+        for y in rows:
+            if not (near := [x for x in out if same(x, y)]):
+                out.append(y)
+                continue
+            found = min(near, key=lambda x: (ratio(x[0]) != ratio(y[0]), y[0].day - x[0].day))
+            x, s = found[0], y[0]
+            # Some files print only the shares that a split added or left. The ratio looks bigger if the file lacks a purchase, and smaller if a part of a share was paid in cash.
+            right, other = sorted((x, s), key=lambda s: abs(ratio(s) - 1))
+            if cash := right.after % 1 == 0 and 0 < right.before * ratio(other) - right.after < 1 and other.new_for + other.old_for < right.new_for + right.old_for:
+                right, other = other, right
+            if ratio(x) != ratio(s):
+                shows = lambda s: f"{s.source} show{'s' * (', ' not in s.source)}"
+                why = f"it also fits {other.source} if a part of a share was paid in cash" if cash else "a split looks bigger than it was if the file lacks an older purchase"
+                questions.append(Question("split", f"{shows(x)} a split of {x.new[1]}, {says(x)}, after the close of {x.day}, but {shows(s)} {says(s)} after the close of {s.day}. "
+                                          f"The draft uses {says(right)} for all shares, because {why}. Check which one is right.", s.source))
+                fixed = replace(other, new_for=right.new_for, old_for=right.old_for, after=other.after if cash else other.before * ratio(right))
+                x, s = (fixed if z is other else z for z in (x, s))
+            named = next((z for z in (x, s) if z.new[0]), x)         # not every broker prints the ISIN
+            out[out.index(found)] = replace(_together([x, s]), old=named.old, new=named.new, platforms=tuple(dict.fromkeys(x.platforms + s.platforms))), found[1] | y[1]
+    return [s for s, _ in out], questions
 
 
 def _together(kept):
