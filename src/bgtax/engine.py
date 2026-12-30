@@ -542,7 +542,7 @@ class Engine:
             here = [x for x in lots if x[7] in ("", t.platform)]
             typed, bought = [x for x in here if not x[8:]], [x for x in here if x[8:]]
             if inherited:           # not what a statement shows as bought, and not what was bought elsewhere
-                others, lots = [x for x in lots if not any(x is y for y in typed)], typed
+                owned, lots = lots, typed
                 heirs[sale_id(t)][0].update(x[4] for x in bought)
                 heirs[sale_id(t)][1].update(x[4] for x in typed)
             entered = [(x, x[1]) for x in lots if not x[8:]]
@@ -572,7 +572,7 @@ class Engine:
             if covered and not (inherited or before) and any(self.choices["lots"] == "average" or x[1] < had for x, had in entered):
                 counted.add(key(t))
             if inherited:
-                book[key(t)], left = sorted([*others, *lots], key=lambda x: x[6]), ZERO           # what isn't on file has no price to look for
+                owned[:], left = [x for x in owned if x[1]], ZERO           # what isn't on file has no price to look for
             if t.role == "both":
                 opened, left = opened + left, ZERO
                 out.questions.append(Question("short sale", f"One sale of {t.symbol} on {t.traded} closed what you owned at {t.platform} and opened a short position. The purchases on file cover "

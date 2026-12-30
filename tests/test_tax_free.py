@@ -132,6 +132,13 @@ def test_a_sale_of_an_earlier_year_only_decides_what_is_left():
         assert r.totals["taxable_sales"] == 315 and says in texts(r, "tax-free")[0] and not r.unproven
 
 
+def test_the_sale_after_an_inherited_one_takes_the_same_purchase_as_without_the_mark():
+    # 10 inherited in 2020. On one day 10 entered for 2000, 10 in the statement for 3000, and two sales. With the oldest first the second sale takes the entered ones: 5000 - 2000, less 10%.
+    trades = [trade(10, -3000, seq=1), trade(-10, 1600, seq=2), trade(-10, 5000, seq=3, venue="EUIBSILP")]
+    r = run({sale_id(trades[1]): ("inherited", PROOF)}, {"lots": "fifo"}, lots=[lot(10, 1500), lot(10, 2000, MARCH)], trades=trades)
+    assert [s.cost for s in r.sales] == [1500, 2000]
+
+
 def test_two_inherited_sales_without_a_proof_both_ask_for_it():
     trades = [trade(-10, 160, venue="EUIBSILP"), trade(-10, 160, MAY, venue="EUIBSILP")]
     r = run({sale_id(t): ("inherited", "") for t in trades}, lots=[lot(20, 200)], trades=trades)
