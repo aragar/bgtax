@@ -273,11 +273,14 @@ class Engine:
             day, _, unit, currency, _, deductible, *_ = lot
             return self.money(quantity * unit, currency, day) if deductible is None else quantity * deductible
 
-        day_of = (lambda t: t.traded) if self.choices["rate_date"] == "trade" else (lambda t: t.settled)
+        # A trade that was settled in the next year counts on its own day, because the year and the exchange rate have to come from one date.
+        settling = self.choices["rate_date"] == "settled"
+        day_of = lambda t: t.settled if settling and t.settled.year == t.traded.year else t.traded
         # A liquidation share is taxed only above the purchase price, so that part of the price can't be used again later.
         pending = sorted((d for d in records.dividends if d.liquidating), key=lambda d: d.paid) \
             if self.choices["liquidating_payment"] == "liquidation" else []
         repaid, out.liquidation_cost = defaultdict(lambda: ZERO), {}
+        on_its_day = lambda t: f" The draft counts it on {t.traded}, for the year and for the exchange rate." * settling
 
         def liquidate(until):
             while pending and (until is None or pending[0].paid <= until):
@@ -289,7 +292,7 @@ class Engine:
 
         splits = sorted(records.splits, key=lambda s: s.day)
         trades, purchases, sooner = [*records.earlier, *records.trades], records.lots, []
-        if self.choices["rate_date"] == "settled":
+        if settling:
             purchases, sooner, over, (size, unsure) = owned_sooner(trades, records.lots, splits, key)
         else:
             size, unsure = in_own_shares(trades, records.lots, splits, key)
@@ -413,7 +416,7 @@ class Engine:
                 bought = buy_back(t, day) if t.role in ("close", "both") else t.quantity
                 if t.role in ("close", "both") and t.settled.year != t.traded.year and not before:
                     out.questions.append(Question("year end", f"{t.symbol} was bought back on {t.traded} and settled on {t.settled}. Decide in which year the "
-                                                  "short position was closed. The law doesn't say.", t.source))
+                                                  f"short position was closed. The law doesn't say.{on_its_day(t)}", t.source))
                 if bought and t.role == "close" and before:
                     continue
                 if bought and t.role == "close":
@@ -425,7 +428,7 @@ class Engine:
                     if t.role == "both" and bought == t.quantity:
                         out.questions.append(Question("short sale", f"The purchase of {plain(bought)} {t.symbol} on {t.traded} closed a short position and bought more. The sale that "
                                                       "it closed is not in these documents, so the app counts all of them as shares you own. That is too many. Enter by hand how many you kept.", t.source))
-                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None, since, t.platform])
+                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None, since, t.platform, t])
                     stock[0] += bought
                     stock[1] += self.money(-t.amount * bought / t.quantity, t.currency, day)
                 continue
@@ -472,7 +475,7 @@ class Engine:
             stock[1] = stock[1] - full if stock[0] else ZERO
             if t.settled.year != t.traded.year and (not before or t.settled.year == self.rules["year"]):
                 out.questions.append(Question("year end", f"{t.symbol} was sold on {t.traded} and settled on {t.settled}. Decide which "
-                                              f"year it belongs to. The law only says the date of transfer.{' The draft leaves it to the earlier year.' if before else ''}", t.source))
+                                              f"year it belongs to. The law only says the date of transfer.{' The draft leaves it to the earlier year.' if before else on_its_day(t)}", t.source))
             if before:
                 if opened:
                     short[t.platform, key(t)].append([opened, None, t])
@@ -510,6 +513,11 @@ class Engine:
                 short[t.platform, key(t)].append([opened, sale, t])
         split(None)
         liquidate(None)
+        still = {id(x[8]) for held in book.values() for x in held if x[8:]}
+        for t in records.trades if settling else ():
+            if t.settled.year > t.traded.year and id(t) in still:
+                out.questions.append(Question("year end", f"{t.symbol} was bought on {t.traded} and settled on {t.settled}, so by the day of settlement you didn't own it yet on 31 December. The law only says the date of transfer."
+                                              f"{on_its_day(t)} So it is in the list of what you own.", t.source))
         for quantity, sale, t in (x for found in short.values() for x in found if x[1]):
             sale.decisions = list(dict.fromkeys([*sale.decisions, "no_cost"]))
             what = "written" if t.kind == "option" else "sold short"
@@ -532,7 +540,7 @@ class Engine:
             whole, to_deduct = sum(parts, ZERO), pool[security][1] - repaid[security]
             places = [(name or "?", rounded(sum(x[1] for x in its))) for name, its in groupby(now_at[security][2] if security in now_at else (), lambda x: x[0])]
             places = "; ".join(f"{name} {plain(q)}" for name, q in places if q)
-            for (day, quantity, unit, currency, source, _, _, broker), part in zip(lots, parts):
+            for (day, quantity, unit, currency, source, _, _, broker, *_), part in zip(lots, parts):
                 out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),
                                                currency=currency, deductible=round(to_deduct * part / whole, 4) if whole else ZERO,
                                                deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security), broker=broker, now_at=places))

@@ -98,7 +98,7 @@ def money(choices):
 
 
 def paid_on(trade, choices):
-    return trade.traded if choices["rate_date"] == "trade" else trade.settled
+    return trade.traded if choices["rate_date"] == "trade" or trade.settled.year != trade.traded.year else trade.settled
 
 
 def carried(r, day):
@@ -215,8 +215,7 @@ def test_each_sale_shows_the_prices_it_deducts(made):
     records, answers, choices, _ = made
     r = draft(records, answers, choices | dict(liquidating_payment="dividend"))
     assert all(abs(sum(m["base"] for m in s.matches) - s.cost) <= D("0.01") for s in r.sales)
-    day = "traded" if choices["rate_date"] == "trade" else "settled"
-    sold = {closing: {(t.symbol, getattr(t, day)) for t in records["trades"] if t.quantity < 0 and (t.role == "close") == closing} for closing in (True, False)}
+    sold = {closing: {(t.symbol, paid_on(t, choices)) for t in records["trades"] if t.quantity < 0 and (t.role == "close") == closing} for closing in (True, False)}
     assert all((m["day"] is None) == (choices["lots"] == "average") for s in r.sales if (s.symbol, s.day) in sold[True] - sold[False] for m in s.matches)
 
 

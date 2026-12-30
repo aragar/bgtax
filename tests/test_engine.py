@@ -221,6 +221,40 @@ def test_rate_date_choice():
         assert r.sales[0].proceeds == proceeds
 
 
+@pytest.mark.parametrize("choice", ["trade", "settled"])
+def test_a_trade_that_is_settled_in_the_next_year_counts_on_its_own_day(choice):
+    """Bought at 1.25 on 29 December, 100 USD are 80 EUR. Sold at 1.60 on the 30th, half of them for 80 USD bring 50. Both were settled in January, at 1.00."""
+    rates = Rates([dict(date=day, base="EUR", quote="USD", units="1", rate=rate) for day, rate in (("2026-12-29", "1.25"), ("2026-12-30", "1.60"), ("2027-01-04", "1.00"))])
+    trades = [replace(sale(q, amount, cur="USD", day=date(2026, 12, day)), settled=date(2027, 1, 4)) for q, amount, day in ((2, -100, 29), (-1, 80, 30))]
+    r = Engine(load_rules(2026), rates, choices={"rate_date": choice}).run(Records(trades=trades, holdings=[Holding("TST", "DE000TEST001", "Test", D(1), "USD", "s")]))
+    assert [(s.day, s.proceeds, s.cost) for s in r.sales] == [(date(2026, 12, 30), 50, 40)]
+    assert [(h["acquired"], h["cost_base"]) for h in r.holdings] == [(date(2026, 12, 29), 40)] and [x["acquired"] for x in r.purchases_left] == [date(2026, 12, 29)]
+    said = about(r, "year end")
+    assert ["counts it on 2026-12-30, for the year and for the exchange rate" in x for x in said if "was sold on" in x] == [choice == "settled"]
+    assert ["you didn't own it yet on 31 December" in x for x in said if "was bought on" in x] == [True] * (choice == "settled")
+
+
+def test_a_purchase_settled_in_the_next_year_that_was_sold_again_is_no_question():
+    trades = [replace(sale(q, amount, day=date(2026, 12, day)), settled=date(2027, 1, 4)) for q, amount, day in ((1, -50, 29), (-1, 80, 30))]
+    assert ["was sold on" in x for x in about(run(choices={"rate_date": "settled"}, trades=trades), "year end")] == [True]
+
+
+def test_the_question_about_a_late_purchase_follows_the_shares():
+    """After a split with a new ISIN the shares are still those of 29 December. Oldest first, the first purchase of the 30th is sold and only the second one is left."""
+    late = lambda q, amount, day, settled=date(2027, 1, 4): replace(sale(q, amount, day=date(2026, 12, day)), settled=settled)
+    ask = lambda choices={}, **records: [x for x in about(run(choices={"rate_date": "settled", **choices}, **records), "year end") if "was bought on" in x]
+    renamed = Split(date(2026, 12, 31), ("DE000TEST001", "TST"), ("DE000TEST002", "TSN"), D(2), D(1), D(4), D(8), "s")
+    assert len(ask(trades=[late(4, -40, 29)], splits=[renamed])) == 1
+    assert ask({"lots": "fifo"}, trades=[late(4, -40, 30), late(4, -80, 30, date(2026, 12, 30)), late(-4, 50, 31, date(2026, 12, 31))]) == []
+
+
+@pytest.mark.parametrize("choice", ["trade", "settled"])
+def test_a_buy_back_that_is_settled_in_the_next_year_says_which_day_counts(choice):
+    trades = [replace(sale(-1, 80, day=date(2026, 12, 29)), role="open"), replace(sale(1, -50, day=date(2026, 12, 30)), role="close", settled=date(2027, 1, 4))]
+    text, = about(run(choices={"rate_date": choice}, trades=trades), "year end")
+    assert "was bought back on 2026-12-30" in text and ("counts it on 2026-12-30, for the year and for the exchange rate" in text) == (choice == "settled")
+
+
 def test_expired_option_and_other_open_points():
     t = Trade("Interactive Brokers", "OPT", "option", DAY, DAY, "", D(-1), D(0), "EUR", "t", expired=True)
     records = dict(trades=[t], lots=[Lot("OPT", DAY, D(1), D(200), "EUR", "o")], gains=[Gain("P2P", D(100), D(40), "EUR", "p")],
