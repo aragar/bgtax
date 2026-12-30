@@ -6,8 +6,9 @@ from html import escape
 
 LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax_base"),
           ("cost", "Appendix 5, table 2, code 508: purchase price", "lots"),
-          ("gains", "Appendix 5, table 2: gains", "sales_tax_base"), ("losses", "Appendix 5, table 2: losses", "sales_tax_base"),
-          ("taxable_sales", "Appendix 5, table 2: taxable after costs", "sales_tax_base"),
+          ("gains", "Appendix 5, table 2, code 508: gains", "sales_tax_base"), ("losses", "Appendix 5, table 2, code 508: losses", "sales_tax_base"),
+          ("net_sales", "Appendix 5, table 2: gains minus losses", "sales_tax_base"), ("sale_costs", "Appendix 5, table 2: costs, {rate} of gains minus losses", "sales_tax_base"),
+          ("taxable_sales", "Appendix 5, table 2: taxable income", "sales_tax_base"),
           ("603", "Appendix 6, code 603: interest", "interest"), ("606", "Appendix 6, code 606: other income", "other_income"),
           ("employment", "Appendix 1: employment income after contributions", None), ("base", "Total to be taxed", "tax_rate"),
           ("tax", "Tax", "tax_rate"), ("foreign_credit", "Appendix 9, part II: tax on interest already paid abroad", "interest_credit"),
@@ -136,8 +137,9 @@ def figures(result, rules, held=YEAR_END):
     if result.notes:
         out += ["<h2>Left out of the draft</h2>", _table(["What", "Reason", "Source"], [[e(n.text), _why(rules, [n.topic]), e(n.source)] for n in result.notes])]
     head = ["Line", "#Amount"] + (["#If the unconfirmed sales are tax-free"] if two else []) + ["Reason"]
-    out += ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
-                                             [_why(rules, [d] if d else [])] for k, label, d in LABELS])]
+    rate = f"{float(rules['sale_cost_rate']):.0%}"
+    out += ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label.format(rate=rate)), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
+                                             [_why(rules, [d] if d else [])] for k, label, d in LABELS if k != "sale_costs" or rate != "0%"])]
     out += ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
             [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
               f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales] +

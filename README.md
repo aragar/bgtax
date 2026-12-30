@@ -2,7 +2,7 @@
 
 Your broker and lending platform statements in, a draft of your Bulgarian yearly tax return out (годишна данъчна декларация по чл. 50 от ЗДДФЛ).
 
-![On the left, an invented iuvo statement. On the right, the draft: interest 104.00 under code 603, the reason, the words of the law, and the tax](docs/example.svg)
+![On the left, an invented iuvo statement. On the right, the draft: interest 104.00 under code 603, the sale of loans under code 508 with the 10% for costs on a line of its own, and the tax](docs/example.svg)
 
 - **It stays with you.** The app runs on your own computer, uploads nothing and doesn't use AI.
 - **It shows why.** Every figure comes with its document, a short reason and a quote from the law.

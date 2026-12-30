@@ -40,7 +40,8 @@ def test_every_line_of_the_return(draft):
     t = {k: D(str(v)) for k, v in draft[0]["totals"].items()}
     assert t["gains"] == 17                     # 2 sold on gettex for 20, bought for 4 each. The one sold on Xetra is exempt. And 5 from loans sold on iuvo
     assert t["losses"] == D("0.50")             # iuvo
-    assert t["taxable_sales"] == D("14.85")     # 16.50 less 10% costs
+    assert (t["net_sales"], t["sale_costs"]) == (D("16.50"), D("1.65"))      # 17 - 0.50, and 10% costs
+    assert t["taxable_sales"] == D("14.85")     # 16.50 - 1.65
     assert t["603"] == D("227.60")              # iuvo 103 + 1 late fees, Robocash 10, Bondora 5 + 7, Flexible Cash 100, broker 2 USD = 1.60
     assert t["606"] == 3                        # iuvo rewards 2, Robocash bonus 1
     assert t["base"] == D("1245.45")            # salary 1000 + 14.85 + 227.60 + 3

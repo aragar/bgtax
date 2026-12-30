@@ -633,10 +633,11 @@ class Engine:
         gains = cents(sum((s.result for s in sales if s.result > 0), ZERO) + sum((g["gains"] for g in out.platform_gains), ZERO))
         losses = cents(-sum((s.result for s in sales if s.result < 0), ZERO) + sum((g["losses"] for g in out.platform_gains), ZERO))
         net = max(gains - losses, ZERO)
+        costs = cents(net * Decimal(r["sale_cost_rate"]))
         # Platforms that report only yearly gains and losses enter them as sale price and purchase price.
         t = dict(sale_price=cents(sum((s.proceeds for s in sales), ZERO) + sum((g["gains"] for g in out.platform_gains), ZERO)),
                  cost=cents(sum((s.cost for s in sales), ZERO) + sum((g["losses"] for g in out.platform_gains), ZERO)),
-                 gains=gains, losses=losses, taxable_sales=net - cents(net * Decimal(r["sale_cost_rate"])))
+                 gains=gains, losses=losses, net_sales=cents(net), sale_costs=costs, taxable_sales=net - costs)
         for code in ("603", "606"):
             t[code] = cents(sum((i["amount"] for i in out.income if i["code"] == code), ZERO))
         t["employment"] = Decimal(str(self.employment.get("taxable", 0)))

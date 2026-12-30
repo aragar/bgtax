@@ -32,13 +32,14 @@ def run(answers=None, employment=None, year=2026, choices=None, **records):
 def test_gains_minus_losses_then_ten_percent_costs():
     r = run(trades=[sale(-10, 500, "NYSE", cur="USD")], lots=[lot(10, 100)], gains=[Gain("P2P", D(0), D(100), "EUR", "p")])
     assert r.totals["gains"] == D("300.00")          # 500 USD / 1.25 - 100
-    assert r.totals["taxable_sales"] == D("180.00")  # (300 - 100) less 10%
+    assert (r.totals["net_sales"], r.totals["sale_costs"]) == (200, 20)      # 300 - 100, and 10% of that: two rows of their own in the form
+    assert r.totals["taxable_sales"] == D("180.00")  # 200 - 20
     assert r.totals["tax"] == D("18.00")
 
 
 def test_net_loss_does_not_reduce_other_income():
     r = run(trades=[sale(-1, 10)], lots=[lot(1, 90)], income=[Income("P2P", "603", D(50), "EUR", "p")])
-    assert r.totals["taxable_sales"] == 0 and r.totals["base"] == D(50)
+    assert r.totals["net_sales"] == r.totals["sale_costs"] == r.totals["taxable_sales"] == 0 and r.totals["base"] == D(50)
 
 
 def test_oldest_purchase_is_sold_first():
@@ -312,6 +313,7 @@ def test_costs_on_sales_start_in_2024():
     for year, taxable in ((2023, 50), (2024, 45)):
         r = run(year=year, trades=[sale(-1, 100, "NYSE", kind="option", cur="BGN", day=date(year, 8, 9))], lots=[lot(1, 50, cur="BGN")])
         assert r.totals["taxable_sales"] == taxable and r.currency == "BGN"
+        assert ("Appendix 5, table 2: costs, 10% of gains minus losses" in report.figures(r, load_rules(year))) == ("table 2: costs" in report.figures(r, load_rules(year))) == (year == 2024)      # the form for 2023 has no such row
 
 
 def test_a_split_keeps_the_price_paid():
