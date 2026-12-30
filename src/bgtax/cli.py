@@ -34,6 +34,7 @@ def rows(path):
 
 SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
 BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM}
+TYPED = {**{p.casefold(): p for p in BROKERS.values()}, "ibkr": ibkr.PLATFORM, "revolut securities": revolut.PLATFORM}          # how people can write them
 
 
 def now():
@@ -99,8 +100,10 @@ def purchases(path, year):
             isin = isin or symbol
         if "deductible" in r and "platform" not in r and not isin and symbol != amundi.SYMBOL:
             platform = "an unknown platform"          # an older version of the app saved it without saying where the share was
+        broker = (r.get("broker") or ("" if "deductible" in r else platform)).strip()          # the app's file says in `platform` where the share is known, which can be more than one place
+        broker = TYPED.get(broker.casefold(), broker)
         return Lot(symbol, date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]), r["currency"], r.get("source") or path.name,
-                   Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], isin, platform)
+                   Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], isin, platform, broker=broker)
 
     if found and "deductible" in found[0]:        # the app saved it. A purchase added there by hand can leave that column empty
         named = history.LIST.fullmatch(path.name)

@@ -26,6 +26,10 @@ Each note ends with what it means for the app. "Open" means the law does not set
 
 *App:* it doesn't ask if shares were inherited yet (issue 70).
 
+**Which shares were sold**, чл. 33, ал. 4. The price of the shares that were really sold comes first. The average price is for when „не може да бъде доказано коя част се продава“. It covers all shares of a kind, at every broker: „държаните към датата на продажбата финансови активи от същия вид и издател“. No text was found that says how to prove which shares were sold. That a broker's own order is enough is an inference.
+
+*App:* choice `lots`. With the oldest first, a sale takes the shares of the broker who sold them. A list saved with the average price gets each purchase's own price back, but never more in total than was left to deduct.
+
 **Purchase price in special cases**, чл. 33, ал. 6: zero for gifts and for shares received as a distribution of profit (т. 3), and the market price for something received in a swap (т. 6). The sale price includes payment in kind (ал. 5).
 
 **What is a financial asset.** ЗКПО § 1, т. 3 sends a private person to the international accounting standards. A [NAP letter from 2011](https://bganaliz.com/nap/oblagane-na-dohodi-ot-targoviya-s-aktsii-i/) quotes IAS 32: „договорно право да се получават парични средства“ is one.

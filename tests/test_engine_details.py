@@ -1,9 +1,12 @@
 """Small mistakes in the calculation that no other test noticed. tools/break_calculation.py finds them.
 
 All names, securities and amounts here are invented. The expected figures are worked out by hand."""
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
+from itertools import product
+from random import Random
 
 import pytest
 
@@ -340,6 +343,147 @@ def test_the_reason_for_a_market():
     assert reason(venue="IBIS", sec_type="ETC") == "The app has not confirmed that type ETC can be exempt"
     assert reason(venue="IBIS", sec_type="") == "The app has not confirmed that type not printed can be exempt"
     assert reason(venue="IBIS").startswith("Xetra")
+
+
+# The oldest purchase at the broker who sold the shares
+
+A, B = dict(platform="A"), dict(platform="B")
+OLD, NEW = date(2020, 1, 2), date(2021, 1, 4)
+
+
+def test_a_sale_takes_the_shares_of_its_own_broker():
+    # 10 bought at A for 100 and later 10 at B for 500. The 10 sold at B for 600 are those for 500: gain 100. At A they would be those for 100.
+    lots = [lot(10, 100, OLD, broker="A"), lot(10, 500, NEW, broker="B")]
+    for where, gain, left in (("B", 100, [(OLD, 100, "A")]), ("A", 500, [(NEW, 500, "B")])):
+        for bought in (dict(lots=lots, trades=[]), dict(lots=lots[:1], trades=[trade(10, -500, **B)]), dict(lots=lots[1:], trades=[trade(10, -100, **A)])):
+            r = run({"lots": "fifo"}, lots=bought["lots"], trades=[*bought["trades"], trade(-10, 600, MAY, platform=where)])
+            assert r.totals["gains"] == gain and not texts(r, "broker"), (where, bought)
+            assert [(x["cost"], x["broker"]) for x in r.purchases_left] == [x[1:] for x in left]
+    # With the average price each share cost 30, at both.
+    assert run({"lots": "average"}, lots=lots, trades=[trade(-10, 600, MAY, **B)]).totals["gains"] == 300
+
+
+def test_within_one_broker_the_oldest_still_goes_first():
+    # B has 4 for 40 and 6 for 120. 5 are sold there: 40 + 20 = 60. The older 10 at A stay.
+    lots = [lot(10, 1000, OLD, broker="A"), lot(4, 40, NEW, broker="B")]
+    r = run({"lots": "fifo"}, lots=lots, trades=[trade(6, -120, **B), trade(-5, 100, MAY, **B)])
+    assert r.totals["cost"] == 60 and [(x["quantity"], x["cost"], x["broker"]) for x in r.purchases_left] == [(10, 1000, "A"), (5, 100, "B")]
+
+
+def test_shares_that_were_bought_at_another_broker_are_asked_about():
+    # 15 sold at B, but only 5 were bought there, for 100. The other 10 come from A and cost 100. A purchase at B can also be missing.
+    lots = [lot(12, 120, OLD, broker="A"), lot(5, 100, NEW, broker="B")]
+    r = run({"lots": "fifo"}, lots=lots, trades=[trade(-15, 600, MAY, **B)])
+    [asked] = texts(r, "broker")
+    assert r.totals["cost"] == 200 and asked.startswith("10 of the TST that you sold at B on 2026-05-04 were bought at A") and "a purchase at B is missing" in asked
+    assert not texts(run({"lots": "average"}, lots=lots, trades=[trade(-15, 600, MAY, **B)]), "broker")
+
+
+def test_a_sale_that_goes_short_takes_nothing_from_another_broker():
+    # B says that 5 of the 8 closed what was there and 3 opened a short position. So the 10 at A are still owned, and the 3 have no price yet.
+    lots = [lot(10, 100, OLD, broker="A"), lot(5, 100, NEW, broker="B")]
+    r = run({"lots": "fifo"}, lots=lots, trades=[trade(-8, 240, MAY, role="both", **B)])
+    assert r.totals["cost"] == 100 and [(x["quantity"], x["broker"]) for x in r.purchases_left] == [(10, "A")] and [x[1] for x in r.short_left] == [3]
+
+
+def test_a_purchase_without_its_broker_is_asked_about_only_if_that_matters():
+    unknown, there = lot(10, 100, OLD), lot(10, 500, NEW, broker="B")
+    asked = lambda *trades, lots=(unknown, there), **choice: texts(run({"lots": "fifo"} | choice, lots=list(lots), trades=list(trades)), "broker")
+    [question] = asked(trade(-10, 600, MAY, **B))
+    assert question.startswith("The app doesn't know at which broker you bought these TST: 2020-01-02 in old.pdf. ") and "as bought where they were sold" in question
+    assert run({"lots": "fifo"}, lots=[unknown, there], trades=[trade(-10, 600, MAY, **B)]).totals["gains"] == 500
+    assert not asked(trade(-20, 600, MAY, **B))                                         # all were sold
+    assert not asked(trade(-5, 600, MAY, **B), lots=[unknown])                          # one purchase
+    assert not asked(trade(-10, 600, MAY, **B), lots=[lot(10, 100, NEW), lot(10, 500, OLD, broker="B")])        # it's newer than what was sold
+    assert not asked(trade(-10, 600, MAY, **B), lots=[unknown, lot(10, 500, NEW, broker="A")])                  # it goes first either way
+    assert asked(trade(-10, 600, MAY, **B), lots=[lot(10, 100, NEW), lot(10, 500, OLD, broker="A")])            # the older one is at A, so it would go first
+    assert not texts(run({"lots": "average"}, lots=[unknown, there], trades=[trade(-10, 600, MAY, **B)]), "broker")
+
+
+def test_all_purchases_without_a_broker_are_in_one_question():
+    # 12 of 30 sold. If the first purchase was elsewhere, the second goes first, and so on. The third is only sold if both others were elsewhere.
+    lots = [lot(10, 100, OLD), lot(10, 300, date(2021, 1, 4)), lot(10, 500, date(2022, 1, 4))]
+    r = run({"lots": "fifo"}, lots=lots, trades=[trade(-12, 900, MAY, **B), trade(-5, 900, MAY, **B)])
+    [asked] = texts(r, "broker")
+    assert r.totals["cost"] == 310 and "2020-01-02 in old.pdf, 2021-01-04 in old.pdf, 2022-01-04 in old.pdf." in asked
+
+
+def test_a_purchase_without_its_broker_is_asked_about_also_if_only_a_later_sale_costs_something_else():
+    # 10 for 20 at an unknown broker, 5 for 15 and 5 for 5 at B. 10 sold at B cost 20 either way. Then 5 more cost 15 or, if the first 10 were elsewhere, 10.
+    lots = [lot(10, 20, OLD), lot(5, 15, date(2021, 1, 4), broker="B"), lot(5, 5, date(2022, 1, 4), broker="B")]
+    sold = [trade(-10, 600, MAY, **B), trade(-5, 300, date(2026, 6, 10), **B)]
+    r, known = run({"lots": "fifo"}, lots=lots, trades=sold), run({"lots": "fifo"}, lots=[replace(lots[0], broker="A"), *lots[1:]], trades=sold)
+    assert r.totals["cost"] == 35 and known.totals["cost"] == 30 and len(texts(r, "broker")) == 1
+
+
+def test_where_a_purchase_was_bought_is_asked_exactly_when_it_changes_what_is_sold():
+    # Every way to place up to three unknown purchases, against the question. Each has its own price, so other shares mean another cost.
+    dice = Random(63)
+    for _ in range(60):
+        lots = [lot(dice.randint(1, 4), 7 ** n, date(2020 + n, 1, 3), broker=dice.choice(["", "", "A", "B"])) for n in range(dice.randint(1, 5))]
+        unknown = [n for n, x in enumerate(lots) if not x.broker][:3]
+        lots = [x for n, x in enumerate(lots) if x.broker or n in unknown]
+        unknown = [n for n, x in enumerate(lots) if not x.broker]
+        sold = trade(-dice.randint(1, 9), 900, MAY, role=dice.choice(["", "", "both"]), **B)
+        cost = {}
+        for places in product("AB", repeat=len(unknown)):
+            put = [replace(x, broker=places[unknown.index(n)]) if n in unknown else x for n, x in enumerate(lots)]
+            cost[places] = run({"lots": "fifo"}, lots=put, trades=[sold]).totals["cost"]
+        matters = {str(lots[n].acquired) for i, n in enumerate(unknown) if any(c != cost[*p[:i], "A" if p[i] == "B" else "B", *p[i + 1:]] for p, c in cost.items())}
+        asked = texts(run({"lots": "fifo"}, lots=lots, trades=[sold]), "broker")
+        assert matters == {day for q in asked for day in re.findall(r"20\d\d-01-03", q)}, (lots, sold)
+
+
+def test_a_payout_of_an_employee_plan_has_no_broker():
+    # 15 of 30 units: 100 + 5 x 20 = 200. Nobody sold them at a broker, so there is nothing to ask.
+    plan = [Lot("AMUNDI", date(2022 + n, 1, 3), D(10), D(100 + 100 * n), "EUR", "plan.pdf") for n in range(3)]
+    payout = Trade("", "AMUNDI", "stock", MAY, MAY, "", D(-15), D(600), "EUR", "payout", bought_back=True, in_payslip=False)
+    others = [trade(5, -50, symbol="OTH", isin="DE000TEST009", **at) for at in (A, B)]
+    r = run({"lots": "fifo"}, lots=plan, trades=[payout, *others])
+    assert r.totals["cost"] == 200 and not texts(r, "broker")
+
+
+def test_a_split_leaves_the_shares_at_their_broker():
+    # 2 for 1: 20 at A for 100 and 20 at B for 500. 10 sold at B cost 250.
+    lots = [lot(10, 100, OLD, broker="A", isin=ISIN), lot(10, 500, NEW, broker="B", isin=ISIN)]
+    r = run({"lots": "fifo"}, lots=lots, trades=[trade(-10, 600, MAY, **B)], splits=[split(before=20, after=40)])
+    assert r.totals["cost"] == 250 and [(x["quantity"], x["broker"]) for x in r.purchases_left] == [(20, "A"), (10, "B")]
+
+
+# From the average price to the oldest first
+
+def saved(result):
+    """The file for the next year, as it's read again."""
+    return [Lot(x["symbol"], x["acquired"], x["quantity"], x["cost"], x["currency"], x["source"], x["deductible"], x["deductible_currency"], x["isin"], x["platform"], broker=x["broker"]) for x in result.purchases_left]
+
+
+def test_each_purchase_has_its_own_price_again():
+    # 10 for 100 and 10 for 300. The file of the average price says 200 for each. 10 sold for 500 with the oldest first: gain 400, not 300.
+    lots = [lot(10, 100, OLD), lot(10, 300, NEW)]
+    file = saved(run({"lots": "average"}, lots=lots))
+    assert [x.deductible for x in file] == [200, 200]
+    r = run({"lots": "fifo"}, lots=file, trades=[trade(-10, 500)])
+    [asked] = texts(r, "earlier years")
+    assert r.totals["gains"] == 400 and "has the average price for TST" in asked and [x["deductible"] for x in r.purchases_left] == [300]
+    assert run({"lots": "average"}, lots=file, trades=[trade(-10, 500)]).totals["gains"] == 300
+    own = saved(run({"lots": "fifo"}, lots=lots))                       # a file of the oldest first already has the own prices
+    assert not texts(run({"lots": "fifo"}, lots=own, trades=[trade(-10, 500)]), "earlier years") and [x.deductible for x in own] == [100, 300]
+
+
+def test_what_was_deducted_with_the_average_price_is_not_deducted_again():
+    # 5 of 20 shares sold at the average price of 20, so 100 of 400 is used. 5 for 50 and 10 for 300 are left, but only 300 of these 350 can still be deducted:
+    # 300 / 350 of each, so the next 5 cost 42.86.
+    before = run({"lots": "average", "shares_left": "oldest"}, lots=[lot(10, 100, OLD), lot(10, 300, NEW)], trades=[trade(-5, 500)])
+    r = run({"lots": "fifo"}, lots=saved(before), trades=[trade(-5, 500)])
+    assert before.totals["cost"] == 100 and r.totals["cost"] == D("42.86") and [round(x["deductible"], 2) for x in r.purchases_left] == [D("257.14")]
+
+
+def test_without_the_rate_of_the_day_the_average_price_stays():
+    # Both purchases were in dollars, on days without a rate.
+    lots = [lot(10, 100, OLD, currency="USD", deductible=D(200), deductible_currency="EUR"), lot(10, 300, NEW, currency="USD", deductible=D(200), deductible_currency="EUR")]
+    r = run({"lots": "fifo"}, lots=lots, trades=[trade(-10, 500)])
+    [asked] = texts(r, "earlier years")
+    assert r.totals["gains"] == 300 and "the exchange rate for the day of a purchase is missing" in asked
 
 
 # The shares that are left

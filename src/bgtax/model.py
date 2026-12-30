@@ -42,6 +42,7 @@ class Lot:
     isin: str = ""
     platform: str = ""       # where the ticker means this share, if that is known. It can be more than one
     owned: date | None = None       # a day on which it was already owned, if `acquired` is the later one when the purchase was settled
+    broker: str = ""         # where it was bought, if that is known
 
     @property
     def since(self):

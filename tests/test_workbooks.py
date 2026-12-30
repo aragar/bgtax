@@ -34,7 +34,7 @@ def test_year_folder(tmp_path):
         "P2P Обобщение.xlsx", "P2P_iuvo_EUR_603_508_606.pdf", "Дивиденти 2026.xlsx", "Капиталови Продажби 2026.xlsx",
         "Притежавани Акции и Дялове 2026.xlsx", "Покупки за 2027.csv"])
     left = (folder / "Покупки за 2027.csv").read_text("utf-8-sig").splitlines()
-    assert left[0] == "symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency,source,platform" and len(left) == 3
+    assert left[0] == "symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency,source,platform,broker" and len(left) == 3
     assert folder.name == "2027"
     ws = load_workbook(folder / "Дивиденти 2026.xlsx")["Дивиденти"]
     assert [c.value for c in ws[8]][1:9] == ["Компания", "Държава", "Дата", "Дивидент", "Данък", "Курс", "EUR", "Данък EUR"]

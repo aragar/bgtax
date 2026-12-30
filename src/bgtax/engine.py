@@ -9,7 +9,7 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
 
 from . import withheld
-from .history import in_cash, in_own_shares, on_one_day, owned_sooner, same
+from .history import CLOSE, TOPIC, in_cash, in_own_shares, on_one_day, owned_sooner, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
 from .securities import Securities
@@ -208,6 +208,33 @@ class Engine:
                 x["deductible"] = None
         return out.purchases_left, out.short_left
 
+    def _own_prices(self, lots, key, out):
+        """id of a purchase -> what it can still deduct. A file saved with the average price gives each share of a security the same. With the oldest first
+        each purchase has its own price again, so what is left to deduct is divided by that."""
+        saved, found, again, unpriced = defaultdict(list), {}, [], []
+        for x in lots:
+            if x.deductible is not None:
+                saved[key(x)].append(x)
+        for security, its in saved.items():
+            deducts, each = [self.money(x.deductible, x.deductible_currency, x.acquired) for x in its], sum((x.quantity for x in its), ZERO)
+            if any(abs(d - sum(deducts) * x.quantity / each) > CLOSE for x, d in zip(its, deducts)):
+                continue                        # each has its own price already
+            try:
+                paid = [self.money(x.cost, x.currency, x.acquired) for x in its]
+            except MissingRate:
+                unpriced += [key.symbol[security]] * (len(its) > 1)
+                continue
+            if any(abs(sum(deducts) * p - d * sum(paid)) > sum(paid) / 100 for p, d in zip(paid, deducts)):
+                found |= {id(x): sum(deducts) * p / sum(paid) for x, p in zip(its, paid)}
+                again.append(key.symbol[security])
+        if again:
+            out.questions.append(Question(TOPIC, f"The file that the app saved with an earlier return has the average price for {', '.join(sorted(again))}. You chose the oldest purchase first, so the draft gives each purchase its own "
+                                          "price again. If you had already sold some of these shares, that file can list other purchases than the ones that are left. Then make that return again with the oldest first, and use its new file."))
+        if unpriced:
+            out.questions.append(Question(TOPIC, f"The file that the app saved with an earlier return has the average price for {', '.join(sorted(unpriced))}. You chose the oldest purchase first, but the exchange rate for the day of a purchase "
+                                          "is missing, so the draft still deducts the average price. Add the rate."))
+        return found
+
     def _run(self, records):
         out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=list(records.notes))
         self._holdings(records, *self._sales(records, out), out)
@@ -221,7 +248,7 @@ class Engine:
 
     def _sales(self, records, out):
         key = records.key or Securities(records)
-        # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs, the day since when it was owned]
+        # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs, the day since when it was owned, broker]
         book = defaultdict(list)
         earlier = {id(t) for t in records.earlier}      # they change what is owned, but belong to the returns of their own years
         order = on_one_day([*records.earlier, *records.trades], key)
@@ -241,7 +268,7 @@ class Engine:
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
 
         def paid_for(lot, quantity):
-            day, _, unit, currency, _, deductible, _ = lot
+            day, _, unit, currency, _, deductible, *_ = lot
             return self.money(quantity * unit, currency, day) if deductible is None else quantity * deductible
 
         day_of = (lambda t: t.traded) if self.choices["rate_date"] == "trade" else (lambda t: t.settled)
@@ -289,7 +316,7 @@ class Engine:
                 whole = quantity * s.new_for / s.old_for
                 now = round(whole - in_cash(s, quantity), 8)
                 kept = now / whole if held else 1               # a fraction paid in cash leaves with its part of the price
-                book[new] = sorted(([d, round(q * ratio * kept, 8), unit / ratio, cur, source, left and left / ratio, since] for d, q, unit, cur, source, left, since in held), key=lambda x: x[6])
+                book[new] = sorted(([d, round(q * ratio * kept, 8), unit / ratio, cur, source, left and left / ratio, *rest] for d, q, unit, cur, source, left, *rest in held), key=lambda x: x[6])
                 if held:
                     max(book[new], key=lambda x: x[1])[1] += now - sum((x[1] for x in book[new]), ZERO)
                 cost, back = sum((pool[k][1] for k in olds), ZERO) * kept, sum((repaid[k] for k in olds), ZERO)
@@ -299,6 +326,36 @@ class Engine:
                 for platform in {p for p, k in short if k in olds}:
                     sold = [x for k in olds for x in short.pop((platform, k), [])]
                     short[platform, new] = sorted(([q * s.new_for / s.old_for, *rest] for q, *rest in sold), key=lambda x: (x[2].traded, x[2].seq))
+
+        own_price = self._own_prices(purchases, key, out) if self.choices["lots"] == "fifo" else {}
+        elsewhere = defaultdict(lambda: ZERO)       # (what was sold, where, where it was bought) -> shares
+        unsure = defaultdict(dict)                  # security -> the purchases whose broker isn't known, where that changes what a sale takes
+
+        def place_matters(t, lots, left):
+            """The purchases without a known broker for which it matters where they were bought, because this sale would then take other shares."""
+            known, unknown = (sum((x[1] for x in lots if x[7] == broker), ZERO) for broker in (t.platform, ""))
+            found, here, there = [], ZERO, ZERO                 # here, there: shares known to be bought here or elsewhere, and before this purchase
+            for x in lots:
+                if x[7] == t.platform:
+                    here += x[1]
+                elif x[7]:
+                    there += x[1]
+                elif here < left:
+                    # Bought here, it's sold right after `here`, if the older unknown ones were bought elsewhere. Bought elsewhere, it's sold after `between` too.
+                    between = known - here + unknown - x[1] + there
+                    if t.role == "both" or between and left < here + x[1] + between:
+                        found.append(x)
+            return found
+
+        def at_broker(t, lots, left):
+            """The purchases in the order in which this sale takes them. With the oldest first, that is the order at the broker who sold them.
+            Shares bought elsewhere come last: they can have been moved. A broker who says that the rest was sold short had no others."""
+            if self.choices["lots"] != "fifo" or not t.platform:
+                return list(lots)
+            if any(not x[7] for x in lots):
+                unsure[key(t)] |= {(x[0], x[4]): None for x in place_matters(t, lots, left)}
+            here, there = [x for x in lots if x[7] in ("", t.platform)], [x for x in lots if x[7] not in ("", t.platform)]
+            return here if t.role == "both" else here + there
 
         def spread(lots, kept):
             """Each purchase loses the same part of its shares, so what is left cost the average price as well."""
@@ -340,7 +397,7 @@ class Engine:
             if isinstance(t, Lot):
                 quantity = size[id(t)]
                 lots.append([t.acquired, quantity, t.cost / quantity, t.currency, t.source,
-                             None if t.deductible is None else self.money(t.deductible, t.deductible_currency, t.acquired) / quantity, since])
+                             None if t.deductible is None else own_price.get(id(t), self.money(t.deductible, t.deductible_currency, t.acquired)) / quantity, since, t.broker])
                 stock[0] += quantity
                 stock[1] += paid_for(lots[-1], quantity)
                 continue
@@ -361,7 +418,7 @@ class Engine:
                     if t.role == "both" and bought == t.quantity:
                         out.questions.append(Question("short sale", f"The purchase of {plain(bought)} {t.symbol} on {t.traded} closed a short position and bought more. The sale that "
                                                       "it closed is not in these documents, so the app counts all of them as shares you own. That is too many. Enter by hand how many you kept.", t.source))
-                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None, since])
+                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None, since, t.platform])
                     stock[0] += bought
                     stock[1] += self.money(-t.amount * bought / t.quantity, t.currency, day)
                 continue
@@ -376,9 +433,12 @@ class Engine:
                     held = sum((x[1] for x in lots), ZERO)
                     left, kept = plain(max(left - held, ZERO)), max(held - left, ZERO)
                     spread(lots, kept)
-            while left and lots:
-                lot = lots[0]
+            for lot in at_broker(t, lots, left):
+                if not left:
+                    break
                 used = min(left, lot[1])
+                if self.choices["lots"] == "fifo" and t.platform and lot[7] not in ("", t.platform):
+                    elsewhere[t.symbol, t.traded, t.platform, lot[7], t.source] += used
                 paid = paid_for(lot, used)
                 amount, currency = (used * lot[2], lot[3]) if lot[5] is None else (paid, self.rules["currency"])
                 matches.append(dict(day=lot[0], quantity=used, amount=amount, currency=currency, base=paid))
@@ -386,8 +446,7 @@ class Engine:
                 sources.add(lot[4])
                 lot[1] -= used
                 left -= used
-                if not lot[1]:
-                    lots.pop(0)
+            lots[:] = [x for x in lots if x[1]]
             covered = -t.quantity - opened - left
             if t.role == "both" and left:
                 opened, left = left, ZERO
@@ -463,10 +522,17 @@ class Engine:
             # What is still to deduct can differ from the prices in the list, so next year needs both.
             parts = [x[1] if self.choices["lots"] == "average" else paid_for(x, x[1]) for x in lots]
             whole, to_deduct = sum(parts, ZERO), pool[security][1] - repaid[security]
-            for (day, quantity, unit, currency, source, *_), part in zip(lots, parts):
+            for (day, quantity, unit, currency, source, _, _, broker), part in zip(lots, parts):
                 out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),
                                                currency=currency, deductible=round(to_deduct * part / whole, 4) if whole else ZERO,
-                                               deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security)))
+                                               deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security), broker=broker))
+        for security, its in unsure.items():
+            if its:
+                out.questions.append(Question("broker", f"The app doesn't know at which broker you bought these {key.symbol[security]}: {', '.join(f'{day} in {source}' for day, source in [*its][:5])}{f' and {len(its) - 5} more' * (len(its) > 5)}. With the oldest purchase first, that decides which "
+                                              "sale takes them. The draft takes them as bought where they were sold. Say at which broker it was, in the field or column broker of each purchase, also if you had only one.", next(iter(its))[1]))
+        for (symbol, day, sold_at, bought_at, source), quantity in elsewhere.items():
+            out.questions.append(Question("broker", f"{plain(quantity)} of the {symbol} that you sold at {sold_at} on {day} were bought at {bought_at}, by the documents on file. The draft counts them as moved to {sold_at}. "
+                                          f"If you didn't move them, a purchase at {sold_at} is missing. Add it.", source))
         for security, (left, sources, platform, symbol) in missing.items():
             sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open" and not t.in_payslip), ZERO)
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "

@@ -23,6 +23,7 @@ GROUPS = {   # question topic: (title, what to do)
     "payslip": ("Payouts of the employee plan", "Were they taxed with your salary?"),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
     "earlier years": ("Purchases from earlier years", "Two sources disagree, or a year is missing."),
+    "broker": ("Where you bought your shares", "With the oldest first, a sale takes the shares of its own broker."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market."),
     "market report": ("Trade Confirmation Report", "It can lower the tax."),

@@ -73,7 +73,7 @@ def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):
     assert "38,000.00" not in card[:card.index("<details>")] and "also for" not in card
     folder, _ = case.write(folder / "out")
     [_, one, two, amundi] = (folder / "Покупки за 2027.csv").read_text("utf-8-sig").splitlines()
-    assert one == "TST,,2020-01-02,800,8000.00,EUR,9500.0000,EUR,s,P" and two.startswith("TST,,2021-01-04,2400,30000.00,EUR,28500.0000")
+    assert one == "TST,,2020-01-02,800,8000.00,EUR,9500.0000,EUR,s,P," and two.startswith("TST,,2021-01-04,2400,30000.00,EUR,28500.0000")
 
 
 def shares_left(purchases, others=0):

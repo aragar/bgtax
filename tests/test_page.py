@@ -116,6 +116,12 @@ def test_two_yearly_reports_are_refused(session):
     assert "keep only one" in json.loads(web.call(session, "draft", json.dumps(state(session.files))))["error"]
 
 
+def test_the_broker_of_a_typed_purchase_reaches_the_draft(session):
+    asked = state(session.files, purchases=[BOUGHT[0] | {"broker": "Revolut"}, BOUGHT[0] | {"symbol": "OTH", "broker": ""}])
+    session.draft(json.dumps(asked))
+    assert [x.broker for x in cli.purchases(session.folder / web.PURCHASES, 2025)[0]] == ["Revolut", ""]
+
+
 def test_the_download_and_the_answers_in_it(session, tmp_path):
     asked = state(session.files, purchases=BOUGHT, review={"settled": {}, "choices": {"lots": "fifo", "unknown": "x"}, "segments": {}})
     session.draft(json.dumps(asked))

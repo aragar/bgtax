@@ -223,6 +223,15 @@ def test_a_purchase_added_to_the_saved_file_by_hand(archive):
     assert cli.purchases(saved, 2026)[2][0] == 2026
 
 
+def test_the_broker_of_a_purchase_that_you_typed_in(tmp_path):
+    """The app's own file can name several places where a share is known in `platform`, so that isn't where it was bought."""
+    path, head = tmp_path / "p.csv", "symbol,acquired,quantity,cost,currency,platform,broker"
+    path.write_text(head + "\nTST,2020-01-02,1,1,EUR,,ibkr\nTST,2020-01-02,1,1,EUR,,REVOLUT\nTST,2020-01-02,1,1,EUR,,Third\nTST,2020-01-02,1,1,EUR,Revolut,\nTST at Revolut,2020-01-02,1,1,EUR,,\nTST,2020-01-02,1,1,EUR,,\n")
+    assert [x.broker for x in cli.purchases(path, 2026)[0]] == ["Interactive Brokers", "Revolut", "Third", "Revolut", "Revolut", ""]
+    path.write_text(head + ",deductible\nTST,2020-01-02,1,1,EUR,Revolut,,1\nTST,2020-01-02,1,1,EUR,Interactive Brokers and Revolut,Revolut,1\n")
+    assert [x.broker for x in cli.purchases(path, 2026)[2][2]] == ["", "Revolut"]
+
+
 def test_a_column_named_separate(tmp_path):
     (tmp_path / "p.csv").write_text(f"{HEAD},separate\nTST,2024-05-06,1,10,EUR,x,\nTST,2024-05-06,2,20,EUR,x,yes\n")
     rows, separate, saved = cli.purchases(tmp_path / "p.csv", 2026)
@@ -625,7 +634,7 @@ def test_the_oldest_purchase_after_a_split():
     """The list has 10 for 1000 that were settled on 5 January. 10 for 1500 were bought on the 2nd. A split doubles both, and the 20 sold in May are the ones from the list."""
     split = Split(date(2026, 1, 10), (ISIN, "TST"), (ISIN, "TST"), D(2), D(1), D(20), D(40), "split.pdf", ("Broker",))
     now = Records(trades=[trade(10, -1500, **EARLY), trade(-20, 3000, date(2026, 5, 6))], splits=[split], holdings=[owned(20)])
-    r = run(now.copy(), listed=(2026, "saved.csv", [bought(10, 1000, SETTLED, isin=ISIN)]), lots="fifo")
+    r = run(now.copy(), listed=(2026, "saved.csv", [bought(10, 1000, SETTLED, isin=ISIN, broker="Broker")]), lots="fifo")
     assert r.totals["cost"] == 1000 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(20, 1500)] and quiet(r, LATER.format(5))
     # Both bought this year, and the first one was settled last.
     now.trades.append(trade(10, -1000, date(2026, 1, 2), settled=date(2026, 1, 9)))
