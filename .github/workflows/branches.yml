@@ -1,0 +1,24 @@
+name: Branches
+# Deletes a todo/ branch once all its commits are in main. A branch with any other commit stays, and so does every other branch.
+# A new branch without a commit of its own goes too. Nothing is lost then: the first push with a commit brings it back.
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write        # the narrowest permission that can delete a branch. The rules of the repository keep main safe
+concurrency: branches       # one at a time, so that two runs don't delete the same branch
+jobs:
+  merged:
+    if: github.repository == 'aragar/bgtax'      # not in forks
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd      # v5.0.1
+        with:
+          fetch-depth: 0        # all branches with their history
+      - run: |
+          git for-each-ref --merged HEAD --format='%(refname:lstrip=3) %(objectname)' refs/remotes/origin/todo/ |
+          while read -r name commit; do
+            # only if nothing was pushed to it meanwhile. If that fails, the others still go, and the next run tries again
+            git push origin --force-with-lease="refs/heads/$name:$commit" ":refs/heads/$name" || echo "::warning::$name stays"
+          done

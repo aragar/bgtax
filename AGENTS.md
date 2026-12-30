@@ -105,7 +105,7 @@ If your user wants something that has no issue, let them open one first and wait
 - The commit message is one plain sentence that says what changed for the user, with the issue: `Read a split cut by a new page (#32)`.
 - Open a pull request and stop there. Only the maintainer merges, with git on their own computer. Never use GitHub's merge button or edit files on its site, because that can publish a private email address.
 - Bring a branch up to date with `git fetch origin` and `git rebase origin/main`, never by merging `main` into it. In a fork, bring its `main` up to date first. The history of `main` is one straight line. If the branch was already pushed, push it with `git push --force-with-lease`. A rebased commit is a new one, so the checks have to pass on it again.
-- After the maintainer has merged, whoever made the branch deletes it, on GitHub too: `git push origin --delete todo/12-short-name`.
+- After the merge, a job on GitHub deletes the `todo/` branch by itself, once all its commits are in `main`. It takes a branch without commits for finished too, so push a new branch together with its first commit. In a fork, whoever made the branch deletes it: `git push origin --delete todo/12-short-name`.
 - Never weaken or skip a test or a check to make it pass.
 
 ## Recipes
