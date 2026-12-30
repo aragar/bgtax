@@ -1,0 +1,29 @@
+{
+ "layout": "class B shares, whose ticker has a space, next to a share whose name starts with the same letter; the section after Open Positions is Trades",
+ "year": 2026,
+ "dividends": [
+  {"symbol": "ABC B", "isin": "US0000TEST02", "payer": "ANOTHER ONE INC-CL B", "paid": "2026-06-01", "gross": "10", "tax": "1", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "ABC", "isin": "US0000TEST01", "name": "B HOLDINGS", "quantity": "7", "currency": "USD"},
+  {"symbol": "ABC B", "isin": "US0000TEST02", "name": "ANOTHER ONE INC-CL B", "quantity": "20", "currency": "USD"},
+  {"symbol": "LNG B", "isin": "US0000TEST03", "name": "A COMPANY WITH A LONG NAME INC-CL B", "quantity": "5", "currency": "USD"}
+ ],
+ "names": {"ABC": "B HOLDINGS", "ABC B": "ANOTHER ONE INC-CL B", "LNG B": "A COMPANY WITH A LONG NAME INC-CL B"},
+ "splits": [
+  {
+   "day": "2026-08-19",
+   "old": ["US0000TEST02", "ABC B"],
+   "new": ["US0000TEST02", "ABC B"],
+   "new_for": "10",
+   "old_for": "1",
+   "before": "2",
+   "after": "20",
+   "platforms": ["Interactive Brokers"]
+  }
+ ],
+ "lists_owned": ["Interactive Brokers"],
+ "questions": [
+  {"topic": "split", "says": ["ABC B: 10 for 1 split on 2026-08-19", ". 2 shares became 20."]}
+ ]
+}

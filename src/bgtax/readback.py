@@ -196,11 +196,11 @@ def _activity(text, found):
         elif currency and re.search(rf"{ibkr.NUM} {ibkr.NUM} {ibkr.NUM}$", line) and re.search(r"[1-9]", line):
             yield f"{line} {currency}", UNKNOWN
     held = {h.symbol for h in found.holdings}
-    for line in map(str.strip, re.split(r"\n(?:Forex Balances|Trades|Corporate Actions.*|[A-Z][A-Za-z &]*(?:Accruals|Information|Interest|Fees|Dividends|Report|Tax|Activity|Codes))(?=\n|$)", text.split("\nOpen Positions\n", 1)[-1], maxsplit=1)[0].splitlines()):
+    for line in ibkr.open_positions(text):
         if line in ibkr.KINDS:
             kind = line
         elif kind and re.search(rf"(?: {ibkr.NUM}){{5}}(?: [A-Za-z;]+)?$", line) and not line.startswith("Total"):
-            yield line, READ if line.split()[0] in held and kind == "Stocks" else UNKNOWN if kind == "Stocks" else POSITION
+            yield line, READ if kind == "Stocks" and (m := re.match(rf"({ibkr.TICKER}) -?\d", line)) and m[1] in held else UNKNOWN if kind == "Stocks" else POSITION
 
 
 def _dated(text, year, found):

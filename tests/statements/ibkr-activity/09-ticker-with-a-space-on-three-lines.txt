@@ -1,0 +1,29 @@
+Activity Statement
+January 1, 2026 - December 31, 2026
+Cash Report
+Total Securities Futures
+USD
+Commissions -1.00 -0.70 -0.30
+Open Positions
+Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
+Stocks
+USD
+ABC B 3 1 2.15 6.45 2.5000 7.50 1.05
+Total 6.45 7.50 1.05
+Corporate Actions | Glossary
+Report Date Date/Time Description Quantity
+Stocks
+USD
+ABC B(US0000TEST02) Split 1 for 10 (ABC B.OLD, ANOTHER ONE
+2026-08-20 2026-08-19, 20:25:00 -30 0.00 0.00 0.00
+INC-CL B, US0000TEST02)
+ABC B(US0000TEST02) Split 1 for 10 (ABC B, ANOTHER ONE
+2026-08-20 2026-08-19, 20:25:00 3 0.00 0.00 0.00
+INC-CL B, US0000TEST12)
+2026-08-20 2026-08-19, 20:25:00 (US0000TEST04) Delisted (GON B, GONE CORP-CL B, US0000TEST04) -40 0.00 0.00 -500.00
+Total 0.00 0.00 -500.00
+Withholding Tax Dividends
+Financial Instrument Information
+Symbol Description Conid Security ID Underlying Listing Exch Multiplier Type Code
+Stocks
+ABC B ANOTHER ONE INC-CL B 12346 US0000TEST12 AB99.XYZ NYSE 1 COMMON

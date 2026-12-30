@@ -15,6 +15,7 @@ TRADE = re.compile(rf"^\S+ (?P<sym>.+?) (?P<day>\d{{4}}-\d\d-\d\d)(?:, (?P<time>
                    rf"(?P<venue>\S+) (?P<side>BUY|SELL) (?P<qty>{NUM}) {NUM} (?P<amount>{NUM}) ")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
 ISIN = r"[A-Z]{2}[A-Z0-9]{9}\d"
+TICKER = r"\S+?(?: [A-Z]{1,3}(?:\.OLD)?)?"          # "ABC B" is a class B share
 MONTHS = "January February March April May June July August September October November December".split()
 
 
@@ -42,14 +43,25 @@ def _instruments(text):
     """symbol -> (isin, name, type)"""
     part = text.split("Financial Instrument Information", 1)
     found = {}
+    # In the rows of trades, dividends and positions, a date or figures follow the ticker, so there it's clear where it ends.
+    spaced = sorted(set(re.findall(rf"^(?:\S+ )?(\S+ [A-Z]{{1,3}}) (?:\d{{4}}-\d\d-\d\d\b|{NUM}(?: {NUM}){{6}}$)", part[0], re.M)), key=len, reverse=True)
     if len(part) == 2:
         for m in re.finditer(rf"^((?:\S+, )*\S+) (.*?) ?\d+ ({ISIN}) (.*)$", part[1], re.M):
             types = re.findall(r"\b(COMMON|ETF|ADR|PREFERRED|REIT|ETC|ETN|ETP|RIGHT|FUND)\b", m.group(4))
-            name = m.group(2).strip()
+            symbols, name = m.group(1).split(", "), m.group(2).strip()
+            # Mostly the ticker is printed again after the ISIN, before the exchange and the multiplier. If it isn't, or without the part after the
+            # space, a row that starts with a ticker from above is the row of that share, unless another row starts the same.
+            again, row = re.match(rf"({TICKER}) \S+ [\d,.]+(?: |$)", m.group(4)), f"{symbols[-1]} {name} "
+            ticker = again[1] if again and row.startswith(f"{again[1]} ") else ""
+            known = next((x for x in spaced if row.startswith(f"{x} ")), "")
+            if known and " " not in ticker and (not ticker or len(re.findall(rf"^{re.escape(known)} .*{ISIN}", part[1], re.M)) == 1):
+                ticker = known
+            if ticker:
+                symbols[-1], name = ticker, row[len(ticker):].strip()
             if not name:                    # a long name is printed on the lines above and below
                 before, after = part[1][:m.start()].splitlines()[-1:], part[1][m.end():].splitlines()[1:2]
                 name = " ".join(x.strip() for x in before + after if not re.search(rf"{ISIN}|\d{{5}}", x))
-            for symbol in m.group(1).split(", "):
+            for symbol in symbols:
                 found[symbol] = (m.group(3), name, types[-1] if types else "")
     return found
 
@@ -240,7 +252,7 @@ def _paid(text, cur, names, source, lines):
 
     def security(what):
         """isin and the text that a payment and its tax share, or None for something that is not a dividend"""
-        m = re.match(rf"^(?:Cancel )?(\S+?(?: [A-Z]{{1,3}})?) ?\(({ISIN}|[A-Z0-9]{{9}})\) (.*)$", what)
+        m = re.match(rf"^(?:Cancel )?({TICKER}) ?\(({ISIN}|[A-Z0-9]{{9}})\) (.*)$", what)
         return m and (full.get(m[2], m[2]), re.sub(r" - [A-Z]{2} Tax\b.*$| ?\([^()]*\)", "", m[3]).strip(), m[1])
 
     paid, unread = {}, []                   # (isin, text, day) -> [symbol, gross, tax, liquidating]
@@ -278,7 +290,7 @@ def _unwrapped(lines):
     """A long corporate action is printed on several lines, with its dates and figures in the middle one. This puts each on one line.
     If the parts don't fit, the row gets the part above it that names the share, and a mark that keeps it from being read."""
     lines, used = [x.strip() for x in lines if x.strip() and not PAGE.search(x.strip())], set()
-    whole = lambda text: re.match(rf"^\S*? ?\({ISIN}\) ", text) and text.count("(") == text.count(")") \
+    whole = lambda text: re.match(rf"^(?:{TICKER})? ?\({ISIN}\) ", text) and text.count("(") == text.count(")") \
         and len(re.findall(rf"\({ISIN}\)", text)) == 1       # a second one belongs to the next row
     apart = lambda text: re.match(r"\d{4}-\d\d-\d\d |Total\b|Page\b", text) or CURRENCY.match(text) or text in KINDS        # never a part of a description
     out = dict(enumerate(lines))
@@ -301,7 +313,7 @@ def _unwrapped(lines):
             for i in (n - 1, n - 2):
                 if i < 0 or i in used or apart(lines[i]):
                     break
-                if re.match(rf"^\S*? ?\({ISIN}\) ", lines[i]):
+                if re.match(rf"^(?:{TICKER})? ?\({ISIN}\) ", lines[i]):
                     out[n] = f"{m[1]} {lines[i]} {m[2]} … {m[3]}".replace("  ", " ")
                     break
                 if lines[i].endswith(")"):        # the end of the row before
@@ -314,7 +326,7 @@ def _splits(rows, source):
     out, the new ones come in, and a row can be cancelled and booked again."""
     groups, rest = {}, []
     for day, text in rows:
-        m = re.match(rf"^(\S*?) ?\(({ISIN})\) Split (\d+) for (\d+) ?\((\S+), (.*), ({ISIN})\) ({NUM}) ", text)
+        m = re.match(rf"^((?:{TICKER})?) ?\(({ISIN})\) Split (\d+) for (\d+) ?\(({TICKER}), (.*), ({ISIN})\) ({NUM}) ", text)
         if not m:
             rest.append((day, text))
             continue
@@ -358,7 +370,7 @@ def _accrued(text, cur, names, source):
     for line in (part[1].split("Financial Instrument Information", 1)[0].splitlines() if len(part) == 2 else []):
         if CURRENCY.match(line.strip()):
             currency = line.strip()
-        m = re.match(rf"^(\S+) (\S+) (\S+) (\S+) {NUM} ({NUM}) {NUM} {NUM} ({NUM}) {NUM} (Po|Re)$", line.strip())
+        m = re.match(rf"^({TICKER}) (\S+) (\S+) (\S+) {NUM} ({NUM}) {NUM} {NUM} ({NUM}) {NUM} (Po|Re)$", line.strip())
         if m and currency == cur:
             rows.append(m)
     posted = {m.group(1, 2, 3, 4) for m in rows if m[7] == "Po"}
@@ -366,35 +378,43 @@ def _accrued(text, cur, names, source):
                      -number(m[6]), -number(m[5]), cur, source) for m in rows if m[7] == "Re" and m.group(1, 2, 3, 4) not in posted]
 
 
+NEXT = r"\n(?:Corporate Actions.*|(?=[A-Z])[A-Za-z &/-]*(?:Balances|Trades|Transfers|Summary|Accruals|Information|Interest|Fees|Dividends|Report|Tax|Activity|Withdrawals|Notes|Codes))(?=\n|$)"
+
+
+def open_positions(text):
+    """The lines of the section, up to the title of the next one."""
+    return [x.strip() for x in re.split(NEXT, text.split("\nOpen Positions\n", 1)[1], maxsplit=1)[0].splitlines()]
+
+
 def _positions(text, names):
-    """The shares owned at the end as (symbol, quantity, currency), and if all of them were read. None if the statement doesn't list them."""
-    part = text.split("\nOpen Positions\n", 1)
-    if len(part) < 2:
-        return None
+    """The shares owned at the end as (symbol, quantity, currency), and the rows that can't be read."""
     kind = currency = None
-    found, whole = [], True
-    for line in part[1].split("\nForex Balances", 1)[0].splitlines():
-        line = line.strip()
+    found, unread = [], []
+    for line in open_positions(text):
         if line in KINDS:
             kind = line
         elif CURRENCY.match(line):
             currency = line
-        elif kind == "Stocks" and (m := re.match(rf"^(\S+) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
+        elif kind == "Stocks" and (m := re.match(rf"^({TICKER}) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
             found.append((m.group(1), number(m.group(2)), currency))
-        elif kind == "Stocks" and line.split(" ")[0] in names:
-            whole = False
-    return found, whole
+        elif kind == "Stocks" and not line.startswith("Total") and (re.search(rf"(?: {NUM}){{5}}(?: [A-Za-z;]+)?$", line) or any(f"{line} ".startswith(f"{symbol} ") for symbol in names)):
+            unread.append(line)
+    return found, unread
 
 
 def activity(text, year, source):
     """Dividends, interest and holdings. Any other cash line becomes a question."""
     _whole_year(text, year, "Activity Statement")
     names = _instruments(text)
-    return payments(text, names, _cash_report(text), _positions(text, names), source)
+    cash, (found, unread) = _cash_report(text), _positions(text, names)
+    r = payments(text, names, cash, (found, not unread), source)
+    r.questions += [Question("holding", f"This row of Open Positions could not be read, so the list of shares may leave a share out: {line}.", source) for line in unread]
+    return r
 
 
 def payments(text, names, cash, positions, source):
-    """What an Activity Statement shows, except its trades. The text has the corporate actions and the rows of `CASH`, the rest is already read."""
+    """What an Activity Statement shows, except its trades. The text has the corporate actions and the rows of `CASH`, the rest is already read.
+    positions: the shares owned at the end, and if that is all of them on 31 December."""
     r = Records()
     r.names = {symbol: i[1] for symbol, i in names.items() if i[1]}
 
@@ -461,7 +481,7 @@ def payments(text, names, cash, positions, source):
             m = re.match(r"^\d{4}-\d\d-\d\d (\d{4}-\d\d-\d\d), [\d:]+ (.+)$", line)
             if not m:
                 continue
-            gone = re.match(rf"^(\S*?) ?\(({ISIN})\) .*?Delisted ?\((\S+?),.*\) (-{NUM[2:]}) ({NUM}) {NUM} {NUM}", m.group(2), re.I)
+            gone = re.match(rf"^((?:{TICKER})?) ?\(({ISIN})\) .*?Delisted ?\(({TICKER}),.*\) (-{NUM[2:]}) ({NUM}) {NUM} {NUM}", m.group(2), re.I)
             if gone and not number(gone.group(5)):
                 symbol, isin, day = gone.group(1) or gone.group(3), gone.group(2), date.fromisoformat(m.group(1))
                 r.trades.append(Trade(PLATFORM, symbol, "stock", day, day, "", number(gone.group(4)), number("0"),
@@ -484,10 +504,9 @@ def payments(text, names, cash, positions, source):
     for line in sorted(set(re.findall(r"^.*\bTax Withheld\b.*Trade Proceeds.*$", text, re.M | re.I))):
         r.questions.append(Question("foreign tax", f"Tax was withheld from a sale: {line.strip()}. It is not credited in the draft. Check if "
                                     "Appendix 9 or the tax treaty allows a credit.", source))
-    if positions:
-        for symbol, quantity, currency in positions[0]:
-            isin, name, sec_type = names.get(symbol, ("", symbol, ""))
-            r.holdings.append(Holding(symbol, isin, name, quantity, currency, source, sec_type in ("ETF", "FUND")))
-        if positions[1]:
-            r.lists_owned.append(PLATFORM)
+    for symbol, quantity, currency in positions[0]:
+        isin, name, sec_type = names.get(symbol, ("", symbol, ""))
+        r.holdings.append(Holding(symbol, isin, name, quantity, currency, source, sec_type in ("ETF", "FUND")))
+    if positions[1]:
+        r.lists_owned.append(PLATFORM)
     return r

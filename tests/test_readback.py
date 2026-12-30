@@ -23,6 +23,17 @@ def test_nothing_is_called_unread_in_a_statement_that_is_read_in_full(name):
     assert bool(c["first"]) == (not name.startswith("amundi")) and (c["read"] or name.endswith("-empty"))
 
 
+def test_a_share_that_you_own_is_never_left_out_without_a_word():
+    """A row that can't be read becomes a question, but the rows of the next section don't, whatever its title."""
+    row, text = "TWO WORDS HERE 20 1 2.15 43.00 2.5000 50.00 7.00", samples.text("ibkr-activity/01-accruals-only")
+    cut = text.replace("\nForex Balances\n", f"\n{row}\nMark-to-Market Performance Summary\nTST 1 2 3.00 4.00 5.00 6.00 7.00 8.00\n")
+    assert cut != text
+    found, before = (cli.READERS["ibkr-activity"](t, 2026, "x") for t in (cut, text))
+    assert [q.text for q in found.questions if q not in before.questions] == [f"This row of Open Positions could not be read, so the list of shares may leave a share out: {row}."]
+    assert before.lists_owned and not found.lists_owned and found.holdings == before.holdings
+    assert readback.card("ibkr-activity", cut, found, 2026)["unread"] == [row]
+
+
 PRIZES = [
     ("iuvo/01-with-iuvosave", "{}\nOriginators", ["Loyalty prize 12.00 EUR", "Loyalty prize 12.00 EUR (gross)", "Loyalty prize 12.00 EUR *", "iuvoSAVE prize 12.00 EUR", "Total rewards from friends 12.00 EUR", "Bonus without fees 12.00 EUR",
                                                     "Loyalty prize\n12.00 EUR", "Loyalty prize 12", "Loyalty prize\n12", "Loyalty prize 1 200", "Loyalty prize 120 15", "Interest earned at fixed rate\n120"]),
