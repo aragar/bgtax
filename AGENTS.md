@@ -58,7 +58,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/ibkr_csv.py` | its Activity Statement as a CSV | `test_ibkr_csv.py`, `test_statements.py` |
 | `readers/p2p.py` | iuvo, Mintos, Bondora, Robocash, Revolut Flexible Cash | `test_readers.py`, `test_statements.py` |
 | `readers/loans.py` | Lendermarket, PeerBerry, Crowdestor | `test_loans.py`, `test_statements.py` |
-| `readers/revolut.py` | Revolut Securities | `test_revolut.py`, `test_statements.py` |
+| `readers/revolut.py` | Revolut Securities, and the foreign tax in its profit and loss statement | `test_revolut.py`, `test_profit_loss.py`, `test_statements.py` |
 | `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_pictures.py`, `test_statements.py` |
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
@@ -67,7 +67,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `securities.py` | which tickers and ISINs are the same share, and what to ask if that isn't clear | `test_securities.py` |
 | `copies.py` | counts what two statements show once, and tells two accounts apart | `test_copies.py`, `test_splits.py` |
 | `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_people.py`, `test_whole_return.py` |
-| `withheld.py` | foreign tax that you enter for dividends whose statement shows only what was left | `test_withheld.py` |
+| `withheld.py` | foreign tax on dividends whose statement shows only what was left: from another file, or as you enter it | `test_withheld.py`, `test_profit_loss.py` |
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_rates.py`, `test_engine.py` |
 | `data/` | trading venues with their market segments, and exchange rates | `test_engine.py` |
 | `report.py` | writes the draft | `test_engine.py`, `test_whole_return.py` |

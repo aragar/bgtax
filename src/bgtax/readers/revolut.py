@@ -1,12 +1,15 @@
-"""Account Statement of Revolut Securities (own trades and the robo-advisor), for any period that covers the year."""
+"""Account Statement of Revolut Securities (own trades and the robo-advisor), for any period that covers the year, and the foreign tax from its profit and loss statement."""
+import csv
 import re
 from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal
 from itertools import accumulate
 
-from ..model import Dividend, Holding, Question, Records, Split, Trade
+from ..model import Dividend, Holding, Question, Records, Split, Trade, Withheld
+from .ibkr import ISIN
 from .pdf import UnreadableStatement
+from .table import PENCE, Row
 
 PLATFORM = "Revolut"
 CURRENCY = {"€": "EUR", "US$": "USD", "$": "USD", "£": "GBP"}
@@ -18,6 +21,9 @@ DIVIDEND = re.compile(rf"^(\S+) Dividend ({MONEY}) {MONEY} {MONEY}$")
 SPLIT = re.compile(rf"^(\S+) Stock split ([\d.,]+) {MONEY} {MONEY} {MONEY}$")
 CASH = re.compile(rf"^Cash (?:top-up|withdrawal) {MONEY} {MONEY} {MONEY}$")
 FEE = re.compile(rf"^(?:Robo management|Custody) fee ({MONEY}) {MONEY} {MONEY}$")
+SOLD, PAID = "Income from Sells", "Other income & fees"         # the tables of the profit and loss statement
+COLUMNS = "Date", "Symbol", "Security name", "ISIN", "Country", "Gross amount", "Withholding tax", "Net Amount", "Currency"
+NOTHING = re.compile(r"[$€£]?0(?:\.0+)?")          # a tax of zero can be $0 in any currency
 POSITION = re.compile(rf"^(\S+) (.+?) ([A-Z]{{2}}[A-Z0-9]{{9}}\d) ([\d.,]+) ({MONEY}) {MONEY} [\d.]+%$")
 
 
@@ -139,4 +145,56 @@ def statement(text, year, source):
         ask("isin", f"The statement gives no ISIN for {', '.join(unknown)}, because you no longer owned them at its end. Add them under [isins] in profile.toml.")
     if fees:
         ask("fees", f"Revolut charged {', '.join(f'{a} {c}' for c, a in fees.items())} in fees. They are not deducted.")
+    return r
+
+
+def _amounts(row):
+    """({column: amount}, currency) of the columns that aren't empty."""
+    code = row["Currency"]
+    if not re.fullmatch("[A-Z]{3}", code):
+        raise row.wrong(f"Currency: {code!r} is not the code of a currency")
+    return {c: Decimal(0) if NOTHING.fullmatch(row[c]) else row.money(c, code)[0] for c in COLUMNS[5:8] if row[c] not in ("", "-")}, PENCE.get(code, code)
+
+
+def profit_and_loss(text, year, source):
+    """The foreign tax of each dividend, from the profit and loss statement as a CSV. Nothing else in it is used.
+
+    The layout is known only from public examples, so what they don't show is refused.
+    """
+    r, part, names, years, countries = Records(), "", None, set(), {}
+    ask = lambda topic, message: r.questions.append(Question(topic, message, source))
+    for n, cells in enumerate(csv.reader(text.lstrip("\ufeff").splitlines()), 1):
+        if not any(map(str.strip, cells)):
+            continue
+        if not any(map(str.strip, cells[1:])):
+            part, names = cells[0].strip(), None
+            if part not in (SOLD, PAID):
+                raise UnreadableStatement(f"{source}, row {n}: the app doesn't know the part {part!r} of Revolut's profit and loss statement")
+        elif not part:
+            raise UnreadableStatement(f"{source}, row {n}: the first line should be the name of a table, such as {PAID!r}")
+        elif names is None:
+            names = cells
+        elif part == PAID:
+            row = Row(names, cells, COLUMNS, source, n)
+            paid, symbol, isin = row.day("Date", "%Y-%m-%d"), row["Symbol"], row["ISIN"]
+            years.add(paid.year)
+            if paid.year != year:
+                continue
+            amounts, currency = _amounts(row)
+            if not symbol and not isin:
+                if any(a > 0 for a in amounts.values()):
+                    ask("other income", f"Row {n} has {max(amounts.values())} {currency} on {paid} without a share, so the draft leaves it out. Check in the account statement what it is.")
+                continue
+            if isin and not re.fullmatch(ISIN, isin):
+                raise row.wrong(f"ISIN: {isin!r} is not an ISIN")
+            gross, tax, net = (row.amount(c) if c not in amounts else amounts[c] for c in COLUMNS[5:8])         # an empty one stops the reading
+            if gross - tax != net or not 0 <= tax * gross <= gross * gross:
+                raise row.wrong(f"a gross amount of {gross}, a tax of {tax} and a net amount of {net} don't fit together")
+            r.withheld.append(Withheld(symbol or isin, isin, row["Security name"], paid, gross, tax, currency, source, n))
+            if isin and row["Country"] not in ("", "-", isin[:2]):
+                countries[symbol or isin, row["Country"], isin] = None
+    if not r.withheld:
+        raise UnreadableStatement(f"{source} shows no dividends for {year}{f', only rows for {min(years)}' if years and year not in years else ''}. Download one for the whole of {year}, or leave it out if you had none")
+    for symbol, country, isin in countries:
+        ask("country", f"The file gives {country} as the country of {symbol}, but the ISIN {isin} starts with {isin[:2]}. The draft goes by the ISIN. Check where the company is registered.")
     return r

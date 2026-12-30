@@ -1,0 +1,8 @@
+{
+ "layout": "both tables; a fee without a share; a tax of zero that is $0 in a file with euros; a row of the year before",
+ "year": 2026,
+ "withheld": [
+  {"symbol": "AAA", "isin": "US0000TEST35", "payer": "Example Company", "paid": "2026-03-02", "gross": "100", "tax": "15", "currency": "USD"},
+  {"symbol": "BBB", "isin": "IE000TEST012", "payer": "Example Fund, UCITS", "paid": "2026-06-02", "gross": "20.5", "tax": "0", "currency": "EUR"}
+ ]
+}

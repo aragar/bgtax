@@ -3,6 +3,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+from ..recognise import is_csv
 from ..recognise import other as unusable
 from . import ocr
 
@@ -79,11 +80,11 @@ def docx_text(path):
 
 
 def text_of(path, pictures=None, recognise=False, rows=None):
-    """The text of a PDF, a Word file or a CSV from Interactive Brokers. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
+    """The text of a PDF, a Word file or a CSV. Page numbers that hold only a picture, and could not be read, are added to `pictures`.
     `rows` can read tables from the position of the words. Its lines go to the end of the text."""
     data = Path(path).read_bytes()
     start = data[:4]
-    if data.removeprefix(b"\xef\xbb\xbf").startswith(b"Statement,Header,"):
+    if is_csv(data[:5000].decode("utf-8-sig", "ignore")):
         try:
             return data.decode("utf-8-sig")
         except UnicodeDecodeError:

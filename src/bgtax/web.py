@@ -17,7 +17,7 @@ from pathlib import Path
 
 USES = {   # what the person ticks: (name, the files it needs, whether a second file of the same type counts twice)
     "ibkr": ("Interactive Brokers", {"ibkr-activity": "Activity Statement", "ibkr-trades": "Trade Confirmation Report"}, False),
-    "revolut": ("Revolut investing or robo-advisor", {"revolut-securities": "Account Statement"}, False),
+    "revolut": ("Revolut investing or robo-advisor", {"revolut-securities": "Account Statement", "revolut-profit-loss": "Profit and loss statement as a CSV"}, False),
     "flexible": ("Revolut Flexible Cash", {"revolut-flexible-cash": "Flexible Cash Funds Statement"}, False),
     "amundi": ("Amundi employee plan", {"amundi": "Subscription reports, one for each purchase you still owned this year, and the yearly account statement"}, False),
     "iuvo": ("iuvo", {"iuvo": "Yearly tax report"}, True),
@@ -76,8 +76,11 @@ from .readers.pdf import docx_text  # noqa: E402
 CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",))}      # what it replaces, and what is then optional
 
 
+EXTRA = {"revolut-profit-loss": "Shows the foreign tax on your dividends, so you don't have to type it in. The app knows this file only from public examples, so compare one tax with the Revolut app"}      # files that nobody has to add, and what each is good for
+
+
 def about(year):
-    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "csv": {k: {"what": w, "replaces": r, "optional": o} for k, (w, r, o) in CSV.items()}, "form": load_rules(year)["form"]}
+    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "csv": {k: {"what": w, "replaces": r, "optional": o} for k, (w, r, o) in CSV.items()}, "extra": EXTRA, "form": load_rules(year)["form"]}
 
 
 def _amount(value, what):
@@ -115,11 +118,11 @@ class Session:
             return found | {"why": "" if found["type"] else "Not a statement the app knows"}
         if b"%PDF" not in data[:1024]:               # a phone can rename or relabel a file, so only what is in it counts
             start = data[:5000].decode("utf-8-sig", "ignore")
-            if recognise.kind(start) in CSV:
+            if recognise.is_csv(start) and recognise.kind(start):
                 return found | {"type": recognise.kind(start)}
             if other := recognise.other(start):
                 return found | {"why": f"This is {other}"}
-            return found | {"why": "Not a PDF or a Word file" + "".join(f", and not an {what}" for what, _, _ in CSV.values())}
+            return found | {"why": "Not a PDF, a Word file or a CSV that the app knows"}
         try:
             with pdfplumber.open(self._path(name)) as pdf:
                 text = pdf.pages[0].extract_text() or "" if pdf.pages else ""
@@ -233,7 +236,7 @@ class Session:
         ask = lambda *a: case.more.append(Question(*a))
         for key in s["used"]:
             for t, what in USES.get(key, ("", {}, False))[1].items():
-                if t not in types and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
+                if t not in types and t not in EXTRA and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
                     ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.")
         if "other" in s["used"] and not s["income"]:
             ask("other", "You used something the app can't read. Add its income by hand.")

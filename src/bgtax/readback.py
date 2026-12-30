@@ -3,6 +3,7 @@
 The readers give the records. This module goes through the text again on its own: every row with an amount is either in the
 records, left out for a reason that is shown, or shown as not read. It never changes a figure.
 """
+import csv
 import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -219,6 +220,21 @@ def _dated(text, year, found):
             yield line, BALANCE if re.fullmatch(REVOLUT_SUMS, line) else UNKNOWN
 
 
+def _taxes(text, year, found):
+    """(row, what it is) in the profit and loss statement of Revolut."""
+    part, taken = "", {(x.paid.isoformat(), x.symbol) for x in found.withheld}
+    for cells in csv.reader(text.splitlines()):
+        line = ",".join(cells)
+        if not any(cells[1:]):
+            part = cells[0] if cells and cells[0] else part
+        elif re.match(r"\d{4}-\d\d-\d\d", cells[0]):
+            this = int(cells[0][:4])
+            yield line, "sales, which come from the account statement" if part == revolut.SOLD else f"{'after' if this > year else 'before'} {year}" if this != year \
+                else READ if (cells[0], cells[1] or cells[3]) in taken else FEE if any(re.match(r"\W?-\W?\d", c) for c in cells) else "asked about in your draft"
+        elif _amounts(line):
+            yield line, UNKNOWN
+
+
 def _sum(rows):
     out = {}
     for amount, currency in rows:
@@ -246,6 +262,8 @@ def _read(kind, found, year):
         out.append((many(len(found.dividends), "dividend"), _sum((d.gross, d.currency) for d in found.dividends)))
         if taxed := _sum((d.tax, d.currency) for d in found.dividends):
             out.append(("Tax taken from dividends", taxed))
+    if found.withheld:
+        out.append((f"Foreign tax on {many(len(found.withheld), 'dividend')}", _sum((x.tax, x.currency) for x in found.withheld) or ["0.00"]))
     names = {"603": "Interest", "late_fee": "Late payment fees", "accrued": "Interest added but not paid out", "fund": "Interest", "606": "Bonuses and other income"}
     for code, name in names.items():
         if rows := [(i.amount, i.currency) for i in found.income if i.code == code]:
@@ -338,7 +356,7 @@ def missing(kind, text, year):
 def card(kind, text, found, year, pictures=()):
     """Everything that the page shows about one file."""
     rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
-                else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
+                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
     left = {}
     for row, what in rows:
         if what not in (READ, UNKNOWN):

@@ -92,6 +92,21 @@ class Dividend:
     liquidating: bool = False   # paid by a company that may be closing down
     after_tax: bool = False     # `gross` is what was left after foreign tax, and the statement doesn't show the tax
     platform: str = ""
+    unclear: str = ""           # why a file that has the tax doesn't say it for this one
+
+
+@dataclass(frozen=True)
+class Withheld:
+    """A dividend in a file that is read only for the foreign tax. The dividend itself comes from the account statement."""
+    symbol: str
+    isin: str
+    payer: str
+    paid: date
+    gross: Decimal              # before the tax
+    tax: Decimal
+    currency: str               # can be another one than that of the dividend
+    source: str
+    row: int = 0
 
 
 @dataclass(frozen=True)
@@ -159,6 +174,7 @@ class Records:
     income: list = field(default_factory=list)
     gains: list = field(default_factory=list)
     dividends: list = field(default_factory=list)
+    withheld: list = field(default_factory=list)   # the foreign tax of dividends that another statement shows after it
     holdings: list = field(default_factory=list)
     splits: list = field(default_factory=list)
     questions: list = field(default_factory=list)

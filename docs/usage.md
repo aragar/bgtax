@@ -25,7 +25,7 @@ same_share = [["TST at Revolut", "DE000TEST001"]]       # optional, two names of
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
 [[documents]]
-type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, amundi
+type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-profit-loss, amundi
 file = "trades.pdf"
 
 [[market_segments]]                  # the only segment of that market in ESMA's register for this ISIN
@@ -53,7 +53,7 @@ plan = "PLAN A 2021"                 # only if you had several plans and the app
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
 
-[foreign_tax]                        # on dividends that Revolut shows after foreign tax. The symbol, as in the statement
+[foreign_tax]                        # on dividends that Revolut shows after foreign tax, if you don't have its profit and loss statement. The symbol, as in the statement
 TST = "10%"                          # a rate, the amount for each dividend such as "1.50 + 2.10 USD", or "0" if there was none. Check it when you copy this file for another year
 
 [choices]                            # optional
@@ -181,3 +181,5 @@ Some points, such as whether a sale is converted at the trade date or the settle
 Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Mintos, and Amundi employee plans (the subscription reports and the yearly account statement, in English). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. The return that you filed last year is read for its list of shares, as the PDF from NAP's site. Other income can be entered by hand.
 
 The Activity Statement of Interactive Brokers can be a CSV instead of a PDF (`ibkr-csv`), also one for several accounts together. It has the trades too, but not the market of each sale. If you sold shares on a market in the EU, add the Trade Confirmation Report for the same accounts and days. The app checks that both show the same trades, and counts them once. A CSV that you opened and saved in Excel can't be read. Download it again.
+
+Revolut's account statement shows dividends after foreign tax. That tax is in its profit and loss statement, so add this one too, as a CSV (`revolut-profit-loss`). Both are in the Revolut app under Invest, More, Documents, Stocks ([Revolut's help](https://help.revolut.com/help/wealth/stocks/getting-started-with-trading/managing-your-trading-account/trading-statements/accessing-my-trading-statements-and-reports/)). The dividends still come from the account statement, and only their tax from the other file. If that file is in another currency than the dividend, the app uses only the share of the tax in the full amount, and compares what was left at the exchange rate of that day. If the two files don't show the same dividend, or this one shows no tax, the app asks, and you enter the tax by hand. The app knows this file only from public examples, and nobody has tried a real one yet. So compare one tax with the details of the dividend in the Revolut app.

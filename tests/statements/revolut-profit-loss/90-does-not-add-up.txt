@@ -1,0 +1,3 @@
+Other income & fees
+Date,Symbol,Security name,ISIN,Country,Gross amount,Withholding tax,Net Amount,Currency
+2026-03-02,AAA,Example Company,US0000TEST35,US,100,$15,$84,USD

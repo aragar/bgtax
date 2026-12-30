@@ -15,7 +15,7 @@ NUMBER = {"ibkr": r"^Account (U\S*\d)$", "iuvo": r"Investor ID:? ([^\s)]*\d[^\s)
           "revolut-flexible-cash": r"Account Number (\S*\d\S*)"}
 CENTS = Decimal("0.05")          # a trade in several parts is rounded more than once
 BOOKED = 10          # brokers can book the same split some days apart
-DATED = ("ibkr", "revolut-securities")            # they list each trade and payment. The others print only totals
+DATED = ("ibkr", "revolut-securities", "revolut-profit-loss")            # they list each trade and payment. The others print only totals
 
 
 def account(kind, text):
@@ -41,7 +41,7 @@ def _row(x):
 def _money(found):
     """The rows that change the tax."""
     amounts = lambda x: (x.gains, x.losses) if isinstance(x, Gain) else (getattr(x, "amount", 0), getattr(x, "gross", 0), getattr(x, "quantity", 0))
-    return {_row(x): x for x in [*found.trades, *found.dividends, *found.income, *found.gains] if any(amounts(x))}
+    return {_row(x): x for x in [*found.trades, *found.dividends, *found.withheld, *found.income, *found.gains] if any(amounts(x))}
 
 
 def _says(x):
@@ -55,7 +55,7 @@ def _says(x):
 def _same(one, two, year):
     count = lambda found, name: Counter(map(_row, getattr(found, name)))
     splits = lambda found: Counter((s.day, s.old[1], s.new[1], s.before, s.after) for s in found.splits if s.day.year == year)         # a longer statement also shows older ones
-    return splits(one) == splits(two) and all(count(one, name) == count(two, name) for name in ("trades", "dividends", "income", "gains"))
+    return splits(one) == splits(two) and all(count(one, name) == count(two, name) for name in ("trades", "dividends", "withheld", "income", "gains"))
 
 
 def _owned(found):

@@ -713,7 +713,8 @@ class Engine:
             d = next(d for d in records.dividends if d.symbol == x.symbol and d.after_tax)
             how = ", after foreign tax. The Revolut app shows the tax in the details of each dividend. Enter it" if d.isin.startswith("US") else \
                 ". Compare this with the details of each dividend in the Revolut app. If it is what was left after foreign tax, enter that tax, and if there was none, enter 0"
-            q = Question("dividend tax", f"{x.symbol}: {x.paid}{how} under [foreign_tax] in profile.toml.", d.source)
+            q = Question("dividend tax", f"{x.symbol}: {x.paid}{how} under [foreign_tax] in profile.toml. "
+                         + (x.unclear or "Or add Revolut's profit and loss statement as a CSV, which has the tax."), d.source)
             out.questions.append(q)
             out.unknown_tax[q.id] = x
         for d in [*records.dividends, *out.fund_dividends]:

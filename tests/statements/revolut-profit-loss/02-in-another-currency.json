@@ -1,0 +1,12 @@
+{
+ "layout": "only the second table, with empty columns at its end; amounts in the currency of the account, with its code after them; a country that isn't the one of the ISIN; an amount without a share",
+ "year": 2026,
+ "withheld": [
+  {"symbol": "AAA", "isin": "US0000TEST35", "payer": "Example Company", "paid": "2026-03-02", "gross": "400", "tax": "60", "currency": "PLN"},
+  {"symbol": "CCC", "isin": "US0000TEST43", "payer": "Example Company Two", "paid": "2026-05-05", "gross": "8.4", "tax": "0", "currency": "PLN"}
+ ],
+ "questions": [
+  {"topic": "other income", "says": ["Row 5 has 3.1 PLN on 2026-07-01 without a share", "the draft leaves it out"]},
+  {"topic": "country", "says": ["gives CA as the country of CCC", "the ISIN US0000TEST43 starts with US"]}
+ ]
+}

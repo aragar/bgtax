@@ -1,9 +1,12 @@
-"""Foreign tax on dividends whose statement shows only what was left after it. You enter the tax, the app never works it out by itself."""
+"""Foreign tax on dividends whose statement shows only what was left after it. Another file shows it, or you enter it. The app never works it out by itself."""
 import re
 from collections import defaultdict
 from dataclasses import replace
 from decimal import Decimal
 from typing import NamedTuple
+
+from .model import Question
+from .rates import MissingRate
 
 CENT = Decimal("0.01")
 
@@ -22,6 +25,55 @@ class Asked(NamedTuple):
     paid: str           # each of them in words. An answer counts only for exactly these
     example: str        # how an answer can look
     elsewhere: bool     # not from the USA, so the tax can be zero
+    unclear: str        # why the file that has the tax doesn't help, if there is one
+
+
+def _doubt(d, row, shown, rates):
+    """Why the two are not about the same amount, or nothing. A bank has its own exchange rate, so 5% is close enough, and a cent can be rounding."""
+    if row.currency == d.currency:
+        return "" if row.gross - row.tax == d.gross else f"{shown}, not {d.gross}."
+    try:
+        euro, other, *cents = (rates.convert(abs(x), currency, d.paid, "EUR") for x, currency in ((d.gross, d.currency), (row.gross - row.tax, row.currency), (CENT, d.currency), (CENT, row.currency)))
+    except MissingRate:
+        return f"{shown}, and there is no exchange rate to compare it with {d.gross} {d.currency}."
+    return "" if abs(euro - other) <= euro / 20 + sum(cents) else f"{shown}, and that isn't {d.gross} {d.currency} at the rate of that day."
+
+
+def matched(dividends, rows, rates):
+    """The dividends, with the tax that a file shows for them, and what to ask. rows: what the file has, see model.Withheld.
+
+    A dividend and a row belong together if they are about the same share on the same day, and nothing else is. If the row is in another
+    currency, only the share of the tax in it counts. rates: only to see if both are about the same amount.
+    """
+    same = lambda d, row: d.after_tax and d.paid == row.paid and (d.symbol == row.symbol or bool(d.isin) and d.isin == row.isin)
+    files, out = " and ".join(sorted({row.source for row in rows})), []
+    for d in dividends:
+        if not d.after_tax or not rows:
+            out.append(d)
+            continue
+        its = [row for row in rows if same(d, row)]
+        row = its[0] if its else None
+        shown = f"{row.source} shows {row.gross - row.tax} {row.currency} after tax on {d.paid}" if row else ""
+        if not row:
+            why = f"{files} shows no dividend of {d.symbol} on {d.paid}."
+        elif len(its) > 1 or sum(any(same(x, y) for y in its) for x in dividends) > 1:
+            why = f"There is more than one dividend of {d.symbol} on {d.paid}, so the app can't tell which tax in {files} belongs to which."
+        elif d.isin and row.isin and d.isin != row.isin:
+            why = f"{row.source} gives {d.symbol} the ISIN {row.isin}, not {d.isin}."
+        elif row.gross * d.gross <= 0 or row.tax / row.gross >= Decimal("0.5"):
+            why = f"{row.source} shows {row.gross} {row.currency} before tax and {row.tax} of tax on {d.paid}. Check it."
+        elif not row.tax:
+            why = f"{row.source} shows no tax on {d.paid}. The app doesn't rely on that, because public examples of this file say so for US shares too. If the Revolut app shows none either, enter 0."
+        else:
+            why = _doubt(d, row, shown, rates)
+        if not why:
+            gross = (d.gross * row.gross / (row.gross - row.tax)).quantize(CENT)
+            out.append(replace(d, gross=gross, tax=gross - d.gross, after_tax=False, isin=d.isin or row.isin, payer=d.payer if d.isin else row.payer or d.payer))
+        else:
+            out.append(replace(d, unclear=why))
+    alone = [row for row in rows if not any(same(d, row) for d in dividends)]
+    listed = "; ".join(f"{row.gross - row.tax} {row.currency} from {row.symbol} on {row.paid}" for row in alone[:3]) + (f"; and {len(alone) - 3} more" if len(alone) > 3 else "")
+    return out, [Question("dividend missing", f"No account statement of Revolut has a dividend for {listed}. So {'it is' if len(alone) == 1 else 'they are'} not in the draft. Check if a statement is missing.", files)] if alone else []
 
 
 def left(dividends):
@@ -35,7 +87,8 @@ def left(dividends):
 
 def asked(dividends):
     example = lambda rows: f"10%, {'1.50' if len(rows) == 1 else '1.50 + 2.10' + ' + …' * (len(rows) > 2)} {rows[0].currency} or 0"
-    return [Asked(symbol, paid, example(rows), rows[0].isin[:2] not in ("", "US")) for (symbol, paid), rows in left(dividends).items()]
+    return [Asked(symbol, paid, example(rows), rows[0].isin[:2] not in ("", "US"),
+                  " ".join(dict.fromkeys(d.unclear for d in rows if d.unclear))) for (symbol, paid), rows in left(dividends).items()]
 
 
 def before(symbol, rows, says):
@@ -67,7 +120,9 @@ def entered(dividends, profile, review):
     """All dividends, with the tax that you entered in the profile or on the review screen."""
     whole, found = {}, left(dividends)
     if unknown := [s for s in profile if s not in {symbol for symbol, _ in found}]:
-        raise ValueError(f"foreign_tax, {', '.join(unknown)}: no statement on file shows dividends of it after tax. Write the symbol as the statement does")
+        known = [s for s in unknown if s in {d.symbol for d in dividends}]
+        raise ValueError(f"foreign_tax, {', '.join(known)}: the statements on file already show this tax. Delete it from the profile" if known else
+                         f"foreign_tax, {', '.join(unknown)}: no statement on file shows dividends of it after tax. Write the symbol as the statement does")
     for (symbol, paid), rows in found.items():
         if (says := review.get(f"{symbol}|{paid}", profile.get(symbol))) is not None:
             whole |= {id(d): new for d, new in zip(rows, before(symbol, rows, says))}

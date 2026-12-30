@@ -1,0 +1,5 @@
+﻿Other income & fees,,,,,,,,,,
+Date,Symbol,Security name,ISIN,Country,Gross amount,Withholding tax,Net Amount,Currency,,
+2026-03-02,AAA,Example Company,US0000TEST35,US,400,60 PLN,340 PLN,PLN,,
+2026-05-05,CCC,Example Company Two,US0000TEST43,CA,8.4,$0,8.4 PLN,PLN,,
+2026-07-01,,,,,3.1,0,3.1 PLN,PLN,,

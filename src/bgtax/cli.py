@@ -25,7 +25,7 @@ from .readers.pdf import UnreadableStatement, text_of
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
-           "revolut-securities": revolut.statement, "amundi": amundi.transactions, filed.TYPE: filed.read}
+           "revolut-securities": revolut.statement, "revolut-profit-loss": revolut.profit_and_loss, "amundi": amundi.transactions, filed.TYPE: filed.read}
 
 
 def rows(path):
@@ -236,6 +236,8 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
         copies.markets([(kind, name, p, p.accounts[name]) for p in parts if year in {y for _, y in p.covered} for name, kind in p.types.items()])
     for path in rate_files:
         case.rates.eur |= Rates.load(path).eur
+    records.dividends, asks = withheld.matched(records.dividends, records.withheld, case.rates)
+    records.questions += asks
     listed, typed = max(reversed(lists), key=lambda x: x[0], default=None), []          # the newest list, yours before one from a folder
     entered, listed = amundi.together([records, *parts], entered, listed)
     lines = [x for p in parts for x in p.filed]

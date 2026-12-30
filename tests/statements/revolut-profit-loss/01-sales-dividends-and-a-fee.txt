@@ -1,0 +1,10 @@
+Income from Sells
+Date acquired,Date sold,Symbol,Security name,ISIN,Country,Quantity,Cost basis,Gross proceeds,Gross PnL,Currency
+2025-02-03,2026-02-04,DDD,Example Company,US0000TEST43,US,2,10,13,3,USD
+
+Other income & fees
+Date,Symbol,Security name,ISIN,Country,Gross amount,Withholding tax,Net Amount,Currency
+2026-03-02,AAA,Example Company,US0000TEST35,US,100,$15,$85,USD
+2026-04-01,,,,-,,-1.25,,USD
+2026-06-02,BBB,"Example Fund, UCITS",IE000TEST012,IE,20.5,$0,€20.5,EUR
+2025-12-01,AAA,Example Company,US0000TEST35,US,90,$13.5,$76.5,USD

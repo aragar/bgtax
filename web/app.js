@@ -1,7 +1,7 @@
 {
 const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
+const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {used: "Used", files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], payouts: [], income: [], isins: [], review: {}};
 const EMPTY = JSON.stringify(S);
@@ -116,7 +116,7 @@ const drawCard = (name) => {
 const has = (type) => Object.values(S.files).some(f => f.type === type);
 const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what]) => ({type, what, name: u.name}))).map(n => {
   const [csv, c] = Object.entries(CSV).find(([k, c]) => has(k) && [...c.replaces, ...c.optional].includes(n.type)) ?? [];
-  if (!c) return n;
+  if (!c) return {...n, optional: n.type in EXTRA};
   return c.replaces.includes(n.type) && !has(n.type) ? {...n, type: csv, what: c.what} : {...n, optional: c.optional.includes(n.type)};
 });
 const owner = (type) => Object.keys(USES).find(k => type in USES[k].files || CSV[type]?.replaces.some(t => t in USES[k].files));
@@ -139,7 +139,7 @@ $("copy").addEventListener("close", () => { $("copytext").value = ""; });
 const drawFiles = () => {
   const files = Object.entries(S.files), out = needs().map(n => {
     const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type);
-    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), make("br"), n.what + (n.optional && !mine.length ? ". Shows where each sale was made, which can lower the tax" : "")), make("span", {className: "tag" + (mine.length ? "" : " no"), textContent: mine.length ? "Added" : n.optional ? "Worth adding" : "Missing"}),
+    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), make("br"), n.what + (n.optional && !mine.length ? `. ${EXTRA[n.type] ?? "Shows where each sale was made, which can lower the tax"}` : "")), make("span", {className: "tag" + (mine.length ? "" : " no"), textContent: mine.length ? "Added" : n.optional ? "Worth adding" : "Missing"}),
       ...[...mine, ...refused].map(([name]) => drawCard(name)));
   });
   const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));       // its tick was taken off, but the file still counts

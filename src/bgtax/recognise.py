@@ -1,6 +1,7 @@
 """Which statement a file is, from the words on its first page."""
 import re
 
+PROFIT_LOSS = r"\ufeff?\s*(?:\"?(?:Income from Sells|Other income & fees)\"?[,;\t]*\s+)+\"?Date[^,;\t\r\n]*"         # the start of the CSV from Revolut: the names of its tables, then a heading
 SIGNS = {
     "ibkr-csv": r"^\ufeff?Statement,Header,Field Name[\s\S]*Statement,Data,Title,\"?Activity (?:Statement|Summary)",
     "ibkr-trades": r"Trade Confirmation Report",
@@ -14,16 +15,22 @@ SIGNS = {
     "crowdestor": r"received the following income in the period from[\s\S]*CROWDESTOR platform",
     "revolut-flexible-cash": r"Flexible Cash Funds Statement",
     "revolut-securities": r"Account Statement[\s\S]*(?:Portfolio breakdown|Revolut Securities)",
+    "revolut-profit-loss": rf"^{PROFIT_LOSS},",
     "return": r"ГОДИШНА ДАНЪЧНА ДЕКЛАРАЦИЯ[\s\S]*Данъчна година >> \d \d \d \d",
     "amundi": r"SUBSCRIPTION[\s\S]*Reference number of this transaction|Detailed account situation as ?of \d\d/\d\d/\d{4}\s[\s\S]*Investment ?instrument Quantity Price",
 }
 
 
+def is_csv(text):
+    """If a file starts like a CSV that the app reads."""
+    return bool(re.match(rf"\ufeff?Statement,Header,|{PROFIT_LOSS},", text))
+
+
 def other(text):
-    """What a CSV from Interactive Brokers is that the app can't use, or nothing."""
+    """What a CSV is that the app can't use, or nothing."""
     if kind(text):
         return ""
-    if re.match(r"\ufeff?\"?Statement\"?[;\t]\"?Header", text):
+    if re.match(rf"\ufeff?\"?Statement\"?[;\t]\"?Header|{PROFIT_LOSS}[;\t]", text):
         return "a CSV that another program saved. Download it again, and don't open it in Excel first"
     if not re.match(r"\ufeff?[A-Z][\w ]*,Header,", text):
         return ""
