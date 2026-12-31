@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from bgtax import guide
-from bgtax.engine import Engine, load_rules, sale_id
+from openpyxl import load_workbook
+
+from bgtax import guide, workbooks
+from bgtax.engine import Engine, country_of, load_rules, sale_id
 from bgtax.guide import OPEN, SUM, TICK, TYPE, YOURS, Fill
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Question, Records, Trade
 from test_engine import RATES
@@ -324,3 +326,73 @@ def test_a_mark_without_a_proof_counts_and_is_said_on_the_pages():
     assert "5" not in shown(result) and said in guide.body(result, rules).partition("</section>")[0]
     proven = Engine(rules, RATES, free={sale_id(sale): ("inherited", "the will")}).run(records())
     assert "No proof yet" not in guide.body(proven, rules)
+
+
+# ---- the list of shares as a file for NAP's site
+
+def rows_of(path):
+    return [[f"{v:%d.%m.%Y}" if hasattr(v, "year") else v for v in row] for row in load_workbook(path).active.iter_rows(values_only=True)]
+
+
+def notes(result, year=2026, mark=""):
+    page = next(p for p in guide.pages(result, load_rules(year), mark) if p.key == "8")
+    return " ".join(page.tables[0].notes)
+
+
+def year_folder(out, result, year=2026, mark="", **options):
+    return workbooks.write_year(out, [], result, records(), RATES, country_of, mark=mark, for_site=guide.list_for_site(result, load_rules(year), mark), **options)
+
+
+def test_the_list_of_shares_as_a_file_has_the_rows_of_the_guide(tmp_path):
+    result = draft()
+    file = year_folder(tmp_path, result) / "Приложение 8 за НАП 2026.xlsx"
+    # EXMO: 20 of the 30 that cost 10350 are left, 20 x 345 = 6900. The fund's units come after the shares, as in the form
+    assert rows_of(file) == [["Акции", "Държава", "Брой", "дата", "цена", "цена в евро"], ["Акции", "САЩ", 20, "01.02.2024", 6900, 6900], ["Дялове", "Ирландия", 12.5, "07.03.2025", 1312.5, 1312.5]]
+    table = next(p for p in guide.pages(result, load_rules(2026)) if p.key == "8").tables[0]
+    typed = [[row[0], *(c.value for c in row[2:7])] for row in table.rows]
+    assert typed == [[kind, country, f"{n:g}", day, f"{cost:.2f}", f"{base:.2f}"] for kind, country, n, day, cost, base in rows_of(file)[1:]]
+    # 6900 + 1312.50 = 8212.50
+    assert "“Приложение 8 за НАП 2026.xlsx”, with 2 rows. Columns 5 and 6 add up to 8212.50 and 8212.50." in notes(result) and "nobody has tried" in notes(result)
+
+
+def test_the_file_for_a_year_in_leva(tmp_path):
+    # the fixed rate: 6900 x 1.95583 = 13495.227 and 1312.50 x 1.95583 = 2567.026875
+    more = dict(trades=[], dividends=[], income=[], lots=[bought("EXMO", date(2024, 2, 1), 20, 6900), bought("EXFU", date(2025, 3, 7), "12.5", "1312.5")])
+    file = year_folder(tmp_path, draft(2025, more=more), 2025) / "Приложение 8 за НАП 2025.xlsx"
+    assert [row[-2:] for row in rows_of(file)] == [["цена", "цена в лв."], [6900, 13495.23], [1312.5, 2567.03]]
+
+
+@pytest.mark.parametrize("year, mark, more", [(2026, "", {"asks": ("holding",)}), (2026, "example", {}), (2026, "preliminary", {}), (2024, "", {}),
+                                              (2026, "", {"more": {"holdings": [Holding("EXMO", "", "Example Motors", D(20), "EUR", "activity.pdf")]}})],
+                         ids=["a question is open", "example", "preliminary", "before NAP took it", "no country"])
+def test_no_file_that_could_be_wrong(tmp_path, year, mark, more):
+    if more.get("asks"):
+        more = more | {"more": {"holdings": [Holding("EXMO", "US0000TEST01", "Example Motors", D(25), "EUR", "activity.pdf")]}}      # 20 of them have a purchase
+    result = draft(year, **more)
+    assert result.holdings and not [p for p in year_folder(tmp_path, result, year, mark).iterdir() if "НАП" in p.name]
+    if year == 2026 and not mark:
+        assert "The app saves one when nothing in the table is “not ready”" in notes(result) and "Columns 5 and 6" not in notes(result)
+    elif mark != "preliminary":
+        assert "Excel" not in notes(result, year, mark)
+
+
+def test_a_file_from_an_earlier_draft_does_not_stay(tmp_path):
+    ready, asks = draft(), draft(more={"holdings": [Holding("EXMO", "US0000TEST01", "Example Motors", D(25), "EUR", "activity.pdf")]}, asks=("holding",))
+    folder = year_folder(tmp_path, ready)
+    for name in [p.name for p in folder.iterdir() if "НАП" not in p.name]:
+        (folder / name).unlink()
+    with pytest.raises(FileExistsError, match="Приложение 8 за НАП 2026.xlsx"):
+        year_folder(tmp_path, asks)
+    year_folder(tmp_path, asks, replace=True)
+    assert not (folder / "Приложение 8 за НАП 2026.xlsx").exists()
+
+
+@pytest.mark.parametrize("asked", [Question("fund units", "You owned units.", "fund.pdf"), Question("holding", "5 of them have no purchase."), Question("missing days", "It ends early.", "a.pdf", lacks="What you bought later.")], ids=lambda q: q.topic)
+def test_no_file_for_a_list_with_a_known_gap(tmp_path, asked):
+    """Settling the question is only a note: the shares still aren't on the list."""
+    result = draft()
+    result.settled = [(asked, "I'll add them")]
+    page = next(p for p in guide.pages(result, load_rules(2026)) if p.key == "8")
+    assert [c.how for c in page.tables[0].rows[-1][2:7]] == [YOURS] * 5 and (not asked.lacks or page.yours[0] == asked.lacks)
+    assert "The app saves one when nothing in the table is “not ready” or “yours”." in notes(result)
+    assert not (year_folder(tmp_path, result) / "Приложение 8 за НАП 2026.xlsx").exists()

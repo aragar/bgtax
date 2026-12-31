@@ -7,7 +7,7 @@ import os
 import re
 import threading
 import zipfile
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -253,6 +253,49 @@ def test_the_page_never_names_what_only_the_installed_app_has(session, tmp_path)
         build_page.python_from("sends them nowhere.", "./py/")
     late = json.loads(web.call(session, "draft", json.dumps(state(income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2031-02-08"}]))))
     assert late["error"].endswith("Update the app")
+
+
+# 1203 bought for 12030, and 3 of them are sold, so 1200 are left: 1200 x 10 = 12000 EUR, or 23469.96 BGN
+ENOUGH = [BOUGHT[0] | {"quantity": "1203", "cost": "12030"}]
+LIST = "2026/Приложение 8 за НАП 2025.xlsx"
+
+
+def settled(session, **more):
+    """The page after every question got a note. (what it shows, the names in the download, a function that opens one)"""
+    asked = json.dumps(state(**{"files": session.files, "purchases": ENOUGH} | more))
+    shown = session.draft(asked)
+    for q in session.case.draft().questions:
+        shown = session.act(json.dumps({"action": "settle", "id": q.id, "note": "done"}))
+    z = zipfile.ZipFile(io.BytesIO(session.zip(asked)))
+    return shown, z.namelist(), z.read
+
+
+def test_the_download_has_the_list_of_shares_for_naps_site(session, tmp_path):
+    shown, names, read = settled(session)
+    assert LIST in names and "your list of shares as an Excel file for NAP's site" in shown["html"] and "Columns 5 and 6 add up to 12000.00 and 23469.96" in shown["form"]
+    (tmp_path / "list.xlsx").write_bytes(read(LIST))
+    assert [c.value for c in openpyxl.load_workbook(tmp_path / "list.xlsx").active[2]] == ["Акции", "Германия", 1200, datetime(2022, 6, 15), 12000, 23469.96]
+    # the installed app writes it too, and its screen says so
+    folder, result = session.case.write(tmp_path / "installed")
+    assert (folder / LIST.partition("/")[2]).exists() and "your list of shares for NAP's site" in screen.page(session.case, result, tmp_path / "installed")
+
+
+@pytest.mark.parametrize("used, lacks", [("revolut", "What you own at Revolut investing"), ("flexible", "What you own at Revolut Flexible Cash"), ("mintos", None)])
+def test_going_on_without_a_statement_leaves_a_gap_in_the_list(session, used, lacks):
+    """The page settles the question about the file by itself, but what you own there is still missing. Loans aren't in this list."""
+    kinds = {"revolut": "revolut-securities", "flexible": "revolut-flexible-cash", "mintos": "mintos"}
+    shown, names, _ = settled(session, used=["ibkr", "iuvo", "bondora", used], without=[kinds[used]])
+    assert (LIST in names) == (lacks is None) == ("your list of shares as an Excel file" in shown["html"])
+    assert lacks is None or lacks in shown["form"]
+
+
+def test_a_broker_statement_that_was_not_used_leaves_a_gap_too(session):
+    session.files["r.pdf"] = {"type": None, "kind": "revolut-securities", "why": "It ends on 30 Nov 2025"}
+    shown, names, _ = settled(session)
+    assert LIST not in names and "What you own by r.pdf" in shown["form"]
+    for changed in ({"kind": "ibkr-trades"}, {"older": 2023}):          # this one only adds markets, and an older one says nothing about 31 December
+        kept = session.files["r.pdf"] | changed
+        assert LIST in settled(session, files=session.files | {"r.pdf": kept})[1]
 
 
 # ---- in a real browser, with the built page

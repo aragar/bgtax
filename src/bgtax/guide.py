@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from html import escape as e
 
-from . import report
+from . import report, workbooks
 from .rates import LEV_PER_EURO
 
 ZERO = Decimal(0)
@@ -91,7 +91,34 @@ def waits_for(result):
     return out
 
 
-def pages(result, rules):
+LACKS = {"fund units": "Fund units that you owned on 31 December, for example in Revolut Flexible Cash. The app doesn't list them, so add them to Part I.",
+         "holding": "Shares that the app left out of Part I or isn't sure about. The question about them in the draft says which."}
+
+
+def lacking(result):
+    """What Part I of Appendix 8 lacks. Settling the question about it is only a note, so what it says is still to be done."""
+    asked = [*result.questions, *(q for q, _ in result.settled)]
+    return [text for topic, text in LACKS.items() if any(q.topic == topic for q in asked)] + [q.lacks for q in asked if q.lacks]
+
+
+def list_for_site(result, rules, mark=""):
+    """If the list of shares is ready for NAP's site, which takes it from an Excel file. Never one with a gap that the app knows of: nobody types it in row by row."""
+    return bool(rules.get("shares_from_file") and there(rules, mark) and not mark and result.holdings) and not waits_for(result).get("holdings") and not lacking(result) and all(h["country"] != "?" for h in result.holdings)
+
+
+def _from_file(result, rules, mark):
+    """What to know about that file."""
+    if mark or not rules.get("shares_from_file") or not result.holdings:
+        return []
+    says = "For the return for 2025, people filled in this table on NAP's site from an Excel file. The app saves one"
+    if not list_for_site(result, rules, mark):
+        return [f"{says} when nothing in the table is “not ready” or “yours”."]
+    rows, total = len(result.holdings), lambda column: money(sum(h[column] for h in result.holdings))
+    return [f"{says}, “{workbooks.FOR_NAP.format(result.year)}”, with {rows} row{'s' * (rows > 1)}. Columns 5 and 6 add up to {total('cost')} and {total('cost_base')}.",
+            "NAP doesn't describe this, and nobody has tried the app's file there yet, so it may not work. If you use it, compare every row with this table before you file."]
+
+
+def pages(result, rules, mark=""):
     """The pages of the form that this person needs, in its own order. Part IV of the main form is last, because it adds up the others."""
     t, waits, out = result.totals, waits_for(result), []
     asked = {q.topic for q in [*result.questions, *(q for q, _ in result.settled)]}         # settling one is only a note, so what it says is still to be done
@@ -151,25 +178,22 @@ def pages(result, rules):
                       ["5", ("Годишна данъчна основа за доходите по чл. 35 от ЗДДФЛ (ред 2 – ред 3 – ред 4)", 2), s(t["603"] + t["606"], SUM)]])],
             ["Income that a Bulgarian company or a self-insured person paid you goes in row 1, with their number and name. The tax that they withheld goes in Part III.", HEALTH.format("Rows 3 and 4 of Part II")], ("income",)))
 
-    lacking = {"fund units": "Fund units that you owned on 31 December, for example in Revolut Flexible Cash. The app doesn't list them, so add them to Part I.",
-               "holding": "Shares that the app left out of Part I or isn't sure about. The question about them in the draft says which."}
-    lacking = [text for topic, text in lacking.items() if topic in asked]
+    gaps = lacking(result)
     dividends = _listed(result)
-    if result.holdings or dividends or lacking:
+    if result.holdings or dividends or gaps:
         tables = []
-        if result.holdings or lacking:
+        if result.holdings or gaps:
             h, rows, count = lambda value: Fill("", OPEN) if value == "?" else fill("holdings", value), [], {}
-            for x in sorted(result.holdings, key=lambda x: x["fund"]):
-                kind = "Дялове" if x["fund"] else "Акции"
+            for kind, x in workbooks.owned(result):
                 count[kind] = count.get(kind, 0) + 1
                 rows.append([kind, str(count[kind]), h(x["country"]), h(f"{x['quantity'].normalize():f}"), h(f"{x['acquired']:%d.%m.%Y}"), h(money(x["cost"])), h(money(x["cost_base"])), f"{x['name']}, {x['currency']}"])
-            rows += [["", "", *(Fill("", YOURS) for _ in range(5)), "See “Still yours”"]] * bool(lacking)
+            rows += [["", "", *(Fill("", YOURS) for _ in range(5)), "See “Still yours”"]] * bool(gaps)
             tables.append(Table("Част І - Информация за притежаваните към 31 декември на данъчната година акции и дялови участия в дружества в чужбина",
-                                ["Вид", "", "Държава", "Брой", "Дата и година на придобиване", "Обща цена на придобиване в съответната валута", f"Обща цена на придобиване в {base}", "Not in the form: which one it is"], ["1", "", "2", "3", "4", "5", "6", ""], rows))
+                                ["Вид", "", "Държава", "Брой", "Дата и година на придобиване", "Обща цена на придобиване в съответната валута", f"Обща цена на придобиване в {base}", "Not in the form: which one it is"], ["1", "", "2", "3", "4", "5", "6", ""], rows, _from_file(result, rules, mark)))
         if dividends:
             tables.append(_dividends(result, dividends, waits))
-        out.append(Page("8", "Appendix 8", APPENDICES["8"], " and ".join(["shares you own abroad"] * bool(result.holdings or lacking) + ["dividends"] * bool(dividends)).capitalize(), tables,
-                        [*lacking, *["The papers that prove the tax in column 9 of Part III. NAP wants them with the return."] * any(d["method"] == "1" or not d["tax_known"] for d in dividends), "A home or other property abroad: Part II."], ("holdings",) * bool(result.holdings) + ("dividends",) * bool(dividends)))
+        out.append(Page("8", "Appendix 8", APPENDICES["8"], " and ".join(["shares you own abroad"] * bool(result.holdings or gaps) + ["dividends"] * bool(dividends)).capitalize(), tables,
+                        [*gaps, *["The papers that prove the tax in column 9 of Part III. NAP wants them with the return."] * any(d["method"] == "1" or not d["tax_known"] for d in dividends), "A home or other property abroad: Part II."], ("holdings",) * bool(result.holdings) + ("dividends",) * bool(dividends)))
 
     if result.credits:
         c = lambda value, how=TYPE: fill("credits", value, how)
@@ -329,7 +353,7 @@ def body(result, rules, mark="", held=report.YEAR_END):
         return f"<p class=msg>This guide isn't ready for {result.year}: nobody has compared it with the form of that year yet.</p>"
     if mark == "preliminary":
         return f"<p class='msg warn'>{result.year} isn't over yet, so there is nothing to type in. Make the draft again in January.</p>"
-    sheets, made, older = pages(result, rules), report.sections(result, rules, held), rules.get("guide_older", ())
+    sheets, made, older = pages(result, rules, mark), report.sections(result, rules, held), rules.get("guide_older", ())
     rows = ""
     for n, p in enumerate(sheets, 1):
         more = f"<small>From the form for {result.year - 1}</small>" * (p.key in older) + "<span class=wait>Not ready</span>" * p.open

@@ -204,6 +204,13 @@ def load(folder, profile_path):
     return open_case(folder, tomllib.loads(profile_path.read_text("utf-8")), profile_path.parent)
 
 
+def _in_a_whole_csv(name, records):
+    """If a trade report ends early, but a CSV has the whole year of the same account. `copies.markets` checked that both have the same trades, so nothing was traded later.
+    A PDF statement of another account has no trades of its own, so a report without a number can be the only one that shows them."""
+    kinds = records.types
+    return kinds[name] == "ibkr-trades" and (records.accounts[name] or "ibkr-activity" not in kinds.values()) and any(kind == "ibkr-csv" and file not in records.ends and not copies.apart(records.accounts[name], records.accounts[file]) for file, kind in kinds.items())
+
+
 def open_case(folder, profile, base, text_for=text_for, mark=""):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
     rules, files, documents, ends, short = load_rules(profile["year"]), [], [], [], {}
@@ -228,10 +235,11 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     parts, entered, lists, rate_files = before(base, folder, profile, text_for=text_for)
     asks = copies.pdf_first([*((kind, name, found) for kind, name, _, found in files), *((kind, name, p) for p in parts for name, kind in p.types.items())])
     records = copies.once(files, profile["year"]).add(Records(questions=asks)).add(amundi.payouts(profile.get("payouts", []), profile["year"], "Payouts that you entered"))
-    until = None if mark else min((day for name, day in records.ends.items() if records.types[name] in SHARES), default=None)
+    late = {name: day for name, day in records.ends.items() if records.types[name] in SHARES and not _in_a_whole_csv(name, records)}
+    until = None if mark else min(late.values(), default=None)
     for name in records.ends if not mark else ():
-        shares = " The draft doesn't know what you bought or sold after that day, so its list of shares isn't the one of 31 December, and the file with your purchases for the next year can be wrong too." * (records.types[name] in SHARES)
-        records.questions.append(Question("missing days", f"{short[name]} Download one that covers the whole year.{shares}", name))
+        shares = " The draft doesn't know what you bought or sold after that day, so its list of shares isn't the one of 31 December, and the file with your purchases for the next year can be wrong too." * (name in late)
+        records.questions.append(Question("missing days", f"{short[name]} Download one that covers the whole year.{shares}", name, lacks=f"What you bought or sold after {late[name]:%d.%m.%Y}, the last day of {name}. Correct Part I by hand." if name in late else ""))
     employment, less, asks = salary.together(records.salaries, profile, rules["currency"])
     records.questions += asks
     profile = profile | {"employment": employment, "reliefs": less}
@@ -380,7 +388,7 @@ class Case:
 
     def write(self, out, replace=False):
         result = self.draft()
-        folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, country_of, replace, self.mark, self._says(), self.until)
+        folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, country_of, replace, self.mark, self._says(), self.until, guide.list_for_site(result, self.rules, self.mark))
         page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
         page.write_text(report.as_html(result, self.rules, self.mark, self.held, self.page), "utf-8")
         if guide.there(self.rules, self.mark):

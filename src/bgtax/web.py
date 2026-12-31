@@ -316,19 +316,20 @@ class Session:
         s = json.loads(state)
         profile, types = self._profile(s)
         case = cli.open_case(self.folder / "in", profile, self.folder, self._text, self.mark)
-        ask, missing = lambda *a: case.more.append(Question(*a)), {}
+        ask, missing = lambda *a, lacks="": case.more.append(Question(*a, lacks=lacks)), {}
+        owns = {*cli.SHARES, "revolut-flexible-cash"} - {"ibkr-trades"}         # the files that say which shares and fund units you own. That one only adds the markets, and a purchase that is missing without it has its own question
         for key in s["used"]:
             for t, what in USES.get(key, ("", {}, False))[1].items():
                 if t not in types and t not in EXTRA and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
                     if any(not f["type"] and not f.get("older") and f.get("kind") == t for f in s["files"].values()):
                         continue                                          # it is there, and the question about it says what is wrong
-                    ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.")
+                    ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.", lacks=(t in owns) * f"What you own at {USES[key][0]}. The app doesn't have its {what}, so add it to Part I by hand.")
                     missing[t] = case.more[-1].id
         if "other" in s["used"] and not s["income"]:                  # only a draft from before the page started with the files has it
             ask("other", "You used something the app can't read. Add its income by hand.")
         for name, f in s["files"].items():
             if not f["type"] and (f.get("why") or not f.get("older")):
-                ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
+                ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name, lacks=(f.get("kind") in owns and not f.get("older")) * f"What you own by {name}. The app didn't use this file, so add it to Part I by hand.")
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in ((k, renamed(case.rules, k, v)) for k, v in saved.get("choices", {}).items()) if v in known.get(k, {}).get("options", {})},
                        "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "free": {k: v for k, v in saved.get("free", {}).items() if v[0] in ("", *FREE)}, "register": dict(saved.get("register", {})), "settled": dict(saved.get("settled", {}))}
@@ -345,7 +346,7 @@ class Session:
         result = self.case.draft()
         save = "<button type=button class=go data-save>Download</button>"
         folder = workbooks.folder_name(result.year, self.case.mark)
-        form = "NAP's form with its figures, " * guide.there(self.case.rules, self.case.mark)
+        form = "NAP's form with its figures, " * guide.there(self.case.rules, self.case.mark) + "your list of shares as an Excel file for NAP's site, " * guide.list_for_site(result, self.case.rules, self.case.mark)
         where = f"The download is one zip with the folder {folder}: the draft, {form}four workbooks and your statements."
         return {"html": screen.body(self.case, result, message, save, where, ADD) + NEXT * guide.there(self.case.rules, self.case.mark), "form": guide.body(result, self.case.rules, self.case.mark, self.case.held), "review": self.case.review, "left": len(result.questions), "folder": folder, "without": [t for t, q in self.missing.items() if q in self.case.review["settled"]]}
 

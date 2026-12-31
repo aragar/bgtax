@@ -25,6 +25,7 @@ NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_{divide
          "trading212": "Trading212_{year}_508_{dividend}", "etoro": "eToro_{year}_508_{dividend}", "certificate": ""}
 TABLES = "ibkr-csv", "revolut-excel", "revolut-profit-loss", "trading212", "etoro"
 BOLD, FILL = Font(bold=True), PatternFill("solid", fgColor="D9E6F2")
+FOR_NAP = "Приложение 8 за НАП {}.xlsx"
 MONEY, DATE = "#,##0.00", 'dd.mm.yyyy "г."'
 
 
@@ -226,6 +227,25 @@ def holdings(result, records, rates):
     return s.book
 
 
+def for_nap(result):
+    """The rows of Appendix 8, Part I, in the layout that people used for the import on NAP's site. Its last column was in leva then. NAP doesn't describe it: docs/law/notes.md."""
+    book = Workbook()
+    ws = book.active
+    ws.append(["Акции", "Държава", "Брой", "дата", "цена", "цена в евро" if result.currency == "EUR" else "цена в лв."])
+    for kind, h in owned(result):
+        ws.append([kind, h["country"], h["quantity"], h["acquired"], h["cost"], h["cost_base"]])
+        ws.cell(ws.max_row, 4).number_format = DATE
+        ws.cell(ws.max_row, 5).number_format = ws.cell(ws.max_row, 6).number_format = "0.00"
+    for col, width in zip("ABCDEF", (10, 24, 12, 14, 14, 14)):
+        ws.column_dimensions[col].width = width
+    return book
+
+
+def owned(result):
+    """The rows of Appendix 8, Part I, in the order of the form: (its word for the kind, the share)."""
+    return [("Дялове" if h["fund"] else "Акции", h) for h in sorted(result.holdings, key=lambda h: h["fund"])]
+
+
 def p2p(result):
     base, s = result.currency, Sheet("Sheet1", (13, 13, 13, 13, 13))
     s.ws.column_dimensions["A"].width = 34
@@ -275,8 +295,9 @@ def folder_name(year, mark=""):
     return f"{year + 1} {mark}".strip()
 
 
-def write_year(out, documents, result, records, rates, country_of, replace=False, mark="", says=("", ""), until=None):
-    """Create `<out>/<filing year>/`. Nothing that is already there is overwritten unless asked. mark: a word for a draft that can't be filed."""
+def write_year(out, documents, result, records, rates, country_of, replace=False, mark="", says=("", ""), until=None, for_site=False):
+    """Create `<out>/<filing year>/`. Nothing that is already there is overwritten unless asked. mark: a word for a draft that can't be filed.
+    for_site: also write the list of shares for NAP's site."""
     folder, year = out / folder_name(result.year, mark), result.year
     names = {h.symbol: h.name for h in records.holdings} | records.names
     books = {"P2P Обобщение.xlsx": p2p(result), f"Дивиденти {year}.xlsx": dividends(result, records, rates, country_of),
@@ -292,10 +313,10 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
         book.active = 0
     if until:
         books[f"Притежавани Акции и Дялове {year}.xlsx"].active["B2"] = f"Не е към 31.12.{year}: има извлечение само до {until:%d.%m.%Y}, а дните след него липсват."
-    books = {named(name, mark): book for name, book in books.items()}
+    books = {named(name, mark): book for name, book in books.items()} | ({FOR_NAP.format(year): for_nap(result)} if for_site else {})
     left = named(f"Покупки за {year + 1}{f' до {until}' * bool(until)}.csv", mark)      # opening_purchases of the next year, which doesn't take one with a mark
     lists = [p.name for p in folder.glob("*.csv") if not mark and (m := LIST.fullmatch(p.name)) and int(m[1]) == year + 1]
-    there = [n for n in dict.fromkeys((*books, left, *lists)) if (folder / n).exists()]
+    there = [n for n in dict.fromkeys((*books, left, *lists, FOR_NAP.format(year))) if (folder / n).exists()]
     if there and not replace:
         raise FileExistsError(f"{folder} already has {', '.join(there)}. Use --replace to write them again.")
     folder.mkdir(parents=True, exist_ok=True)
@@ -310,6 +331,8 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
         book.save(folder / name)
     for name in {*lists} - {left}:           # from a draft with another last day. Next year would take the wrong one
         (folder / name).unlink()
+    if not for_site:                         # one from an earlier draft would have shares that a question is open about now
+        (folder / FOR_NAP.format(year)).unlink(missing_ok=True)
     with open(folder / left, "w", encoding="utf-8-sig", newline="") as f:
         rows = csv.DictWriter(f, ["symbol", "isin", "acquired", "quantity", "cost", "currency", "deductible", "deductible_currency", "source", "platform", "broker", "now_at"])
         rows.writeheader()

@@ -182,6 +182,7 @@ class Question:
     source: str = ""
     more: str = ""              # what explains it, in a closed line
     answers: tuple = ()         # (answer, what is still to do after it). With nothing to do, the answer settles the question
+    lacks: str = ""             # what the list of shares doesn't have because of it, for the guide to NAP's form
 
     @property
     def id(self):

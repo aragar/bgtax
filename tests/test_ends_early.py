@@ -9,7 +9,7 @@ import pytest
 import samples
 from bgtax import cli, readback, web
 from bgtax.readers.pdf import UnreadableStatement
-from test_ibkr_csv import CSV
+from test_ibkr_csv import CSV, REPORT
 from test_page import FILES, files, fits, pdf, put, state, tab  # noqa: F401
 from test_profit_loss import END, MARCH, START
 
@@ -174,6 +174,7 @@ ACCOUNT = "Account U001\n"
 def test_shares_of_a_partial_file_are_not_those_of_31_december(tmp_path):
     c = case(tmp_path, ("a.pdf", "ibkr-activity", OLD["activity.pdf"], True), ("t.pdf", "ibkr-trades", FILES["trades.pdf"], False))
     assert [source for source, _ in missing_days(c)] == ["a.pdf"] and "isn't the one of 31 December" in missing_days(c)[0][1]
+    assert [q.lacks for q in c.draft().questions if q.topic == "missing days"] == ["What you bought or sold after 30.11.2025, the last day of a.pdf. Correct Part I by hand."]
     assert c.held != "31 December" and str(c.until) == "2025-11-30"
     folder, _ = c.write(tmp_path / "out")
     assert [p.name for p in folder.glob("Покупки*")] == ["Покупки за 2026 до 2025-11-30.csv"]
@@ -184,6 +185,17 @@ def test_shares_of_a_partial_file_are_not_those_of_31_december(tmp_path):
     whole.write(tmp_path / "out", replace=True)
     later = cli.open_case(tmp_path / "in", {"year": 2026, "employment": {}, "earlier": [str(folder)]}, tmp_path / "in")
     assert not any("was made from a statement that ends" in q.text for q in later.draft().questions)              # the file of the whole year is there now
+
+
+@pytest.mark.parametrize("account, ends_early, pdf_too, lacks", [("", False, False, False), ("Account U0001\n", False, False, False), ("Account U0009\n", False, False, True), ("", True, False, True), ("", False, True, True), ("Account U0001\n", False, True, False)],
+                         ids=["no number", "same account", "another account", "the CSV ends early too", "no number, and the PDF of a second account has no trades", "same account, and the PDF of a second one"])
+def test_a_trade_report_that_ends_early_next_to_a_csv(tmp_path, account, ends_early, pdf_too, lacks):
+    """The CSV of the whole year has the same trades as the report up to 30 November. So nothing was traded after that, and the list is the one of 31 December."""
+    report, table = early(REPORT).replace("\n", f"\n{account}", 1).replace("2026", "2025"), (early(CSV) if ends_early else CSV).replace("2026", "2025")
+    second = [("a.pdf", "ibkr-activity", FILES["activity.pdf"].replace("\n", "\nAccount U0077\n", 1), False)] * pdf_too
+    c = case(tmp_path, ("t.pdf", "ibkr-trades", report, True), ("b.csv", "ibkr-csv", table, ends_early), *second)
+    asked = next(q for q in c.draft().questions if q.topic == "missing days" and q.source == "t.pdf")
+    assert [bool(asked.lacks), "isn't the one of 31 December" in asked.text, c.until is not None] == [lacks] * 3
 
 
 def test_a_partial_statement_says_nothing_about_the_next_year(tmp_path):

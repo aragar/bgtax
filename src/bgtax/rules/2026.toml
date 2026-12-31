@@ -16,6 +16,7 @@ law = "https://lex.bg/laws/ldoc/2135538631"
 law_checked = "2026-12-29"
 form = "2026. On 31 December NAP had no Appendix 1, 6, 9 or 10 for 2026 yet, and 11 is still to be compared"
 guide = true  # guide.py was compared with this form
+shares_from_file = true  # NAP's site took the list of Appendix 8, Part I, from an Excel file for 2025. Nobody has seen yet if it still does
 guide_older = ["1", "6", "9", "10"]     # the appendices that guide.py still takes from the form for the year before
 
 [decisions.currency]

@@ -56,6 +56,10 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 
 *App:* choice `lots` for the price and `shares_left` for the list. The list starts with the oldest sold first, because that is [what Interactive Brokers does](https://www.interactivebrokers.ie/support/faq/content/default-method-assigning-tax-lots-28230709) unless its customer chose otherwise. This year's tax is the same either way. With the oldest first, a sale takes the shares of the broker who sold them. A list saved with the average price gets each purchase's own price back, but never more in total than was left to deduct.
 
+**The list on NAP's site.** The site takes the rows of Appendix 8, part I, from an Excel file since the return for 2025. NAP doesn't describe it. The layout is from a [blog for investors](https://redtapepayments.blogspot.com/2020/10/blog-post_4.html), whose author hasn't tried it and says that others did, with an `.xlsx` file: a row of headings, then the kind, the country, the number, the date, the price in the currency and the price in leva. Its examples are all „Акции“ from „САЩ“.
+
+*App:* writes that file with the rows of the guide. For 2026 its last column is in euro. *Not known:* if NAP's site still takes the file for 2026, if it reads „Дялове“ and every name of a country, if it needs these headings, and if it keeps the rows that are already there.
+
 **Bought again on the day of a sale**, чл. 33, ал. 4. The average covers „държаните към датата на продажбата“, so the law names the date and not the time. Two readings are possible:
 
 - *The time of the sale.* What was bought later wasn't owned yet, so it can't be what was sold. The rule itself has that order: shares with different prices, „и впоследствие се продава част от тях“, and then part of them is sold.
