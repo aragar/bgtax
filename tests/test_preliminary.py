@@ -2,7 +2,7 @@
 import io
 import json
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import pytest
 from openpyxl import load_workbook
@@ -150,8 +150,11 @@ def test_a_preliminary_list_is_not_taken_next_year(november, tmp_path):
 
 def test_the_page_says_it_before_any_file(tab):  # noqa: F811
     year = max(int(o) for o in tab.locator("#year option").all_inner_texts())
-    tab.clock.set_fixed_time(datetime(year, 11, 22, 12))
-    assert tab.locator("#early").is_visible() and str(year) in tab.locator("#early").inner_text() and fits(tab)
-    tab.get_by_label("Income year").select_option(str(year - 1))
-    assert not tab.locator("#early").is_visible()
+    pick = lambda y: tab.get_by_label("Income year").select_option(str(y))          # the page looks at the clock each time
+    for now, early in ((datetime(year, 11, 22, 12), True), (datetime(year, 12, 31, 21, 59), True), (datetime(year, 12, 31, 22, 1), False)):         # it's midnight in Bulgaria at 22:00 UTC
+        tab.clock.set_fixed_time(now.replace(tzinfo=timezone.utc))
+        pick(year - 1)
+        assert not tab.locator("#early").is_visible()
+        pick(year)
+        assert tab.locator("#early").is_visible() == early and (not early or str(year) in tab.locator("#early").inner_text() and fits(tab))
     assert example.YEAR == year
