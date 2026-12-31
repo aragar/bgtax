@@ -10,6 +10,7 @@ import pytest
 import samples
 from bgtax import __version__, cli, mask, recognise, web
 from test_page import FILES, fits, pdf, tab  # noqa: F401
+from test_salary import FREE
 
 PRIVATE = {
     "names": ["Ivana Testova", "ИВАНА ТЕСТОВА", "Ива́на Тестова", "Zoë O'Neill-Test", "TESTOVA IVANA", "Price", "Mark Cash", "May Day", "JOHN SELL", "Grace Bond", "Gross", "Trade Tester", "Total Testova", "Annex Hill"],
@@ -117,6 +118,12 @@ def test_it_says_if_the_copy_shows_the_problem():
     wrong = samples.text("iuvo/01-with-iuvosave").replace("Late fees", "Late feez")
     report, same = mask.copy(wrong, "iuvo", 2026, cli.READERS["iuvo"], "1")
     assert "feez" not in report and "p2p.py, line" in report
+
+
+def test_the_copy_of_a_certificate_of_tax_free_income_says_what_is_wrong():
+    text = FREE.replace("ПРИМЕР ЕДНО", "ТЕСТОВА ФИРМА")
+    report, same = mask.copy(text, "certificate", 2026, cli.READERS["certificate"])
+    assert same and "Problem: statement is an employer's certificate of tax-free income" in report and "ТЕСТОВА" not in report and "240.00" not in report
 
 
 def test_the_report_has_no_file_name(tmp_path):

@@ -71,13 +71,13 @@ class Lot:
 
 
 APPENDIX_6 = "601", "603", "606"         # the codes of penalties, interest and other income in Appendix 6 that the app knows
-OPEN_INCOME = "late_fee", "accrued", "paid_out", "fund", "notes"         # what one of your choices decides
+OPEN_INCOME = "late_fee", "accrued", "paid_out", "fund", "notes", "bond"         # what one of your choices decides
 
 
 @dataclass(frozen=True)
 class Income:
     platform: str
-    code: str            # one of these, or bond. bond_price: interest that came with the price of a bond, if it isn't known with which trade
+    code: str            # one of these. Or bond_price: interest that came with the price of a bond, if it isn't known with which trade
     amount: Decimal
     currency: str
     source: str

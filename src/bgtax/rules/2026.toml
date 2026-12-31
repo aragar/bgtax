@@ -88,7 +88,7 @@ basis = "open"
 
 [decisions.late_fees]
 article = "§ 1, т. 7"
-explain = "The law calls the income from any debt interest, and NAP says the same of interest for late payment, in answers about other debts. A penalty that a contract sets has its own code, 601. A platform can print both as one amount. The tax is the same under each code."
+explain = "The law calls the income from any debt interest, and NAP taxes interest for overtime that was paid late as interest. A penalty that a contract sets has its own code, 601. A platform can print both as one amount. The tax is the same under each code."
 quote = "доход от всякакъв вид вземания за дълг"
 basis = "open"
 
@@ -514,7 +514,11 @@ says = "By the public summary of an answer, NAP taxes interest for overtime that
 url = "https://kik-info.com/stanovishta-na-nap/5fd5709642806459db8c2c22d4c64e3e"
 
 [[choices.late_fees.sources]]
-says = "By another summary, NAP counts a deposit that a landlord keeps as a penalty, 601"
+says = "By another summary, NAP taxes the interest on a claim that a court confirmed as interest, also if the loan itself had none"
+url = "https://kik-info.com/stanovishta-na-nap/00dadd9476c08aedbfb28d812d365006"
+
+[[choices.late_fees.sources]]
+says = "By a third summary, NAP counts a deposit that a landlord keeps as a penalty, 601"
 url = "https://kik-info.com/stanovishta-na-nap/578bd35aa0819a158f03f8156fd993f2"
 
 [choices.note_interest]

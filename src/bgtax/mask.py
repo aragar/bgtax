@@ -56,10 +56,10 @@ is are this that been has have not or all each issuer late loan loans loss losse
 proceeds profit purchase purchased purchases quantity realized received reference report reporting result rewards securities security sell settled share shares side sold statement statements
 stocks subscription sum summary symbol tax taxable taxes the to total totals trade trades transaction transactions transferred transfers type unrealized value values warrants was were withdrawal withdrawals withheld withholding
 year""".split())
-# The words of NAP's certificate from an employer (form № 1), for the same use.
+# The words of NAP's certificate from an employer (form № 1, and № 1а for tax-free income), for the same use.
 WORDS |= set("""а авансов авансово ако ал бележка в внесени вноски всяко възстановена г година годината годишен годишна годишния годишното данни данните данък данъка данъчна данъчната данъчно дарения дата декември
 деца до доброволно доход дохода доходи доходите дружеството дължим е евро живот за задължителни закръглява застраховки здравно и издава изплатени изплатил изплащане или име както код който колона към
-лица лице лицето лични между на намалена намаленията настоящата не облагаем облагаеми облекчение облекчението общ определен осигурителен осигурителни осигуряване основа основният основно от
+лица лице лицето лични между на намалена намаленията настоящата не необлагаеми облагаем облагаеми облекчение облекчението общ определен осигурителен осигурителни осигуряване основа основният основно от
 пенсиониране по подпис полза ползвало попълва попълване посочват посочени правоотношение правоотношения предоставяне представляващия през презиме преизчисляване при придобил пълно работодател
 работодателя работоспособност разлика размер регис регистъра ред реда ряващото с само самоосигу сбора сборът се сл след следва следващата служебен служебна служебната сметка собствено стаж сума сумата
 суми сумите т такова това трудови трудово търа уверение увреждания удържана удържани удържания указания фамилно физическото х ч че чл чрез чужбина януари""".split())

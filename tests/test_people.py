@@ -129,14 +129,15 @@ def test_foreign_tax_typed_by_hand(draft, extra, credit):
 TYPED = '[[manual_income]]\nplatform = "Landlord"\ncode = {}\namount = "100"\ncurrency = "EUR"\nsource = "letter"\n'
 
 
-def test_a_penalty_typed_by_hand(draft):
-    t = draft({}, extra=TYPED.format(601))[0]
-    assert (t["601"], t["base"], t["tax"]) == (100, 100, 10)
+@pytest.mark.parametrize("code, where", [(601, "601"), ('"late_fee"', "603"), ('"bond"', "603")])
+def test_a_penalty_or_an_open_point_typed_by_hand(draft, code, where):
+    t = draft({}, extra=TYPED.format(code))[0]
+    assert (t[where], t["base"], t["tax"]) == (100, 100, 10)
 
 
-@pytest.mark.parametrize("code", [604, 508, '"bond"', '"6O3"'])
+@pytest.mark.parametrize("code", [604, 508, '"bond_price"', '"6O3"'])
 def test_income_with_a_code_that_the_app_does_not_know_is_refused(draft, capsys, code):
-    """Its tax would be missing without a word."""
+    """The app stopped with an error that didn't say why."""
     with pytest.raises(AssertionError):
         draft({}, extra=TYPED.format(code))
     assert "manual_income, Landlord: the app knows only the codes 601, 603, 606" in "".join(capsys.readouterr())
