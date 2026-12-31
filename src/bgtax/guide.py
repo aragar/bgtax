@@ -61,7 +61,7 @@ APPENDICES = {
 TAXED, SHARES = {"sales", "income", "credits", "salary", "reliefs"}, {"sales", "dividends", "holdings"}
 TOPICS = {
     **dict.fromkeys(("market", "market report", "tax-free", "payslip", "currency_conversion"), {"sales"}),
-    **dict.fromkeys(("loan prices", "write-offs"), {"sales", "income"}),
+    **dict.fromkeys(("loan prices", "write-offs", "bond"), {"sales", "income"}),
     **dict.fromkeys(("rate", "mintos"), {"sales", "income", "credits"}),
     **dict.fromkeys(("interest", "interest paid", "interest correction"), {"income", "credits"}),
     **dict.fromkeys(("other income", "dividend kind"), {"sales", "income", "dividends"}),

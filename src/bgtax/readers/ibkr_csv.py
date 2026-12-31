@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date
 
 from ..model import Question, Records, Trade
-from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, TITLES, _role, offset, payments, place, same_second, used
+from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, name_bond, offset, one_name, payments, per_hundred, place, same_second, used
 from .pdf import UnreadableStatement, covers, number
 from .table import Row, of_kind
 
@@ -19,7 +19,7 @@ PAID = "Currency", "Account", "Date", "Description", "Amount", "Code"
 COLUMNS = {     # of the sections that the app reads. A star stands for any name: other columns of the cash report are parts of its total, and the instruments have no amounts
     "Trades": ("DataDiscriminator", "Asset Category", "Currency", "Account", "Symbol", "Date/Time", "Quantity", "T. Price", "C. Price", "Proceeds", "Notional Value", "Comm/Fee", "Comm in ???", "Basis",
                "Realized P/L", "Realized P/L %", "MTM P/L", "MTM in ???", "Code"),
-    "Open Positions": ("DataDiscriminator", "Asset Category", "Currency", "Account", "Symbol", "Open", "Quantity", "Mult", "Cost Price", "Cost Basis", "Close Price", "Value", "Unrealized P/L", "Unrealized P/L %", "Code"),
+    "Open Positions": ("DataDiscriminator", "Asset Category", "Currency", "Account", "Symbol", "Open", "Quantity", "Mult", "Accrued Int", "Cost Price", "Cost Basis", "Close Price", "Value", "Unrealized P/L", "Unrealized P/L %", "Code"),
     "Corporate Actions": ("Asset Category", "Currency", "Account", "Report Date", "Date/Time", "Description", "Quantity", "Proceeds", "Value", "Realized P/L", "Code"),
     "Transfers": ("Asset Category", "Currency", "Account", "Symbol", "Date", "Type", "Direction", "Xfer Company", "Xfer Account", "Qty", "Xfer Price", "Market Value", "Realized P/L", "Cash Amount", "Code"),
     "Statement": ("Field Name", "Field Value"), "Cash Report": ("*",), "Financial Instrument Information": ("*",), **dict.fromkeys(TITLES, PAID)}
@@ -75,33 +75,45 @@ def statement(text, year, source):
     if not cash:
         raise UnreadableStatement(f"{source}: Cash Report not found")
     for r in parts.get("Financial Instrument Information", []):
+        if r["Asset Category"] == "Bonds" and re.fullmatch(ISIN, r.get("Security ID", "")):
+            name_bond(names, r["Symbol"], r["Security ID"])
         for symbol in r["Symbol"].split(", ") if r["Asset Category"] == "Stocks" else ():
             names[symbol] = (r["Security ID"] if re.fullmatch(ISIN, r.get("Security ID", "")) else "", r["Description"] or symbol, r.get("Type", ""))
-    changes = [f"{r['Currency']}\n{r.day('Report Date', DAY)} {', '.join(map(str, _when(r)))} {r['Description']} " + " ".join(r[k] or "0" for k in ("Quantity", "Proceeds", "Value", "Realized P/L"))
+    for r in parts.get("Corporate Actions", []):
+        if r["Asset Category"] == "Bonds" and r.amount("Proceeds") and not REPAID.match(f"{r['Description']} -1 1 1 1"):
+            raise r.wrong(f"the app doesn't know what happened to this bond, so what you got for it would be missing from the draft: {r['Description']}")
+    changes = [f"{r['Asset Category']}\n{r['Currency']}\n{r.day('Report Date', DAY)} {', '.join(map(str, _when(r)))} {r['Description']} " + " ".join(r[k] or "0" for k in ("Quantity", "Proceeds", "Value", "Realized P/L"))
                for r in parts.get("Corporate Actions", []) if CURRENCY.match(r["Currency"])]
     rows = ["\t".join((title, r["Currency"], str(r.day("Date", DAY)), " ".join(r["Description"].split()), r["Amount"])) for title in TITLES for r in parts.get(title, []) if CURRENCY.match(r["Currency"])]
-    held, others = {}, set()
+    held, others, bonds = {}, set(), []
     for r in of_kind(parts.get("Open Positions", []), "DataDiscriminator", ("Summary",), ("Lot",)):
         if r["Asset Category"] == "Stocks":
             held[r["Symbol"], r["Currency"]] = held.get((r["Symbol"], r["Currency"]), ZERO) + r.amount("Quantity")
+        elif r["Asset Category"] == "Bonds":
+            bonds.append(bond_owned(r["Symbol"], r.amount("Quantity"), r["Currency"], names, source))
         elif KINDS.get(r["Asset Category"]) is None:
             others.add(f"{r['Symbol']} ({r['Asset Category']})")
     out = payments("\n".join((about.get("BrokerName", ""), "Corporate Actions", *changes, "Withholding Tax")) + CASH + "\n".join(rows), names, cash,
                    ([(symbol, n, cur) for (symbol, cur), n in held.items()], last == date(year, 12, 31)), source)
+    out.bonds = bonds
     out.names = {symbol: name for symbol, (_, name, _) in names.items()}
     if others:
         out.questions.append(Question("holding", f"You owned {', '.join(sorted(others))}. The app doesn't know this type. Check if it belongs in Appendix 8, part I.", source))
-    return out.add(_trades(parts.get("Trades", []), names, cash, source)).add(_transfers(parts.get("Transfers", []), source))
+    trades = _trades(parts.get("Trades", []), names, cash, source, [(t.currency, t.amount) for t in out.trades if t.repaid])
+    return out.add(trades).add(_transfers(parts.get("Transfers", []), source))
 
 
-def _trades(rows, names, cash, source):
-    """One record per order, with the day of the trade. Subtotals, and lots that a sale closed, are other kinds of rows."""
+def _trades(rows, names, cash, source, repaid=()):
+    """One record per order, with the day of the trade. Subtotals, and lots that a sale closed, are other kinds of rows. repaid: (currency, amount) of the bonds that were paid back, which the cash report counts as sales."""
     r, moved, conversions = Records(), {}, {}
     for n, x in enumerate(of_kind(rows, "DataDiscriminator", ("Order",), ("Trade", "SubTotal", "Total", "ClosedLot", "WashSale"))):
         kind, cur, symbol = x["Asset Category"], x["Currency"], x["Symbol"]
         if KINDS.get(kind) is None:
             raise x.wrong(f"trades of type {kind} are not supported yet")
         quantity, amount = x.amount("Quantity"), x.amount("Proceeds")
+        if kind == "Bonds":
+            symbol = one_name(symbol)
+            per_hundred(symbol, quantity, x.amount("T. Price"), amount, source)
         for c, m in [(cur, amount)] + [(symbol.split(".")[0], quantity)] * (kind == "Forex"):
             moved[c, m > 0] = moved.get((c, m > 0), ZERO) + m
         if kind == "Forex":
@@ -112,6 +124,8 @@ def _trades(rows, names, cash, source):
         role = _role(x["Code"] or "-") or "close" * (kind != "Stocks" and bool(ended))
         r.trades.append(Trade(PLATFORM, symbol, KINDS[kind], day, day, "", quantity, amount, cur, source, isin, place(time, n, quantity > 0 and role in ("close", "both")),
                               "Ep" in x["Code"].split(";"), sec_type, role=role, row=x.n, used=ended))
+    for cur, amount in repaid:
+        moved[cur, True] = moved.get((cur, True), ZERO) + amount
     same_second(r, source)
     offset(r, source)
     for cur, amounts in conversions.items():

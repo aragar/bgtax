@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from . import compare, copies, example, filed, guide, history, phone, readback, report, salary, screen, withheld, workbooks
+from . import bonds, compare, copies, example, filed, guide, history, phone, readback, report, salary, screen, withheld, workbooks
 from .engine import FREE, Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
@@ -116,7 +116,7 @@ def purchases(path, year):
         if None in now_at:
             raise ValueError(f"{path.name}: the column now_at of {symbol} should look like Revolut 5; Interactive Brokers 3")
         return Lot(symbol, date.fromisoformat(r["acquired"]), Decimal(r["quantity"]), Decimal(r["cost"]), r["currency"], r.get("source") or path.name,
-                   Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], isin, platform, broker=broker, now_at=tuple((TYPED.get(x[1].casefold(), x[1] * (x[1] != "?")), Decimal(x[2])) for x in now_at))
+                   Decimal(r["deductible"]) if r.get("deductible") else None, r.get("deductible_currency") or r["currency"], isin, platform, broker=broker, interest=Decimal(r.get("interest") or 0), deductible_interest=Decimal(r.get("deductible_interest") or 0), now_at=tuple((TYPED.get(x[1].casefold(), x[1] * (x[1] != "?")), Decimal(x[2])) for x in now_at))
 
     if found and "deductible" in found[0]:        # the app saved it. A purchase added there by hand can leave that column empty
         named = history.LIST.fullmatch(path.name)
@@ -256,6 +256,8 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     identified(records, profile.get("isins", {}))
     for year in {y for p in parts for _, y in p.covered}:
         copies.markets([(kind, name, p, p.accounts[name]) for p in parts if year in {y for _, y in p.covered} for name, kind in p.types.items()])
+    bonds.with_prices([records])
+    bonds.with_prices(parts)
     for path in rate_files:
         case.rates.eur |= Rates.load(path).eur
     records.dividends, asks = withheld.matched(records.dividends, records.withheld, case.rates)

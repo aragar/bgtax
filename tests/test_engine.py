@@ -902,7 +902,7 @@ def test_foreign_tax_on_interest(income, treaty, full):
 def test_only_the_owner_picks_another_default(year):
     points = load_rules(year)["choices"]
     assert {n: (p["cautious"], p["start"]) for n, p in points.items() if "start" in p} == {"interest_credit": ("treaty", "full"), "p2p_gains": ("606", "508"), "accrued_interest": ("include", "exclude"), "fund_income": ("603", load_rules(year)["dividend_code"])}
-    assert [n for n, p in points.items() if "warnings" in p] == ["interest_credit", "accrued_interest", "fund_income"]
+    assert [n for n, p in points.items() if "warnings" in p] == ["interest_credit", "bond_interest", "accrued_interest", "fund_income"]
 
 
 @pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])

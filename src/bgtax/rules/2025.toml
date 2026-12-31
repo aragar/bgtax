@@ -169,6 +169,12 @@ explain = "Rights to buy new shares, which a company gives out to raise its capi
 quote = "ценните книжа, даващи право за записване на определен брой акции"
 basis = "law"
 
+[decisions.government_bond]
+article = "чл. 13, ал. 1, т. 3 и § 1, т. 11, б. „а“, за пазар за растеж § 80, ал. 1 от преходните разпоредби в ДВ, бр. 104 от 2020 г."
+explain = "Government bonds are tax-free when sold on a regulated market or a growth market in the EU or the EEA. Bonds of companies aren't. The law doesn't say if it also means the bonds of other governments, and no answer from NAP was found. You marked this sale."
+quote = "акции, права и държавни ценни книжа"
+basis = "open"
+
 [decisions.inherited]
 article = "чл. 13, ал. 1, т. 26"
 explain = "What you inherited can be sold tax-free, on any market. You marked this sale."
@@ -209,6 +215,24 @@ basis = "law"
 article = "чл. 13, ал. 1, т. 9"
 explain = "Interest on bonds is tax-free if they were issued under the law of a country in the EU or the EEA. The law doesn't say if a Note is such a bond. Mintos calls its Notes asset-backed securities: what they pay depends on the loans behind them."
 quote = "както и от подобни облигации, емитирани съгласно законодателството на друга държава - членка на Европейския съюз"
+basis = "open"
+
+[decisions.bond_interest]
+article = "чл. 13, ал. 1, т. 9"
+explain = "Interest on bonds is tax-free if they were issued under the law of a country in the EU or the EEA. The law doesn't say if the law in its terms counts or the one of its issuer's country, and a statement shows neither. The first two letters of the ISIN are only a sign of it, so look in the terms of the bond."
+quote = "както и от подобни облигации, емитирани съгласно законодателството на друга държава - членка на Европейския съюз"
+basis = "open"
+
+[decisions.bond_accrued]
+article = "чл. 33, ал. 3 и § 1, т. 7"
+explain = "When a bond is sold between two coupons, the buyer also pays the interest since the last one. The law doesn't say if that is interest or a part of the price."
+quote = "доходите (премиите) от бонове и облигации"
+basis = "open"
+
+[decisions.bond_repaid]
+article = "§ 1, т. 7 и чл. 13, ал. 1, т. 9"
+explain = "A bond that is paid back at its end isn't sold. What you get above its price is income from the bond, and the law calls that interest. It doesn't say what becomes of a loss."
+quote = "доходите (премиите) от бонове и облигации"
 basis = "open"
 
 [decisions.loans_given]
@@ -487,6 +511,50 @@ options = { "603" = "interest (603), 10%", "exempt" = "tax-free, like interest o
 [[choices.note_interest.sources]]
 says = "FinOro advises to declare it under 603, because it knows of no public answer from NAP"
 url = "https://finoro.bg/help/p2p-danaci"
+
+[choices.bond_interest]
+title = "Interest on bonds with an ISIN from the EU or the EEA"
+cautious = "603"
+alternative = "exempt"
+in_use = "one to check"
+options = { "603" = "interest (603), 10%", "exempt" = "tax-free, if they were issued under the law of such a country" }
+
+[choices.bond_interest.warnings.exempt]
+says = "The ISIN doesn't prove under which law a bond was issued. Look for “Governing law” in the terms of each bond. If it isn't the law of a country in the EU or the EEA, its interest is taxed."
+link = "What FinOro says about it."
+url = "https://finoro.bg/help/obligacii-danaci"
+
+[[choices.bond_interest.sources]]
+says = "FinOro says that the law under which a bond was issued decides, and that the letters of its ISIN don't prove it"
+url = "https://finoro.bg/help/obligacii-danaci"
+
+[choices.bond_accrued]
+title = "Interest that came with the price of a bond"
+cautious = "interest"
+alternative = "price"
+options = { "interest" = "what you got is interest (603), and what you paid isn't deducted", "price" = "a part of the sale price and of the purchase price" }
+
+[[choices.bond_accrued.sources]]
+says = "FinOro says that the law doesn't name these amounts, and that counting them in both prices can be defended"
+url = "https://finoro.bg/help/obligacii-danaci"
+
+[[choices.bond_accrued.sources]]
+says = "NAP wrote in an answer about shares and funds that the purchase price doesn't include interest. It doesn't say which interest"
+url = "https://bganaliz.com/nap/prilaganeto-na-zakona-za-danak-varhu-dohodite-na-fizicheskite-licza-zddfl-211/"
+
+[choices.bond_repaid]
+title = "A bond that was paid back at its end"
+cautious = "interest"
+alternative = "sale"
+options = { "interest" = "a gain is interest (603), and a loss isn't deducted", "sale" = "a sale (508)" }
+
+[[choices.bond_repaid.sources]]
+says = "FinOro counts a gain at the end as interest, because of the law's words. It also says that the law doesn't settle this"
+url = "https://finoro.bg/help/obligacii-danaci"
+
+[[choices.bond_repaid.sources]]
+says = "NAP, asked about Bulgarian bonds that were bought below their value and kept to the end, puts the difference together with interest"
+url = "https://kik-info.com/stanovishta-na-nap/5c0c5414bbbf03f0b69daf0abefe362c"
 
 [choices.accrued_interest]
 title = "Interest added but not withdrawn"

@@ -1,0 +1,19 @@
+{
+ "layout": "bonds: coupons, the interest that came with their price, one paid back at its end, and one that is still owned",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "USTST 2.25 09/15/26", "kind": "bond", "traded": "2026-09-15", "settled": "2026-09-15", "venue": "", "quantity": "-3000", "amount": "3000", "currency": "USD", "isin": "US0000TESTB2", "role": "close", "repaid": true}
+ ],
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "3", "currency": "EUR"},
+  {"platform": "Interactive Brokers", "code": "bond_price", "amount": "-118.35", "currency": "EUR", "on": "2026-02-17", "isin": "DE000TESTB01", "symbol": "DEMCO 4.5 06/30/29"},
+  {"platform": "Interactive Brokers", "code": "bond_price", "amount": "85.3", "currency": "EUR", "on": "2026-05-20", "isin": "DE000TESTB01", "symbol": "DEMCO 4.5 06/30/29"},
+  {"platform": "Interactive Brokers", "code": "bond", "amount": "675", "currency": "EUR", "on": "2026-06-30", "isin": "DE000TESTB01", "symbol": "DEMCO 4.5 06/30/29"},
+  {"platform": "Interactive Brokers", "code": "bond", "amount": "33.75", "currency": "USD", "on": "2026-09-15", "symbol": "USTST 2.25 09/15/26"}
+ ],
+ "bonds": [
+  {"symbol": "DEMCO 4.5 06/30/29", "isin": "DE000TESTB01", "name": "DEMCO 4.5 06/30/29", "quantity": "15000", "currency": "EUR", "platform": "Interactive Brokers"}
+ ],
+ "names": {"DEMCO 4.5 06/30/29": "DEMCO 4.5 06/30/29"},
+ "lists_owned": ["Interactive Brokers"]
+}

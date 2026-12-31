@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from bgtax import recognise, report, screen, web, words
-from bgtax.engine import markets
+from bgtax.engine import FREE, markets
 from test_page import FILES, fits, pdf, state, tab  # noqa: F401
 
 ROOT = Path(__file__).parent.parent
@@ -225,6 +225,10 @@ def unpaired(sentences):
         if GAP not in plain or letters(plain) < 12 or not re.search("(?i)" + "[^\n]*?".join((r"\b" if p[0].isalpha() else "") + re.escape(p) for p in parts), lines):
             lost.append(s)
     return lost
+
+
+def test_what_can_prove_a_tax_free_sale_has_a_pair():
+    assert not missing(f"It can be {shows}, for example." for _, _, shows, _ in FREE.values())
 
 
 def test_every_question_reason_and_message_has_a_pair():

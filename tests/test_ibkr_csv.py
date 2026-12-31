@@ -95,7 +95,7 @@ def test_both_files_of_an_earlier_year(draft):  # noqa: F811
     ("Dividends,USD,26.999999999", "Dividends,USD,28", "dividend total"),
     ("Dividends,Data,USD,U0001,2026-07-14,ABC B(US0000TEST02) Cash Dividend USD 0.30 per Share (Ordinary Dividend),7", "Dividends,Data,USD,U0001,2026-07-14,Unknown payment,7", "dividend row"),
     ("December 31, 2026", "November 30, 2026", "missing days"),
-    ("Summary,Stocks,EUR,TST", "Summary,Bonds,EUR,TST", "holding")])
+    ("Summary,Stocks,EUR,TST", "Summary,Futures,EUR,TST", "holding")])
 def test_what_is_not_complete_is_a_question(draft, monkeypatch, old, new, topic):  # noqa: F811
     monkeypatch.setattr(cli, "running", lambda year: False)
     assert old in CSV and topic not in topics(draft(OF)) and topic in topics(draft({"b.csv": ("ibkr-csv", CSV.replace(old, new))}))

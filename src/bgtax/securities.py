@@ -22,7 +22,7 @@ class Securities:
 
     def __init__(self, records, answers=None):
         answers, self.company = answers or {}, records.names
-        traded = [(x.symbol, x.isin, x.platform, x.traded, x) for x in [*records.oversold, *records.earlier, *records.trades]] + [(h.symbol, h.isin, h.platform, date.max, h) for h in records.holdings]
+        traded = [(x.symbol, x.isin, x.platform, x.traded, x) for x in [*records.oversold, *records.earlier, *records.trades]] + [(h.symbol, h.isin, h.platform, date.max, h) for h in [*records.holdings, *records.bonds]]
         rows = traded + [(d.symbol, d.isin, d.platform, d.paid, d) for d in records.dividends]
         rows += [(symbol, isin, p, s.day, None) for s in records.splits for isin, symbol in (s.old, s.new) for p in s.platforms or ("",)]
         shown = {name(*row[:3]) for row in rows}

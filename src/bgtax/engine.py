@@ -11,7 +11,7 @@ from itertools import groupby
 
 from . import listed, salary, withheld
 from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, on_one_day, open_at, owned_sooner, rounded, same
-from .model import Dividend, Lot, Question
+from .model import Dividend, Income, Lot, Question
 from .rates import MissingRate
 from .securities import Securities
 
@@ -22,6 +22,7 @@ EXEMPT_TYPES = {"COMMON", "ETF"}
 FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to the public in the EU or the EEA took its units back", "the confirmation of the fund, and its prospectus", "none"),
         "tender_offer": ("Tender offer", "Sold in a tender offer in the EU or the EEA", "the offer, and the confirmation of your broker", "none"),
         "rights": ("Rights to new shares", "Rights to buy new shares, sold on a regulated or growth market in the EU or the EEA", "the confirmation of the sale, with its market", "exempt"),
+        "government_bond": ("Government bond", "A government bond, sold on a regulated or growth market in the EU or the EEA", "the terms of the bond, and the confirmation of the sale, with its market", "exempt"),
         "inherited": ("Inherited", "You inherited all of what was sold", "the certificate of heirs or the will", "any")}
 NO_PROOF = "You haven't said what proves it"
 IN_SHARES = "The option was used, and its premium counts in the price of the shares"
@@ -32,6 +33,7 @@ def _table(name):
     return list(csv.DictReader((files("bgtax") / "data" / name).read_text("utf-8").splitlines()))
 
 
+EEA = {*"AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IS IT LI LT LU LV MT NL NO PL PT RO SE SI SK".split()}        # by the first two letters of an ISIN
 COUNTRY = {t["code"]: t["name"] for t in _table("countries.csv")}         # in Bulgarian, by the first two letters of an ISIN
 
 
@@ -146,6 +148,8 @@ def venue_status(trade, answers, register={}):
         return "doubtful", "It isn't known yet if this payout was taxed with your salary"
     if trade.bought_back:
         return "taxable", "The employee fund paid out these units. Only a fund that is offered to the public is exempt"
+    if trade.kind == "bond":
+        return "taxable", "Of all bonds, only government bonds are on the list of exempt instruments"
     if trade.kind != "stock":
         return "taxable", "Options are not on the list of exempt instruments"
     venue = next((v for v in _table("venues.csv") if v["platform"] == trade.platform and v["code"] == trade.venue), None)
@@ -295,12 +299,14 @@ class Engine:
         used = t.kind == "option" and t.used and not t.amount and (in_shares or self.choices["used_option"] != "loss")
         if used:
             status, reason = "not counted", IN_SHARES if in_shares else "The option was used. That is neither a sale nor an exchange"
+        if t.repaid and self.choices["bond_repaid"] == "interest":
+            status, reason = "not counted", "The bond was paid back at its end. That is neither a sale nor an exchange, so only what you got above its price counts, as interest"
         if t.expired and self.choices["expired_option"] == "no_loss":
             status, reason = "not counted", "The option expired. That is neither a sale nor an exchange"
         if t.delisted:
             status, reason = ("not counted", "The shares were removed without a payment. That is neither a sale nor an exchange") \
                 if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
-        return status, reason, ("delisted" if t.delisted else "fund_payout" if t.bought_back else "used_option" if used else
+        return status, reason, ("delisted" if t.delisted else "fund_payout" if t.bought_back else "used_option" if used else "bond_repaid" if t.repaid else
                                 {"taxable": "taxable_market", "not counted": "expired_option"}.get(status) or
                                 EXEMPT_MARKETS[markets()[deciding(t, self.answers, self.register)[0]]["status"] if status == "exempt" else "regulated"])
 
@@ -311,7 +317,8 @@ class Engine:
             return unmarked
         status, reason, _ = unmarked
         _, says, _, where = FREE[free]
-        heir, market = free == "inherited", venue_status(replace(t, sec_type="COMMON"), self.answers, self.register)
+        heir, bond, on_sale = free == "inherited", free == "government_bond", t.venue in {v["code"] for v in _table("venues.csv")}
+        market = venue_status(replace(t, sec_type="COMMON", kind="stock" if bond else t.kind), self.answers, self.register)
         against = next((why for wrong, why in (
             (opened, "You sold them short, so they weren't yours"),
             (t.unseen, "No document shows this payout itself"),
@@ -321,9 +328,11 @@ class Engine:
             (status == "exempt" and not heir, "The sale is tax-free already, because of its market"),
             (heir and mixed, f"The purchase price of an earlier sale already counts some of the {t.symbol} that you entered, and the app can't tell which of them you inherited"),
             (where == "none" and t.venue and (status == "taxable" or segments(t.venue)), f"The statement shows that you sold them on the market {t.venue}"),
-            (where != "any" and status == "taxable" and (where == "exempt" or t.kind != "stock"), reason),
-            (where == "exempt" and t.sec_type not in ("", "RIGHT"), f"The statement shows another type of security: {t.sec_type}"),
-            (where == "exempt" and (market[0] != "exempt" if (t.isin, t.venue) in self.answers else market[0] == "taxable" and deciding(t, self.answers, self.register)), market[1])) if wrong), "")
+            (bond and t.kind != "bond", "The statement doesn't call it a bond"),
+            (bond and t.repaid, "It was paid back at its end, not sold on a market"),
+            (not bond and where != "any" and status == "taxable" and (where == "exempt" or t.kind != "stock"), reason),
+            (not bond and where == "exempt" and t.sec_type not in ("", "RIGHT"), f"The statement shows another type of security: {t.sec_type}"),
+            (where == "exempt" and (market[0] != "exempt" if (t.isin, t.venue) in self.answers else market[0] == "taxable" and (bond and on_sale or deciding(t, self.answers, self.register))), market[1])) if wrong), "")
         marks.setdefault((sale_id(t), against), [ZERO, t, free, proof, before])[0] -= t.quantity
         return unmarked if against else ("exempt", f"You marked it: {says}. {f'Proof: {proof}' if proof else NO_PROOF}", free)
 
@@ -340,6 +349,8 @@ class Engine:
                 ask = f"But the mark changes nothing. {against}. Take it back, correct it, or work out the sale by hand."
             elif t.bought_back and free == "fund_buyback":
                 ask = "But this is a payout of an employee plan. A fund that only employees can join isn't offered to the public. Check its prospectus. If it is such a fund, take the mark back."
+            elif free == "government_bond" and not t.isin.startswith("BG"):
+                ask = "But the law doesn't say if the bonds of other governments than the Bulgarian one are tax-free too, and no answer from NAP was found. If it is one of those and you want to be on the safe side, take the mark back."
             elif bought or typed or before:
                 ask = (f"But you also bought {t.symbol}, as {' and '.join(sorted(bought))} shows. Check that you sold none of those. " * bool(bought)
                        + f"The draft takes them from the purchases in {' and '.join(sorted(typed))}. Check that these are the inherited ones. " * bool(typed)
@@ -358,6 +369,10 @@ class Engine:
     @staticmethod
     def _names(trade):
         return sale_id(trade), (trade.isin, str(trade.traded)), (trade.symbol, str(trade.traded))
+
+    def _with_interest(self, x):
+        """A purchase from the app's list, with the interest that was paid with its price."""
+        return replace(x, cost=x.cost + x.interest, deductible=None if x.deductible is None else x.deductible + x.deductible_interest)
 
     def _own_prices(self, lots, key, out):
         """id of a purchase -> what it can still deduct. A file saved with the average price gives each share of a security the same. With the oldest first,
@@ -416,6 +431,9 @@ class Engine:
 
     def _sales(self, records, out):
         key = records.key or Securities(records)
+        if self.choices["bond_accrued"] == "price":
+            records = replace(records, **{years: [replace(t, amount=t.amount + t.interest) if t.interest else t for t in getattr(records, years)] for years in ("earlier", "trades")},
+                              lots=[self._with_interest(x) for x in records.lots])
         # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs, the day since when it was owned, broker]
         book = defaultdict(list)
         earlier = {id(t) for t in records.earlier}      # they change what is owned, but belong to the returns of their own years
@@ -437,6 +455,9 @@ class Engine:
                                               "The app assumes it was before the sale. Check the order.", source))
         made, missing = [], defaultdict(lambda: [ZERO, set(), "", "", False])
         marks, heirs = {}, defaultdict(lambda: (set(), set()))          # sale -> what you marked, and for an inherited share where it says that you bought some, and where you entered some
+        bonds = {}                      # the bonds sold, without a mark -> their documents
+        came_with = {}                  # (bond, day, price of one, document) -> interest paid with that price, for one: in the currency of the price, and in that of the return
+        beside, coming_beside = (defaultdict(lambda: defaultdict(lambda: ZERO)) for _ in range(2))         # what `pool` and `coming` don't say of a bond: {currency: its price in that currency, "interest": what was paid for it with the price}
         counted = set()                 # the securities of which a sale of this year already counted purchases that you entered
         short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade, that quantity in the shares of its day, premium of an option in its price]
         labels, by_closing = self.rules["choices"]["short_sale_year"]["options"], self.choices["short_sale_year"] == "closed"
@@ -535,6 +556,9 @@ class Engine:
                 bought = turned[id(t)][0] if t.role == "both" else t.quantity
                 coming[key(t), t.traded][0] += bought
                 coming[key(t), t.traded][1] += self.money(-t.amount * bought / t.quantity, t.currency, day_of(t))
+                if t.kind == "bond":
+                    coming_beside[key(t), t.traded][t.currency] -= t.amount
+                    coming_beside[key(t), t.traded]["interest"] -= self.money(t.interest, t.currency, day_of(t))
                 with_option[key(t), t.traded].append((t, bought / t.quantity))
 
         unplaced = {key(x) for x in purchases if x.deductible is not None and not x.now_at}         # from a list of an older version, which doesn't say how many shares were at each broker
@@ -674,6 +698,12 @@ class Engine:
                 quantity = size[id(t)]
                 lots.append([t.acquired, quantity, t.cost / quantity, t.currency, t.source,
                              None if t.deductible is None else own_price.get(id(t), self.money(t.deductible, t.deductible_currency, t.acquired)) / quantity, since, t.broker])
+                interest = ZERO
+                if t.interest or t.deductible_interest:         # a line that you added to the list by hand has no `deductible`
+                    interest = self.money(t.interest, t.currency, t.acquired) if t.deductible is None else self.money(t.deductible_interest, t.deductible_currency, t.acquired)
+                came_with[key(t), t.acquired, lots[-1][2], t.source] = t.interest / quantity, interest / quantity
+                beside[key(t)][t.currency] += t.cost
+                beside[key(t)]["interest"] += interest
                 stock[0] += quantity
                 stock[1] += paid_for(lots[-1], quantity)
                 continue
@@ -703,6 +733,12 @@ class Engine:
                         out.questions.append(Question("short sale", f"The purchase of {plain(bought)} {t.symbol} on {t.traded} closed a short position and bought more. The sale that "
                                                       "it closed is not in these documents, so the app counts all of them as shares you own. That is too many. Enter by hand how many you kept.", t.source))
                     lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, (self.money(-t.amount, t.currency, day) + more) / t.quantity if more else None, since, t.platform, t])
+                    if t.kind == "bond":
+                        interest = -self.money(t.interest, t.currency, day)
+                        came_with[key(t), day, lots[-1][2], t.source] = -t.interest / t.quantity, interest / t.quantity
+                        for of, sign in ((beside[key(t)], 1), (coming_beside[key(t), since], -1 if later[0] else 0)):
+                            of[t.currency] -= sign * t.amount
+                            of["interest"] += sign * interest
                     stock[0] += bought
                     paid = self.money(-t.amount * bought / t.quantity, t.currency, day) + more * bought / t.quantity
                     stock[1] += paid
@@ -713,7 +749,7 @@ class Engine:
                             uncarried.remove(key(t))
                             carry(key(t))
                 continue
-            left, cost, sources, matches = -t.quantity, ZERO, {t.source}, []
+            left, cost, sources, matches, taken = -t.quantity, ZERO, {t.source}, [], defaultdict(lambda: ZERO)         # taken: from `beside`
             opened, unknown = (left, ZERO) if t.role == "open" else turned.get(id(t), (ZERO, ZERO))         # sold without owning it, so the purchases on file stay as they are
             left -= opened
             status, reason, rule = self._freed(t, opened, before, key(t) in counted, marks, in_shares(t))
@@ -741,6 +777,8 @@ class Engine:
                 if self.choices["lots"] == "fifo" and t.platform and lot[7] not in ("", t.platform):
                     elsewhere[t.symbol, t.traded, t.platform, lot[7], t.source] += used
                 paid = paid_for(lot, used)
+                taken[lot[3]] += used * lot[2]
+                taken["interest"] += used * came_with.get((key(t), lot[0], lot[2], lot[4]), (ZERO, ZERO))[1]
                 amount, currency = (used * lot[2], lot[3]) if lot[5] is None else (paid, self.rules["currency"])
                 matches.append(dict(day=lot[0], quantity=used, amount=amount, currency=currency, base=paid))
                 cost += paid
@@ -762,6 +800,10 @@ class Engine:
             if self.choices["lots"] == "average" and covered and not inherited:         # inherited shares keep their own price, so they don't change the average of the others
                 cost = average * covered
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
+                mine, soon = beside[key(t)], coming_beside[key(t), since]
+                taken = {what: (mine[what] + soon[what]) * covered / (stock[0] + later[0]) for what in {*mine, *soon}}
+            for what, amount in taken.items():
+                beside[key(t)][what] -= amount
             stock[0] -= covered
             stock[1] = stock[1] - cost if stock[0] or later[0] else ZERO
             if for_each and covered and self.choices["lots"] == "average":
@@ -796,16 +838,31 @@ class Engine:
                 lacks[0] += left
                 lacks[1].add(t.source)
                 lacks[2:] = None if t.bought_back else t.platform, t.symbol, lacks[4] or bought_later
+            if t.kind == "bond" and not t.repaid and not self.marked(t)[0]:
+                bonds.setdefault(t.symbol, set()).add(t.source)
+            if t.repaid and status == "not counted":
+                above, currency = self.money(t.amount, t.currency, day) - cost, self.rules["currency"]
+                if t.currency != currency and {what for what, amount in taken.items() if round(amount, 6)} <= {t.currency, "interest"}:         # in the money of the bond, because a change of the exchange rate isn't interest
+                    above, currency = cents(t.amount - taken.get(t.currency, ZERO)), t.currency
+                    saved = [x for x in records.lots if key(x) == key(t) and x.deductible is not None]
+                    if abs(sum(self.money(x.cost, x.currency, x.acquired) - self.money(x.deductible, x.deductible_currency, x.acquired) for x in saved)) > CLOSE * len(saved):
+                        out.questions.append(Question("bond", f"You had sold a part of {t.symbol} in an earlier year. The file that the app saved then has the average price only in {self.rules['currency']}, so the draft works out "
+                                                      f"the interest at its end from the prices of the purchases in that file. That can be too little. Work it out by hand: what you got at the end, less the average price in {t.currency}.", t.source))
+                if above > 0:
+                    self._on_bond(t, above, currency, self.money(above, currency, day), "bond_repaid", out)
             decisions += ["used_option"] * bool(more)
             sale = line(t, -t.quantity, self.money(t.amount, t.currency, day) - more, status, reason, rule, decisions, sources, cost, matches, amount=(self.money(t.amount, t.currency, day) - more, self.rules["currency"]) if more else None)
             if t.bought_back and " " in t.symbol:           # the name of the plan is known
                 sale.decisions.append("fund_plan")
-            if left and status in ("taxable", "doubtful"):
+            if left and (status in ("taxable", "doubtful") or t.repaid):
                 out.no_purchase[t.symbol] = plain(out.no_purchase.get(t.symbol, ZERO) + left)
             if opened:
                 short[t.platform, key(t)].append([opened, sale, t, opened, more])
         split(None)
         liquidate(None)
+        for symbol, sources in bonds.items():
+            out.questions.append(Question("bond", f"{symbol} is a bond, so the draft counts its sale as taxed. The law makes only government bonds tax-free, if they are sold on a regulated market or a growth market in the EU or the EEA. It doesn't say if that covers the bonds of other governments than the Bulgarian one. "
+                                          "If you sold a government bond on such a market, you can mark the sale.", ", ".join(sorted(sources))))
         still = {id(x[8]) for held in book.values() for x in held if x[8:]}
         for t in records.trades if settling else ():
             if t.settled.year > t.traded.year and id(t) in still:
@@ -843,8 +900,11 @@ class Engine:
             places = [(name or "?", rounded(sum(x[1] for x in its))) for name, its in groupby(now_at[security][2] if security in now_at else (), lambda x: x[0])]
             places = "; ".join(f"{name} {plain(q)}" for name, q in places if q)
             for (day, quantity, unit, currency, source, _, _, broker, *_), part in zip(lots, parts):
-                out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(quantity), cost=cents(quantity * unit),
-                                               currency=currency, deductible=round(to_deduct * part / whole, 4) if whole else ZERO,
+                own, interest = came_with.get((security, day, unit, source), (ZERO, ZERO))
+                interest = quantity * interest if self.choices["lots"] == "fifo" else beside[security]["interest"] * part / whole if whole else ZERO
+                in_price = self.choices["bond_accrued"] == "price"           # the next return can choose otherwise, so the list has the interest apart
+                out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(quantity), cost=cents(quantity * (unit - own * in_price)), interest=plain(round(quantity * own, 4)),
+                                               currency=currency, deductible=round(to_deduct * part / whole - interest * in_price, 4) if whole else ZERO, deductible_interest=plain(round(interest, 4)),
                                                deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security), broker=broker, now_at=places))
         for security, its in unsure.items():
             if its:
@@ -927,11 +987,39 @@ class Engine:
                                           f"in the draft {'are' if found[0].bought_back else 'is'} wrong. {look_in(records.covered, None if found[0].bought_back else found[0].platform, self.rules['year'])}", ", ".join(sorted({t.source for t in found}))))
             if any(s.status in ("taxable", "doubtful") and s.security == security for s in out.sales):
                 out.unsure_price.append(symbol)
-        options = {key(t) for t in records.trades if t.kind == "option"} | {key(t) for t in records.earlier if t.kind == "option"}
-        rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | options]
+        unlisted = {key(t) for t in [*records.trades, *records.earlier] if t.kind != "stock"} | {key(b) for b in records.bonds}           # the list of the form is for shares
+        rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | unlisted]
         if rest:
             out.questions.append(Question("holding", f"By the purchases on file you still own {', '.join(sorted(rest))}, but no statement lists them on 31 December, so the list of shares leaves them out. "
                                           "Add a statement that shows what you owned, or the missing sale."))
+
+    def _on_bond(self, i, original, currency, amount, decision, out):
+        """Interest on a bond, or what you got above its price when it was paid back. i: the Income or the Trade that shows it."""
+        if self.choices["bond_interest"] == "exempt" and i.isin[:2] in EEA:
+            out.notes.append(Question("bond_interest", f"{plain(cents(original))} {currency} of interest on the bond {i.symbol}: tax-free, as you chose. Its ISIN starts with {i.isin[:2]}. Check in its terms that it was issued under the law of a country in the EU or the EEA", i.source))
+        else:
+            out.income.append(dict(platform=f"{i.platform}, {i.symbol}", code="603", original=original, currency=currency, amount=amount, decision=decision, source=i.source, bond=(i.symbol, i.isin)))
+
+    def _bonds(self, records, out):
+        """Coupons, and the interest that came with the price of a bond."""
+        apart, unclear, paid = self.choices["bond_accrued"] == "interest", defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)          # paid, unclear: by bond, currency and document
+        for i, decision, known in [*((x, "bond_interest" if x.code == "bond" else "bond_accrued", x.code == "bond") for x in records.income if x.code in ("bond", "bond_price")),
+                                   *((Income(t.platform, "bond_price", t.interest, t.currency, t.source, t.traded, t.isin, symbol=t.symbol), "bond_accrued", True) for t in records.trades if t.interest and apart)]:
+            if not (known or apart):
+                out.questions.append(Question("bond", f"{plain(abs(i.amount))} {i.currency} of interest {'came' if i.amount > 0 else 'was paid'} with the price of the bond {i.symbol} on {i.on}, but the app can't tell with which trade. "
+                                              f"So the draft {'counts it as interest' if i.amount > 0 else 'does not deduct it'}, although you chose to count it in the price.", i.source))
+            if i.amount < 0:
+                paid[i.symbol, i.currency, i.source] -= i.amount
+                continue
+            self._on_bond(i, i.amount, i.currency, self.money(i.amount, i.currency, i.on), decision, out)
+        for x in out.income:
+            if x.get("bond") and x["bond"][1][:2] not in COUNTRY:           # XS, or no ISIN
+                unclear[x["bond"][0], x["currency"], x["source"]] += x["original"]
+        for (symbol, currency, source), amount in paid.items():
+            out.notes.append(Question("bond_accrued", f"{plain(cents(amount))} {currency} of interest that you paid with the price of the bond {symbol}. The draft doesn't deduct it", source))
+        for (symbol, currency, source), amount in unclear.items():
+            out.questions.append(Question("bond", f"{plain(cents(amount))} {currency} of interest on the bond {symbol} is in the draft with code 603, as taxed. If its terms say that it was issued under the law of a country in the EU or the EEA, "
+                                          "this interest is tax-free. Then leave it out of Appendix 6.", source))
 
     def _other(self, records, out):
         end, when_added = date(self.rules["year"], 12, 31), self.choices["accrued_interest"] == "include"
@@ -939,8 +1027,9 @@ class Engine:
             out.notes += [Question(q.topic, f"Interest that was added in {end.year}: this report doesn't show it. Only what was paid out counts. Interest that is still there is taxed in the year when it's paid out", q.source)
                           for q in out.questions if q.topic == "accrued_interest"]
             out.questions = [q for q in out.questions if q.topic != "accrued_interest"]
+        self._bonds(records, out)
         for i in records.income:
-            if not i.amount:
+            if not i.amount or i.code in ("bond", "bond_price"):
                 continue
             code, decision = i.code, {"603": "interest", "606": "other_income"}.get(i.code)
             if code == "late_fee":

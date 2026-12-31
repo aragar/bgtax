@@ -53,7 +53,7 @@ plan = "PLAN A 2021"                 # only if you had several plans and the app
 [[tax_free]]                         # a sale that is tax-free for a reason that no statement shows. See "Sales that are tax-free for another reason"
 sale = "TST"                         # the symbol or the ISIN. The mark covers all sales of this share on that day
 day = 2026-06-10
-why = "fund_buyback"                 # fund_buyback, tender_offer, rights or inherited
+why = "fund_buyback"                 # fund_buyback, tender_offer, rights, government_bond or inherited
 proof = "letter of the fund"         # what proves it. Without it the draft keeps saying that a proof is missing
 
 [isins]                              # when a statement doesn't print them
@@ -188,6 +188,7 @@ A few sales are tax-free by law, but no statement says so. Mark them on the revi
 | `fund_buyback` | A fund that is offered to the public in the EU or the EEA took its own units back | The confirmation of the fund, and its prospectus |
 | `tender_offer` | A sale in a tender offer in the EU or the EEA | The offer, and the confirmation of your broker |
 | `rights` | Rights to buy new shares, sold on a regulated or growth market in the EU or the EEA | The confirmation of the sale, with its market |
+| `government_bond` | A government bond, sold on a regulated market or a growth market in the EU or the EEA | The terms of the bond, and the confirmation of the sale with its market |
 | `inherited` | You inherited all of what was sold | The certificate of heirs or the will |
 
 - Write down what proves it. The app can't check that, so the mark is your decision. It also counts without a proof, but then the review screen, the draft, NAP's form with your figures and the workbook of your sales all say that one is missing. The first three also show the tax without the mark.
@@ -300,6 +301,12 @@ Some points, such as whether a sale is converted at the trade date or the settle
 **Revolut Flexible Cash.** Your money is in shares of a fund, so what it pays fits the law's words for a dividend, taxed with 5%. Revolut calls it interest, which would be 10%, and NAP hasn't confirmed either. The app starts with a dividend and shows how much more tax it would be as interest. Appendix 8 asks for the name of the fund, and the statement doesn't show it, so you write it there yourself. Switch with `fund_income = "603"`, or on the review screen.
 
 **Interest on Notes.** Interest on bonds from the EU is tax-free. The law doesn't say if a Note of Mintos is such a bond. The app starts with taxing it as interest, and shows how much less tax it would be otherwise. Switch with `note_interest = "exempt"`, or on the review screen.
+
+**Bonds.** The app reads them only from Interactive Brokers. It counts a sale as taxed, because a statement doesn't say if a government issued the bond. If one did, and you sold it on a regulated market or a growth market in the EU or the EEA, you can mark the sale. The law doesn't say if that also covers the bonds of other governments than the Bulgarian one. Tax that was taken off a coupon is asked about and not credited, bonds are not in the list of what you own, and a file with Treasury Bills is refused. Three points are your choice, in `profile.toml` or on the review screen:
+
+- `bond_interest`: interest on a bond is tax-free if it was issued under the law of a country in the EU or the EEA. The app starts with taxing all of it. With `"exempt"` it leaves out the bonds whose ISIN starts with the letters of such a country. Check the law in the terms of each one first.
+- `bond_accrued`: when you buy or sell a bond between two coupons, the price comes with the interest since the last one. The app starts with taxing what you got as interest, and doesn't deduct what you paid. With `"price"` both are a part of the price. The file `Покупки за <year>.csv` has what you paid in columns of their own: `interest`, and how much of it later sales may still deduct, `deductible_interest`. So the next return can choose again.
+- `bond_repaid`: the app starts with counting what a bond brings at its end above its price as interest, worked out in the currency of the bond, and doesn't deduct a loss. With `"sale"` it counts as a sale.
 
 **Loans you gave.** Above certain sums, the return has a list for them, Appendix 11. NAP counts money on lending platforms as a loan, but not a claim that you bought from a lender. The app doesn't fill in that list. If you have a statement of such a platform, it tells you the sums and asks you to check.
 

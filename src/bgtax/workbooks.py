@@ -96,7 +96,7 @@ def sales(result, rates, names):
     sheets = {c: _rate_sheet(s, c, rates, result.year, base) for c in sorted({x.currency for x in result.sales} - {base, "EUR", "BGN"})}
     groups = defaultdict(list)
     for x in result.sales:
-        kind = "Опции" if x.kind == "option" else "Акции"
+        kind = {"option": "Опции", "bond": "Облигации"}.get(x.kind, "Акции")
         by_you = 4 if x.unproven else 3 if x.status == "exempt" and {*FREE} & {*x.decisions} else 0
         groups[by_you or {"taxable": 0, "doubtful": 1, "exempt": 2, "not counted": 5}[x.status], kind, x.currency].append(x)
     notes = {0: "", 1: " (непотвърдени)", 2: " (необлагаеми, регулиран пазар или пазар за растеж)", 3: " (необлагаеми, отбелязани от вас)", 4: " (необлагаеми, отбелязани от вас БЕЗ ДОКАЗАТЕЛСТВО)", 5: " (не се отчитат)"}
@@ -334,7 +334,7 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
     if not for_site:                         # one from an earlier draft would have shares that a question is open about now
         (folder / FOR_NAP.format(year)).unlink(missing_ok=True)
     with open(folder / left, "w", encoding="utf-8-sig", newline="") as f:
-        rows = csv.DictWriter(f, ["symbol", "isin", "acquired", "quantity", "cost", "currency", "deductible", "deductible_currency", "source", "platform", "broker", "now_at"])
+        rows = csv.DictWriter(f, ["symbol", "isin", "acquired", "quantity", "cost", "currency", "deductible", "deductible_currency", "source", "platform", "broker", "now_at", *["interest", "deductible_interest"] * any(x["interest"] or x["deductible_interest"] for x in result.purchases_left)], extrasaction="ignore")         # only a bond has interest that came with its price
         rows.writeheader()
         rows.writerows(result.purchases_left)
     return folder

@@ -48,7 +48,16 @@ If you have both inherited and bought shares of one kind, чл. 33, ал. 4 take
 
 *App:* you mark such a sale and write down what proves it. The app can't check the proof. Without one the sale is tax-free too, because you decided so, and the draft keeps saying that a proof is missing and what the tax would be without the mark. It refuses a mark that doesn't fit the statement or your other answers, and says why. For example, a sale on a market that the app knows can't be a buy-back by the fund, and a security that the statement calls a share can't be a right.
 
-**Government bonds.** „Държавни ценни книжа“ in § 1, т. 11 doesn't say of which country. We found no NAP text about those of another one. *Open.* The app doesn't read sales of bonds yet.
+**Government bonds.** „Държавни ценни книжа“ in § 1, т. 11 doesn't say of which country. We found no NAP text about those of another one. *Open.*
+
+*App:* it reads bonds only from Interactive Brokers, and counts their sale as taxed. If it was a government bond and you sold it on such a market, you can mark the sale. For a bond whose ISIN doesn't start with BG the draft then says that this is open.
+
+**Bonds that are sold or paid back.** The sale of a company's bond is taxed under чл. 33, ал. 3, code 508. Two points are *open*:
+
+- *The interest that comes with the price.* Between two coupons the buyer also pays the interest since the last one. The law doesn't name it. [FinOro](https://finoro.bg/help/obligacii-danaci) says that counting it in both prices can be defended, and that what you got can also be interest. NAP [letter № 20-28-1 of 2021](https://bganaliz.com/nap/prilaganeto-na-zakona-za-danak-varhu-dohodite-na-fizicheskite-licza-zddfl-211/), about shares and funds, says of the purchase price: „в нея не се включват лихви, комисионни и други разходи“. It doesn't say which interest, and it doesn't mention bonds.
+- *The end of the bond.* The issuer pays it back, and nobody buys it. § 1, т. 7 calls „доходите (премиите) от бонове и облигации“ interest. A public summary of a [NAP answer](https://kik-info.com/stanovishta-na-nap/5c0c5414bbbf03f0b69daf0abefe362c) about Bulgarian bonds that were bought below their value and kept to the end puts the difference together with interest, tax-free under чл. 13, ал. 1, т. 9. FinOro reads it the same way for other bonds, with code 603. We found nothing about a loss. The draft works out the difference in the currency of the bond, so a change of the exchange rate isn't interest.
+
+*App:* choices `bond_accrued` and `bond_repaid`. Both start with interest: what you paid with the price, and a loss at the end, aren't deducted.
 
 **Which shares were sold**, чл. 33, ал. 4. The price of the shares that were really sold comes first. The average price is for when „не може да бъде доказано коя част се продава“. It covers all shares of a kind, at every broker: „държаните към датата на продажбата финансови активи от същия вид и издател“. No text was found that says how to prove which shares were sold. That a broker's own order is enough is an inference.
 
@@ -128,7 +137,11 @@ No NAP ruling, court decision or article on this was found on 2026-12-30. NAP's 
 
 **Notes of Mintos.** Is a Note such a bond? The law doesn't say, and no NAP text about it was found. Its issuers are companies in Latvia. A [prospectus](https://assets.mintos.com/BBA47C6B-EB18-1DCB-F0C3-4EA611CA7E2D.pdf) calls the Notes “asset backed securities”: they pay only what comes in from the loans or bonds behind them. FinOro knows of no answer from NAP either, and [advises code 603](https://finoro.bg/help/p2p-danaci). *Open.*
 
-*App:* choice `note_interest`: taxed under 603, or tax-free. If it's tax-free, the tax withheld in Latvia can't lower any other tax. Interest on bonds at a broker isn't counted yet: the draft asks about it. The app reads no bank deposits.
+*App:* choice `note_interest`: taxed under 603, or tax-free. If it's tax-free, the tax withheld in Latvia can't lower any other tax. The app reads no bank deposits.
+
+**Bonds at a broker.** Т. 9 asks under which law a bond was issued. FinOro says that this can mean the law in its terms or the law of the issuer's country, and that the law doesn't settle it. No statement shows either. The first two letters of the ISIN don't prove it, and XS isn't even a country.
+
+*App:* choice `bond_interest`. It starts with code 603 for all of it. The other option leaves out bonds whose ISIN starts with the letters of a country in the EU or the EEA, and says that you have to check their terms. For a bond without a country in its ISIN the draft asks.
 
 **Lending platforms.** A [NAP ruling](https://kik-info.com/stanovishta-na-nap/93a14cf4999501a2cbf5b4f253e12b9a), read as a public summary: interest is code 603, and the money invested has the character of a loan, so Appendix 11 may apply.
 

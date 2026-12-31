@@ -31,7 +31,7 @@ def tax(r):
 @pytest.mark.parametrize("why", FREE)
 def test_a_marked_sale_is_tax_free_and_says_that_a_proof_is_missing(why):
     # Bought for 100, sold for 160: 60 - 10% = 54, and 5.40 of tax.
-    records = dict(lots=[lot(10, 100)], trades=[replace(SOLD, sec_type="RIGHT" if why == "rights" else "COMMON")])
+    records = dict(lots=[lot(10, 100)], trades=[replace(SOLD, sec_type={"rights": "RIGHT", "government_bond": ""}.get(why, "COMMON"), kind="bond" if why == "government_bond" else "stock")])
     assert tax(run({}, **records)) == (D("54.00"), D("5.40"))
     asked = run({sale_id(SOLD): (why, "")}, **records)
     (sale,), question = asked.sales, texts(asked, "tax-free")[-1]
@@ -42,7 +42,7 @@ def test_a_marked_sale_is_tax_free_and_says_that_a_proof_is_missing(why):
     (sale,) = free.sales
     assert sale.status == "exempt" and PROOF in sale.reason and not sale.unproven and why in sale.decisions and tax(free) == (0, 0)
     assert not free.unproven and not free.unproven_tax and not free.if_exempt and not report.warning(free) and texts(free, "tax-free") == texts(asked, "tax-free")[:-1]
-    assert len(texts(free, "tax-free")) == (why == "inherited")
+    assert len(texts(free, "tax-free")) == (why in ("inherited", "government_bond"))         # those two say what else to check
 
 
 def test_the_loss_of_a_tax_free_sale_is_not_deducted():
@@ -310,7 +310,8 @@ def test_a_payout_of_a_plan_whose_fund_is_public():
 
 @pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
 def test_every_reason_has_its_rule_in_every_year(year):
-    assert {*FREE} <= {k for k, d in load_rules(year)["decisions"].items() if d["quote"] and d["basis"] == "law"}
+    basis = {k: d["basis"] for k, d in load_rules(year)["decisions"].items() if d["quote"]}
+    assert {k: basis[k] for k in FREE} == {k: "open" if k == "government_bond" else "law" for k in FREE}          # the law doesn't say if it means the bonds of other governments too
 
 
 def case_with(tmp_path, profile=""):

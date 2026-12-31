@@ -172,7 +172,7 @@ def _trades(text):
 def _cash(name, amount):
     """What a line of the cash report of Interactive Brokers is."""
     fee = re.search(r"Fee|Commission|Tax", name) and amount < 0
-    return READ if name in ("Dividends", "Withholding Tax", ibkr.INTEREST) else FEE if fee else BALANCE if re.fullmatch("(?:Starting|Ending|Ending Settled) Cash", name) else "TRADES" if "Trades" in name \
+    return READ if name in ("Dividends", "Withholding Tax", ibkr.INTEREST, ibkr.ON_BONDS) else FEE if fee else BALANCE if re.fullmatch("(?:Starting|Ending|Ending Settled) Cash", name) else "TRADES" if "Trades" in name \
         else MOVED if name in ibkr.NOT_INCOME else "asked about in your draft" if amount > 0 else UNKNOWN
 
 
@@ -297,7 +297,7 @@ def _read(kind, found, year):
     out = []
     many = lambda n, one, more=None: f"{n} {one if n == 1 else more or one + 's'}"
     for name, rows in (("purchase", [t for t in found.trades if t.kind == "stock" and t.quantity > 0]), ("sale", [t for t in found.trades if t.kind == "stock" and t.quantity < 0 and not t.delisted]),
-                       ("option trade", [t for t in found.trades if t.kind != "stock"])):
+                       ("option trade", [t for t in found.trades if t.kind == "option"]), ("bond trade", [t for t in found.trades if t.kind == "bond"])):
         if rows:
             out.append((many(len(rows), name), _sum((abs(t.amount), t.currency) for t in rows) or ["0.00"]))
     if found.lots:
@@ -314,7 +314,7 @@ def _read(kind, found, year):
             out.append(("Tax taken from dividends", taxed))
     if found.withheld:
         out.append((f"Foreign tax on {many(len(found.withheld), 'dividend')}", _sum((x.tax, x.currency) for x in found.withheld) or ["0.00"]))
-    names = {"603": "Interest", "notes": "Interest on Notes", "late_fee": "Late payment fees", "accrued": "Interest added", "paid_out": "Interest paid out", "fund": "Interest", "606": "Bonuses and other income"}
+    names = {"603": "Interest", "notes": "Interest on Notes", "late_fee": "Late payment fees", "accrued": "Interest added", "paid_out": "Interest paid out", "bond": "Interest on bonds", "bond_price": "Interest in the price of bonds, less what you paid", "fund": "Interest", "606": "Bonuses and other income"}
     for code, name in names.items():
         if rows := [(i.amount, i.currency) for i in found.income if i.code == code]:
             out.append((name, _sum(rows) or [f"0.00 {rows[0][1]}"]))
@@ -346,7 +346,7 @@ def _printed(kind, text, found, year):
                 if ibkr.KINDS.get(section) == "option":         # the total can write the name of the option in another way
                     options[currency, m[2]] = options.get((currency, m[2]), ZERO) + number(m[4])
                     continue
-                mine = [t for t in found.trades if t.symbol == m[1] and t.currency == currency and (t.quantity > 0) == (m[2] == "Bought")]
+                mine = [t for t in found.trades if t.symbol == (ibkr.one_name(m[1]) if section == "Bonds" else m[1]) and t.currency == currency and (t.quantity > 0) == (m[2] == "Bought")]
                 out.append((f"{m[1]}, {m[2].lower()}", sum((t.amount for t in mine), ZERO), number(m[4]), currency))
                 if (shares := sum((t.quantity for t in mine), ZERO)) != number(m[3]):
                     out.append((f"{m[1]}, number {m[2].lower()}", shares, number(m[3]), ""))
@@ -357,6 +357,8 @@ def _printed(kind, text, found, year):
             mine = [d for d in found.dividends if d.currency == currency]
             if mine or lines.get("Dividends"):
                 out.append(("Dividends", sum((d.gross for d in mine), ZERO), lines.get("Dividends", ZERO), currency))
+            if on_bonds := lines.get(ibkr.ON_BONDS, ZERO):
+                out.append(("Interest on bonds", sum((i.amount for i in found.income if i.currency == currency and i.code in ("bond", "bond_price")), ZERO) + sum((t.interest for t in found.trades if t.currency == currency), ZERO), on_bonds, currency))
             if tax := -lines.get("Withholding Tax", ZERO):
                 out.append(("Tax withheld", sum((d.tax for d in mine), ZERO) + sum((i.tax for i in found.income if i.currency == currency), ZERO), tax, currency))
     else:

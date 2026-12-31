@@ -403,7 +403,7 @@ def _left(engine, key, lots, trades, splits, dividends):
         found[r["isin"] or r["symbol"]].append((of[place(r["source"])], r["acquired"], r["quantity"], r["cost"], r["deductible"]))
     for t, quantity, security in sold:
         t = _after(of[place(t.source)], splits, key)      # under the ticker and ISIN that it had when these documents end. A newer one would look like another security.
-        short[security].append(replace(t, quantity=-quantity, amount=t.amount * quantity / -t.quantity, role="open"))
+        short[security].append(replace(t, quantity=-quantity, amount=t.amount * quantity / -t.quantity, interest=t.interest * quantity / -t.quantity, role="open"))
     return found, short
 
 
@@ -513,7 +513,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     typed = [x for _, rows, separate in entered for x in [*rows, *separate]]
     saved = [replace(x, acquired=x.owned) for x in listed[2]] if listed else []        # its ISINs are those of that day
     key = Securities(Records(earlier=[*records.earlier, *(t for p in parts for t in [*p.earlier, *p.trades])], trades=records.trades,
-                             holdings=[*records.holdings], dividends=[d for p in [records, *parts] for d in p.dividends],
+                             holdings=[*records.holdings], bonds=[*records.bonds], dividends=[d for p in [records, *parts] for d in p.dividends],
                              lots=[*records.lots, *(x for p in parts for x in p.lots), *typed, *saved],
                              splits=[s for p in [records, *parts] for s in p.splits], names={k: v for p in [*parts, records] for k, v in p.names.items()}), answers)
 

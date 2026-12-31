@@ -12,7 +12,7 @@ TIMED = 10**6
 class Trade:
     platform: str
     symbol: str
-    kind: str            # "stock" or "option"
+    kind: str            # "stock", "option" or "bond"
     traded: date
     settled: date
     venue: str           # execution venue as printed, "" when none
@@ -35,6 +35,9 @@ class Trade:
     sold: date | None = None    # of a purchase that a file shows only because all or a part of it was sold later: that day. `quantity` is what was sold, in the shares of that day
     used: str = ""       # of an option that was exercised or assigned: which shares changed hands at what price. The trade in these shares has the same text. "" for every other trade
 
+    interest: Decimal = Decimal(0)      # of a bond: the interest that came with the price, above zero if you got it. `amount` doesn't include it
+    repaid: bool = False    # a bond that was paid back at its end
+
     @property
     def link(self):
         """The same for an option that was used and for the trade in its shares."""
@@ -56,6 +59,8 @@ class Lot:
     platform: str = ""       # where the ticker means this share, if that is known. It can be more than one
     owned: date | None = None       # a day on which it was already owned, if `acquired` is the later one when the purchase was settled
     broker: str = ""         # where it was bought, if that is known
+    interest: Decimal = Decimal(0)      # of a bond: interest that was paid with the price of these. `cost` doesn't include it
+    deductible_interest: Decimal = Decimal(0)         # what later sales can deduct of that, in `deductible_currency`. `deductible` doesn't include it
     now_at: tuple = ()       # ((broker, shares), ...) in the order of purchase: where all shares of this security were when the year began. `broker` can't say it, because with the average price a sale takes a part of every purchase
 
 
@@ -68,7 +73,7 @@ class Lot:
 @dataclass(frozen=True)
 class Income:
     platform: str
-    code: str            # 603, 606, or an open point: late_fee, accrued, paid_out, fund, notes
+    code: str            # 603, 606, or an open point: late_fee, accrued, paid_out, fund, notes, bond. bond_price: interest that came with the price of a bond, if it isn't known with which trade
     amount: Decimal
     currency: str
     source: str
@@ -77,6 +82,7 @@ class Income:
     tax: Decimal = Decimal(0)       # withheld abroad
     taxed: Decimal = Decimal(0)     # the part of the amount from which it was withheld
     country: str = ""               # code of the country that withheld it
+    symbol: str = ""                # the bond that paid it
 
 
 @dataclass(frozen=True)
@@ -207,6 +213,7 @@ class Records:
     dividends: list = field(default_factory=list)
     withheld: list = field(default_factory=list)   # the foreign tax of dividends that another statement shows after it
     holdings: list = field(default_factory=list)
+    bonds: list = field(default_factory=list)      # the bonds that a statement lists on 31 December, each as a Holding. They aren't in the list of the form
     splits: list = field(default_factory=list)
     questions: list = field(default_factory=list)
     notes: list = field(default_factory=list)      # left out of the draft on purpose

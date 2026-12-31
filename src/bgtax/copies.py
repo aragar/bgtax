@@ -71,7 +71,7 @@ def _merged(one, two):
     isins = {x.symbol: x.isin for x in [*rest.trades, *rest.dividends, *rest.holdings] if x.isin}
     named = lambda rows: [replace(x, isin=x.isin or isins.get(x.symbol, "")) for x in rows]
     more = lambda name: [q for q in getattr(rest, name) if (q.topic, q.text) not in {(x.topic, x.text) for x in getattr(best, name)} and not (q.topic == "holding" and best.lists_owned)]
-    return replace(best, trades=named(best.trades), dividends=named(best.dividends), earlier=[*best.earlier, *rest.earlier], splits=[*best.splits, *rest.splits], covered=[*best.covered, *rest.covered], names=rest.names | best.names,
+    return replace(best, trades=named(best.trades), dividends=named(best.dividends), earlier=[*best.earlier, *rest.earlier], splits=[*best.splits, *rest.splits], covered=[*best.covered, *rest.covered], bonds=best.bonds or rest.bonds, names=rest.names | best.names,
                    ends=max(one.ends, two.ends, key=lambda e: max(e.values())) if one.ends and two.ends else {}, accounts=best.accounts | rest.accounts, types=best.types | rest.types, questions=[*best.questions, *more("questions")], notes=[*best.notes, *more("notes")])
 
 
@@ -89,13 +89,13 @@ def markets(parts):
 
     def shares(those):
         out = Counter()
-        for t in (t for x in those for t in x[2].trades if not t.delisted):
+        for t in (t for x in those for t in x[2].trades if not (t.delisted or t.repaid)):
             out[isins.get(t.symbol, t.symbol), t.traded, t.quantity > 0] += t.quantity
         return out
 
     def paid(those):
         out = Counter()
-        for t in (t for x in those for t in x[2].trades if not t.delisted):
+        for t in (t for x in those for t in x[2].trades if not (t.delisted or t.repaid)):
             out[isins.get(t.symbol, t.symbol), t.traded, t.quantity > 0, t.currency] += t.amount
         return out
     if shares(files) != shares(reports):
@@ -117,7 +117,7 @@ def markets(parts):
     for _, _, p, _ in reports:
         p.trades = [replace(t, used=x.used, role=t.role or x.role) if (x := marks.get(row(t))) and row(t) not in differ else t for t in p.trades]
     for _, _, p, _ in files:
-        p.trades = [t for t in p.trades if t.delisted]
+        p.trades = [t for t in p.trades if t.delisted or t.repaid]
         p.notes = [q for q in p.notes if q.topic != "currency_conversion"]
         p.questions = [q for q in p.questions if q.topic not in ("settlement date", "same day", "market report")]
 

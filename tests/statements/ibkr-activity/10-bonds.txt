@@ -1,0 +1,39 @@
+Activity Statement
+January 1, 2026 - December 31, 2026
+Cash Report
+Total Securities Futures
+Base Currency Summary
+Broker Interest Paid and Received 3.00 3.00 0.00
+Bond Interest Paid and Received 656.58 656.58 0.00
+EUR
+Broker Interest Paid and Received 3.00 3.00 0.00
+Bond Interest Paid and Received 641.95 641.95 0.00
+Net Trades (Sales) 5,055.00 5,055.00 0.00
+Net Trades (Purchase) -19,640.00 -19,640.00 0.00
+USD
+Bond Interest Paid and Received 33.75 33.75 0.00
+Net Trades (Sales) 3,000.00 3,000.00 0.00
+Open Positions
+Symbol Quantity Accrued Int Cost Price Cost Basis Close Price Value Unrealized P/L Code
+Bonds
+EUR
+DEMCO 4.5 06/30/29 15,000 337.50 98.2500 14,737.50 100.4000 15,060.00 322.50
+Total 337.50 14,737.50 15,060.00 322.50
+Forex Balances
+Corporate Actions | Glossary
+Report Date Date/Time Description Quantity Proceeds Value Realized P/L Code
+Bonds
+USD
+2026-09-16 2026-09-15, 20:25:00 (US0000TESTB2) Bond Maturity FOR USD 1.00000000 PER BOND (USTST 2 1/4 09/15/26, USTST 2 1/4 09/15/26, 912345678) -3,000 3,000.00 0.00 72.00
+Total 3,000.00 0.00 72.00
+Withholding Tax Dividends
+Financial Instrument Information
+Bonds
+DEMCO 4.5 06/30/29 DEMCO 4 1/2 06/30/29 22345 DE000TESTB01 1 Corp
+
+Cash rows
+Interest	EUR	2026-02-04	EUR Credit Interest for Jan-2026	3.00
+Interest	EUR	2026-02-17	Purchase Accrued Interest DEMCO 4 1/2 06/30/29	-118.35
+Interest	EUR	2026-05-20	Sold Accrued Interest DEMCO 4 1/2 06/30/29	85.30
+Interest	EUR	2026-06-30	Bond Coupon Payment (DEMCO 4 1/2 06/30/29)	675.00
+Interest	USD	2026-09-15	Bond Coupon Payment (USTST 2 1/4 09/15/26)	33.75

@@ -1,0 +1,10 @@
+{
+ "layout": "bonds: the price is for 100 of the face value, and the yield can stand after the name",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "DEMCO 4.5 06/30/29", "kind": "bond", "traded": "2026-02-17", "settled": "2026-02-19", "venue": "GETTEX2", "quantity": "8000", "amount": "-7856", "currency": "EUR", "isin": "DE000TESTB01", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "DEMCO 4.5 06/30/29", "kind": "bond", "traded": "2026-02-17", "settled": "2026-02-19", "venue": "IBIS2", "quantity": "12000", "amount": "-11784", "currency": "EUR", "isin": "DE000TESTB01", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "DEMCO 4.5 06/30/29", "kind": "bond", "traded": "2026-05-20", "settled": "2026-05-22", "venue": "IBIS2", "quantity": "-5000", "amount": "5055", "currency": "EUR", "isin": "DE000TESTB01", "role": "close"}
+ ],
+ "names": {"DEMCO 4.5 06/30/29": "DEMCO 4.5 06/30/29"}
+}

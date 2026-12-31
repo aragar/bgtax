@@ -22,7 +22,7 @@
  "questions": [
   {"topic": "delisted", "says": ["GON: 7 shares were removed on 2026-09-14"]},
   {"topic": "split", "says": ["SPL: 3 for 1 split on 2026-08-12", " 400 shares became 1200"]},
-  {"topic": "holding", "says": ["You owned BND 4 03/01/30 (Bonds)"]},
+  {"topic": "holding", "says": ["You owned FUT 19MAR27 (Futures)"]},
   {"topic": "settlement date", "says": ["The day of the trade is used"]},
   {"topic": "transfer", "says": ["400 SPL came from an account"]},
   {"topic": "transfer", "says": ["3 OUT went to an account"]}
