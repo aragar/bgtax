@@ -30,6 +30,13 @@ def test_the_first_euro_rate_of_the_bnb(official):
     assert all(1 / official.convert(Decimal(1), "USD", date(2026, 1, d), "EUR") == Decimal("1.175") for d in (1, 2))
 
 
+def test_the_rates_of_2026_go_to_its_last_day(official):
+    """As the BNB published them for 30 and 31 December."""
+    assert official.until >= date(2026, 12, 31)
+    for day, currency, per_euro in ((30, "USD", "1.0597"), (30, "GBP", "0.83448"), (31, "USD", "1.0585"), (31, "GBP", "0.83300"), (31, "JPY", "172.11")):
+        assert official.eur[currency, date(2026, 12, day)] == 1 / Decimal(per_euro)
+
+
 def test_an_empty_row_at_the_end_is_not_a_day_without_a_rate(tmp_path, monkeypatch):
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "rates.csv").write_text("date,USD\n2031-05-19,1.25\n2031-05-20,\n")
