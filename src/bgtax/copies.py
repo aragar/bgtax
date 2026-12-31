@@ -10,15 +10,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from .model import Gain, Question, Records, Trade
-from .readers import revolut_excel, trading212
+from .readers import etoro, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement
 
 NUMBER = {"ibkr": r"^Account (U\S*\d)$", "iuvo": r"Investor ID:? ([^\s)]*\d[^\s)]*)", "mintos": r"^Investor ID: (\S*\d\S*)", "robocash": r"^Account ID: (\S*\d\S*)",
           "revolut-flexible-cash": r"Account Number (\S*\d\S*)"}
 CENTS = Decimal("0.05")          # a trade in several parts is rounded more than once
-MARKS = {"revolut-excel": revolut_excel.marks, "trading212": trading212.marks}          # two of these files are of one account if they have a row in common
+MARKS = {"revolut-excel": revolut_excel.marks, "trading212": trading212.marks, "etoro": etoro.marks}          # two of these files are of one account if they have a row in common
 BOOKED = 10          # brokers can book the same split some days apart
-DATED = ("ibkr", "revolut-securities", "revolut-excel", "revolut-profit-loss", "trading212")            # they list each trade and payment. The others print only totals
+DATED = ("ibkr", "revolut-securities", "revolut-excel", "revolut-profit-loss", "trading212", "etoro")            # they list each trade and payment. The others print only totals
 
 
 def account(kind, text):
@@ -203,7 +203,7 @@ def split(found, key):
     groups = defaultdict(lambda: ([], []))
     for mine, s in sorted(found, key=lambda x: (not x[0], -x[1].before)):         # one without a number can be a copy of any other
         kept, seen = groups[s.platforms, s.day, *key.ends(s), s.new_for / s.old_for]
-        if not any(mine and mine == number or not apart(mine, number) and (s.before, s.after) == (x.before, x.after) for number, x in seen):
+        if not any(mine and mine == number or not apart(mine, number) and (not s.counted or not x.counted or (s.before, s.after) == (x.before, x.after)) for number, x in seen):
             kept.append(s)
         seen.append((mine, s))
     out, questions = [(_together(kept), {s.source for _, s in seen}) for kept, seen in groups.values()], []            # (the split, the files that show it)
@@ -245,7 +245,7 @@ def split(found, key):
 
 def _together(kept):
     """The same split of several accounts."""
-    return kept[0] if len(kept) == 1 else replace(kept[0], before=sum(s.before for s in kept), after=sum(s.after for s in kept), source=", ".join(dict.fromkeys(s.source for s in kept)))
+    return kept[0] if len(kept) == 1 else replace(kept[0], before=sum(s.before for s in kept), after=sum(s.after for s in kept), counted=all(s.counted for s in kept), source=", ".join(dict.fromkeys(s.source for s in kept)))
 
 
 def entered(typed, records, choices):

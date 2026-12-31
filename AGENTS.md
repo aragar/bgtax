@@ -64,6 +64,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/revolut_excel.py` | the account statement of Revolut Securities as an Excel file or a CSV | `test_revolut_excel.py`, `test_statements.py` |
 | `readers/trading212.py` | the history of Trading 212 | `test_trading212.py`, `test_statements.py` |
 | `readers/certificate.py` | an employer's certificate of income (служебна бележка). It counts only if the form's own sums are right | `test_salary.py`, `test_statements.py` |
+| `readers/etoro.py` | the account statement of eToro, an Excel file with several sheets | `test_etoro.py`, `test_statements.py` |
 | `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_pictures.py`, `test_statements.py` |
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |

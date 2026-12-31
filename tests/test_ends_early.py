@@ -33,7 +33,7 @@ def test_every_kind_counts_as_far_as_it_goes_if_the_person_agrees(name):
     kind, whole = name.split("/")[0], samples.text(name)
     text = early(whole)
     if not ends(kind, text):
-        assert re.search(r"Tax report for the year ended|31 Jan 2027", whole), "only a report without a period, or one that ends later, has no early end"
+        assert re.search(r"Tax report for the year ended|31 Jan 2027|End Date,15/01/2027", whole), "only a report without a period, or one that ends later, has no early end"
         return
     with pytest.raises(UnreadableStatement):
         cli.READERS[kind](text, 2026, "s")

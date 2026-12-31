@@ -1,0 +1,35 @@
+Sheet,Account Summary
+Currency,USD
+Date Created,02/01/2026 10:00:00
+Start Date,02/01/2026 00:00:00
+End Date,31/12/2026 23:59:59
+Sheet,Closed Positions
+Position ID,Action,Long / Short,Amount,Units / Contracts,Open Date,Close Date,Leverage,Spread Fees (USD),Market Spread (USD),Profit(USD),Profit(EUR),FX rate at open (USD),FX rate at close (USD),Open Rate,Close Rate,Take profit rate,Stop loss rate,Overnight Fees and Dividends,Copied From,Type,ISIN,Notes
+6000000001,Buy Testcoin (TSTX),Long,30.00,0.500000,05/01/2026 11:00:00,09/02/2026 12:00:00,1,0.30,0.00,12.00,9.60,1.00,1.00,60.0000,84.0000,0.0000,0.0000,0.00,-,Crypto,-,-
+6000000002,Buy Testcoin (TSTX),Long,40.00,0.600000,06/01/2026 11:00:00,10/02/2026 12:00:00,1,0.40,0.00,-4.50,-3.60,1.00,1.00,66.6667,59.1667,0.0000,0.0000,0.00,-,Crypto,-,-
+6000000003,Buy Test Alpha Inc (TSTA),Long,45.00,3.000000,02/03/2026 15:00:00,04/06/2026 15:00:00,1,0.00,0.00,-45.00,-36.00,1.00,1.00,15.0000,0.0000,0.0000,0.0000,0.00,-,Stocks,US000TEST001,-
+6000000009,Buy Test Bravo Inc (TSTB),Long,22.00,2.000000,07/04/2026 08:00:00,05/06/2026 15:00:00,1,0.00,0.00,3.00,2.40,1.00,1.00,11.0000,12.5000,0.0000,0.0000,0.00,-,Stocks,US000TEST002,-
+6000000010,Buy Test Charlie Inc (TSTC),Long,80.00,4.000000,03/03/2026 15:00:00,08/06/2026 15:00:00,2,0.00,0.00,6.00,4.80,1.00,1.00,40.0000,41.5000,0.0000,0.0000,-0.20,-,Stocks,US000TEST003,-
+Sheet,Account Activity
+Date,Type,Details,Amount,Units / Contracts,Realized Equity Change,Realized Equity,Balance,Position ID,Asset type,NWA
+05/01/2026 11:00:00,Open Position,TSTX/USD,30.00,0.500000,0.00,800.00,770.00,6000000001,Crypto,0.00
+06/01/2026 11:00:00,Open Position,TSTX/USD,40.00,0.600000,0.00,800.00,730.00,6000000002,Crypto,0.00
+09/02/2026 12:00:00,Position closed,TSTX/USD,42.00,0.500000,12.00,812.00,772.00,6000000001,Crypto,0.00
+10/02/2026 12:00:00,Position closed,TSTX/USD,35.50,0.600000,-4.50,807.50,807.50,6000000002,Crypto,0.00
+02/03/2026 15:00:00,Open Position,TSTA/USD,45.00,3.000000,0.00,807.50,762.50,6000000003,Stocks,0.00
+03/03/2026 15:00:00,Open Position,TSTC/USD,80.00,4.000000,0.00,807.50,682.50,6000000010,CFD,0.00
+07/04/2026 07:59:00,corp action: Spin Off,TSTB/USD,0.00,-,0.00,807.50,682.50,6000000009,Stocks,0.00
+01/05/2026 03:00:00,Staking,TSTX/USD,0.35,0.004000,0.35,807.85,682.85,-,Crypto,0.00
+01/06/2026 03:00:00,Staking,TSTX/USD,0.45,0.005000,0.45,808.30,683.30,-,Crypto,0.00
+04/06/2026 15:00:00,Position closed,TSTA/USD,0.00,3.000000,-45.00,763.30,683.30,6000000003,Stocks,0.00
+05/06/2026 15:00:00,Position closed,TSTB/USD,25.00,2.000000,3.00,766.30,708.30,6000000009,Stocks,0.00
+08/06/2026 15:00:00,Position closed,TSTC/USD,86.00,4.000000,6.00,772.30,794.30,6000000010,CFD,0.00
+09/06/2026 03:00:00,Dividend,TSTA/USD,0.60,-,0.60,772.90,794.90,6000000003,Stocks,0.00
+10/06/2026 03:00:00,Stocks Lending,TSTA/USD,0.25,-,0.25,773.15,795.15,-,Stocks,0.00
+10/06/2026 05:00:00,Interest Payment,-,0.40,-,0.40,773.55,795.55,-,-,0.00
+11/06/2026 03:00:00,Adjustment,Test adjustment,-0.15,-,-0.15,773.40,795.40,-,-,0.00
+11/06/2026 04:00:00,Overnight refund,TSTC/USD,0.05,-,0.05,773.45,795.45,6000000010,CFD,0.00
+Sheet,Dividends
+Date of Payment,Instrument Name,Net Dividend Received (USD),Net Dividend Received (EUR),Withholding Tax Rate (%),Withholding Tax Amount (USD),Withholding Tax Amount (EUR),Position ID,Type,ISIN
+09/06/2026,Test Alpha Inc,0.60,0.48,15 %,0.11,0.08,6000000003,Stocks,US000TEST001
+09/06/2026,Test Charlie Inc,0.20,0.18,15 %,0.04,0.03,6000000010,CFD,US000TEST003

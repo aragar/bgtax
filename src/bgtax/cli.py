@@ -19,13 +19,13 @@ from . import compare, copies, example, filed, history, phone, readback, report,
 from .engine import FREE, Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
-from .readers import amundi, certificate, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
+from .readers import amundi, certificate, etoro, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement, text_of
 
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
-           "revolut-securities": revolut.statement, "revolut-excel": revolut_excel.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "amundi": amundi.transactions, "certificate": certificate.certificate, filed.TYPE: filed.read}
+           "revolut-securities": revolut.statement, "revolut-excel": revolut_excel.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "etoro": etoro.statement, "amundi": amundi.transactions, "certificate": certificate.certificate, filed.TYPE: filed.read}
 
 
 def rows(path):
@@ -33,9 +33,9 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
-EARLY = {"ibkr-trades", "ibkr-activity", "iuvo", "bondora", "robocash", "lendermarket", "peerberry", "crowdestor", "revolut-flexible-cash", "revolut-securities"}     # refused if they end before the year does, unless the person says `partial = true`
-SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM, "amundi": ""}     # what can say which shares you own, and whose trades it covers
-BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM, "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM}
+EARLY = {"ibkr-trades", "ibkr-activity", "iuvo", "bondora", "robocash", "lendermarket", "peerberry", "crowdestor", "revolut-flexible-cash", "revolut-securities", "etoro"}     # refused if they end before the year does, unless the person says `partial = true`
+SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM, "etoro": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
+BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM, "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM, "etoro": etoro.PLATFORM}
 TYPED = {**{p.casefold(): p for p in BROKERS.values()}, "ibkr": ibkr.PLATFORM, "revolut securities": revolut.PLATFORM, "trading212": trading212.PLATFORM}          # how people can write them
 
 
@@ -258,6 +258,9 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     if len(sources := sorted({x.source for x in lines} | ({listed[1]} if lines and listed else set()))) > 1:
         raise ValueError(f"{' and '.join(sources)} each say what you owned when {profile['year']} began. Keep only one")
     amundi.complete([records, *parts])
+    for q in (q for p in parts for q in p.questions if q.topic == etoro.UNPROVEN):
+        if all(q.text != x.text for x in records.questions):
+            records.questions.append(q)
     records.questions += amundi.differing([records, *parts], listed[0] if listed and any(amundi.ours(x.symbol) for x in listed[2]) else 0)
     for m in profile.get("manual_income", []):
         if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):

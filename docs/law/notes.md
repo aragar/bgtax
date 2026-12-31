@@ -138,6 +138,11 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 - Crypto assets are not in the list of tax-free sales in § 1, т. 11.
 - Rewards and staking are open. NAP summaries discuss them, but the full texts are not public.
 
+## CFDs (issue 47)
+
+- NAP treats income from CFDs as from the sale of a financial asset, in public summaries of its answers: „Доходите от търговия с CFD се третират като доходи от прехвърляне на права или имущество по чл. 33, ал. 3“, and „При нетърговска дейност се декларират в Приложение 5 с код 508“ ([summary](https://kik-info.com/stanovishta-na-nap/8e89f6e929ec4b1078419474c399e118)). Another one calls them „деривативни финансови инструменти“ and says „доходите от тях се облагат като доходи от продажба на финансови активи по чл. 33, ал. 3 ЗДДФЛ“, unless they are sold on a regulated market ([summary](https://kik-info.com/stanovishta-na-nap/382663bbb3c90d402c998307a083453c)). The full texts are for subscribers.
+- Not found: what the sale price and the purchase price of a CFD are in table 2, and if the fees for each night count. *App:* it doesn't work them out. It leaves them out of the draft, names them with the gains and losses that the statement shows, and says where they go.
+
 ## Salary (Appendix 1) and the employer's certificate
 
 - The base in Appendix 1 is the income less the contributions, without reliefs: row 6 of Part II is „ред 1 – ред 2 – ред 5“ for code 101 (form for 2025).

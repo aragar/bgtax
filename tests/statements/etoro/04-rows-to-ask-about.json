@@ -1,0 +1,33 @@
+{
+  "layout": "crypto, a leveraged position, a purchase that only one sheet has, shares that became worthless, a spin-off, staking, an adjustment and shares that were lent",
+  "year": 2026,
+  "trades": [
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2026-03-02", "settled": "2026-03-02", "venue": "", "quantity": "3", "amount": "-45", "currency": "USD", "isin": "US000TEST001"},
+    {"platform": "eToro", "symbol": "TSTB", "kind": "stock", "traded": "2026-04-07", "settled": "2026-04-07", "venue": "", "quantity": "2", "amount": "-22", "currency": "USD", "isin": "US000TEST002", "sold": "2026-06-05"},
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2026-06-04", "settled": "2026-06-04", "venue": "", "quantity": "-3", "amount": "0", "currency": "USD", "isin": "US000TEST001", "delisted": true},
+    {"platform": "eToro", "symbol": "TSTB", "kind": "stock", "traded": "2026-06-05", "settled": "2026-06-05", "venue": "", "quantity": "-2", "amount": "25", "currency": "USD", "isin": "US000TEST002"}
+  ],
+  "income": [
+    {"platform": "eToro", "code": "603", "amount": "0.65", "currency": "USD", "on": "2026-06-10"}
+  ],
+  "dividends": [
+    {"symbol": "TSTA", "isin": "US000TEST001", "payer": "Test Alpha Inc", "paid": "2026-06-09", "gross": "0.71", "tax": "0.11", "currency": "USD"}
+  ],
+  "names": {"TSTA": "Test Alpha Inc", "TSTB": "Test Bravo Inc"},
+  "covered": [["eToro", 2026]],
+  "questions": [
+    {"topic": "new file", "says": ["nobody has compared a real one with it yet"]},
+    {"topic": "purchase", "says": ["position 6000000009, 2 TSTB bought on 2026-04-07 for 22.00 USD, but Account Activity has no purchase at that time. The draft counts it", "that one counts twice"]},
+    {"topic": "no price", "says": ["Sold on 2026-06-04: 3 TSTA for a price of zero. The draft takes them as removed without a payment"]},
+    {"topic": "other income", "says": ["2 positions closed in 2026 with the type Crypto, not a share: 6000000001 (Buy Testcoin (TSTX), 12.00 USD), 6000000002 (Buy Testcoin (TSTX), -4.50 USD)", "the gains are 12.00 and the losses 4.50 USD", "code 5082"]},
+    {"topic": "other income", "says": ["1 position closed in 2026 with the type CFD, not a share: 6000000010 (Buy Test Charlie Inc (TSTC), 6.00 USD)"]},
+    {"topic": "corporate action", "says": ["1 row of the type corp action: Spin Off: TSTB/USD on 2026-04-07. The draft leaves this out", "enter the purchases by hand"]},
+    {"topic": "other income", "says": ["2 rows of the type Staking: TSTX/USD on 2026-05-01 0.35 USD, TSTX/USD on 2026-06-01 0.45 USD"]},
+    {"topic": "other income", "says": ["1 row of the type Adjustment: Test adjustment on 2026-06-11 -0.15 USD"]},
+    {"topic": "lent shares", "says": ["You got 0.25 USD for shares that you lent", "code 603"]},
+    {"topic": "other income", "says": ["1 payment in the sheet Dividends that is not a dividend from a share: Test Charlie Inc (CFD) on 2026-06-09, 0.20 USD"]},
+    {"topic": "dividends differ", "says": ["The sheet Dividends has 0.80 USD in all, but the dividends in Account Activity add up to 0.60"]},
+    {"topic": "holding", "says": ["doesn't list the shares that you own"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]}
+  ]
+}

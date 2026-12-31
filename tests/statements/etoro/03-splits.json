@@ -1,0 +1,30 @@
+{
+  "layout": "a split whose older purchases are in old shares, one whose purchases are already in new shares, and one on the day of a purchase that was made before it",
+  "year": 2026,
+  "trades": [
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2026-01-12", "settled": "2026-01-12", "venue": "", "quantity": "2", "amount": "-200", "currency": "USD", "isin": "US000TEST001"},
+    {"platform": "eToro", "symbol": "TSTB", "kind": "stock", "traded": "2026-01-14", "settled": "2026-01-14", "venue": "", "quantity": "20", "amount": "-400", "currency": "USD", "isin": "US000TEST002"},
+    {"platform": "eToro", "symbol": "TSTC", "kind": "stock", "traded": "2026-01-16", "settled": "2026-01-16", "venue": "", "quantity": "5", "amount": "-55", "currency": "USD"},
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2026-02-20", "settled": "2026-02-20", "venue": "", "quantity": "1", "amount": "-130", "currency": "USD", "isin": "US000TEST001"},
+    {"platform": "eToro", "symbol": "TSTC", "kind": "stock", "traded": "2026-03-23", "settled": "2026-03-23", "venue": "", "quantity": "1.5", "amount": "-12", "currency": "USD"},
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2026-05-14", "settled": "2026-05-14", "venue": "", "quantity": "-3", "amount": "90", "currency": "USD", "isin": "US000TEST001"},
+    {"platform": "eToro", "symbol": "TSTB", "kind": "stock", "traded": "2026-05-21", "settled": "2026-05-21", "venue": "", "quantity": "-1", "amount": "92", "currency": "USD", "isin": "US000TEST002"}
+  ],
+  "splits": [
+    {"day": "2026-03-15", "old": ["US000TEST001", "TSTA"], "new": ["US000TEST001", "TSTA"], "new_for": "4", "old_for": "1", "before": "3", "after": "12", "platforms": ["eToro"]},
+    {"day": "2026-03-17", "old": ["US000TEST002", "TSTB"], "new": ["US000TEST002", "TSTB"], "new_for": "1", "old_for": "5", "before": "20", "after": "4", "platforms": ["eToro"]},
+    {"day": "2026-03-22", "old": ["", "TSTC"], "new": ["", "TSTC"], "new_for": "3", "old_for": "2", "before": "5", "after": "7.5", "platforms": ["eToro"]}
+  ],
+  "names": {"TSTA": "Test Alpha Inc", "TSTB": "Test Bravo Inc", "TSTC": "TSTC"},
+  "covered": [["eToro", 2026]],
+  "questions": [
+    {"topic": "new file", "says": ["nobody has compared a real one with it yet"]},
+    {"topic": "old or new shares", "says": ["TSTC: the file has a split on 2026-03-23. Nothing in it shows if it writes the purchases from before that in old or in new shares, so the draft takes them as old ones"]},
+    {"topic": "split", "says": ["TSTA: a split, 4 for 1, after the close of 2026-03-15. By this file you had 3 before it and 12 after it. The price you paid carries over. Check the number of shares at eToro"]},
+    {"topic": "split", "says": ["TSTB: a split, 1 for 5, after the close of 2026-03-17. By this file you had 20 before it and 4 after it. The price you paid carries over. Check"]},
+    {"topic": "split", "says": ["TSTC: a split, 3 for 2, after the close of 2026-03-22. By this file you had 5 before it and 7.5 after it"]},
+    {"topic": "isin", "says": ["no ISIN for TSTC."]},
+    {"topic": "holding", "says": ["a purchase, a sale or a split is missing"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]}
+  ]
+}

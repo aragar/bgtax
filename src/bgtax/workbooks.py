@@ -21,8 +21,8 @@ NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_8141", 
          "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603_508_606",
          "amundi": "Amundi_EN_8{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_603",
          "revolut-securities": "Revolut_Securities_{year}_508_8141", "revolut-excel": "Revolut_Securities_{year}_508_8141", "revolut-profit-loss": "Revolut_Securities_PnL_{year}_8141",
-         "trading212": "Trading212_{year}_508_8141", "certificate": ""}
-TABLES = "ibkr-csv", "revolut-excel", "revolut-profit-loss", "trading212"
+         "trading212": "Trading212_{year}_508_8141", "etoro": "eToro_{year}_508_8141", "certificate": ""}
+TABLES = "ibkr-csv", "revolut-excel", "revolut-profit-loss", "trading212", "etoro"
 BOLD, FILL = Font(bold=True), PatternFill("solid", fgColor="D9E6F2")
 MONEY, DATE = "#,##0.00", 'dd.mm.yyyy "г."'
 

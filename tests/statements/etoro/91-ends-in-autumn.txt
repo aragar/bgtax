@@ -1,0 +1,32 @@
+Sheet,Account Summary
+Account Summary,,
+Name,Test Person,
+Username,testperson,
+Currency,USD/EUR,
+Date Created,02/02/2026 08:30:00,
+Start Date,02/02/2026 00:00:00,
+End Date,31/10/2026 23:59:59,
+,,
+Beginning Realized Equity,0.00,0.00
+Deposits,"2,000.00","1,600.00"
+Dividends,0.85,0.68
+Withdrawals,-55.00,-44.00
+Sheet,Closed Positions
+Position ID,Action,Long / Short,Amount,Units / Contracts,Open Date,Close Date,Leverage,Spread Fees (USD),Market Spread (USD),Profit(USD),Profit(EUR),FX rate at open (USD),FX rate at close (USD),Open Rate,Close Rate,Take profit rate,Stop loss rate,Overnight Fees and Dividends,Copied From,Type,ISIN,Notes
+9000000001,Buy Test Alpha Inc (TSTA),Long,100.00,4.000000,03/02/2026 15:30:00,05/05/2026 15:30:00,1,0.07,0.03,20.00,16.00,1.00,1.00,25.0000,30.0000,0.0000,0.0000,0.85,-,Stocks,US000TEST001,-
+Sheet,Account Activity
+Date,Type,Details,Amount,Units / Contracts,Realized Equity Change,Realized Equity,Balance,Position ID,Asset type,NWA
+02/02/2026 09:00:00,Deposit,"1,600.00 EUR","2,000.00",-,"2,000.00","2,000.00","2,000.00",-,-,0.00
+02/02/2026 09:00:00,Deposit Conversion Fee,-,(1.25),-,(1.25),"1,998.75","1,998.75",-,-,0.00
+03/02/2026 15:30:00,Open Position,TSTA/USD,100.00,4.000000,0.00,"1,998.75","1,898.75",9000000001,Stocks,0.00
+15/04/2026 00:05:00,Dividend,TSTA/USD,0.85,-,0.85,"1,989.50",589.50,9000000001,Stocks,0.00
+05/05/2026 15:30:00,Position closed,TSTA/USD,120.00,4.000000,20.00,"2,009.50",709.50,9000000001,Stocks,0.00
+30/06/2026 05:00:00,Interest Payment,-,1.10,-,1.10,"2,010.60",710.60,-,-,0.00
+20/07/2026 11:00:00,Withdraw Request,-,-55.00,-,-55.00,"1,952.60",712.60,-,-,0.00
+20/07/2026 11:00:00,Withdraw Fee,-,-5.00,-,-5.00,"1,947.60",707.60,-,-,0.00
+Sheet,Dividends
+Date of Payment,Instrument Name,Net Dividend Received (USD),Net Dividend Received (EUR),Withholding Tax Rate (%),Withholding Tax Amount (USD),Withholding Tax Amount (EUR),Position ID,Type,ISIN,Franked/Unfranked,Franking Credits (AUD)
+15/04/2026,Test Alpha Inc,0.85,0.68,15 %,0.15,0.12,9000000001,Stocks,US000TEST001,-,-
+Sheet,Financial Summary
+Name,Amount in (USD),Amount in (EUR),Tax Rate
+Stocks and ETFs (Profit or Loss),17.00,13.60,-

@@ -6,6 +6,7 @@ HISTORY = r"\ufeff?\"?Action\"?{0}\"?Time(?: \(UTC\))?\"?[,;\t]"         # and t
 OPERATIONS = r"\ufeff?\"?Date\"?{0}\"?Ticker\"?{0}\"?Type\"?{0}"           # and that of Revolut's account statement as an Excel file or a CSV
 SAVED = "|".join(x.format(r"[;\t]") for x in (HISTORY, OPERATIONS))
 HISTORY, OPERATIONS = HISTORY.format(","), OPERATIONS.format(",")
+SHEET, BOOK = "Sheet", {"Closed Positions", "Account Activity"}           # what stands before the name of each sheet in the text of an Excel file with several, and the sheets by which that of eToro is known
 SIGNS = {
     "ibkr-csv": r"^\ufeff?Statement,Header,Field Name[\s\S]*Statement,Data,Title,\"?Activity (?:Statement|Summary)",
     "ibkr-trades": r"Trade Confirmation Report",
@@ -22,6 +23,7 @@ SIGNS = {
     "revolut-excel": rf"^{OPERATIONS}",
     "revolut-profit-loss": rf"^{PROFIT_LOSS},",
     "trading212": rf"^{HISTORY}",
+    "etoro": rf"(?m)^{SHEET},Account Activity$",
     "return": r"ГОДИШНА ДАНЪЧНА ДЕКЛАРАЦИЯ[\s\S]*Данъчна година >> \d \d \d \d",
     "certificate": r"(?i)служебна\s+бележка\s[\s\S]{0,40}?за\s+облагаеми\s+доходи\s+от\s+трудови\s+правоотношения",
     "amundi": r"SUBSCRIPTION[\s\S]*Reference number of this transaction|Detailed account situation as ?of \d\d/\d\d/\d{4}\s[\s\S]*Investment ?instrument Quantity Price",

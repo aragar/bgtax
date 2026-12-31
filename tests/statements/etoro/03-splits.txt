@@ -1,0 +1,25 @@
+Sheet,Account Summary
+Currency,USD/EUR
+Date Created,05/01/2026 10:00:00
+Start Date,05/01/2026 00:00:00
+End Date,31/12/2026 23:59:59
+Sheet,Closed Positions
+Position ID,Action,Long / Short,Amount,Units / Contracts,Open Date,Close Date,Leverage,Spread Fees (USD),Market Spread (USD),Profit(USD),Profit(EUR),FX rate at open (USD),FX rate at close (USD),Open Rate,Close Rate,Take profit rate,Stop loss rate,Overnight Fees and Dividends,Copied From,Type,ISIN,Notes
+7000000001,Buy Test Alpha Inc (TSTA),Long,75.00,3.000000,12/01/2026 15:00:00,14/05/2026 15:00:00,1,0.00,0.00,15.00,12.00,1.00,1.00,25.0000,30.0000,0.0000,0.0000,0.00,-,Stocks,US000TEST001,-
+7000000003,Buy Test Bravo Inc (TSTB),Long,100.00,1.000000,14/01/2026 15:00:00,21/05/2026 15:00:00,1,0.00,0.00,-8.00,-6.40,1.00,1.00,100.0000,92.0000,0.0000,0.0000,0.00,-,Stocks,US000TEST002,-
+Sheet,Account Activity
+Date,Type,Details,Amount,Units / Contracts,Realized Equity Change,Realized Equity,Balance,Position ID,Asset type,NWA
+12/01/2026 15:00:00,Open Position,TSTA/USD,200.00,2.000000,0.00,900.00,700.00,7000000001,Stocks,0.00
+14/01/2026 15:00:00,Open Position,TSTB/USD,400.00,4.000000,0.00,900.00,300.00,7000000003,Stocks,0.00
+16/01/2026 15:00:00,Open Position,TSTC/USD,55.00,5.000000,0.00,900.00,245.00,7000000004,Stocks,0.00
+20/02/2026 15:00:00,Open Position,TSTA/USD,130.00,1.000000,0.00,900.00,115.00,7000000002,Stocks,0.00
+16/03/2026 08:00:00,corp action: Split,TSTA/USD 4:1,0.00,-,0.00,900.00,115.00,7000000001,Stocks,0.00
+16/03/2026 08:00:01,corp action: Split,TSTA/USD 4:1,0.00,-,0.00,900.00,115.00,7000000002,Stocks,0.00
+18/03/2026 08:00:00,corp action: Split,TSTB/USD 1:5,0.00,-,0.00,900.00,115.00,7000000003,Stocks,0.00
+23/03/2026 09:30:00,Open Position,TSTC/USD,12.00,1.000000,0.00,900.00,103.00,7000000005,Stocks,0.00
+23/03/2026 21:00:00,corp action: Split,TSTC/USD 3:2,0.00,-,0.00,900.00,103.00,7000000004,Stocks,0.00
+23/03/2026 21:00:00,corp action: Split,TSTC/USD 3:2,0.00,-,0.00,900.00,103.00,7000000005,Stocks,0.00
+14/05/2026 15:00:00,Position closed,TSTA/USD,90.00,3.000000,15.00,915.00,193.00,7000000001,Stocks,0.00
+21/05/2026 15:00:00,Position closed,TSTB/USD,92.00,1.000000,-8.00,907.00,285.00,7000000003,Stocks,0.00
+Sheet,Dividends
+Date of Payment,Instrument Name,Net Dividend Received (USD),Net Dividend Received (EUR),Withholding Tax Rate (%),Withholding Tax Amount (USD),Withholding Tax Amount (EUR),Position ID,Type,ISIN

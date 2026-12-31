@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from ..recognise import is_csv
+from ..recognise import BOOK, SHEET, is_csv
 from ..recognise import other as unusable
 from . import ocr
 
@@ -96,19 +96,21 @@ def _written(cell):
 
 
 def sheet_text(path):
-    """The sheet of an Excel file as the text of a CSV."""
+    """The sheet of an Excel file as the text of a CSV. The account statement of eToro has several. There a row with its name stands before each one."""
     import csv
     import io
 
     from openpyxl import load_workbook          # it refuses a path with another ending, which a phone can give the file
     try:
-        sheets = [rows for rows in ([*sheet.values] for sheet in load_workbook(io.BytesIO(Path(path).read_bytes())).worksheets) if any(map(any, rows))]
+        sheets = {sheet.title.strip(): [*sheet.values] for sheet in load_workbook(io.BytesIO(Path(path).read_bytes())).worksheets}
     except Exception:                       # a damaged or locked file can fail in many ways
         raise UnreadableStatement(f"{Path(path).name} is not an Excel file the app can read") from None
-    if len(sheets) != 1:
-        raise UnreadableStatement(f"{Path(path).name} has {len(sheets) or 'no'} sheets with something in them. The app reads only files with one")
+    filled = [rows for rows in sheets.values() if any(map(any, rows))]
+    if len(filled) != 1 and not BOOK <= {*sheets}:
+        raise UnreadableStatement(f"{Path(path).name} has {len(filled) or 'no'} sheets with something in them. The app reads only files with one, and the account statement of eToro in English")
+    rows = [row for name, its in sheets.items() for row in ((SHEET, name), *its)] if BOOK <= {*sheets} else filled[0]
     out = io.StringIO()
-    csv.writer(out, lineterminator="\n").writerows(map(_written, row) for row in sheets[0])
+    csv.writer(out, lineterminator="\n").writerows(map(_written, row) for row in rows)
     return out.getvalue()
 
 

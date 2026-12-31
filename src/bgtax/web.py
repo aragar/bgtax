@@ -20,6 +20,7 @@ USES = {   # what a person can have used: (name, the files it needs, whether a s
     "ibkr": ("Interactive Brokers", {"ibkr-activity": "Activity Statement", "ibkr-trades": "Trade Confirmation Report"}, False),
     "revolut": ("Revolut investing or robo-advisor", {"revolut-securities": "Account Statement", "revolut-profit-loss": "Profit and loss statement as a CSV"}, False),
     "trading212": ("Trading 212", {"trading212": "History as a CSV, from 1 January to 31 December"}, False),
+    "etoro": ("eToro", {"etoro": "Account Statement as an Excel file, from the day you opened the account to 31 December"}, False),
     "flexible": ("Revolut Flexible Cash", {"revolut-flexible-cash": "Flexible Cash Funds Statement"}, False),
     "amundi": ("Amundi employee plan", {"amundi": "Subscription reports, one for each purchase you still owned this year, and the yearly account statement"}, False),
     "iuvo": ("iuvo", {"iuvo": "Yearly tax report"}, True),

@@ -41,11 +41,12 @@ def _once(parts, row, day, questions, accounts=None):
             if copies.apart(accounts[m], accounts[n]):
                 continue
             before |= Counter(map(row, other))
-            if not Counter(map(row, other)) & new:
+            both = [[r for r in x if not getattr(r, "sold", None)] for x in (rows, other)]          # which older purchases a file shows depends on what was sold later
+            if not Counter(map(row, both[0])) & Counter(map(row, both[1])):
                 continue
-            first, last = max(min(map(day, x)) for x in (rows, other)), min(max(map(day, x)) for x in (rows, other))
-            inside = lambda x: Counter(row(r) for r in x if first <= day(r) <= last)
-            if inside(rows) != inside(other):
+            first, last = max(min(map(day, x)) for x in both), min(max(map(day, x)) for x in both)
+            one, two = (Counter(row(r) for r in x if first <= day(r) <= last) for x in both)
+            if one != two:
                 questions.append(Question(TOPIC, f"{_file(other[0].source)} and {_file(rows[0].source)} show some of the same purchases and sales, but not all of them. "
                                           "The same ones count once. Check that both documents are complete."))
         for r in rows:
@@ -54,6 +55,62 @@ def _once(parts, row, day, questions, accounts=None):
             else:
                 out.append(r)
     return out
+
+
+def _seen_whole(files, splits, key, questions):
+    """The rows of each file, without the parts of older purchases that a file shows only because they were sold, if another file shows the whole purchase."""
+    when, whole = lambda t: (key(t), t.traded, t.seq // 10**6), defaultdict(list)          # to the second
+    for t in (t for rows in files for t in rows if t.quantity > 0 and not t.sold):
+        whole[when(t)].append(t)
+    for t in (t for rows in files for t in rows if t.sold):
+        part, there = _as_bought(t, splits, key), whole.get(when(t), [])
+        if there and not any(part.quantity < x.quantity + CLOSE and _one_price(part, x) for x in there):
+            questions.append(_misfit(part, there, _file(there[0].source)))
+    return [[t for t in rows if not t.sold or when(t) not in whole] for rows in files]
+
+
+def _one_price(part, x):
+    return abs(_paid(x) / x.quantity * part.quantity - _paid(part)) <= Decimal("0.01") + _paid(part) / 100
+
+
+def _says(*rows):
+    return f"{round(sum(x.quantity for x in rows), 6).normalize():f} for {sum(map(_paid, rows)).normalize():f} {rows[0].currency}"
+
+
+def _misfit(part, there, name):
+    return Question(TOPIC, f"{part.symbol} bought on {part.traded}: {name} shows {_says(*there)}, but by {_file(part.source)} you sold a part of that, {_says(part)}. "
+                           "That doesn't fit, and no file shows why. It can be a split. Add a file for the time between them. Until then the number of shares and the tax can be wrong.", part.source)
+
+
+def _as_bought(t, splits, key):
+    """Such a part is in the shares of the day when it was sold. All splits since the purchase still count for it, so it gets the number from before them."""
+    security = key(t)
+    for s in sorted(splits, key=lambda s: s.day, reverse=True) if t.sold else ():
+        old, new = key.ends(s)
+        if new == security and t.traded <= s.day < t.sold:
+            t, security = replace(t, quantity=t.quantity * s.old_for / s.new_for, **{} if old == new else dict(isin=s.old[0], symbol=s.old[1])), old
+    return t
+
+
+def _entered_whole(trades, entered, listed, splits, key, questions):
+    """The trades, without such parts if you entered the purchase, or if the list from an earlier return has it."""
+    parts, begin = defaultdict(list), date(listed[0], 1, 1) if listed else date.min
+    past = [s for s in splits if s.day < begin]         # the list has the shares of the day when that year began
+    for t in trades:
+        if t.sold:
+            parts[key(t), t.traded].append(t)
+    for (security, day), its in parts.items():
+        of = lambda rows: [x for x in rows if key(x) == security and x.acquired == day]
+        mine = of(listed[2]) if day < begin else [x for _, rows, _ in entered for x in of(rows)]
+        if not mine or day >= begin and sum(x.quantity for x in mine) < sum(t.quantity for t in its):
+            continue
+        trades = [t for t in trades if not any(t is x for x in its)]
+        if day < begin:         # it can have fewer shares than were sold later, because it counts the oldest ones as sold first
+            questions += [_misfit(t, mine, listed[1]) for t in (_after(t, past, key) for t in its) if not any(_one_price(t, x) for x in mine)]
+        else:
+            questions.append(Question(TOPIC, f"{its[0].symbol} bought on {day}: you entered {_says(*mine)}, and {_file(its[0].source)} shows only what you sold of it, "
+                                      f"{_says(*its)}. The draft takes yours as the whole purchase. If yours is only the rest, add a column named separate with yes in that line.", mine[0].source))
+    return trades
 
 
 def on_one_day(trades, key):
@@ -226,12 +283,13 @@ def in_own_shares(trades, lots, splits, key):
             if n < (done or 0) and yours:
                 text += "the purchases that you typed in add up to the number of shares after the split, so the draft doesn't split them again. If you typed in the number from before it, " \
                         "some of them are at another broker. Then add the statements that show these purchases instead."
-            elif more >= CLOSE and s.platforms:
+            elif more >= CLOSE and s.platforms and s.counted:
                 there = [f"{say(q)} of them at {p}" for p, q in sorted(by.items()) if p and p not in s.platforms and q >= CLOSE]
                 text += f"{s.source} shows it for {say(s.before)} shares, but {say(owned)} are on file{', ' + ' and '.join(there) if there else ''}. A split covers every share, so the draft splits all of them." \
                         + (" It takes the purchases that you typed in as the number from before the split." if unclear else "") + " Check that no sale is missing and that nothing is on file twice."
             elif unclear:
-                text += f"{s.source} shows it for {say(s.before)} shares, but {say(owned)} are on file. The draft takes the purchases that you typed in as the number from before the split. Check them, and if a purchase or a sale is missing."
+                text += (f"{s.source} shows it for {say(s.before)} shares, but {say(owned)} are on file." if s.counted else f"{s.source} starts too late to show for how many shares.") \
+                        + " The draft takes the purchases that you typed in as the number from before the split. Check them, and if a purchase or a sale is missing."
             else:
                 continue
             questions.append(Question("split", text, s.source))
@@ -440,15 +498,16 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                 trades[t.platform][n, t.source].append(t)
         for x in p.lots:
             lots[n, _file(x.source)].append(x)
-    row = lambda t: (key(t), t.kind, t.traded, t.quantity, t.amount, t.currency)
+    row = lambda t: (key(t), t.kind, t.traded, t.quantity, t.amount, t.currency, t.sold)
     account = lambda n, source: [records, *parts][n].accounts.get(source, "")
-    old = [t for found in trades.values() for t in _once(list(found.values()), row, lambda t: t.traded, questions, [account(*k) for k in found])]
-    row = lambda x: (key(x), x.acquired, x.quantity, x.cost, x.currency, x.source[len(_file(x.source)):])
-    lots = _once(list(lots.values()), row, lambda x: x.acquired, questions)
     printed = [(account(n, s.source), s) for n, p in enumerate([records, *parts]) for s in p.splits if not n or s.day < new_year]
     splits, unsure = copies.split(printed, key)
+    old = [t for found in trades.values() for t in _once(_seen_whole([*found.values()], splits, key, questions), row, lambda t: t.traded, questions, [account(*k) for k in found])]
+    row = lambda x: (key(x), x.acquired, x.quantity, x.cost, x.currency, x.source[len(_file(x.source)):])
+    lots = _once(list(lots.values()), row, lambda x: x.acquired, questions)
     trades, splits, moved = in_new_shares([*old, *records.trades], splits, key)
-    old, records.trades = trades[:len(old)], trades[len(old):]
+    trades = [_as_bought(t, splits, key) for t in trades]
+    old, records.trades = _entered_whole(trades[:len(old)], entered, listed, splits, key, questions), trades[len(old):]
     questions += unsure + moved
 
     on_file, shows, explained = [*lots, *old, *records.trades], defaultdict(list), set()
@@ -484,9 +543,10 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
             used_up = [x for x in in_documents(_bought(everything.get(security, (ZERO, []))[1])) if not _days(x) & days] if engine.hides_purchases else []
             asked = len(questions)
             if unknown:
-                x = min(unknown, key=lambda x: min(_days(x)))
+                x = min(unknown, key=lambda x: (bool(getattr(x, "sold", None)), min(_days(x))))
                 questions.append(Question(TOPIC, f"{_file(x.source)} shows a purchase of {symbol} on {min(_days(x))} that is not in {name}. The draft uses {name} and leaves that purchase out. "
-                                          f"If you still had some of these shares when {start} began, add them to {name}.", name))
+                                          + (f"That is right if the {total.normalize():f} {symbol} in {name} are all that you had when {start} began, because the oldest shares can count as sold first. If you had more, add the others to {name}."
+                                             if getattr(x, "sold", None) else f"If you still had some of these shares when {start} began, add them to {name}."), name))
             elif security not in over and not _same_list(together[security], own) and days <= {d for x in became[security] for d in _days(x)}:
                 held, dearer = sum((x[2] for x in alone[security]), ZERO), False
                 listed_on = next((f for f in LISTED_ON if days <= {f(*x[:2]) for x in alone[security]}), lambda x, day: day if day in days else min(_days(x) & days, default=None))

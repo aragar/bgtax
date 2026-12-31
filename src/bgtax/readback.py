@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import copies
-from .readers import certificate, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
+from .readers import certificate, etoro, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import number
 
 ZERO = Decimal(0)
@@ -64,6 +64,8 @@ def period(kind, text):
     """The first and last day that the statement says it covers, or None."""
     if kind in ("return", "trading212", "certificate"):
         return None             # one is about the year before, one doesn't say it, and the last is always for a whole year
+    if kind == "etoro":
+        return etoro.about(etoro.sheets(text))[:2]
     if kind == "bondora":
         return found.pop() if len(found := p2p.bondora_periods(text)) == 1 else None
     if kind in ("lendermarket", "peerberry", "crowdestor"):
@@ -246,6 +248,23 @@ def _history(text, year, found):
             asked if kind == "split" and (row["Ticker"], time.date()) not in splits or kind in ("dividend", "interest") and trading212.money(row, "Total")[0] < 0 else kinds.get(kind, READ)
 
 
+def _sheets(text, year, found):
+    """(row, what it is) in the sheets Account Activity and Dividends of eToro. A third one, Closed Positions, has the same sales again."""
+    asked, parts = "asked about in your draft", etoro.sheets(text)
+    kinds = {"moved": MOVED, "fee": FEE, "dividend": "dividends, which come from their own sheet", "shares": asked, "other": asked, "": UNKNOWN}
+    line = lambda row: ",".join(v for v in row.values() if v)
+    for row in etoro.table(parts, etoro.ACTIVITY):
+        this, kind = etoro.when(row).year, etoro.what(row)
+        if kind in (etoro.OPEN, etoro.CLOSE, "split"):
+            says = READ if etoro.type_of(row, "Asset type") in etoro.SHARES else asked
+        else:
+            says = f"before {year}" if this < year else asked if kind in ("interest", "lent") and etoro.money(row) < 0 else kinds.get(kind, READ)
+        yield line(row), f"after {year}" if this > year else says
+    for row in etoro.table(parts, etoro.PAID):
+        this = etoro.when(row, "Date of Payment").year
+        yield line(row), f"{'after' if this > year else 'before'} {year}" if this != year else READ if etoro.type_of(row, "Type") in etoro.SHARES and row.amount("Net Dividend Received (USD)") > 0 else asked
+
+
 def _operations(text, year, found):
     """(row, what it is) in Revolut's account statement as an Excel file or a CSV."""
     asked, splits = "asked about in your draft", {(s.new[1], s.day + timedelta(1)) for s in found.splits}
@@ -381,7 +400,7 @@ def missing(kind, text, year):
 def card(kind, text, found, year, pictures=()):
     """Everything that the page shows about one file."""
     rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
-                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _operations(text, year, found) if kind == "revolut-excel" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
+                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _sheets(text, year, found) if kind == "etoro" else _operations(text, year, found) if kind == "revolut-excel" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
     left = {}
     for row, what in rows:
         if what not in (READ, UNKNOWN):

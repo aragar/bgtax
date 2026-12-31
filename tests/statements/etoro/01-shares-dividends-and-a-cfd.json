@@ -1,0 +1,26 @@
+{
+  "layout": "the columns since late 2025: shares and a fund of which a part was sold, a dividend with its tax, interest, and a CFD",
+  "year": 2026,
+  "trades": [
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2026-02-03", "settled": "2026-02-03", "venue": "", "quantity": "4", "amount": "-100", "currency": "USD", "isin": "US000TEST001"},
+    {"platform": "eToro", "symbol": "TSTB.DE", "kind": "stock", "traded": "2026-02-04", "settled": "2026-02-04", "venue": "", "quantity": "1.5", "amount": "-60", "currency": "USD", "isin": "IE000TEST003", "sec_type": "ETF"},
+    {"platform": "eToro", "symbol": "TSTB.DE", "kind": "stock", "traded": "2026-02-04", "settled": "2026-02-04", "venue": "", "quantity": "31", "amount": "-1240", "currency": "USD", "isin": "IE000TEST003", "sec_type": "ETF"},
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2026-05-05", "settled": "2026-05-05", "venue": "", "quantity": "-4", "amount": "120", "currency": "USD", "isin": "US000TEST001"},
+    {"platform": "eToro", "symbol": "TSTB.DE", "kind": "stock", "traded": "2026-07-08", "settled": "2026-07-08", "venue": "", "quantity": "-1.5", "amount": "57", "currency": "USD", "isin": "IE000TEST003", "sec_type": "ETF"}
+  ],
+  "income": [
+    {"platform": "eToro", "code": "603", "amount": "1.1", "currency": "USD", "on": "2026-06-30"}
+  ],
+  "dividends": [
+    {"symbol": "TSTA", "isin": "US000TEST001", "payer": "Test Alpha Inc", "paid": "2026-04-15", "gross": "1", "tax": "0.15", "currency": "USD"}
+  ],
+  "names": {"TSTA": "Test Alpha Inc", "TSTB.DE": "Test World UCITS ETF"},
+  "covered": [["eToro", 2026]],
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions", "Compare one purchase, one sale and one dividend"]},
+    {"topic": "other income", "says": ["1 position closed in 2026 with the type CFD, not a share: 9000000002 (Sell Test Index (TIDX), -10.00 USD)", "the gains are 0 and the losses 10.00 USD", "the draft leaves them out", "income from CFDs goes in Appendix 5 under code 508"]},
+    {"topic": "fees", "says": ["charged 6.35 USD in fees"]},
+    {"topic": "holding", "says": ["doesn't list the shares that you own", "Appendix 8, part I"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]}
+  ]
+}

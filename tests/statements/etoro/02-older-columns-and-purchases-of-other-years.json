@@ -1,0 +1,27 @@
+{
+  "layout": "the columns of 2024 without ISINs, a file that starts after the account was opened, parts of a position sold with its own number and with another one, and a price in pence",
+  "year": 2026,
+  "trades": [
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2026-03-05", "settled": "2026-03-05", "venue": "", "quantity": "-3", "amount": "96.3", "currency": "USD"},
+    {"platform": "eToro", "symbol": "TSTB.L", "kind": "stock", "traded": "2026-05-20", "settled": "2026-05-20", "venue": "", "quantity": "-3", "amount": "137.5", "currency": "USD", "isin": "GB000TEST005"},
+    {"platform": "eToro", "symbol": "TSTB.L", "kind": "stock", "traded": "2026-06-11", "settled": "2026-06-11", "venue": "", "quantity": "-1", "amount": "54.4", "currency": "USD", "isin": "GB000TEST005"}
+  ],
+  "earlier": [
+    {"platform": "eToro", "symbol": "TSTA", "kind": "stock", "traded": "2024-11-10", "settled": "2024-11-10", "venue": "", "quantity": "3", "amount": "-90", "currency": "USD", "sold": "2026-03-05"},
+    {"platform": "eToro", "symbol": "TSTB.L", "kind": "stock", "traded": "2025-06-01", "settled": "2025-06-01", "venue": "", "quantity": "10", "amount": "-500", "currency": "USD", "isin": "GB000TEST005"},
+    {"platform": "eToro", "symbol": "TSTB.L", "kind": "stock", "traded": "2025-09-12", "settled": "2025-09-12", "venue": "", "quantity": "-2", "amount": "107", "currency": "USD", "isin": "GB000TEST005"}
+  ],
+  "dividends": [
+    {"symbol": "TSTB.L", "isin": "GB000TEST005", "payer": "Test Bravo plc", "paid": "2026-03-28", "gross": "3.2", "tax": "0", "currency": "USD"},
+    {"symbol": "TSTB.L", "isin": "GB000TEST005", "payer": "Test Bravo plc", "paid": "2026-09-02", "gross": "1.75", "tax": "0", "currency": "USD", "after_tax": true, "says_none": true}
+  ],
+  "names": {"TSTA": "Test Alpha Inc", "TSTB.L": "Test Bravo plc"},
+  "covered": [["eToro", 2025], ["eToro", 2026]],
+  "questions": [
+    {"topic": "new file", "says": ["nobody has compared a real one with it yet"]},
+    {"topic": "period", "says": ["The file starts on 2025-01-01, but you opened the account on 2024-11-07", "can change the average price", "from the day you opened the account"]},
+    {"topic": "isin", "says": ["no ISIN for TSTA."]},
+    {"topic": "holding", "says": ["doesn't list the shares that you own"]},
+    {"topic": "settlement date", "says": ["The day of the trade is used"]}
+  ]
+}

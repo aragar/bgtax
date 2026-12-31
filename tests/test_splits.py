@@ -213,6 +213,15 @@ def test_two_brokers_with_the_same_number_of_shares():
     assert (found.before, found.after) == (20, 40)
 
 
+def test_a_file_that_starts_late_does_not_count_all_shares():
+    """It shows 4 of the 15 that were split. A file with all of them counts instead, and with another broker the sum is a part too."""
+    late = replace(at("A", 4, 8), counted=False)
+    (found,), _ = copies.split([("", late), ("", at("A", 15, 30))], KEY)
+    assert (found.before, found.after, found.counted) == (15, 30, True)
+    (found,), _ = copies.split([("", at("A", 10, 20)), ("", replace(late, platforms=("B",)))], KEY)
+    assert (found.before, found.after, found.counted) == (14, 28, False)
+
+
 def test_the_split_that_another_broker_shows_is_the_one_with_its_ratio_or_the_nearest():
     joined = lambda *second: [s.before for s in copies.split([("", at("A", 10, 20)), ("", at("A", 20, *second)), ("", at("B", 5, 10, day=date(2026, 4, 9)))], KEY)[0]]
     assert joined(60, date(2026, 4, 8), 3) == [15, 20] and joined(40, date(2026, 4, 8)) == [10, 25]

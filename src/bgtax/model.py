@@ -30,6 +30,7 @@ class Trade:
     old_shares: bool = False    # made on the day of a split, but before it, by the times in the same file
     row: int = 0         # where it is in the file, if that is a table
     ref: str = ""        # the platform's own number of this trade, if it has one
+    sold: date | None = None    # of a purchase that a file shows only because all or a part of it was sold later: that day. `quantity` is what was sold, in the shares of that day
 
 
 @dataclass(frozen=True)
@@ -136,6 +137,7 @@ class Split:
     after: Decimal          # new shares received. A missing fraction of one is paid in cash
     source: str
     platforms: tuple = ()   # whose shares `before` counts, if that is known. The split itself covers every share, wherever it is
+    counted: bool = True    # False: the file starts later than the account, so it can lack some of the shares that were split
 
 
 @dataclass(frozen=True)

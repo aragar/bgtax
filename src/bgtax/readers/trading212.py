@@ -25,6 +25,7 @@ COLUMNS = ("Action", "Time", "Time (UTC)", "ISIN", "Ticker", "Name", "Notes", "I
            "Currency (*)", *AMOUNTS, *(f"{name} (???)" for name in AMOUNTS))
 BUY, SELL = "bought", "sold"
 CLOSE, OPEN = "Stock split close", "Stock split open"
+LENT = "You got {} for shares that you lent. The draft counts it as interest, code 603. The law doesn't name a payment for lent shares, so 606, other income, is possible too. The tax is the same."
 INTEREST = {"Interest on cash": "Interest on cash", "Lending interest": "Interest for shares that you lent"}
 PLAIN = ("Dividend", "Ordinary", "Dividends paid by us corporations", "Dividends paid by foreign corporations")
 MOVED = ("Deposit", "Withdrawal", "Currency conversion", "Card debit", "Card credit", "Card refund", "New card cost")
@@ -115,7 +116,7 @@ def history(text, year, source):
                 ask("dividend kind", f"Row {row.n}: {_says(row)}. The draft counts it as a dividend. Check what it was, because the tax can be another, for example on interest, on your own money that you got back or on shares of another company.")
     r.income = [Income(PLATFORM, "603", amount, currency, source, day) for (_, currency, day), amount in interest.items()]
     if lent := [f"{amount} {currency}" for (name, currency, _), amount in interest.items() if name == "Lending interest"]:
-        ask("lent shares", f"You got {' + '.join(lent)} for shares that you lent. The draft counts it as interest, code 603. The law doesn't name a payment for lent shares, so 606, other income, is possible too. The tax is the same.")
+        ask("lent shares", LENT.format(" + ".join(lent)))
     r.splits, sooner = _splits(splits, found, ask, source)
     r.trades, r.earlier = ([replace(t, old_shares=t.row in sooner) for t in those] for those in (r.trades, r.earlier))
     if r.trades:

@@ -1,0 +1,27 @@
+Sheet,Account Summary
+Name,Test Person
+Currency,USD
+Date Created,07/11/2024 12:00:00
+Start Date,01/01/2025 00:00:00
+End Date,15/01/2027 23:59:59
+Sheet,Closed Positions
+Position ID,Action,Long / Short,Amount,Units,Open Date,Close Date,Leverage,Spread Fees (USD),Market Spread (USD),Profit(USD),Profit(GBP),FX rate at open (USD),FX rate at close (USD),Open Rate,Close Rate,Take profit rate,Stop lose rate,Rollover Fees and Dividends,Copied From,Type,Notes
+8000000001,Buy Test Alpha Inc,Long,90.00,3,10/11/2024 14:40:00,05/03/2026 16:00:00,1,0,0,6.30,5.04,1,1,30.0000,32.1000,0,0,0,-,Stocks,-
+8000000002,Buy Test Bravo plc,Long,100.00,2,01/06/2025 08:05:12,12/09/2025 09:00:00,1,0,0,7.00,5.60,0.0125,0.0126,4000.0000,4246.0317,0,0,0,-,Stocks,-
+8000000002,Buy Test Bravo plc,Long,150.00,3,01/06/2025 08:05:12,20/05/2026 10:30:00,1,0,0,(12.50),(10.00),0.0125,0.0127,4000.0000,3608.9239,0,0,0,-,Stocks,-
+8000000005,Buy Test Bravo plc,Long,50.00,1,01/06/2025 08:05:12,11/06/2026 11:11:11,1,0,0,4.40,3.52,0.0125,0.0128,4000.0000,4250.0000,0,0,0,-,Stocks,-
+Sheet,Account Activity
+Date,Type,Details,Amount,Units,Realized Equity Change,Realized Equity,Balance,Position ID,Asset type,NWA
+01/06/2025 08:05:12,SDRT,TSTB.L/GBX,(2.50),-,(2.50),697.50,197.50,8000000002,Stocks,0
+01/06/2025 08:05:12,Open Position,TSTB.L/GBX,500.00,10,0,697.50,197.50,8000000002,Stocks,0
+12/09/2025 09:00:00,Position closed,TSTB.L/GBX,107.00,2,7.00,704.50,304.50,8000000002,Stocks,0
+05/03/2026 16:00:00,Position closed,TSTA/USD,96.30,3,6.30,710.80,400.80,8000000001,Stocks,0
+28/03/2026 02:00:00,Dividend,TSTB.L/GBX,3.20,-,3.20,714.00,404.00,8000000002,Stocks,0
+20/05/2026 10:30:00,Position closed,TSTB.L/GBX,137.50,3,(12.50),701.50,541.50,8000000002,Stocks,0
+11/06/2026 11:11:11,Position closed,TSTB.L/GBX,54.40,1,4.40,705.90,595.90,8000000005,Stocks,0
+02/09/2026 02:00:00,Dividend,TSTB.L/GBX,1.75,-,1.75,707.65,597.65,8000000002,Stocks,0
+08/01/2027 15:00:00,Open Position,TSTA/USD,64.00,2,0,707.65,533.65,8000000006,Stocks,0
+Sheet,Dividends
+Date of Payment,Instrument Name,Net Dividend Received (USD),Net Dividend Received (GBP),Withholding Tax Rate (%),Withholding Tax Amount (USD),Withholding Tax Amount (GBP),Position ID,Type,ISIN
+28/03/2026,Test Bravo plc,3.20,2.56,0 %,0.00,0.00,8000000002,Stocks,GB000TEST005
+02/09/2026,Test Bravo plc,1.75,1.40,-,-,-,8000000002,Stocks,GB000TEST005
