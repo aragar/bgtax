@@ -413,7 +413,7 @@ LISTED_ON = lambda x, day: day, lambda x, _: min(_days(x)), lambda x, _: max(_da
 
 
 def _same_list(left, own):
-    """If the documents lead to exactly the purchases that the saved file lists of one security."""
+    """If the documents lead to exactly the purchases that the saved file lists of one security: the entry of LISTED_ON that shows it. Otherwise nothing."""
     def by_day(rows):
         found = defaultdict(lambda: [ZERO, ZERO])
         for day, quantity, cost in rows:
@@ -423,33 +423,66 @@ def _same_list(left, own):
     for day in LISTED_ON:
         found = by_day(((day(x, listed_on), x.currency), quantity, cost) for x, listed_on, quantity, cost, _ in left)
         if found.keys() == listed.keys() and all(abs(q - listed[d][0]) <= Decimal("0.001") and abs(cost - listed[d][1]) <= Decimal("0.05") for d, (q, cost) in found.items()):
-            return True
-    return False
+            return day
+    return None
 
 
-def _parts(own, bought):
-    """If every line of the file is a purchase in the documents or a part of one, for the same price."""
+def _by_day(own):
+    """The lines of one day and currency as one."""
+    days = {}
     for x in own:
-        there, near = [y for y in bought if x.acquired in _days(y) and x.currency == y.currency], max(x.cost / 100, Decimal("0.05"))
-        prices = [_paid(y) / y.quantity * x.quantity for y in there]
-        if x.quantity > sum((y.quantity for y in there), ZERO) + Decimal("0.001") or not prices or not min(prices) - near <= x.cost <= max(prices) + near:
-            return False
-    return True
+        it = days.get((x.acquired, x.currency))
+        days[x.acquired, x.currency] = replace(it, quantity=it.quantity + x.quantity, cost=it.cost + x.cost) if it else x
+    return [*days.values()]
+
+
+def _no_parts(own, bought):
+    """The lines of the file that can't be purchases in the documents or parts of them, for the same price: [(line, what _no_part says)]. The lines of one day count together first, because
+    each can look right while they are more than was bought that day."""
+    days = _by_day(own)
+    whole = [(x, found) for x in days if (found := _no_part(x, bought))]
+    return whole + [(x, found) for x in own if x not in days and x.acquired not in {y.acquired for y, _ in whole} and (found := _no_part(x, bought))]
+
+
+def _no_part(x, bought):
+    """Why such a line isn't a part of what was bought that day: (the number of shares, or nothing, and the price for the shares of the line), as the documents show them. Nothing if it can be one."""
+    there, near = [y for y in bought if x.acquired in _days(y) and x.currency == y.currency], max(x.cost / 100, Decimal("0.05"))
+    prices, number = [_paid(y) / y.quantity * x.quantity for y in there], sum((y.quantity for y in there), ZERO)
+    if not prices or x.quantity > number + Decimal("0.001"):
+        return number, None
+    if x.quantity >= number - Decimal("0.001"):         # all of that day
+        prices = [sum(map(_paid, there), ZERO)]
+    nearest = min(max(x.cost, min(prices)), max(prices))
+    return None if abs(nearest - x.cost) <= near else (None, nearest)
 
 
 def _explains(left, own, engine, bought):
     """If the documents lead to what the file says. With the average price only the number of shares and what they can still deduct count for the tax. Which purchases
     are left can differ, because an earlier return can have made the other choice about that."""
-    same_list = _same_list(left, own)
-    if engine.choices["lots"] == "fifo" or same_list and not engine.hides_purchases:
-        return same_list
-    if not same_list and not (own and abs(sum((x[2] for x in left), ZERO) - sum((x.quantity for x in own), ZERO)) <= Decimal("0.001") and _parts(own, bought)):
+    if not _same_list(left, own) and (engine.choices["lots"] == "fifo" or not (own and _same_number(left, own) and not _no_parts(own, bought))):
         return False
+    other = _other_sums(left, own, engine)
+    return not engine.hides_purchases if other is None else not other
+
+
+def _same_number(left, own):
+    return abs(sum((x[2] for x in left), ZERO) - sum((x.quantity for x in own), ZERO)) <= Decimal("0.001")
+
+
+def _other_sums(left, own, engine):
+    """Where the file and the documents differ in what later sales can still deduct: [(day of the purchases, by the file, by the documents)]. With the average price the day is
+    None, because only the sum counts. With the oldest first each purchase has its own price, so the two need the same list. None if a rate is missing."""
+    day, found = _same_list(left, own) if engine.choices["lots"] == "fifo" else None, defaultdict(lambda: [ZERO, ZERO])
     try:
-        saved = sum((engine.money(x.cost if x.deductible is None else x.deductible, x.deductible_currency or x.currency, x.acquired) for x in own), ZERO)
+        for x in own:
+            found[x.acquired if day else None][0] += engine.money(x.cost if x.deductible is None else x.deductible, x.deductible_currency or x.currency, x.acquired)
     except MissingRate:
-        return False
-    return None not in (deducts := [x[4] for x in left]) and abs(sum(deducts, ZERO) - saved) <= max(saved / 1000, Decimal("0.05"))
+        return None
+    for x, listed_on, _, _, deducts in left:
+        if deducts is None:
+            return None
+        found[day(x, listed_on) if day else None][1] += deducts
+    return [(on, saved, shown) for on, (saved, shown) in found.items() if abs(shown - saved) > max(saved / 1000, Decimal("0.05"))]
 
 
 def _after(x, splits, key):
@@ -562,10 +595,17 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
         only_there = [replace(x, deductible=None) for x in rows if (key(x), x.acquired) not in typed_days and not on(became[key(x)], x.acquired)]
         everything = open_at(old, [*lots, *extra, *only_there], splits, key, begin, whole_day=engine.choices["same_day"] == "date")
         over = {key(_after(t, past, key)) for found in over.values() for t in found}
-        (alone, _), (together, short) = (_left(engine, key, [x for x in [*lots, *more] if x.acquired < begin], [t for t in old if t.traded < begin], past,
-                                 [d for p in parts for d in p.dividends if d.paid < begin]) for more in ([], [*extra, *only_there]))
+        payments = [d for p in parts for d in p.dividends if d.paid < begin]
+        leaves = lambda more, payments: _left(engine, key, [x for x in [*lots, *more] if x.acquired < begin], [t for t in old if t.traded < begin], past, payments)
+        (alone, _), (together, short) = (leaves(more, payments) for more in ([], [*extra, *only_there]))
         bought = lambda security, *more: [_after(x, past, key) for x in [*became[security], *(x for x in more if key(_after(x, past, key)) == security)]]
         explained = {security for security in {*listed_lots, *shown, *together, *(key(_after(x, past, key)) for x in extra)} if _explains(together[security], listed_lots.get(security, []), engine, bought(security, *extra, *only_there))}
+        unsaved = {key(x) for x in _not_saved([_after(x, past, key) for _, found, separate in entered for x in [*found, *separate] if x.acquired < begin], rows, key)}      # their lines are named below
+        same_lists = {security for security, own in listed_lots.items() if _same_list(together[security], own)}
+        # A liquidating payment has a question of its own, because the return that the list comes from can have counted it or not.
+        paid_back = {key(d) for d in payments if d.liquidating} if engine.choices["liquidating_payment"] == "liquidation" else set()
+        unpaid = leaves([*extra, *only_there], [])[0] if paid_back else {}
+        by_itself = lambda security: security in same_lists and not engine.hides_purchases         # typed lines and all, the list is what the files lead to
         for security, own in listed_lots.items():
             if security in explained or _explains(alone[security], own, engine, bought(security)):
                 continue
@@ -573,13 +613,20 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
             in_documents = lambda rows: [x for x in rows if not any(x is y for y in [*extra, *only_there])]
             unknown = [x for x in in_documents([x for x, *_ in together[security]]) if not _days(x) & days]
             used_up = [x for x in in_documents(_bought(everything.get(security, (ZERO, []))[1])) if not _days(x) & days] if engine.hides_purchases else []
-            asked = len(questions)
-            if unknown:
+            asked, other = len(questions), None
+            # With the same number of shares, nothing was left when an older sale had no purchase on file. So what the purchases since then can deduct doesn't depend on that sale.
+            if (by_itself(security) or security not in unsaved) and not any(key(x) == security for x in only_there) \
+                    and (security in same_lists and not engine.asks_about_average(own, key) if engine.choices["lots"] == "fifo" else _same_number(together[security], own)):
+                other = _other_sums(together[security], own, engine)
+                if other and security in paid_back:
+                    without = {on: shown for on, _, shown in _other_sums(unpaid[security], own, engine) or ()}
+                    other = [x for x in other if x[0] in without and not x[2] <= x[1] <= without[x[0]]]
+            if unknown and not other:
                 x = min(unknown, key=lambda x: (bool(getattr(x, "sold", None)), min(_days(x))))
                 questions.append(Question(TOPIC, f"{_file(x.source)} shows a purchase of {symbol} on {min(_days(x))} that is not in {name}. The draft uses {name} and leaves that purchase out. "
                                           + (f"That is right if the {total.normalize():f} {symbol} in {name} are all that you had when {start} began, because the oldest shares can count as sold first. If you had more, add the others to {name}."
                                              if getattr(x, "sold", None) else f"If you still had some of these shares when {start} began, add them to {name}."), name))
-            elif security not in over and not _same_list(together[security], own) and days <= {d for x in became[security] for d in _days(x)}:
+            elif not unknown and security not in over and not _same_list(together[security], own) and days <= {d for x in became[security] for d in _days(x)}:
                 held, dearer = sum((x[2] for x in alone[security]), ZERO), False
                 listed_on = next((f for f in LISTED_ON if days <= {f(*x[:2]) for x in alone[security]}), lambda x, day: day if day in days else min(_days(x) & days, default=None))
                 for day in sorted(days):
@@ -598,10 +645,20 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
             if (paid := sorted({f"{t.traded}{' or before' * t.unseen}" for t in old if t.bought_back and t.traded < begin and key(t) == security})) and asked == len(questions):
                 questions.append(Question(TOPIC, f"{name} says what was left when {start} began, so the draft doesn't take off the units paid out on {', '.join(paid)} again. "
                                           "If the return it comes from was made without that payout, make that return again with it, or this one lists too many units.", name))
-            if used_up and asked == len(questions):
-                x = min(used_up, key=lambda x: min(_days(x)))
-                questions.append(Question(TOPIC, f"{_file(x.source)} shows a purchase of {symbol} on {min(_days(x))} that {name} doesn't list, because later sales used it up. It still counts for the "
-                                          f"average price. {name} already has that if the return it comes from was made with this document. If not, make that return again with it, or the tax can be wrong.", name))
+            if unknown or asked == len(questions):
+                for x, (number, price) in ((x, found) for x, found in _no_parts(own, bought(security)) if found[0] != 0 and _no_part(x, bought(security, *extra))):
+                    questions.append(Question(TOPIC, (f"{name} has {x.quantity.normalize():f} {symbol} bought on {x.acquired}, but the older documents show only {number.normalize():f}. " if price is None else
+                                                      f"{name} says that you paid {x.cost.normalize():f} {x.currency} for {x.quantity.normalize():f} {symbol} bought on {x.acquired}, but by the older documents it was {round(price, 2).normalize():f} {x.currency}. ")
+                                              + f"The draft uses {name}. Check which one is right.", name))
+            if (used_up or other) and asked == len(questions):
+                x = min(unknown or used_up, key=lambda x: min(_days(x)), default=None)
+                hidden = "" if x is None else f"{_file(x.source)} shows a purchase of {symbol} on {min(_days(x))} that " + (f"is not in {name}. " if unknown else f"{name} doesn't list, because later sales used it up. It still counts for the average price. ")
+                if other:
+                    on, saved, left = max(other, key=lambda x: abs(x[1] - x[2]))
+                    questions.append(Question(TOPIC, hidden + f"By {name}, {f'sales of the {symbol} bought on {on}' if on else f'later sales of {symbol}'} can still deduct {saved:.2f} {engine.rules['currency']}, but by the other files it's {left:.2f}. "
+                                              f"The draft uses {name}. That is right if the return it comes from had other choices or more documents. If not, make that return again with all of these files, or the tax can be wrong.", name))
+                else:
+                    questions.append(Question(TOPIC, hidden + f"{name} already has that if the return it comes from was made with this document. If not, make that return again with it, or the tax can be wrong.", name))
         for security, (held, events, _) in shown.items():
             one = f"{key.symbol[security]} ({security})" if key.isin(security) else security
             if security not in listed_lots and security not in explained and held > 0 and not same(held, ZERO):
@@ -624,7 +681,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     for file, rows, separate in entered:
         if listed:                          # the saved file is complete for the time before
             lines = [(_after(x, past, key), x) for x in [*rows, *separate] if x.acquired < begin]
-            lacks = _not_saved([now for now, _ in lines if key(now) not in explained], listed[2], key)
+            lacks = _not_saved([now for now, _ in lines if key(now) not in explained and not by_itself(key(now))], listed[2], key)
             if lacks := [x for now, x in lines if any(now is y for y in lacks)]:
                 questions.append(Question(TOPIC, f"{listed[1]} says what was left of all your purchases when {listed[0]} began, so the draft doesn't count these lines of {file}: "
                                           f"{', '.join(f'{x.symbol} of {x.acquired}' for x in lacks)}. If they are in an earlier return, delete them from your file. "

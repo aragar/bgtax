@@ -379,6 +379,137 @@ def test_a_saved_list_from_a_return_with_the_other_choice_about_the_shares_left(
     assert asked(run(now(), old(), listed=saved((5, 90, first, 75), (5, 100, second, 75)), shares_left="spread"))
 
 
+def test_a_saved_list_with_more_shares_of_one_day_than_were_bought_that_day():
+    """10 for 100, and a month later 10 for 200. The list has the second purchase twice, so its days, prices and number of shares each look right."""
+    old = Records(trades=[trade(10, -100, date(2024, 5, 6)), trade(10, -200, date(2024, 6, 3))])
+    now = lambda: Records(trades=[trade(-4, 90, date(2026, 5, 6))])
+    line = bought(10, 200, date(2024, 6, 3), isin=ISIN, deductible=D(150), deductible_currency="EUR")
+    for choice in ({}, {"shares_left": "oldest"}, {"shares_left": "spread"}):
+        r = run(now(), [old], listed=(2026, "saved.csv", [line, line]), **choice)
+        assert r.totals["cost"] == 60 and "saved.csv has 20 TST bought on 2024-06-03, but the older documents show only 10. The draft uses saved.csv. Check which one is right." in asked(r)
+    right = [bought(10, 100, date(2024, 5, 6), isin=ISIN, deductible=D(150), deductible_currency="EUR"), line]
+    assert not asked(run(now(), [old], listed=(2026, "saved.csv", right)))
+    two = Records(trades=[*old.trades, trade(10, -200, date(2024, 6, 3), seq=1)])       # bought twice that day, and the 10 of May were sold
+    two.trades.append(trade(-10, 150, date(2025, 3, 3)))
+    assert not asked(run(now(), [two], listed=(2026, "saved.csv", [replace(line, deductible=D("166.67"))] * 2)))
+
+
+def test_a_wrong_price_of_a_purchase_that_was_used_up():
+    """10 for 100 and 10 for 200, then 10 sold. The list has a part of each, as a return with "spread" leaves it, but 90 for 5 that cost 50."""
+    old = Records(trades=[trade(10, -100, date(2024, 5, 6)), trade(10, -200, date(2024, 6, 3)), trade(-10, 250, date(2025, 3, 3))])
+    now = lambda: Records(trades=[trade(-4, 90, date(2026, 5, 6))])
+    lines = lambda paid: (2026, "saved.csv", [bought(5, paid, date(2024, 5, 6), isin=ISIN, deductible=D(75), deductible_currency="EUR"),
+                                              bought(5, 100, date(2024, 6, 3), isin=ISIN, deductible=D(75), deductible_currency="EUR")])
+    for choice in ("oldest", "spread"):
+        r = run(now(), [old], listed=lines(90), shares_left=choice)
+        assert r.totals["cost"] == 60 and asked(r) == ["saved.csv says that you paid 90 EUR for 5 TST bought on 2024-05-06, but by the older documents it was 50 EUR. The draft uses saved.csv. Check which one is right."]
+        assert not asked(run(now(), [old], listed=lines(50), shares_left=choice))
+
+
+def test_a_wrong_sum_that_later_sales_can_deduct():
+    """10 for 100 and 10 for 200, then 10 sold at the average of 15, so 150 is left to deduct. The list says 175."""
+    old = Records(trades=[trade(10, -100, date(2024, 5, 6)), trade(10, -200, date(2024, 6, 3)), trade(-10, 250, date(2025, 3, 3))])
+    now = lambda: Records(trades=[trade(-4, 90, date(2026, 5, 6))])
+    lines = lambda first: (2026, "saved.csv", [bought(5, 50, date(2024, 5, 6), isin=ISIN, deductible=D(first), deductible_currency="EUR"),
+                                               bought(5, 100, date(2024, 6, 3), isin=ISIN, deductible=D(75), deductible_currency="EUR")])
+    for choice in ("oldest", "spread"):
+        r = run(now(), [old], listed=lines(100), shares_left=choice)
+        assert r.totals["cost"] == 70 and asked(r) == [         # 4 of 10 that cost 175
+            "By saved.csv, later sales of TST can still deduct 175.00 EUR, but by the other files it's 150.00. The draft uses saved.csv. "
+            "That is right if the return it comes from had other choices or more documents. If not, make that return again with all of these files, or the tax can be wrong."]
+        assert not asked(run(now(), [old], listed=lines(75), shares_left=choice))
+    # The list of a return that counted the oldest first has only the ones of June. With the average they deduct 150, with their own price 200.
+    june = lambda deducts: (2026, "saved.csv", [bought(10, 200, date(2024, 6, 3), isin=ISIN, deductible=D(deducts), deductible_currency="EUR")])
+    for choices, right, start in (({"shares_left": "oldest"}, 150, "trades 2024 shows a purchase of TST on 2024-05-06 that saved.csv doesn't list, because later sales used it up. It still counts for the average price. By saved.csv, later sales of TST "),
+                                  ({"shares_left": "spread"}, 150, "trades 2024 shows a purchase of TST on 2024-05-06 that is not in saved.csv. By saved.csv, later sales of TST "),
+                                  ({"lots": "fifo"}, 200, "By saved.csv, sales of the TST bought on 2024-06-03 ")):
+        r = run(now(), [old], listed=june(175), **choices)
+        assert r.totals["cost"] == 70 and len(asked(r)) == 1 and asked(r)[0].startswith(start + f"can still deduct 175.00 EUR, but by the other files it's {right}.00. The draft uses saved.csv."), choices
+        assert not asked(run(now(), [old], listed=june(right), **choices))
+    # A purchase that only the list has: no document says how much of it was deducted.
+    assert not asked(run(now(), [Records(trades=old.trades[1:2])], listed=lines(100)))
+    # The same purchases, typed in and not on a statement.
+    typed = [bought(10, 100, date(2024, 5, 6)), bought(10, 200, date(2024, 6, 3))]
+    assert [x for x in asked(run(now(), [Records(trades=old.trades[2:])], typed, listed=lines(100))) if "can still deduct 175.00 EUR, but by the other files it's 150.00" in x]
+
+
+def test_a_wrong_sum_of_one_purchase_when_the_oldest_counts_first():
+    """10 for 100 and 10 for 200, nothing sold. The list lets the first ones deduct 120 and the others 180, which is 300 again."""
+    old = Records(trades=[trade(10, -100, date(2024, 5, 6)), trade(10, -200, date(2024, 6, 3))])
+    now = lambda: Records(trades=[trade(-4, 90, date(2026, 5, 6))])
+    lines = lambda *deducts: (2026, "saved.csv", [bought(10, paid, day, isin=ISIN, deductible=D(x), deductible_currency="EUR") for paid, day, x in zip((100, 200), (date(2024, 5, 6), date(2024, 6, 3)), deducts)])
+    r = run(now(), [old], listed=lines(120, 180), lots="fifo")
+    assert r.totals["cost"] == 48 and len(asked(r)) == 1 and "sales of the TST bought on 2024-05-06 can still deduct 120.00 EUR, but by the other files it's 100.00." in asked(r)[0]
+    assert not asked(run(now(), [old], listed=lines(100, 200), lots="fifo"))
+    assert not asked(run(now(), [old], listed=lines(120, 180)))         # with the average price only the sum counts
+    # A list with the average price has a question of its own, and an older line that you typed in and sold since isn't named next to it.
+    typed = [bought(5, 90, date(2023, 5, 4))]
+    sold = Records(trades=[*old.trades, trade(-7, 90, date(2025, 3, 3))])       # 390 for 25, so 280.80 for the 18 that are left: 8 for 80 and 10 for 200
+    average = (2026, "saved.csv", [bought(8, 80, date(2024, 5, 6), isin=ISIN, deductible=D("124.80"), deductible_currency="EUR"), bought(10, 200, date(2024, 6, 3), isin=ISIN, deductible=D(156), deductible_currency="EUR")])
+    r = [q.text for q in run(now(), [sold], typed, listed=average, lots="fifo").questions if "saved" in q.text]
+    assert len(r) == 1 and "has the average price for TST. You chose the oldest purchase first" in r[0]
+    assert not asked(run(now(), [sold], typed, listed=average, shares_left="oldest"))
+
+
+def test_a_saved_list_that_does_not_know_a_liquidating_payment():
+    """10 for 100, and 30 paid by the company that can count as a liquidation share. The payment has a question of its own, so 100 and 70 are both right next to it."""
+    old = Records(trades=[trade(10, -100, date(2024, 5, 6))], dividends=[Dividend("TST", ISIN, "Test", date(2024, 12, 18), D(30), D(0), "EUR", "old", liquidating=True)])
+    now = lambda: Records(trades=[trade(-4, 90, date(2026, 5, 6))])
+    lines = lambda deducts: (2026, "saved.csv", [bought(10, 100, date(2024, 5, 6), isin=ISIN, deductible=D(deducts), deductible_currency="EUR")])
+    for choice, deducts, asks in (("liquidation", 100, 0), ("liquidation", 70, 0), ("liquidation", 140, 1), ("liquidation", 50, 1), ("dividend", 100, 0), ("dividend", 70, 1)):
+        r = asked(run(now(), [old], listed=lines(deducts), liquidating_payment=choice))
+        assert len([x for x in r if "that can be a liquidation share" in x]) == 1 and len([x for x in r if "by the other files" in x]) == asks, (choice, deducts)
+
+
+def test_a_wrong_line_when_an_older_sale_has_no_purchase_on_file():
+    """10 typed in for an earlier return and deleted since. The statement shows 4 of them sold, and 10 more bought. The day of the others can still be checked."""
+    old = Records(trades=[trade(-4, 60, date(2025, 3, 3)), trade(10, -200, date(2025, 6, 2))])
+    now = lambda: Records(trades=[trade(-8, 200, date(2026, 5, 6))])
+    first = bought(6, 60, date(2024, 5, 6), isin=ISIN, deductible=D("97.50"), deductible_currency="EUR")
+    line = bought(10, 200, date(2025, 6, 2), isin=ISIN, deductible=D("162.50"), deductible_currency="EUR")
+    for typed in ([], [bought(10, 100, date(2024, 5, 6))]):
+        for own, text in (([line], ""), ([line, line], "saved.csv has 20 TST bought on 2025-06-02, but the older documents show only 10."),
+                          ([replace(line, cost=D(290))], "saved.csv says that you paid 290 EUR for 10 TST bought on 2025-06-02, but by the older documents it was 200 EUR.")):
+            r = asked(run(now(), [old], typed, listed=(2026, "saved.csv", [first, *own])))
+            assert [x.split(" The draft uses")[0] for x in r] == [text] * bool(text)
+
+
+def test_a_wrong_sum_after_a_sale_without_a_purchase():
+    """5 sold in 2023 that no file shows as bought, so nothing was left. Then 10 for 100 and 10 for 200, and 10 sold: 150 is left to deduct."""
+    old = Records(trades=[trade(-5, 60, date(2023, 2, 1)), trade(10, -100, date(2024, 5, 6)), trade(10, -200, date(2024, 6, 3)), trade(-10, 250, date(2025, 3, 3))])
+    for deducts, asks in ((150, 0), (175, 1)):
+        r = asked(run(Records(trades=[trade(-4, 90, date(2026, 5, 6))]), [old], listed=(2026, "saved.csv", [bought(10, 200, date(2024, 6, 3), isin=ISIN, deductible=D(deducts), deductible_currency="EUR")])))
+        assert len([x for x in r if "can still deduct 175.00 EUR, but by the other files it's 150.00." in x]) == asks and len(r) == asks
+
+
+def test_all_shares_of_a_day_with_two_prices():
+    """10 for 100 and 10 for 300 on one day. All 20 cost 400, a part of them anything between 10 and 30 each."""
+    old = Records(trades=[trade(10, -100, date(2024, 5, 6)), trade(10, -300, date(2024, 5, 6), seq=1)])
+    now = lambda: Records(trades=[trade(-4, 90, date(2026, 5, 6))])
+    lines = lambda paid: (2026, "saved.csv", [bought(20, paid, date(2024, 5, 6), isin=ISIN, deductible=D(400), deductible_currency="EUR")])
+    assert not asked(run(now(), [old], listed=lines(400)))
+    assert ["you paid 250 EUR for 20 TST bought on 2024-05-06, but by the older documents it was 400 EUR" in x for x in asked(run(now(), [old], listed=lines(250)))] == [True]
+
+
+def test_a_wrong_line_that_the_other_lines_of_its_day_hide():
+    """10 for 100 and 10 for 300 on one day, then 10 sold. The list has 5 for 20 (really 50) and 5 for 150, and 170 for 10 could be a mix of the two prices."""
+    old = Records(trades=[trade(10, -100, date(2024, 5, 6)), trade(10, -300, date(2024, 5, 6), seq=1), trade(-10, 250, date(2025, 3, 3))])
+    now = lambda: Records(trades=[trade(-4, 90, date(2026, 5, 6))])
+    lines = lambda *paid: (2026, "saved.csv", [bought(5, x, date(2024, 5, 6), isin=ISIN, deductible=D(100), deductible_currency="EUR") for x in paid])
+    for paid, text in (((50, 150), ""), ((20, 150), "you paid 170 EUR for 10 TST bought on 2024-05-06, but by the older documents it was 200 EUR."), ((50, 240), "you paid 290 EUR for 10 TST bought on 2024-05-06, but by the older documents it was 200 EUR.")):
+        r = asked(run(now(), [old], listed=lines(*paid), shares_left="spread"))
+        assert len(r) == bool(text) and all(text in x for x in r)
+
+
+def test_a_right_list_from_a_return_that_counted_the_oldest_first():
+    """5 for 100, then 10 for 100 and 10 for 300 on one day, then 9 sold. With the oldest first 6 for 60 and 10 for 300 are left. The average price leaves 16 of 25 that cost 500, so 320."""
+    old = Records(trades=[trade(5, -100, date(2023, 11, 2)), trade(10, -100, date(2024, 2, 8)), trade(10, -300, date(2024, 2, 8), seq=1), trade(-9, 250, date(2025, 3, 3))])
+    line = lambda n, paid: bought(n, paid, date(2024, 2, 8), isin=ISIN, deductible=D(paid), deductible_currency="EUR")
+    for choice in ("oldest", "spread"):
+        r = asked(run(Records(trades=[trade(-4, 90, date(2026, 5, 6))]), [old], listed=(2026, "saved.csv", [line(6, 60), line(10, 300)]), shares_left=choice))
+        assert len(r) == 1 and "shows a purchase of TST on 2023-11-02 that" in r[0] and "can still deduct 360.00 EUR, but by the other files it's 320.00." in r[0] and "had other choices" in r[0]
+
+
 def test_older_lines_that_were_deleted_after_the_file_was_saved():
     """10 typed in and 12 on a statement, 10 sold. Oldest first, the file lists the 12, and without the typed lines the statement leaves 2."""
     documents = lambda: Records(trades=[trade(12, -120, date(2024, 6, 3), source="old"), trade(-10, 300, date(2025, 3, 3), source="old")])
@@ -413,7 +544,9 @@ def test_an_older_statement_that_the_saved_file_was_made_without():
         assert r.totals["cost"] == 90 and "shows a purchase of TST on 2024-01-10 that is not in saved.csv" in asked(r)[0]
         assert not asked(run(now(), old, lines, listed=listed, lots="fifo"))
         # Oldest first in the list, average price: 350 for 15, so the 10 left cost 233.33 and not 300. The list alone doesn't show that.
-        assert asked(run(now(), old, lines, listed=listed, shares_left="oldest")) == [used_up("trades 2024", "2024-01-10")]
+        r = asked(run(now(), old, lines, listed=listed, shares_left="oldest"))
+        assert r == [used_up("trades 2024", "2024-01-10")] if not lines else len(r) == 1 and r[0].startswith(used_up("trades 2024", "2024-01-10").split(" saved.csv already")[0]) and \
+            "By saved.csv, later sales of TST can still deduct 300.00 EUR, but by the other files it's 233.33." in r[0]         # without the typed line nothing says what the 10 can deduct
         known = (2026, "saved.csv", [replace(listed[2][0], deductible=D("233.33"), deductible_currency="EUR")])
         r = run(now(), old, lines, listed=known, shares_left="oldest")
         assert r.totals["cost"] == 70 and not asked(r)
@@ -577,10 +710,11 @@ def test_a_saved_list_from_a_return_that_counted_the_same_day_the_other_way():
     """The list decides, because that return already deducted the rest. By the date, the purchase of March would still count, so the app says that the list leaves it out."""
     day, at = date(2025, 6, 2), lambda time, quantity, amount: trade(quantity, amount, day, seq=place(time, 1, False))
     old = [Records(trades=[trade(10, -100, date(2025, 3, 3)), at("15:00:00", 10, -200), at("10:00:00", -10, 150)])]
-    for choice, cost, asks in (("date", 200, 1), ("time", 150, 0)):
+    for choice, cost in (("date", 200), ("time", 150)):
         saved = bought(10, 200, day, isin=ISIN, source="saved.csv", deductible=D(cost), deductible_currency="EUR")
         r = run(Records(trades=[trade(-10, 300, date(2026, 6, 1))]), old, listed=(2026, "saved.csv", [saved]), same_day=choice)
-        assert r.totals["cost"] == cost and ["because later sales used it up" in x for x in asked(r)] == [True] * asks
+        # With "time" the documents leave 200 to deduct and the list 150. That is right, because the return it comes from had the other choice.
+        assert r.totals["cost"] == cost and [x for x in asked(r) if "because later sales used it up" in x or "can still deduct 150.00 EUR, but by the other files it's 200.00." in x] == asked(r) and len(asked(r)) == 1
     # A list without the share: the documents decide, and the app asks about it.
     for choice, cost in (("time", 200), ("date", 150)):
         r = run(Records(trades=[trade(-10, 300, date(2026, 6, 1))]), old, listed=(2026, "saved.csv", [bought(1, 5, day, symbol="OTH", isin="US0000TEST02")]), same_day=choice)

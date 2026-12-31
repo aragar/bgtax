@@ -402,6 +402,11 @@ class Engine:
                                           "is missing, so the draft still uses the average price. Add the rate."))
         return found
 
+    def asks_about_average(self, lots, key):
+        """If the draft says by itself that a saved list has the average price, although the oldest purchase counts first."""
+        self._own_prices(lots, key, out := Return(self.rules["year"], self.rules["currency"]))
+        return bool(out.questions)
+
     def _run(self, records):
         out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=list(records.notes), certificates=self.employment.get("certificates", []))
         self._holdings(records, *self._sales(records, out), out)
