@@ -96,6 +96,20 @@ def test_tax_reliefs(session, tmp_path):
     assert "Tax reliefs: enter an amount" in json.loads(web.call(session, "draft", json.dumps(state(reliefs={"amount": "-1"}))))["error"]
 
 
+def test_your_own_health_insurance(session, tmp_path):
+    """Other income of 1,000 less 30 and 50 of contributions: 92 of tax instead of 100. The 7 on sales take nothing off, because there are no sales."""
+    mine = lambda **more: json.dumps(state(year=2026, used=[], income=[{"platform": "P2P", "code": "603", "amount": "1000", "currency": "EUR"}], reliefs={"none": True}, **more))
+    draft = lambda **more: session.draft(mine(**more))["html"]
+    entered = {"income_advance": "30", "income_final": 50, "sales_advance": "", "sales_final": " "}
+    before, after = draft(), draft(health=entered)
+    assert session.case.draft().totals["tax"] == 92 and "Your own health contributions" in after and "80.00 is not taxed" in after and "Your own health contributions" not in before
+    folder = zipfile.ZipFile(io.BytesIO(session.zip(mine(health=entered))))
+    assert json.loads(folder.read(next(n for n in folder.namelist() if n.endswith(".json") and "Отговори" in n)))["health"] == entered
+    more = draft(health=entered | {"sales_final": "7"})
+    assert "Your own health insurance</h3>" in more and "You entered 7.00 EUR" in more and "data-step=extra>Check what you entered" in more
+    assert "Your own health insurance: enter an amount" in json.loads(web.call(session, "draft", mine(health={"sales_final": "-1"})))["error"]
+
+
 @pytest.mark.parametrize("written, asks", [("", True), ("[reliefs]\npaid_without_cash = true\n", True), ('[reliefs]\namount = "0"\n', False), ("[reliefs]\namount = 3067.75\n", False)])
 def test_the_installed_app_asks_for_reliefs_too(tmp_path, written, asks):
     (tmp_path / "profile.toml").write_text("year = 2025\n" + written)
@@ -527,6 +541,27 @@ def test_reliefs_on_the_page(tab):
     assert not tab.get_by_label("Sum of your reliefs").is_visible()
     due(95)
     assert not tab.errors
+
+
+def test_own_health_insurance_on_the_page(tab):
+    """Interest of 1,000 less 200 of contributions: 80 of tax, 76 with the discount. Without them it is 100, so 95."""
+    due = lambda sum_: (tab.get_by_role("button", name="Tax", exact=True).click(), tab.locator("#result h1", has_text=f"{sum_} EUR").wait_for(timeout=90000))
+    other = lambda: tab.get_by_role("button", name="Other", exact=True).click()
+    other()
+    tab.get_by_label("I had no salary").check()
+    tab.get_by_role("button", name="Add income").click()
+    for label, value in (("Platform", "P2P"), ("Amount", "1000"), ("Date", "2026-05-05")):
+        tab.locator("#income").get_by_label(label).fill(value)
+    due(95)
+    other()
+    field = tab.get_by_label("On interest and other income: added at the yearly settlement")
+    assert not field.is_visible()
+    tab.get_by_text("Your own health insurance").click()
+    field.fill("200")
+    assert fits(tab)
+    due(76)
+    other()
+    assert field.is_visible() and field.input_value() == "200" and not tab.errors
 
 
 def test_statements_of_earlier_years_on_the_page(tab, tmp_path):

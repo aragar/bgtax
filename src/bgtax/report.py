@@ -10,14 +10,16 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
           ("gains", "Appendix 5, table 2, code 508: gains", "sales_tax_base"), ("losses", "Appendix 5, table 2, code 508: losses", "sales_tax_base"),
           ("net_sales", "Appendix 5, table 2: gains minus losses", "sales_tax_base"), ("sale_costs", "Appendix 5, table 2: costs, {rate} of gains minus losses", "sales_tax_base"),
           ("taxable_sales", "Appendix 5, table 2: taxable income", "sales_tax_base"),
+          ("sales_health", "Appendix 5, part II: your own health contributions", "own_health"),
           ("603", "Appendix 6, code 603: interest", "interest"), ("606", "Appendix 6, code 606: other income", "other_income"),
+          ("income_health", "Appendix 6, part II: your own health contributions", "own_health"),
           ("employment", "Appendix 1: employment income after contributions", None), ("base", "Total to be taxed", "tax_rate"),
           ("reliefs", "Tax reliefs, from Appendix 10", "reliefs"), ("after_reliefs", "Left to be taxed", "tax_rate"),
           ("tax", "Tax", "tax_rate"), ("without_cash", "Relief for paying without cash, from Appendix 10", "without_cash"), ("foreign_credit", "Appendix 9, part II: tax on interest already paid abroad", "interest_credit"),
           ("withheld", "Tax already withheld by the employer", None),
           ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"), ("due_late", "To pay without the discount", "discount"),
           ("dividend_tax_due", "Appendix 8, part III: tax on dividends", "dividend_credit")]
-RELIEFS = {"reliefs": "reliefs", "after_reliefs": "reliefs", "without_cash": "without_cash"}       # these lines are shown only if there is such a relief
+RELIEFS = {"reliefs": "reliefs", "after_reliefs": "reliefs", "without_cash": "without_cash", "sales_health": "sales_health", "income_health": "income_health"}       # these lines are shown only if there is such a relief
 
 MARKS = {   # a draft that can't be filed says so everywhere, also in the name of its folder and files: (title, what it means)
     "example": ("Example, not a return", "All the data in it is invented."),
@@ -128,7 +130,7 @@ def on_the_page(text):
     text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter").replace("add them as earlier documents", "add them to your files").replace(", or add your own rates", "").replace("Keep one of them in the profile", "Keep one of them")
     text = text.replace(", on the review screen or under filed_lines in profile.toml", " on the page").replace(" on the review screen", " on the page")
     text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
-    return re.sub(r" under \[?(?:isins|employment|reliefs|manual_income|opening_purchases|foreign_tax|payouts)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
+    return re.sub(r" under \[?(?:isins|employment|reliefs|own_health|manual_income|opening_purchases|foreign_tax|payouts)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
 
 
 def as_html(result, rules, mark="", held=YEAR_END, page=False):
@@ -200,9 +202,9 @@ def sections(result, rules, held=YEAR_END):
     parts["income"] = ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],
             [[name(i["platform"]), i["code"], f"{i['original']} {i['currency']}", f"{i['amount']:.2f}", _why(rules, [i["decision"]]), noted(i["source"])] for i in result.income])]
     if result.credits:
-        parts["credits"] = out = ["<h2>Tax on interest already paid abroad (Appendix 9, part II)</h2>", _table(["Country (column 2)", "Code (3)", "#Interest (4 and 7)", "#Withheld abroad", "#Treaty limit", "#Tax paid abroad (8)", "#Bulgarian tax (9)", "#Credit used (10)", "Reason"],
+        parts["credits"] = out = ["<h2>Tax on interest already paid abroad (Appendix 9, part II)</h2>", _table(["Country (column 2)", "Code (3)", f"#Interest ({'4' if result.totals['income_health'] else '4 and 7'})", "#Withheld abroad", "#Treaty limit", "#Tax paid abroad (8)", "#Bulgarian tax (9)", "#Credit used (10)", "Reason"],
                 [[e(c["name"]), "603", c["income"], c["foreign_tax"], f"{c['within_treaty']}<br><small>{e(c['treaty_rate'])}%</small>", c["counted"], c["bulgarian_tax"], f"<b>{c['credit']}</b>",
-                  _why(rules, ["interest_credit"]) + _treaty(c["treaty"])] for c in result.credits]),
+                  _why(rules, ["interest_credit"] + ["own_health_credit"] * bool(result.totals["income_health"])) + _treaty(c["treaty"])] for c in result.credits]),
                 "<p><small>The interest itself still goes in Appendix 6. The columns are those of the 2025 form, where column 10 is the smaller of columns 8 and 9.</small></p>"]
         out += [f"<p class=q>{said}</p>" for name, said in risks(result, rules).items() if name == "interest_credit"]
         if any(c["counted"] < c["foreign_tax"] for c in result.credits):

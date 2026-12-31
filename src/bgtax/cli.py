@@ -343,7 +343,7 @@ class Case:
         p = self.profile
         answers = {(v["isin"], v["venue"]): v["segment"] for v in p.get("market_segments", [])}
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
-        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"], self.free, p.get("reliefs"), self.review["register"])
+        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"], self.free, p.get("reliefs"), self.review["register"], p.get("own_health"))
 
     @property
     def free(self):

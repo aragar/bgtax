@@ -211,6 +211,7 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 
 ## Other duties outside the return
 
-- **Health contributions.** Income from sales and interest counts only for people who pay their own health insurance under ЗЗО чл. 40, ал. 5, not for employees, the self-employed or pensioners. For those who pay, the contributions reduce the tax base (ЗДДФЛ чл. 34 and 36).
+- **Health contributions.** Income from sales and interest counts only for people who pay their own health insurance under ЗЗО чл. 40, ал. 5, not for employees, the self-employed or pensioners. For those who pay, the contributions reduce the tax base (ЗДДФЛ чл. 34 and 36), but not below zero. The form of 2025 says: „Облагаемият доход и годишната данъчна основа могат да бъдат само положителна величина или 0.“ *App:* the person enters what they owe, in the four sums of the form.
+  *Open:* which part of the contributions lowers the Bulgarian tax on interest that was already taxed abroad. That tax is the limit of the credit (чл. 76, ал. 3). *App:* choice `own_health_credit`, which starts with all of them.
 - **Report to the central bank.** Наредба № 27, чл. 13: accounts abroad, loans to foreigners and securities bought without a Bulgarian broker, if together „равна на или надвишава 25 000 евро“ on 31 December. Due by 31 March. It is not part of the tax return.
 - **Tax avoidance.** ЗДДФЛ чл. 77 and ЗКПО чл. 16 let NAP ignore a deal made to avoid tax. The law has no fixed rule about selling at a loss and buying back.

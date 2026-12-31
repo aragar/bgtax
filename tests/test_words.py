@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from bgtax import screen, web, words
-from bgtax.engine import markets
+from bgtax.engine import load_rules, markets
 from test_page import FILES, fits, pdf, state, tab  # noqa: F401
 
 ROOT = Path(__file__).parent.parent
@@ -119,6 +119,13 @@ def test_every_text_of_the_draft_has_a_pair(drafts):
         draft, texts = case.draft(), Texts(html).found
         later = " ".join([*(d["explain"] for d in case.rules["decisions"].values()), *(q.text for q in draft.questions), *(s.reason for s in draft.sales), *(f"{m['mic']}: {m['name']}" for m in markets().values())])
         assert len(texts) > 200 and [x for x in missing(texts) if x not in later and not LATER.search(x)] == [], name
+
+
+def test_every_choice_has_a_pair():
+    big = lambda x: x[0].upper() + x[1:]
+    for year in (2023, 2024, 2025, 2026):
+        for about in load_rules(year)["choices"].values():
+            assert not missing([big(about["title"]), *map(big, about["options"].values()), *(x["says"] + "." for x in about.get("sources", []))]), (year, about["title"])
 
 
 def test_no_text_is_half_in_english_and_no_figure_changes(drafts):

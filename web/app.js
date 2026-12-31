@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id), all = (q, at = document) => [...a
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, GUIDES = /*guides*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {files: "Files", extra: "Other", result: "Tax", form: "Form"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
-const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {}, purchases: [], payouts: [], income: [], isins: [], without: [], review: {}};        // without: the files that the person goes on without
+const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {}, health: {}, purchases: [], payouts: [], income: [], isins: [], without: [], review: {}};        // without: the files that the person goes on without
 const EMPTY = JSON.stringify(S);
 let view = "files", stale = true, busy = "", changed = false, own = null, folder = "", before = [];       // busy: "files" while files are read, "copy" for a safe copy, "tax" for all that uses everything entered. own: what the person had entered, while the example is open. before: what they used in an earlier draft
 
@@ -93,11 +93,13 @@ const draw = () => {
   $("year").value = S.year; $("nosalary").checked = $("salary").hidden = !S.used.includes("salary");
   $("readsalary").hidden = !($("typesalary").hidden = $("nosalary").parentElement.hidden = has("certificate"));
   if (S.used.includes("amundi") || S.payouts.length || S.purchases.some(r => /^AMUNDI( |$)/.test(r.symbol?.trim()))) $("plan").open = true;
+  if (Object.values(S.health).some(x => x)) $("healthbox").open = true;
   $("more").hidden = !!own || !Object.keys(S.files).length;
   $("norelief").checked = $("reliefs").hidden = !!S.reliefs.none; $("withoutcash").checked = !!S.reliefs.without_cash;
   drawFiles();
   if ($("otherfields").contains(document.activeElement)) return;      // the person may be typing there while a file is read
   $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? ""; $("relief").value = S.reliefs.amount ?? "";
+  for (const n of all("[data-health]")) n.value = S.health[n.dataset.health] ?? "";
   for (const k of Object.keys(ROWS)) drawRows(k);
 };
 const example = async () => {
@@ -130,6 +132,7 @@ $("answers").onchange = async (ev) => {
     if (!YEARS.includes(got.year)) throw 0;
     Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
       reliefs: {amount: got.reliefs?.amount, without_cash: got.reliefs?.without_cash === true, none: got.reliefs?.none === true},
+      health: Object.fromEntries(all("[data-health]").map(n => [n.dataset.health, got.health?.[n.dataset.health]])),
       purchases: rows("purchases"), payouts: rows("payouts"), income: rows("income"), isins: rows("isins"), without: (Array.isArray(got.without) ? got.without : []).filter(t => typeof t === "string"), review: got.review ?? {}});
     before = [...S.used];
     for (const f of ofYear()) uses(f.kind ?? f.type);
@@ -304,6 +307,7 @@ const drawRows = (k) => $(k).replaceChildren(...S[k].map((row, i) => make("div",
 $("nosalary").onchange = (ev) => { S.used = S.used.filter(k => k !== "salary"); if (!ev.target.checked) S.used.push("salary"); touched(); draw(); };
 for (const [id, key] of [["taxable", "taxable"], ["withheld", "tax_withheld"]]) $(id).oninput = (ev) => { S.salary[key] = ev.target.value; touched(); };
 $("relief").oninput = (ev) => { S.reliefs.amount = ev.target.value; touched(); };
+for (const n of all("[data-health]")) n.oninput = () => { S.health[n.dataset.health] = n.value; touched(); };
 for (const [id, key] of [["norelief", "none"], ["withoutcash", "without_cash"]]) $(id).onchange = (ev) => { S.reliefs[key] = ev.target.checked; touched(); draw(); };
 
 // ---- steps 3 and 4: the tax, and the form with the figures in it

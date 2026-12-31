@@ -52,6 +52,11 @@
     <details class="group" id="plan"><summary><h3>Employee plan payouts</h3></summary><p class="soft">Also those of earlier years. Enter the amount before tax. A gain that is in a payslip isn't taxed again.</p><div id="payouts"></div>
       <button type="button" data-add="payouts">Add a payout</button></details>
     <details class="group" id="isinbox"><summary><h3>Missing ISINs</h3></summary><p class="soft">Only if the draft asks for one.</p><div id="isins"></div><button type="button" data-add="isins">Add an ISIN</button></details>
+    <details class="group" id="healthbox"><summary><h3>Your own health insurance</h3></summary><p class="soft">Only if you pay it yourself, because no job, pension or business of yours covers it. What you owe on income from sales and interest comes off that income.</p>
+      <div class="fields"><label>On sales: paid during the year<input data-health="sales_advance" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label>On sales: added at the yearly settlement<input data-health="sales_final" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label>On interest and other income: paid during the year<input data-health="income_advance" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label>On interest and other income: added at the yearly settlement<input data-health="income_final" type="number" inputmode="decimal" min="0" step="any"></label></div></details>
     </fieldset>
     <div class="next"><button type="button" data-step="files">Back</button><button type="button" class="go" data-step="result">Work out the tax</button></div>
   </section>

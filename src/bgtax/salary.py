@@ -1,5 +1,5 @@
-"""The salary and the tax reliefs of a return: from the certificates of employers, or as you enter them."""
-from decimal import Decimal, InvalidOperation
+"""The salary and the tax reliefs of a return: from the certificates of employers, or as you enter them. And the health contributions that you paid yourself."""
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from .model import Question
 
@@ -15,6 +15,16 @@ def typed_reliefs(given):
     except InvalidOperation:
         pass
     raise ValueError("Under [reliefs], write amount as a sum of 0 or more, and paid_without_cash as true or false")
+
+
+def own_health(given):
+    """What you paid for your own health insurance on sales and on interest and other income, as the form splits it and to the cent: {"sales": (advance, final), "income": (advance, final)}."""
+    try:
+        if isinstance(given, dict) and set(given) <= {f"{part}_{when}" for part in ("sales", "income") for when in ("advance", "final")} and all(0 <= Decimal(str(x)) < Decimal("Infinity") for x in given.values()):
+            return {part: tuple(Decimal(str(given.get(f"{part}_{when}", 0))).quantize(Decimal("0.01"), ROUND_HALF_UP) for when in ("advance", "final")) for part in ("sales", "income")}
+    except InvalidOperation:
+        pass
+    raise ValueError("Under [own_health], write sales_advance, sales_final, income_advance and income_final as sums of 0 or more")
 
 
 # A disability, children, and children with disabilities: one amount for the whole year. The main employer has it in full (чл. 49, ал. 3), another one only what it used.
@@ -78,7 +88,8 @@ def together(found, profile, currency):
             say("employment", "The app can't see the number of every employer in these certificates. A main employer can list the salaries from the others. The app sees that only if all the sums are the same: "
                 + (" and ".join(f"it counts {one} as already in {other}" for one, other in inside.items()) if inside else "here it found none") + ". Check that each salary counts once.")
     elif employment is None:
-        asks.append(Question("employment", "No salary is entered. If you had one, add it: your employer's certificate (служебна бележка) as a document. Or enter it under [employment] in profile.toml: the yearly base before reliefs, and the tax withheld."))
+        asks.append(Question("employment", "No salary is entered. If you had one, add it: your employer's certificate (служебна бележка) as a document. Or enter it under [employment] in profile.toml: the yearly base before reliefs, and the tax withheld."
+                             + " If you had none and paid your own health insurance (чл. 40, ал. 5 от ЗЗО), those contributions can lower the tax. Enter them under [own_health] in profile.toml." * (not profile.get("own_health"))))
     each, twice = reliefs(found)
     less = sum(each.values(), ZERO)
     sum_of_all = "enter the sum of all from Appendix 10 under [reliefs] in profile.toml"

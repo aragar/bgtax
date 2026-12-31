@@ -32,7 +32,7 @@ USES = {   # what a person can have used: (name, the files it needs, whether a s
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("files", "Add older statements"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payout day": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("files", "Add older statements"), "filed return": ("files", "Add older statements"), "picture": ("extra", "Add purchases"),
-       "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "reliefs": ("extra", "Add reliefs"), "other": ("extra", "Add income"),
+       "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "reliefs": ("extra", "Add reliefs"), **dict.fromkeys(("own health", "own health, sales", "own health, income"), ("extra", "Check what you entered")), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets to confirm below, press Use and see the tax change."
 ANSWERS, PURCHASES, WITHOUT = "Отговори {}.json", "purchases.csv", "You went on without it"
@@ -283,6 +283,8 @@ class Session:
             profile["reliefs"] = {"amount": "0" if less.get("none") else str(_amount(less["amount"], "Tax reliefs"))}
         if less.get("without_cash") and not less.get("none"):
             profile["reliefs"] = profile.get("reliefs", {}) | {"paid_without_cash": True}
+        if health := {k: str(_amount(x, "Your own health insurance")) for k, x in (s.get("health") or {}).items() if str(x or "").strip()}:
+            profile["own_health"] = health
         typed = []
         for r in s["purchases"]:
             symbol = r["symbol"].strip()
@@ -362,7 +364,7 @@ class Session:
         out, s = self.folder / "out", json.loads(state)
         shutil.rmtree(out, ignore_errors=True)
         folder, result = self.case.write(out)
-        kept = {k: s.get(k, []) for k in ("year", "used", "salary", "reliefs", "purchases", "payouts", "income", "isins")} | {"without": [] if self.case.mark == "preliminary" else s.get("without", [])} | {"review": self.case.review | ({"settled": {}} if self.case.mark == "preliminary" else {})} | ({"example": True} if self.mark == "example" else {})
+        kept = {k: s.get(k, []) for k in ("year", "used", "salary", "reliefs", "health", "purchases", "payouts", "income", "isins")} | {"without": [] if self.case.mark == "preliminary" else s.get("without", [])} | {"review": self.case.review | ({"settled": {}} if self.case.mark == "preliminary" else {})} | ({"example": True} if self.mark == "example" else {})
         (folder / workbooks.named(ANSWERS.format(result.year), self.case.mark)).write_text(json.dumps(kept, ensure_ascii=False, indent=2), "utf-8")
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:

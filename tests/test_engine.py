@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import samples
 
-from bgtax import report
+from bgtax import report, salary
 from bgtax.history import merge
 from bgtax.securities import Securities
 from bgtax.engine import Engine, _table, load_rules, segments
@@ -30,9 +30,9 @@ def lot(qty, cost, day=date(2020, 1, 2), cur="EUR"):
     return Lot("TST", day, D(qty), D(cost), cur, "old.pdf")
 
 
-def run(answers=None, employment=None, year=2026, choices=None, reliefs=None, **records):
+def run(answers=None, employment=None, year=2026, choices=None, reliefs=None, own_health=None, **records):
     """With the alternative of each open point, except that a short sale counts in the year in which you sold, as at the start."""
-    return Engine(load_rules(year), RATES, answers, employment, "alternative", {"short_sale_year": "sold", **(choices or {})}, reliefs=reliefs).run(Records(**records))
+    return Engine(load_rules(year), RATES, answers, employment, "alternative", {"short_sale_year": "sold", **(choices or {})}, reliefs=reliefs, own_health=own_health).run(Records(**records))
 
 
 def test_gains_minus_losses_then_ten_percent_costs():
@@ -217,6 +217,64 @@ def test_reliefs_and_other_tax():
     assert not [q for q in run(choices={"interest_credit": "full"}, income=two).questions if q.topic == "reliefs"]
     enough = run(choices={"interest_credit": "full"}, employment=dict(taxable="1000"), income=income, reliefs={"amount": "1000"})
     assert enough.totals["left_to_pay"] == 0 and not enough.questions         # 100 taxed, so 10 of tax
+
+
+def test_your_own_health_contributions():
+    """Interest of 1,000 less 30 paid in advance and 50 at the end: 920 taxed, so 92. A gain of 500, less 10% for costs and 36 of contributions: 414, so 41.40."""
+    income = [Income("P2P", "603", D(1000), "EUR", "p")]
+    gains = [Gain("P2P", D(500), D(0), "EUR", "p")]
+    own = dict(sales_final="36", income_advance="30", income_final="50")
+    t = run(income=income, own_health=dict(income_advance="30", income_final="50")).totals
+    assert (t["603"], t["income_health"], t["income_base"], t["base"], t["tax"]) == (1000, 80, 920, 920, 92)
+    r = run(income=income, gains=gains, own_health=own)
+    assert (r.totals["taxable_sales"], r.totals["sales_base"], r.totals["base"], r.totals["tax"]) == (450, 414, 1334, D("133.40"))
+    html, none = report.as_html(r, load_rules(2026)), report.as_html(run(income=income, gains=gains), load_rules(2026))
+    assert "Appendix 5, part II: your own health contributions" in html and "Appendix 6, part II: your own health contributions" in html and "your own health contributions" not in none
+    assert not [q for q in r.questions if q.topic.startswith("own health")]
+
+
+def test_own_health_contributions_above_the_income():
+    """The contributions on interest don't lower the salary: 1,000 of salary and nothing left of the interest is 100 of tax."""
+    r = run(employment=dict(taxable="1000"), income=[Income("P2P", "603", D(50), "EUR", "p")], own_health=dict(income_final="80", sales_final="5"))
+    assert (r.totals["income_base"], r.totals["sales_base"], r.totals["base"], r.totals["tax"]) == (0, 0, 1000, 100)
+    assert [(q.topic, q.text.split(" of your own")[0]) for q in r.questions if q.topic.startswith("own health, ")] == [("own health, sales", "You entered 5.00 EUR"), ("own health, income", "You entered 80.00 EUR")]
+
+
+def test_own_health_contributions_lower_the_credit_too():
+    """Interest of 100 with 10 withheld abroad, and 300 of other interest. 36 of tax after 40 of contributions. All 40 on the interest from abroad: 60 of it is taxed, so 6 of the 10 can be subtracted.
+    Or 10% of each: 90 of it is taxed, so 9 of the 10."""
+    income = [Income("P2P", "603", D(100), "EUR", "p", tax=D(10), taxed=D(100), country="LV"), Income("Other", "603", D(300), "EUR", "o")]
+    for chosen, credit, left in (("abroad", 6, 30), ("share", 9, 27)):
+        r = run(choices={"interest_credit": "full", "own_health_credit": chosen}, income=income, own_health=dict(income_final="40"))
+        assert (r.credits[0]["bulgarian_tax"], r.credits[0]["credit"], r.totals["tax"], r.totals["left_to_pay"]) == (credit, credit, 36, left)
+        assert [(p["other"], p["tax_change"]) for p in r.open_points if p["name"] == "own_health_credit"] == [("share", -3) if chosen == "abroad" else ("abroad", 3)]
+    assert Engine(load_rules(2026), RATES).choices["own_health_credit"] == "abroad"
+    without = run(choices={"interest_credit": "full"}, income=income, own_health=dict(sales_final="0"))
+    assert (without.credits[0]["credit"], without.totals["left_to_pay"]) == (10, 30) and "own_health_credit" not in [p["name"] for p in without.open_points]
+
+
+def test_own_health_contributions_and_two_countries():
+    """Latvia: 100 with 10 withheld. Estonia: 300 with 30. Lithuania withheld nothing, so its 50 takes no part. 80 of contributions are 20% of the 400: 80 and 240 are taxed, so 8 and 24 can be subtracted."""
+    income = [Income("P2P", "603", D(x), "EUR", "p", tax=D(tax), taxed=D(x), country=c) for x, tax, c in ((100, 10, "LV"), (300, 30, "EE"), (50, 0, "LT"))]
+    r = run(choices={"interest_credit": "full", "own_health_credit": "abroad"}, income=income, own_health=dict(income_final="80"))
+    assert {c["country"]: c["credit"] for c in r.credits} == {"LV": 8, "EE": 24}
+    assert [c["credit"] for c in run(choices={"interest_credit": "full", "own_health_credit": "abroad"}, income=income, own_health=dict(income_final="500")).credits] == [0, 0]
+
+
+def test_own_health_contributions_next_to_a_salary():
+    asks = lambda **more: [q.topic for q in run(income=[Income("P2P", "603", D(1000), "EUR", "p")], **more).questions if q.topic.startswith("own health")]
+    assert asks(employment=dict(taxable="1000"), own_health=dict(income_final="80")) == ["own health"] and not asks(employment=dict(taxable="1000")) and not asks(own_health=dict(income_final="80"))
+
+
+def test_own_health_contributions_are_whole_cents():
+    """10.005 is 10.01, each on its own, so that the rows of the form add up."""
+    assert salary.own_health(dict(sales_advance="10.005", sales_final="10.005", income_final="0.004")) == {"sales": (D("10.01"), D("10.01")), "income": (0, 0)}
+
+
+@pytest.mark.parametrize("wrong", [dict(sales="5"), dict(sales_final="-5"), dict(sales_final="5,000"), dict(income_final="nan"), dict(income_advance="inf"), [], "5"])
+def test_own_health_contributions_that_are_not_clear(wrong):
+    with pytest.raises(ValueError, match="Under .own_health., write sales_advance"):
+        salary.own_health(wrong)
 
 
 def test_what_a_choice_costs_counts_the_reliefs():

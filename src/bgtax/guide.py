@@ -67,7 +67,7 @@ TOPICS = {
     **dict.fromkeys(("other income", "dividend kind"), {"sales", "income", "dividends"}),
     **dict.fromkeys(("dividend tax", "dividend missing", "dividend row", "dividend total", "dividends differ", "tax correction", "dividend rate"), {"dividends"}),
     **dict.fromkeys(("employment", "reliefs"), {"salary", "reliefs"}),
-    "accrued_interest": {"income"}, "foreign tax": {"credits", "dividends"}, "country": {"dividends", "holdings"}, "fund units": {"holdings"}, "loans_given": set(),
+    "own health": {"sales", "income", "credits"}, "own health, sales": {"sales"}, "own health, income": {"income", "credits"}, "accrued_interest": {"income"}, "foreign tax": {"credits", "dividends"}, "country": {"dividends", "holdings"}, "fund units": {"holdings"}, "loans_given": set(),
     **dict.fromkeys(("holding", "missing purchase", "purchase", "no price", "liquidating payment", "same day", "typed day", "settlement date", "year end", "split", "corporate action",
                      "delisted", "units gone", "payout day", "short sale", "broker", "isin", "same ticker", "fees", "earlier years", "filed return"), SHARES),
 }
@@ -126,6 +126,7 @@ def pages(result, rules, mark=""):
     asked = {q.topic for q in [*result.questions, *(q for q, _ in result.settled)]}         # settling one is only a note, so what it says is still to be done
     fill = lambda part, value, how=TYPE: Fill(value, OPEN if waits.get(part) else how)
     base = "евро" if result.currency == "EUR" else "лева"
+    health = {part: result.own_health.get(part, ()) for part in ("sales", "income")}
     sold = [s for s in result.sales if s.status in ("taxable", "doubtful")] or [g for g in result.platform_gains if g["gains"] or g["losses"]]
 
     if t["employment"] or t["withheld"]:
@@ -164,8 +165,9 @@ def pages(result, rules, mark=""):
                 ["7", ("Облагаем доход за имуществото по Таблица 2 (ред 5 – ред 6)", 3), (s(t["taxable_sales"], SUM), 2)]], notes),
             Table("Част ІІ - Формиране на годишната данъчна основа", ["№", "", "Размер"], [], [
                 ["1", "Облагаем доход (ред 7 в колона 9 на Таблица 1 + ред 7 на Таблица 2)", s(t["taxable_sales"], SUM)],
-                ["4", "Годишна данъчна основа за доходите от прехвърляне на права или имущество (ред 1 – ред 2 – ред 3)", s(t["taxable_sales"], SUM)]])],
-            ["Sales of other property, such as a home or a car: table 1.", HEALTH.format("Rows 2 and 3 of Part II")], ("sales",)))
+                *([row, label, s(x)] for row, label, x in zip("23", OWN_HEALTH, health["sales"]) if x),
+                ["4", "Годишна данъчна основа за доходите от прехвърляне на права или имущество (ред 1 – ред 2 – ред 3)", s(t["sales_base"], SUM)]], [NOT_BELOW.format("4", "2 and 3", "row 1")] * (t["sales_health"] > t["taxable_sales"]))],
+            ["Sales of other property, such as a home or a car: table 1.", *[HEALTH.format("Rows 2 and 3 of Part II")] * (not any(health["sales"]))], ("sales",)))
 
     codes = [c for c in ("603", "606") if t[c]]
     if codes:
@@ -177,8 +179,9 @@ def pages(result, rules, mark=""):
             Table("Част ІІ - Формиране на облагаемия доход и на годишната данъчна основа", ["№", "", "код", "размер"], ["1", "2", "3", "4"],
                   [["1", "Облагаем доход по чл. 35 от ЗДДФЛ", c, s(t[c])] for c in codes] + [
                       ["2", ("Общ размер на облагаемия доход (сборът на доходите от ред 1 в колона 4)", 2), s(t["603"] + t["606"], SUM)],
-                      ["5", ("Годишна данъчна основа за доходите по чл. 35 от ЗДДФЛ (ред 2 – ред 3 – ред 4)", 2), s(t["603"] + t["606"], SUM)]])],
-            ["Income that a Bulgarian company or a self-insured person paid you goes in row 1, with their number and name. The tax that they withheld goes in Part III.", HEALTH.format("Rows 3 and 4 of Part II")], ("income",)))
+                      *([row, (label, 2), s(x)] for row, label, x in zip("34", OWN_HEALTH, health["income"]) if x),
+                      ["5", ("Годишна данъчна основа за доходите по чл. 35 от ЗДДФЛ (ред 2 – ред 3 – ред 4)", 2), s(t["income_base"], SUM)]], [NOT_BELOW.format("5", "3 and 4", "row 2")] * (t["income_health"] > t["603"] + t["606"]))],
+            ["Income that a Bulgarian company or a self-insured person paid you goes in row 1, with their number and name. The tax that they withheld goes in Part III.", *[HEALTH.format("Rows 3 and 4 of Part II")] * (not any(health["income"]))], ("income",)))
 
     gaps = lacking(result)
     dividends = _listed(result)
@@ -200,9 +203,9 @@ def pages(result, rules, mark=""):
     if result.credits:
         c = lambda value, how=TYPE: fill("credits", value, how)
         out.append(Page("9", "Appendix 9", APPENDICES["9"], "Tax on interest that you already paid abroad", [
-            Table("Част ІІ", ["Column 2: country", "Column 3: code", "Columns 4 and 7: income", "Column 8: tax paid abroad", "Column 9: allowed credit", "Column 10: credit used"], [],
+            Table("Част ІІ", ["Column 2: country", "Column 3: code", "Column 4: income" if any(health["income"]) else "Columns 4 and 7: income", "Column 8: tax paid abroad", "Column 9: allowed credit", "Column 10: credit used"], [],
                   [[c(x["name"]), c("603"), c(money(x["income"])), c(money(x["counted"])), c(money(x["bulgarian_tax"])), c(money(x["credit"]))] for x in result.credits])],
-            ["Column 11: the number and date of the paper that proves the tax paid abroad."], ("credits",)))
+            [*["Columns 5 to 7: your own health contributions lower the income there."] * any(health["income"]), "Column 11: the number and date of the paper that proves the tax paid abroad."], ("credits",)))
 
     if t["reliefs"] or t["without_cash"]:
         out.append(Page("10", "Appendix 10", APPENDICES["10"], "Tax reliefs", [
@@ -217,6 +220,8 @@ def pages(result, rules, mark=""):
     return [ticks, *out, _part_iv(result, waits)]
 
 
+NOT_BELOW = "Row {} is 0, because the form allows no sum below 0 there. Rows {} are more than {}."
+OWN_HEALTH = "Задължителни осигурителни вноски по чл. 40, ал. 5 от ЗЗО, внесени авансово през годината", "Окончателни осигурителни вноски по чл. 40, ал. 5 от ЗЗО, включително за минали години"
 HEALTH = "{} are only for health contributions that you owe yourself on this income (чл. 40, ал. 5 от ЗЗО)."
 
 

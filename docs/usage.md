@@ -68,6 +68,7 @@ lots = "average"                     # average or fifo
 shares_left = "oldest"               # oldest or spread: the list of shares after a partial sale
 same_day = "time"                    # time or date: if shares that you bought later on the day of a sale count in its average price
 interest_credit = "full"             # full or treaty: how much foreign tax on interest is subtracted
+own_health_credit = "abroad"         # abroad or share: which interest your own health contributions belong to, if tax was paid abroad on some of it
 dividend_limit = "company"           # company or country: if foreign tax above the 5% of one company covers others from its country
 used_option = "no_loss"              # no_loss, loss or price: the premium of an option that was used, see "Points the law leaves open"
 short_sale_year = "sold"             # sold or closed: the year of a short sale that is open when the year ends
@@ -79,6 +80,12 @@ tax_withheld = "0"
 [reliefs]                            # also those your employer already counted
 amount = "0"                         # their sum, 0 if you use none
 paid_without_cash = false            # true: 1% off the tax, see below
+
+[own_health]                         # only if you pay your own health insurance, see "Your own health contributions"
+sales_advance = "0"                  # on income from sales: paid in advance during the year
+sales_final = "0"                    # and at the yearly settlement
+income_advance = "0"                 # the same on interest and other income
+income_final = "0"
 ```
 
 ## Two statements of one platform
@@ -211,6 +218,12 @@ Children, a disability, voluntary insurance or donations, for example, make the 
 - Also count a relief that your employer already counted, if the app didn't read it from the certificate. Less tax was withheld then, so without it the draft would ask for the difference. The employer's certificate shows these reliefs, in the form for 2026 in rows 7 to 14.
 - For the relief for paying without cash, all your income taxed with 10% must have come by bank, and what you paid without cash must be at least 80% of it. Set `paid_without_cash = true`, and the app takes 1% off the tax, up to 500 leva (255.65 euro). It isn't part of `amount`.
 - You can use reliefs only if you have no overdue public debts on the day you file.
+
+## Your own health contributions
+
+If nobody else insures you, for example an employer, and you pay your own health insurance under чл. 40, ал. 5 of the health insurance act (ЗЗО), then the contributions that you owe on income from sales and interest come off that income (ЗДДФЛ чл. 34 and 36). Enter them under `[own_health]`, or on the web page under "Your own health insurance", in the four sums that the form asks for: Appendix 5, part II, rows 2 and 3, and Appendix 6, part II, rows 3 and 4. The app doesn't work out what you owe. If you also enter a salary, it asks if you really owed them, because an employer insures you.
+
+If tax was withheld abroad from some of your interest, it's subtracted only up to the Bulgarian tax on that interest, and your contributions lower that tax. The law doesn't say which part of them belongs to it. The app starts with all of them, which is the cautious way. `own_health_credit = "share"` takes the same part off all your interest and other income. Fill in columns 5 to 7 of Appendix 9, part II, yourself.
 
 ## Review screen
 

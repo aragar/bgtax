@@ -177,6 +177,43 @@ def test_reliefs():
     assert [v for (v, _), in shown(result)["total"].values()][:5] == ["21815.45", "1000.00", "20815.45", "2081.55", "20.82"]
 
 
+def test_your_own_health_contributions():
+    """Sales: 585 less 20 and 15 is 550. Other income: 230.45 less 30.45 is 200. With the salary of 21,000 that is 21,750."""
+    result = draft(own_health=dict(sales_advance="20", sales_final="15", income_final="30.45"))
+    sales, income = (next(p for p in guide.pages(result, load_rules(2026)) if p.key == key) for key in "56")
+    rows = lambda page: [(row[0], row[-1].value, row[-1].how) for row in page.tables[1].rows]
+    assert rows(sales) == [("1", "585.00", SUM), ("2", "20.00", TYPE), ("3", "15.00", TYPE), ("4", "550.00", SUM)]
+    assert rows(income)[2:] == [("2", "230.45", SUM), ("4", "30.45", TYPE), ("5", "200.00", SUM)]
+    assert "авансово" in sales.tables[1].rows[1][1] and "Окончателни" in sales.tables[1].rows[2][1] and "Окончателни" in income.tables[1].rows[3][1][0]
+    assert not [x for page in (sales, income) for x in page.yours if "health" in x] and [x for p in guide.pages(draft(), load_rules(2026)) for x in p.yours if "health contributions that you owe" in x]
+    assert shown(result)["total"][0, 0] == [("21750.00", SUM)]
+
+
+def test_your_own_health_contributions_above_the_income():
+    """The form of 2025 says: „Облагаемият доход и годишната данъчна основа могат да бъдат само положителна величина или 0.“ So 585 less 700 is 0, and the page says why."""
+    for own, key, last in ((dict(sales_final="700"), "5", "4"), (dict(income_final="700"), "6", "5")):
+        page = next(p for p in guide.pages(draft(own_health=own), load_rules(2026)) if p.key == key)
+        assert (page.tables[1].rows[-2][-1].value, page.tables[1].rows[-1][0], page.tables[1].rows[-1][-1].value) == ("700.00", last, "0.00")
+        assert [x for x in page.tables[1].notes if x.startswith(f"Row {last} is 0")]
+    assert not [x for p in guide.pages(draft(own_health=dict(sales_final="585")), load_rules(2026)) if p.key == "5" for x in p.tables[1].notes]
+
+
+def test_a_question_about_one_part_leaves_the_other_ready():
+    """The contributions are more than the income of one part. The question is about that part alone."""
+    for own, open_, ready in ((dict(sales_final="700"), "5", "6"), (dict(income_final="700"), "6", "5")):
+        found = {p.key: p.tables[1].rows[-1][-1].how for p in guide.pages(draft(asks=("own health, sales", "own health, income"), own_health=own), load_rules(2026)) if p.key in "56"}
+        assert (found[open_], found[ready]) == (OPEN, SUM)
+
+
+def test_your_own_health_contributions_and_tax_paid_abroad():
+    """The form's columns 5 to 7 weren't compared with the app, so with contributions the guide leaves them to you."""
+    more = dict(income=[Income("P2P", "603", D(100), "EUR", "p", tax=D(10), taxed=D(100), country="LV")])
+    page = lambda **own: next(p for p in guide.pages(draft(more=more, own_health=own), load_rules(2026)) if p.key == "9")
+    assert page().tables[0].heads[2] == "Columns 4 and 7: income" and len(page().yours) == 1
+    with_it = page(income_final="10")
+    assert with_it.tables[0].heads[2] == "Column 4: income" and with_it.yours[0].startswith("Columns 5 to 7") and with_it.tables[0].rows[0][4].value == "9.00"
+
+
 def test_salary_from_certificates():
     result = draft()
     result.certificates = [dict(employer="123456789", income=D(15000), paid=D(1000), inside=False), dict(employer="", income=D(8000), paid=D(1000), inside=False)]

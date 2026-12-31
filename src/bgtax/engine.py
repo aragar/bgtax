@@ -9,7 +9,7 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
 from itertools import groupby
 
-from . import listed, withheld
+from . import listed, salary, withheld
 from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, on_one_day, open_at, owned_sooner, rounded, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
@@ -120,6 +120,7 @@ class Return:
     unproven: dict = field(default_factory=dict)            # id of the question -> (sale, reason, what was sold) that you marked as tax-free without saying what proves it
     unproven_tax: Decimal = ZERO                            # how much higher the tax is without these marks
     certificates: list = field(default_factory=list)        # the rows of the certificates that the salary comes from
+    own_health: dict = field(default_factory=dict)          # see salary.own_health
     unsure_price: list = field(default_factory=list)        # symbols sold this year whose older purchases are missing, so that the price is not certain
 
 
@@ -189,7 +190,7 @@ def sale_id(trade):
 
 
 class Engine:
-    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None, register=None):
+    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None, register=None, own_health=None):
         """`free`: the sales that you marked as tax-free. It maps their sale_id, or a symbol or ISIN with a day, to a reason of FREE and what proves it. No reason: the mark was taken back."""
         self.rules, self.rates = rules, rates
         if policy not in (None, "cautious", "alternative"):
@@ -202,7 +203,7 @@ class Engine:
                 raise ValueError(f"Unknown choice {k} = {v}" + (f". For {rules['year']} it can be {' or '.join(options)}" if options else ""))
             self.choices[k] = v
         self.answers, self.free, self.register = venue_answers or {}, free or {}, register or {}
-        self.employment, self.reliefs = employment or {}, reliefs or {}
+        self.employment, self.reliefs, self.own_health = employment or {}, reliefs or {}, salary.own_health(own_health or {})
 
     def money(self, amount, currency, day):
         return self.rates.convert(amount, currency, day, self.rules["currency"])
@@ -397,7 +398,14 @@ class Engine:
             out.questions.append(Question("country", f"The documents don't say in which country these are registered: {', '.join(names)}. Appendix 8 asks for it, so write it there yourself. For a dividend it can also change how much "
                                           "foreign tax counts. If a statement leaves out the ISIN of a share, enter it under [isins] in profile.toml, by its symbol, and the app takes the country from it.",
                                           ", ".join(dict.fromkeys(source for _, sources in out.no_country.values() for source in sources))))
-        out.totals = self._totals(out, {"taxable", "doubtful"})
+        out.totals, out.own_health = self._totals(out, {"taxable", "doubtful"}), self.own_health
+        for part, what, income in (("sales", "sales", out.totals["taxable_sales"]), ("income", "interest and other income", out.totals["603"] + out.totals["606"])):
+            if (given := sum(self.own_health[part])) > income:
+                text = (f"You entered {given:,.2f} {out.currency} of your own health contributions on {what}, but the draft has only {income:,.2f} of such income to tax. It takes off no more than that. "
+                        "Check what you entered, and if a statement is missing.")
+                out.questions.append(Question("own health, sales", text) if part == "sales" else Question("own health, income", text))
+        if out.totals["employment"] and any(map(sum, self.own_health.values())):
+            out.questions.append(Question("own health", "You entered a salary and your own health contributions. An employer insures you, so you owe contributions of your own only for a time without a job. Check that you owed them."))
         if (paid := sum((c["credit"] for c in out.credits), ZERO)) > (used := out.totals["foreign_credit"]) and (out.totals["reliefs"] or out.totals["without_cash"]):
             out.questions.append(Question("reliefs", f"Your reliefs leave only {used} {out.currency} of tax. That is less than the {paid} of tax on interest that you paid abroad, and the draft doesn't ask for the rest back. "
                                                      "The law doesn't say clearly if you can get it, so ask NAP if it matters to you."))
@@ -1009,6 +1017,9 @@ class Engine:
                 row["within_treaty"] += min(euro(i.tax), euro(i.taxed) * Decimal(treaties[i.country]["rate"]) / 100)
             if i.source not in row["sources"]:
                 row["sources"].append(i.source)
+        paid, abroad = sum(self.own_health["income"]), [r for country, r in rows.items() if r["foreign_tax"] and Decimal(treaties.get(country, {}).get("rate", 0))]
+        taxed = sum((r["income"] for r in abroad), ZERO) if self.choices["own_health_credit"] == "abroad" else sum((i["amount"] for i in out.income), ZERO)
+        left = max(1 - paid / taxed, ZERO) if taxed else ZERO          # the part of this interest that is taxed after your own health contributions
         for country, row in rows.items():
             if not row["foreign_tax"]:
                 continue
@@ -1019,7 +1030,7 @@ class Engine:
                 continue
             treaty = treaties[country]
             row |= {k: cents(row[k]) for k in ("income", "foreign_tax", "within_treaty")}
-            row |= dict(name=treaty["name"], treaty_rate=treaty["rate"], treaty=treaty, bulgarian_tax=cents(row["income"] * rate))
+            row |= dict(name=treaty["name"], treaty_rate=treaty["rate"], treaty=treaty, bulgarian_tax=cents(row["income"] * left * rate))
             if not Decimal(treaty["rate"]):         # no choice here: the other country had no right to any of it
                 out.questions.append(Question("foreign tax", f"{row['foreign_tax']} {out.currency} of tax on interest was withheld in {treaty['name']}, but the treaty lets only Bulgaria tax it. "
                                               "It is not credited. You can ask that country for it back.", ", ".join(row["sources"])))
@@ -1137,7 +1148,9 @@ class Engine:
         for code in ("603", "606"):
             t[code] = cents(sum((i["amount"] for i in out.income if i["code"] == code), ZERO))
         t["employment"] = Decimal(str(self.employment.get("taxable", 0)))
-        t["base"] = t["employment"] + t["taxable_sales"] + t["603"] + t["606"]
+        t["sales_health"], t["income_health"] = (cents(sum(self.own_health[part])) for part in ("sales", "income"))
+        t["sales_base"], t["income_base"] = max(t["taxable_sales"] - t["sales_health"], ZERO), max(t["603"] + t["606"] - t["income_health"], ZERO)
+        t["base"] = t["employment"] + t["sales_base"] + t["income_base"]
         t["reliefs"] = cents(Decimal(str(self.reliefs.get("amount", 0))))
         t["after_reliefs"] = max(t["base"] - t["reliefs"], ZERO)        # as the form says
         t["tax"] = cents(t["after_reliefs"] * Decimal(r["income_tax_rate"]))

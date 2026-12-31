@@ -44,6 +44,7 @@ GROUPS = {   # question topic: (title, what to do)
     "dividend tax": ("Foreign tax on dividends", "Enter a rate, the amounts, or 0 if there was none."),
     "employment": ("Salary", "Copy it from your employer's certificate."),
     "reliefs": ("Tax reliefs", "They lower the tax."),
+    **dict.fromkeys(("own health", "own health, sales", "own health, income"), ("Your own health insurance", "What you entered lowers the tax.")),
     "same ticker": ("Shares with the same ticker", "Say if they are the same share."),
     "loans_given": ("Money you lent", "Above certain sums, the return asks for a list."),
     "missing file": ("Files still missing", "Nothing from them is in the draft."),
@@ -330,7 +331,8 @@ def _came_from(case, result):
         line = f"<span><h3>{name}</h3><small>{amount:,} {what}</small></span><span class=track><i style='width:{max(1, round(100 * amount / most))}%'></i></span><b>{tax:,}</b>"
         out.append(f"<details class='group kind'><summary class=row>{line}</summary>{inside}</details>" if inside else f"<div class='card kind'><div class=row>{line}</div></div>")
     total = t["due"] + t["dividend_tax_due"]
-    less = [(f"Tax reliefs<br><small>{t['base'] - t['after_reliefs']:,} is not taxed</small>", t["tax"] - cents(t["base"] * rate)), ("Paid without cash", -t["without_cash"]), ("Tax on interest paid abroad", -t["foreign_credit"]), ("Withheld by your employer", -t["withheld"]),
+    health = t["taxable_sales"] + t["603"] + t["606"] - t["sales_base"] - t["income_base"]
+    less = [(f"Your own health contributions<br><small>{health:,} is not taxed</small>", cents(t["base"] * rate) - cents((t["base"] + health) * rate)), (f"Tax reliefs<br><small>{t['base'] - t['after_reliefs']:,} is not taxed</small>", t["tax"] - cents(t["base"] * rate)), ("Paid without cash", -t["without_cash"]), ("Tax on interest paid abroad", -t["foreign_credit"]), ("Withheld by your employer", -t["withheld"]),
             (("The highest discount" if t["discount"] == Decimal(case.rules["discount_cap"]) else f"{Decimal(case.rules['discount_rate']):.0%} off") + "<br><small>if you file online and pay by 31 March, and owe nothing else" + f". Otherwise you pay {t['due_late'] + t['dividend_tax_due']:,} {cur}" * (t["due_late"] != t["due"]) + "</small>", -t["discount"])]
     less = [x for x in less if x[1]]
     if rounding := total - sum(k[3] for k in kinds) - sum(x for _, x in less):

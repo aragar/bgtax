@@ -257,6 +257,12 @@ explain = "Tax on interest already paid abroad is subtracted, but never more tha
 quote = "прилагат се разпоредбите на съответната данъчна спогодба или договор"
 basis = "open"
 
+[decisions.own_health_credit]
+article = "чл. 76, ал. 3"
+explain = "Tax paid abroad on interest is subtracted only up to the Bulgarian tax on the same interest, and your own health contributions lower that tax. The law doesn't say which part of them belongs to this interest."
+quote = "се ограничава до сумата на българския данък върху доходите, който би бил дължим върху тези доходи с източник в чужбина"
+basis = "open"
+
 [decisions.holdings]
 article = "чл. 50, ал. 1, т. 4 и чл. 52, ал. 2"
 explain = "Foreign shares and fund units you own on 31 December are listed even if they brought no income. The country is where the company is registered. After you sell part of your shares, the form does not say which ones are left, so the list follows your choice."
@@ -267,6 +273,12 @@ basis = "law"
 article = "чл. 48, ал. 1"
 explain = "The tax on the total is 10%."
 quote = "се умножи по данъчна ставка 10 на сто"
+basis = "law"
+
+[decisions.own_health]
+article = "чл. 34 and чл. 36"
+explain = "Health contributions that you have to pay yourself on this income come off it. This is only for people who aren't insured in another way, for example through a job, a pension or their own business."
+quote = "се намалява с вноските, които лицето е задължено да прави за данъчната година за своя сметка по реда на чл. 40, ал. 5 от Закона за здравното осигуряване"
 basis = "law"
 
 [decisions.reliefs]
@@ -427,6 +439,12 @@ url = "https://kik-info.com/forum/index.php?topic=14879.0"
 [[choices.interest_credit.sources]]
 says = "FinOro subtracts up to 10% and says that NAP has not confirmed the part above the treaty rate"
 url = "https://finoro.bg/help/ibkr-danachna-deklaracia"
+
+[choices.own_health_credit]
+title = "Your own health contributions and tax paid abroad on interest"
+cautious = "abroad"
+alternative = "share"
+options = { "abroad" = "all of them lower the tax on the interest from abroad, so less foreign tax is subtracted", "share" = "they lower the tax on all your interest and other income by the same part" }
 
 [choices.dividend_limit]
 title = "Foreign tax on dividends from one country"
