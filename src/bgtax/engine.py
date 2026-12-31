@@ -188,13 +188,18 @@ class Engine:
                     self.choices = used | {name: other}
                     other_run = self._run(records)
                     # How a sale is matched also changes the list of shares left, but that has a question of its own.
-                    if other_run.totals != out.totals or name != "lots" and other_run.holdings != out.holdings:
+                    if other_run.totals != out.totals or name != "lots" and other_run.holdings != out.holdings or name == "payment_divided" and self._deduct_otherwise(out, other_run):
                         point = dict(name=name, chosen=used[name], other=other, tax_change=tax(other_run) - tax(out))
                         if name == "shares_left":
                             point["lists"] = self._lists({used[name]: out.holdings, other: other_run.holdings})
                         out.open_points.append(point)
         self.choices = used
         return out
+
+    def _deduct_otherwise(self, one, other):
+        """If the tax is the same, but not what each sale deducts, or a later one. With the average price only the sum of what is left counts for that."""
+        left = lambda r: [x["deductible"] for x in r.purchases_left] if self.choices["lots"] == "fifo" else [sum((x["deductible"] for x in r.purchases_left), ZERO)]
+        return one.if_exempt != other.if_exempt or any(abs(a - b) > Decimal("0.01") for a, b in zip(left(one) + [s.cost for s in one.sales], left(other) + [s.cost for s in other.sales]))
 
     @staticmethod
     def _lists(options):
@@ -306,8 +311,8 @@ class Engine:
         return sale_id(trade), (trade.isin, str(trade.traded)), (trade.symbol, str(trade.traded))
 
     def _own_prices(self, lots, key, out):
-        """id of a purchase -> what it can still deduct. A file saved with the average price gives each share of a security the same. With the oldest first
-        each purchase has its own price again, so what is left to deduct is divided by that."""
+        """id of a purchase -> what it can still deduct. A file saved with the average price gives each share of a security the same. With the oldest first,
+        or with the same amount of a liquidating payment for each share, each purchase has its own price again, so what is left to deduct is divided by that."""
         saved, found, again, unpriced = defaultdict(list), {}, [], []
         for x in lots:
             if x.deductible is not None:
@@ -324,12 +329,13 @@ class Engine:
             if any(abs(sum(deducts) * p - d * sum(paid)) > sum(paid) / 100 for p, d in zip(paid, deducts)):
                 found |= {id(x): sum(deducts) * p / sum(paid) for x, p in zip(its, paid)}
                 again.append(key.symbol[security])
-        if again:
+        fifo = self.choices["lots"] == "fifo"
+        if again and fifo:
             out.questions.append(Question(TOPIC, f"The file that the app saved with an earlier return has the average price for {', '.join(sorted(again))}. You chose the oldest purchase first, so the draft gives each purchase its own "
                                           "price again. If you had already sold some of these shares, that file can list other purchases than the ones that are left. Then make that return again with the oldest first, and use its new file."))
         if unpriced:
-            out.questions.append(Question(TOPIC, f"The file that the app saved with an earlier return has the average price for {', '.join(sorted(unpriced))}. You chose the oldest purchase first, but the exchange rate for the day of a purchase "
-                                          "is missing, so the draft still deducts the average price. Add the rate."))
+            out.questions.append(Question(TOPIC, f"The file that the app saved with an earlier return has the average price for {', '.join(sorted(unpriced))}. You chose {'the oldest purchase first' if fifo else 'the same amount of a liquidating payment for each share'}, but the exchange rate for the day of a purchase "
+                                          "is missing, so the draft still uses the average price. Add the rate."))
         return found
 
     def _run(self, records):
@@ -352,7 +358,6 @@ class Engine:
                 proven.free = {k: (why, proof or "?") for k, (why, proof) in self.free.items()}
                 sure = proven._run(records)
                 out.if_exempt = sure.if_exempt or sure.totals
-                out.questions += [q for q in sure.questions if q.topic == "liquidating payment" and q not in out.questions]
         return out
 
     def _sales(self, records, out):
@@ -386,12 +391,25 @@ class Engine:
         settling = self.choices["rate_date"] == "settled"
         day_of = lambda t: t.settled if settling and t.settled.year == t.traded.year else t.traded
         on_its_day = lambda t: f" The draft counts it on {t.traded}, for the year and for the exchange rate." * settling
+
+        def names_of(k):
+            """The names of a share before and after its splits. A statement can use either."""
+            names = [k]
+            for x in names:
+                names += [y for s in records.splits for y in key.ends(s) if x in key.ends(s) and y not in names]
+            return names
+
         # A liquidation share is taxed only above the purchase price, so that part of the price can't be used again later.
         named = lambda d: d.isin or d.symbol        # as in the lines of the dividends
-        pending = []                                # [payment, amount]
-        for d in sorted((d for d in records.dividends if d.liquidating and self.choices["liquidating_payment"] == "liquidation"), key=lambda d: d.paid):
-            amount = self.money(d.gross, d.currency, d.paid)
-            for x in reversed(pending):             # what was taken back lowers the payment that it belongs to
+        pending, liquidation = [], self.choices["liquidating_payment"] == "liquidation"         # [payment, amount]
+        for_each = liquidation and self.choices["payment_divided"] == "share"           # each share gets the same amount, so the own price of each purchase counts, also with the average price for sales
+        moved = [(key(x), x.since) for x in records.lots] + [(key(t), t.traded) for t in records.trades]
+        for d in sorted((d for d in records.dividends if d.liquidating and liquidation), key=lambda d: d.paid):
+            amount, days = self.money(d.gross, d.currency, d.paid), [x.paid for x, left in pending if left > 0 and named(x) == named(d)]
+            if amount < 0 and any(days[0] <= day < days[-1] and k in names_of(key(d)) for k, day in moved if days):
+                out.questions.append(Question("liquidating payment", f"{plain(cents(-amount))} {out.currency} for {d.symbol} were taken back on {d.paid}. The document doesn't say from which payment, and there was more than one: "
+                                              f"on {', '.join(map(str, days))}. The draft takes them off the last one first. If they belong to an earlier one, a sale before the last payment can deduct more, and a later sale less.", d.source))
+            for x in reversed(pending):             # what was taken back lowers the last payment before it
                 if amount * x[1] < 0 and named(x[0]) == named(d):
                     amount, x[1] = (amount + x[1], ZERO) if abs(amount) > abs(x[1]) else (ZERO, amount + x[1])
             pending.append([d, amount])
@@ -401,30 +419,22 @@ class Engine:
                                               "under the same name. The draft doesn't count them, so the tax can be too high. Look for the payment, also in your earlier return and before a split. "
                                               "If it was taken off the purchase price, that part can be deducted again.", d.source))
         out.liquidation_cost = {}
-        uneven, divided = set(), {}                 # the securities where such a payment was divided over purchases at different prices, and the symbols and files where that decides what a sale costs
-
-        def owned_as(k):
-            """The name under which the share is in the book at that moment. A statement can name it as it was before a split, or as it is after it."""
-            names = [k]
-            for x in names:
-                names += [y for s in records.splits for y in key.ends(s) if x in key.ends(s) and y not in names]
-            return next((x for x in names if book.get(x)), k)
 
         def liquidate(until):
             while pending and (until is None or pending[0][0].paid <= until):
                 d, amount = pending.pop(0)
-                k = owned_as(key(d))
+                k = next((x for x in names_of(key(d)) if book.get(x)), key(d))         # as it is in the book at that moment
                 lots, had = book[k], pool[k][1]
                 used = min(had, max(amount, ZERO))
                 if used:
                     parts = [paid_for(x, x[1]) for x in lots]
-                    price, shares = sum(parts), sum(x[1] for x in lots)
-                    if used < had and price and any(abs(used * (p / price - x[1] / shares)) > CLOSE for x, p in zip(lots, parts)):
-                        uneven.add(k)
-                        if self.choices["lots"] == "fifo":
-                            divided[d.symbol] = d.source
-                    for x, part in zip(lots, parts):        # each purchase loses the same part of its price
-                        x[5] = part * (had - used) / had / x[1]
+                    left = [part * (had - used) / had for part in parts]            # each purchase loses the same part of its price
+                    if for_each:                    # what a cheaper share can't set against its amount is taxed
+                        shares = sum(x[1] for x in lots)
+                        left = [max(part - amount * x[1] / shares, ZERO) for x, part in zip(lots, parts)]
+                        used = min(had, sum(parts) - sum(left))
+                    for x, rest in zip(lots, left):
+                        x[5] = rest / x[1]
                     pool[k][1] -= used
                 out.liquidation_cost[named(d)] = out.liquidation_cost.get(named(d), ZERO) + used
 
@@ -459,8 +469,7 @@ class Engine:
                 s = splits.pop(0)
                 _, new = key.ends(s)
                 olds = list(dict.fromkeys(key.ends(s)))
-                for found in (unplaced, uneven):
-                    found.update([new] * bool(found & {*olds}))
+                unplaced.update([new] * bool(unplaced & {*olds}))
                 held = [x for k in olds for x in book.pop(k, [])]
                 quantity, ratio = sum((x[1] for x in held), ZERO), s.new_for / s.old_for
                 whole = quantity * s.new_for / s.old_for
@@ -476,7 +485,7 @@ class Engine:
                     sold = [x for k in olds for x in short.pop((platform, k), [])]
                     short[platform, new] = sorted(([q * s.new_for / s.old_for, *rest] for q, *rest in sold), key=lambda x: (x[2].traded, x[2].seq))
 
-        own_price = self._own_prices(purchases, key, out) if self.choices["lots"] == "fifo" else {}
+        own_price = self._own_prices(purchases, key, out) if self.choices["lots"] == "fifo" or for_each and pending else {}
         elsewhere = defaultdict(lambda: ZERO)       # (what was sold, where, where it was bought) -> shares
         unsure = defaultdict(dict)                  # security -> the purchases whose broker isn't known, where that changes what a sale takes
 
@@ -582,8 +591,6 @@ class Engine:
                 owned, lots = lots, typed
                 heirs[sale_id(t)][0].update(x[4] for x in bought)
                 heirs[sale_id(t)][1].update(x[4] for x in typed)
-                if key(t) in uneven:
-                    divided.setdefault(t.symbol, t.source)
             entered = [(x, x[1]) for x in lots if not x[8:]]
             decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"]
             average = stock[1] / stock[0] if stock[0] else ZERO
@@ -623,6 +630,11 @@ class Engine:
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
             stock[0] -= covered
             stock[1] = stock[1] - cost if stock[0] else ZERO
+            if for_each and covered and self.choices["lots"] == "average":          # the average took more or less than these shares cost, and what was here before the next purchase carries that
+                rest = book[key(t)]
+                parts = [paid_for(x, x[1]) for x in rest]
+                for x, part in zip(rest, parts):
+                    x[5] = stock[1] * (part / sum(parts) if sum(parts) else x[1] / stock[0]) / x[1]
             if t.settled.year != t.traded.year and (not before or t.settled.year == self.rules["year"]):
                 out.questions.append(Question("year end", f"{t.symbol} was sold on {t.traded} and settled on {t.settled}. Decide which "
                                               f"year it belongs to. The law only says the date of transfer.{' The draft leaves it to the earlier year.' if before else on_its_day(t)}", t.source))
@@ -660,10 +672,6 @@ class Engine:
                 short[t.platform, key(t)].append([opened, sale, t])
         split(None)
         liquidate(None)
-        for symbol, source in sorted(divided.items()):
-            out.questions.append(Question("liquidating payment", f"The payment for {symbol} lowers what you can still deduct, and you bought these shares at different prices. The law doesn't say how to divide the payment. "
-                                          "The draft takes the same part off each price, so a share that cost more loses more. If each share loses the same amount instead, one sale can deduct more and another one less. "
-                                          "The price that you entered for shares you inherited counts here too.", source))
         still = {id(x[8]) for held in book.values() for x in held if x[8:]}
         for t in records.trades if settling else ():
             if t.settled.year > t.traded.year and id(t) in still:
@@ -687,7 +695,8 @@ class Engine:
         out.sales = list(lines.values())
         for security, lots in book.items():
             # What is still to deduct can differ from the prices in the list, so next year needs both.
-            parts = [x[1] if self.choices["lots"] == "average" else paid_for(x, x[1]) for x in lots]
+            parts = [paid_for(x, x[1]) for x in lots] if self.choices["lots"] == "fifo" or for_each else []
+            parts = parts if any(parts) else [x[1] for x in lots]
             whole, to_deduct = sum(parts, ZERO), pool[security][1]
             places = [(name or "?", rounded(sum(x[1] for x in its))) for name, its in groupby(now_at[security][2] if security in now_at else (), lambda x: x[0])]
             places = "; ".join(f"{name} {plain(q)}" for name, q in places if q)

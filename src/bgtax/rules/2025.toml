@@ -285,9 +285,9 @@ title = "Which of your shares did you sell?"
 cautious = "oldest"
 alternative = "spread"
 options = { "oldest" = "the oldest first", "spread" = "a part of every purchase" }
-short = "Your tax stays the same. Only the list of shares you still own changes."
+short = "This year's tax stays the same. Only the list of shares you still own changes."
 recommended = "The oldest first is recommended because brokers such as Interactive Brokers sell that way unless you chose otherwise. The other way follows the average price that your tax uses: every purchase loses the same part of its shares."
-note = "Only the list in Appendix 8 changes, not this year's tax. Next year, start from the purchases file that the app saves, not from this list. The file knows what you have already deducted."
+note = "Next year, start from the purchases file that the app saves, not from this list. The file knows what you have already deducted."
 
 [[choices.shares_left.sources]]
 says = "Interactive Brokers sells the oldest first unless you chose otherwise"
@@ -314,6 +314,12 @@ title = "Bonus or liquidating payment from a company"
 cautious = "dividend"
 alternative = "liquidation"
 options = { "dividend" = "a dividend, all of it taxed", "liquidation" = "a liquidation share, taxed above the purchase price" }
+
+[choices.payment_divided]            # only matters for a liquidation share. Neither way gives the higher tax in every case, so the start is the one that takes the payment as a whole, as the law's words do
+title = "A liquidation share for shares that you bought at different prices"
+cautious = "price"
+alternative = "share"
+options = { "price" = "the same part off each price, taxed only above what all the shares cost", "share" = "the same amount for each share, taxed above what that share cost. Later sales then deduct more or less" }
 
 [choices.p2p_gains]
 title = "Gains from selling loans on a lending platform"

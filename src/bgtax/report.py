@@ -123,6 +123,11 @@ def as_html(result, rules, mark="", held=YEAR_END, page=False):
     return "".join(out) + figures(result, rules, held) + "</html>"
 
 
+def effect(point, about):
+    """Which shares are left doesn't change the tax, unless a payment from the company is divided over them."""
+    return "This changes the list of shares you still own, and here also the tax." if point["tax_change"] else about["short"]
+
+
 def lists(point, about, cur):
     """The lists that a choice decides between, side by side with your own figures."""
     if not point.get("lists"):
@@ -135,7 +140,7 @@ def lists(point, about, cur):
         rows = [[f"<span style='white-space:nowrap'>{p['acquired']}</span><br><small>shares, paid in {escape(p['currency'])}</small>", *(cell(p["in"][o]) for o in order)] for p in x["purchases"]]
         rows.append([f"Total paid, {cur}", *(f"<b>{x['total'][o]:,}</b>" for o in order)])
         out.append(f"<p><b>{escape(x['name'])}</b></p>" + _table(["Bought", *(f"#{heads[o]}" for o in order)], rows))
-    return "".join(out) + f"<p><small>{escape(about['note'])}</small></p>"
+    return "".join(out) + f"<p><small>{escape(effect(point, about))} {escape(about['note'])}</small></p>"
 
 
 def figures(result, rules, held=YEAR_END):

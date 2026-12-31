@@ -113,19 +113,22 @@ def test_money_that_was_paid_back_lowers_the_price_of_the_others():
     trades = [trade(10, -100, JAN), trade(-10, 160, date(2026, 4, 1)), trade(-10, 160, MAY)]
     r = run({sale_id(trades[1]): ("inherited", PROOF)}, {"liquidating_payment": "liquidation"}, lots=[lot(10, 100)], trades=trades, dividends=[paid(30, liquidating=True)])
     assert [(s.status, s.cost) for s in r.sales] == [("exempt", 85), ("doubtful", 85)] and r.totals["taxable_sales"] == D("67.50")
-    assert not texts(r, "liquidating payment")
-    # Entered for 200, they lose 20 of the 30, and the bought ones 10. With 15 for each, the price that was entered wouldn't matter, so the draft asks.
+    changes = lambda r: [p["tax_change"] for p in r.open_points if p["name"] == "payment_divided"]
+    assert not changes(r)
+    # Entered for 200, they lose 20 of the 30, and the bought ones 10. With 15 for each, the sale of these costs 85: 5 more are taxed, less 10%.
     r = run({sale_id(trades[1]): ("inherited", PROOF)}, {"liquidating_payment": "liquidation"}, lots=[lot(10, 200)], trades=trades, dividends=[paid(30, liquidating=True)])
-    assert [s.cost for s in r.sales] == [180, 90] and "The price that you entered" in texts(r, "liquidating payment")[0]
-    # Without a proof the draft also shows the tax if the mark is right, and there it matters. A split in between changes only the number.
+    assert [s.cost for s in r.sales] == [180, 90] and changes(r) == [D("0.45")]
+    # Without a proof both sales are taxed, together with the same cost. But the draft also shows the tax if the mark is right, and there it matters. The last sale is one in dollars, for 160 euro.
     for choices in ({}, {"lots": "fifo"}):
-        r = run({sale_id(trades[1]): ("inherited", "")}, {"liquidating_payment": "liquidation"} | choices, lots=[lot(10, 200)], trades=trades, dividends=[paid(30, liquidating=True)])
-        assert len(texts(r, "liquidating payment")) == 1
+        r = run({sale_id(trades[1]): ("inherited", "")}, {"liquidating_payment": "liquidation"} | choices, lots=[lot(10, 200)], trades=[*trades[:2], trade(-10, 256, MAY, currency="USD")],
+                dividends=[paid(30, liquidating=True)])
+        assert changes(r) == [0] and r.if_exempt["taxable_sales"] == 63
+    # A split in between changes only the number.
     new = ("DE000TEST009", "NEW")
     late = [trade(10, -100, JAN), *(trade(-20, 160, day, isin=new[0], symbol=new[1]) for day in (date(2026, 5, 6), date(2026, 5, 7)))]
     r = run({sale_id(late[1]): ("inherited", PROOF)}, {"liquidating_payment": "liquidation"}, lots=[lot(10, 200, isin=ISIN)], trades=late, dividends=[paid(30, liquidating=True)],
             splits=[split(before=20, after=40, new=new)])
-    assert len(texts(r, "liquidating payment")) == 1
+    assert changes(r) == [D("0.45")]
 
 
 def test_a_sale_of_an_earlier_year_only_decides_what_is_left():

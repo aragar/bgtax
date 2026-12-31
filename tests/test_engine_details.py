@@ -321,7 +321,15 @@ def test_repayments_above_the_price_and_one_that_was_taken_back(choice):
 def test_what_was_taken_back_lowers_the_last_payment_of_that_company():
     """5 are sold between two payments of 40 for 100. The 30 that were taken back belong to the second, so the sale costs (100 - 40) / 2 = 30, and 30 - 10 are left."""
     r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(40, liquidating=True), paid(40, date(2026, 5, 20), liquidating=True), paid(-30, date(2026, 6, 1), liquidating=True)], trades=[trade(-5, 90, MAY)])
-    assert (r.sales[0].cost, r.dividends[0]["cost"], r.purchases_left[0]["deductible"]) == (30, 50, 20) and not texts(r, "liquidating payment")
+    assert (r.sales[0].cost, r.dividends[0]["cost"], r.purchases_left[0]["deductible"]) == (30, 50, 20)
+    # Taken off the first payment, the sale would cost (100 - 10) / 2 = 45. The document doesn't say which, so the draft asks. Without a sale in between it's the same.
+    asked, = texts(r, "liquidating payment")
+    assert asked.startswith("30 EUR for TST were taken back on 2026-06-01.") and "on 2026-03-02, 2026-05-20. The draft takes them off the last one first" in asked
+    bought = run(LIQUIDATION, lots=[lot(10, 100), lot(10, 300, MAY)], dividends=[paid(40, liquidating=True), paid(40, date(2026, 5, 20), liquidating=True), paid(-30, date(2026, 6, 1), liquidating=True)])
+    assert len(texts(bought, "liquidating payment")) == 1
+    for sold in (date(2026, 3, 1), date(2026, 5, 20)):
+        assert not texts(run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(40, liquidating=True), paid(40, date(2026, 5, 20), liquidating=True), paid(-30, date(2026, 6, 1), liquidating=True)],
+                             trades=[trade(-5, 90, sold)]), "liquidating payment")
     # The dollar has another rate each time: 40, -31.25 and 25 euro, so 33.75 are left. Without the last one or the first one nothing is missing either.
     dollars = [paid(gross, day, liquidating=True, currency="USD") for gross, day in ((50, MARCH), (-50, MAY), (50, date(2026, 12, 31)))]
     for its, gross in ((dollars, D("33.75")), (dollars[:2], D("8.75")), (dollars[1:], D("-6.25"))):
@@ -352,15 +360,84 @@ def test_a_repayment_when_only_shares_that_cost_nothing_are_listed():
     assert (r.sales[0].cost, r.dividends[0]["cost"]) == (50, 20) and [x["deductible"] for x in r.purchases_left] == [30]
 
 
-def test_how_a_repayment_was_divided_is_a_question_only_if_it_matters():
-    """5 for 20 and 5 for 80, 50 repaid. The oldest 5 sold cost 10. If each share lost 5, they would cost nothing."""
-    lots, repaid = [lot(5, 20), lot(5, 80, NEW)], [paid(50, liquidating=True)]
-    r = run(LIQUIDATION | {"lots": "fifo"}, lots=lots, dividends=repaid, trades=[trade(-5, 90, MAY)])
-    asked, = texts(r, "liquidating payment")
-    assert r.sales[0].cost == 10 and "TST" in asked and "doesn't say how to divide" in asked
-    for choices, records in ((LIQUIDATION, {}), ({"lots": "fifo"}, {}), (LIQUIDATION | {"lots": "fifo"}, dict(lots=[lot(5, 50), lot(5, 50, NEW)])),
-                             (LIQUIDATION | {"lots": "fifo"}, dict(dividends=[paid(100, liquidating=True)])), (LIQUIDATION | {"lots": "fifo"}, dict(dividends=[paid(0, liquidating=True)]))):
-        assert not texts(run(choices, **dict(lots=lots, dividends=repaid, trades=[trade(-5, 90, MAY)]) | records), "liquidating payment")
+TWO_PRICES = dict(lots=[lot(5, 20), lot(5, 80, NEW)])
+
+
+@pytest.mark.parametrize("gross, taxed, left", [
+    (10, 0, (18, 72, 15, 75)),                  # a tenth of each price, or 1 for each share
+    (60, 10, (8, 32, 0, 50)),                   # 30 for the cheap ones, which cost 20
+    (100, 30, (0, 0, 0, 30)),
+    (170, 70, (0, 0, 0, 0))])                   # more than all of them cost, either way
+@pytest.mark.parametrize("lots", ["average", "fifo"])
+def test_a_repayment_over_shares_with_different_prices_can_be_divided_in_two_ways(lots, gross, taxed, left):
+    """5 for 20 and 5 for 80. By the price of all, only what is above 100 is taxed. If each share gets the same amount, the cheap ones can be taxed while the others still have a price."""
+    whole, each = (run(LIQUIDATION | {"lots": lots, "payment_divided": way}, dividends=[paid(gross, liquidating=True)], **TWO_PRICES) for way in ("price", "share"))
+    assert [r.dividends[0]["due"] for r in (whole, each)] == [D(max(gross - 100, 0)) / 20, D(taxed) / 20]
+    by_purchase = [x["deductible"] for r in (whole, each) for x in r.purchases_left]
+    assert by_purchase == list(left) if lots == "fifo" else [sum(by_purchase[:2]), sum(by_purchase[2:])] == [sum(left[:2]), sum(left[2:])]
+    shown = [(p["chosen"], p["other"], p["tax_change"]) for p in whole.open_points if p["name"] == "payment_divided"]
+    differs = taxed != max(gross - 100, 0) or lots == "fifo" and gross == 10
+    assert shown == differs * [("price", "share", (D(taxed) - max(gross - 100, 0)) / 20)] and not texts(whole, "liquidating payment")
+
+
+@pytest.mark.parametrize("lots, costs, change", [("average", (20, 25), 0), ("fifo", (8, 0), "0.72")])
+def test_a_sale_after_a_repayment_that_was_divided_in_two_ways(lots, costs, change):
+    """60 repaid, then 5 sold for 90. With the average half of the 40 or 50 that are left, else the oldest: 8 of the 20, or nothing. The 10 above the cheap ones cost 0.50.
+    A sale that costs 5 more has 0.45 less tax, and one that costs 8 less has 0.72 more."""
+    records = dict(dividends=[paid(60, liquidating=True)], trades=[trade(-5, 90, MAY)], **TWO_PRICES)
+    whole, each = (run(LIQUIDATION | {"lots": lots, "payment_divided": way}, **records) for way in ("price", "share"))
+    assert (whole.sales[0].cost, each.sales[0].cost) == costs
+    assert point(whole, "payment_divided")["tax_change"] == (D("0.50") - D("0.45") if lots == "average" else D("0.50") + D(change))
+
+
+@pytest.mark.parametrize("lots", ["average", "fifo"])
+@pytest.mark.parametrize("first", [0, 10])
+def test_a_repayment_is_divided_the_same_way_when_the_purchases_come_from_last_years_list(lots, first):
+    """5 for 20 and 5 for 80. 10 repaid last year leave 15 and 75, if they were divided over the shares. Now 60 or 50, so 30 or 25 for the cheap ones: 10 are taxed, and 50 are left of the others."""
+    choices = LIQUIDATION | {"lots": lots}
+    before = run(choices | {"payment_divided": "share"} if first else {"lots": lots}, dividends=[paid(first, JAN, liquidating=True)] * bool(first), **TWO_PRICES)
+    listed = [replace(x, deductible=saved["deductible"], deductible_currency="EUR") for x, saved in zip(TWO_PRICES["lots"], before.purchases_left)]
+    now = dict(lots=listed, dividends=[paid(60 - first, liquidating=True)])
+    r = run(choices | {"payment_divided": "share"}, **now)
+    assert r.dividends[0]["due"] == D("0.50") and [x["deductible"] for x in r.purchases_left] == [0, 50] and not texts(r, "earlier years")
+    assert first or point(run(choices, **now), "payment_divided")["tax_change"] == D("0.50")
+
+
+@pytest.mark.parametrize("last_year", [False, True])
+def test_a_repayment_after_a_sale_and_a_new_purchase(last_year):
+    """5 for 20 and 5 for 80. 5 are sold and cost 50 on average, so 50 are left on the 5 dear ones. Then 5 more for 20, and 60 repaid: 30 for each purchase. The new ones cost 20, so 10 are taxed, and 20 are left of the 50."""
+    choices, sale, now = LIQUIDATION | {"payment_divided": "share"}, dict(trades=[trade(-5, 90, JAN)], **TWO_PRICES), dict(dividends=[paid(60, APRIL, liquidating=True)], trades=[trade(5, -20)])
+    if last_year:
+        left, = run(choices, **sale).purchases_left
+        r = run(choices, **now, lots=[lot(left["quantity"], left["cost"], left["acquired"], deductible=left["deductible"], deductible_currency="EUR")])
+    else:
+        r = run(choices, dividends=now["dividends"], trades=sale["trades"] + now["trades"], lots=sale["lots"])
+    assert r.dividends[0]["due"] == D("0.50") and [x["deductible"] for x in r.purchases_left] == [20, 0]
+
+
+def test_the_shares_that_are_left_can_decide_the_tax_on_a_repayment():
+    """5 for 20 and 5 for 80. 5 are sold and cost 50, and 30 are repaid. The oldest first leaves the dear ones, with 50 to deduct. With a part of each, 10 are left of the cheap ones, so 5 of their 15 are taxed."""
+    rules, same = load_rules(2026), "tax stays the same. Only the list"
+    records = dict(trades=[trade(-5, 90)], dividends=[paid(30, APRIL, liquidating=True)], holdings=[Holding("TST", ISIN, "Test", D(5), "EUR", "s.pdf")], **TWO_PRICES)
+    for way, change in (("share", D("0.25")), ("price", 0)):
+        r = run(LIQUIDATION | {"payment_divided": way}, **records)
+        said = as_html(r, rules)
+        assert point(r, "shares_left")["tax_change"] == change and (same in said, "and here also the tax" in said) == (not change, bool(change))
+
+
+def test_two_sales_of_everything_can_have_other_prices_with_the_same_tax():
+    """50 repaid, then all sold in two sales. The oldest cost 10 of their 20, or nothing with 5 off each share. The others cost 40, or 55 for the 5 that are taxed now. So the tax differs.
+    20 repaid: 16 and 64, or 10 and 70. Together that is 80 both ways, so the tax is the same, but the rows of the form aren't."""
+    for gross, costs, change in ((50, ([10, 40], [0, 55]), D("0.25") - D("0.45")), (20, ([16, 64], [10, 70]), 0)):
+        whole, each = (run(LIQUIDATION | {"lots": "fifo", "payment_divided": way}, dividends=[paid(gross, liquidating=True)], trades=[trade(-5, 90, APRIL), trade(-5, 90, MAY)], **TWO_PRICES)
+                       for way in ("price", "share"))
+        assert ([s.cost for s in whole.sales], [s.cost for s in each.sales]) == costs and point(whole, "payment_divided")["tax_change"] == change
+
+
+def test_how_a_repayment_was_divided_is_shown_only_if_it_matters():
+    paid_back = dict(dividends=[paid(60, liquidating=True)])
+    for choices, records in (({}, TWO_PRICES), (LIQUIDATION, dict(lots=[lot(5, 50), lot(5, 50, NEW)])), (LIQUIDATION, dict(lots=[lot(10, 100)])), (LIQUIDATION, dict(dividends=[paid(0, liquidating=True)], **TWO_PRICES))):
+        assert not [p for p in run(choices, **paid_back | records).open_points if p["name"] == "payment_divided"]
 
 
 def test_a_repayment_after_a_split_counts_after_it():

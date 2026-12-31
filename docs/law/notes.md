@@ -89,7 +89,7 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 
 **Liquidating payment.** ЗДДФЛ чл. 38, ал. 4 taxes a liquidation share only „върху положителната разлика между стойността на ликвидационния дял и документално доказаната цена на придобиване“. Nothing in чл. 33, чл. 38 or § 1 says how to divide several payments, or one payment over shares bought at different prices.
 
-*App:* only with the choice `liquidating_payment = "liquidation"`. It takes a payment off the whole price that is left, and the same part off the price of each share. What was used can't be deducted from a later sale. If the prices differ and that changes what one sale deducts, the draft asks. It also asks about money that the company took back, unless the payment is in the same documents.
+*App:* only with the choice `liquidating_payment = "liquidation"`. It takes a payment off the whole price that is left, and the same part off the price of each share. What was used can't be deducted from a later sale. The other way is the choice `payment_divided = "share"`: each share gets the same amount, so a cheap share can be taxed while a dear one still has a price left. The draft shows it if it changes the tax, or what a sale deducts, now or later. With the average price only the sum of what is left counts for that. It asks about money that the company took back if the payment isn't in the same documents, or if there were several and you traded between them.
 
 ## Interest (Appendix 6, code 603)
 

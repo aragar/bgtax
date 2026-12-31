@@ -159,7 +159,7 @@ def _choices(case, result):
         intro = why = ""
         if p.get("lists"):
             others = len(p["lists"]) - 1
-            intro = f"<p class=soft>{e(about['short'])}</p><p style='margin-top:10px'>{e(p['lists'][0]['name'])}, shares left:</p>"
+            intro = f"<p class=soft>{e(report.effect(p, about))}</p><p style='margin-top:10px'>{e(p['lists'][0]['name'])}, shares left:</p>"
             why = f"<details><summary class=soft>Why, and what you paid{f', also for {others} other securities' if others > 1 else ', also for another security' if others else ''}</summary>{report.lists(p, about, result.currency)}</details>"
         out.append(f"<div class=card id={p['name']}><h3>{e(about['title'])}</h3>" + (f"<p class='msg warn'>{risks[p['name']]}</p>" if p["name"] in risks else "") + f"{intro}<div class=pick>{buttons}</div>{why}" +
                    (f"<details><summary class=soft>What others say</summary><small>{sources[4:]}</small></details>" if sources else "") + "</div>")
