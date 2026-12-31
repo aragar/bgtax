@@ -29,12 +29,13 @@ YEAR_END = "31 December"
 CSS = """body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:2rem auto;padding:0 1rem;color:#1c2430;background:#fff}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 2rem}th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #d9dee5;vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.q{background:#fff6dd;padding:.6rem 1rem;margin:.5rem 0;border-radius:6px}
-details summary{cursor:pointer;color:#1f5fa8}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:3px solid #b9c4d0}.scroll{overflow-x:auto}small{color:#566273}mark{background:#ffd97a;border-radius:4px;padding:0 .3rem}"""
+details summary{cursor:pointer;color:#1f5fa8}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:3px solid #b9c4d0}.scroll{overflow-x:auto}small{color:#566273}mark{background:#ffd97a;border-radius:4px;padding:0 .3rem}
+@media print{.more::details-content{content-visibility:visible;display:block;height:auto}.more summary{display:none}}"""
 
 
 def as_json(result, rules, mark="", held=YEAR_END, page=False):
     if page:
-        said = lambda q: replace(q, text=on_the_page(q.text))
+        said = lambda q: replace(q, text=on_the_page(q.text), more=on_the_page(q.more), answers=tuple((a, on_the_page(then)) for a, then in q.answers))
         result = replace(result, questions=[said(q) for q in result.questions], settled=[(said(q), note) for q, note in result.settled])
     data = asdict(result) | {"held_on": held, "law": rules["law"], "law_checked": rules["law_checked"], "decisions": rules["decisions"]} | ({"mark": MARKS[mark][0]} if mark else {})
     return json.dumps(data, ensure_ascii=False, indent=2, default=str)
@@ -62,6 +63,11 @@ def _table(head, rows):
 
 def both(found):
     return escape(" and ".join([", ".join(found[:-1]), found[-1]]) if found[1:] else found[0])
+
+
+def explained(q, words):
+    """The closed line under a question."""
+    return f"<details class=more><summary>More</summary><p><small>{escape(words(q.more))}</small></p></details>" if q.more else ""
 
 
 def no_proof(result):
@@ -128,7 +134,7 @@ def as_html(result, rules, mark="", held=YEAR_END, page=False):
            f"<p>Draft, amounts in {cur}. Form: {e(rules['form'])}. Law checked on {rules['law_checked']}: "
            f"<a href='{rules['law']}'>lex.bg</a>.</p>{f'<p class=q>{missing}</p>' if (missing := warning(result)) else ''}"
            f"{''.join(risky)}<h2>Questions to settle ({len(result.questions)})</h2>"]
-    out += [f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>{_why(rules, [q.topic] if q.topic == 'loans_given' else [])}</div>" for q in result.questions]
+    out += [f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>{''.join(f'<br><small><b>{e(a)}:</b> {e(words(then))}</small>' for a, then in q.answers if then)}{explained(q, words)}{_why(rules, [q.topic] if q.topic == 'loans_given' else [])}</div>" for q in result.questions]
     if result.settled:
         out += ["<h2>Settled questions</h2>", _table(["Question", "Your note"],
                 [[e(words(q.text)), e(note)] for q, note in result.settled])]

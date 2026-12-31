@@ -4,7 +4,10 @@ import os
 import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
+from test_amundi import with_statements  # noqa: E402
 from test_screen import site  # noqa: E402,F401
+
+from bgtax import screen  # noqa: E402
 
 
 @pytest.fixture(params=[(1200, 800), (360, 740)], ids=["computer", "phone"])
@@ -39,3 +42,14 @@ def test_it_fits_and_loads_nothing_from_outside(tab):
         group.evaluate("d => d.open = true")
     assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert all(u.startswith("http://127.0.0.1:") for u in tab.asked)
+
+
+def test_a_question_with_yes_and_no(tab, tmp_path):
+    """Yes settles it. No first shows what is to do."""
+    c = with_statements(tmp_path / "a", {2026: {"PLANA2022": "12"}})
+    tab.set_content(screen.page(c, c.draft(), tmp_path / "out"))
+    tab.locator(".group > summary").first.click()
+    done, todo = tab.get_by_role("button", name="Done"), tab.get_by_text("enter the payout under payouts")
+    assert tab.get_by_role("button", name="Yes").is_visible() and not done.is_visible() and not todo.is_visible()
+    tab.locator(".answers summary", has_text="No").click()
+    assert done.is_visible() and todo.is_visible() and tab.evaluate("document.documentElement.scrollWidth <= innerWidth")

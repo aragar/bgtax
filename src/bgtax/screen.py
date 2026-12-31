@@ -22,7 +22,8 @@ GROUPS = {   # question topic: (title, what to do)
     "missing purchase": ("Missing purchases", "Until you add them, their cost counts as zero."),
     "typed day": ("Purchases that you typed in", "Their day decides which sales they cover."),
     "amundi": ("Employee plan", "Payouts are not in the subscription reports."),
-    "units gone": ("Units that left your employee plan", "Were they taxed with your salary?"),
+    "units gone": ("Units that left your employee plan", "The gain is taxed once: with your salary, or here."),
+    "payout day": ("Units that left your employee plan", "The gain is taxed once: with your salary, or here."),
     "payslip": ("Payouts of the employee plan", "Were they taxed with your salary?"),
     "holding": ("Holdings that don't add up", "Add the missing purchases."),
     "earlier years": ("Purchases from earlier years", "Two sources disagree, or a year is missing."),
@@ -63,6 +64,8 @@ button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(-
 .card,details.group{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px 16px}
 summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
 .q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1}.q input[name=proof]{flex:1 1 200px}.q textarea{flex:1 1 100%}.q ol{margin:0;padding-left:20px}
+.answers{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.q .answers form{margin:0}.answers summary{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600;width:fit-content;list-style:none}
+.answers button,.answers summary{min-width:72px;text-align:center}.answers [open]{flex-basis:100%}.answers [open]>summary{border:2px solid var(--go)}.answers p{margin:8px 0}.answers details form{display:inline-flex}
 .pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
 .pick button[aria-pressed=true]{border:2px solid var(--go);font-weight:700}.pick b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
 .bar{display:grid;grid-template-columns:auto 1fr var(--wide);gap:10px;align-items:center;margin-top:6px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}.bar>:last-child{text-align:right}.more{display:block;margin-top:6px;font-weight:500}
@@ -107,6 +110,15 @@ def _filed(filed):
     return f"<form method=post class=lines><input type=hidden name=action value=filed>{''.join(rows)}<button class=go>Use these</button></form>"
 
 
+def _answers(q, words, button):
+    """A button for each answer. One that leaves something to do opens and says what, with the button that leads there."""
+    out = []
+    for answer, then in q.answers:
+        settle = lambda name: _form("settle", {"id": q.id, "note": answer}, "", name)
+        out.append(f"<details><summary>{e(answer)}</summary><p>{e(words(then))}</p>{button}{settle('Done')}</details>" if then else settle(e(answer)))
+    return f"<div class=answers>{''.join(out)}</div>"
+
+
 def _questions(result, add=None, same={}, filed=None, look_up=""):
     groups = {}
     words = report.on_the_page if add is not None else str
@@ -115,8 +127,9 @@ def _questions(result, add=None, same={}, filed=None, look_up=""):
     out = []
     for (title, hint), found in sorted(groups.items(), key=lambda g: -len(g[1])):
         out.append(f"<details class=group><summary><h3>{title}</h3><span class=count>{len(found)}</span></summary><p class=soft>{hint}</p>")
-        if button := (add or {}).get(found[0].topic):
-            out.append(f"<button type=button data-step={button[0]}>{e(button[1])}</button>")
+        button = f"<button type=button data-step={to[0]}>{e(to[1])}</button>" if (to := (add or {}).get(found[0].topic)) else ""
+        if not all(q.answers for q in found):
+            out.append(button)
         if sum(x.elsewhere for x in result.unknown_tax.values()) > 1 and found[0].topic == "dividend tax":
             out.append(_form("foreign_tax", {"dividends": "elsewhere", "value": "0"}, "", "No tax was withheld outside the USA"))
         if found[0].topic == "market":
@@ -125,7 +138,10 @@ def _questions(result, add=None, same={}, filed=None, look_up=""):
             if filed and q == filed.asks:
                 out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{e(q.source)}</small>{_filed(filed)}</div>")
                 continue
-            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
+            if q.answers:
+                out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>{_answers(q, words, button)}{report.explained(q, words)}</div>")
+                continue
+            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>{report.explained(q, words)}" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
                        _share(*pair, "same", "Same share") + _share(*pair, "different", "Different shares") if (pair := same.get(q)) else _form("settle", {"id": q.id},
                        "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled")) + "</div>")
         out.append("</details>")

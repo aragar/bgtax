@@ -1,4 +1,5 @@
 """Invented data only."""
+import re
 from datetime import date
 from decimal import Decimal as D
 
@@ -7,7 +8,7 @@ import pytest
 
 import pdfs
 import samples
-from bgtax import cli
+from bgtax import cli, report, screen
 from bgtax.engine import Engine, load_rules
 from bgtax.model import Lot
 from bgtax.rates import Rates
@@ -353,9 +354,19 @@ def test_the_yearly_statement_shows_which_units_are_gone(tmp_path):
     c = with_statements(tmp_path / "a", {2026: {"PLANA2022": "12"}})
     r = c.draft()
     assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and not r.sales and not r.notes and r.totals["tax"] == 0
-    assert [(q.topic, q.text) for q in r.questions] == [("units gone", "2026.pdf no longer lists 10 AMUNDI PLAN A 2021 that you had, so the draft takes them off the list of shares. Units go when they are paid out. "
-                                                         "Did your employer tax the gain with your salary? Look for it in your payslips, or ask the employer. If it was taxed there, you have nothing to add. If not, and it was in 2026, "
-                                                         "enter the payout under payouts in profile.toml: the day, the units and the amount. The tax on it is missing until then.")]
+    (q,) = r.questions
+    assert (q.topic, q.text, q.source) == ("units gone", "10 units of AMUNDI PLAN A 2021 are gone. Did your employer tax the gain with your salary? If not, the tax on it is missing here.", "2026.pdf")
+    assert q.more.startswith("2026.pdf no longer lists them, so the draft takes them off") and "Your payslips of that time show" in q.more and "only changed the number of units" not in q.more
+    assert q.answers == (("Yes", ""), ("No", "If it was in 2026, enter the payout under payouts in profile.toml: the day, the units and the amount. Until then the tax on it is missing."))
+    page = lambda: screen.page(c, c.draft(), tmp_path / "out")
+    asks = page().partition("Did your employer tax")[2].partition("<h2>")[0]
+    assert len(asks) < 1500 and "<details><summary>No</summary><p>If it was in 2026, enter the payout" in asks and "<details class=more><summary>More</summary><p><small>2026.pdf no longer" in asks and "<summary>Yes" not in asks
+    assert re.search(f"name='id' value='{q.id}'><input type=hidden name='note' value='Yes'>", asks)
+    html = report.as_html(r, c.rules)               # the saved draft has no buttons, so it says what a No means
+    assert "missing here. <small>2026.pdf</small><br><small><b>No:</b> If it was in 2026, enter the payout" in html and "is missing.</small><details class=more><summary>More</summary>" in html
+    screen.apply(c, tmp_path / "out", {"action": ["settle"], "id": [q.id], "note": ["Yes"]})
+    assert not c.draft().questions and c.draft().totals == r.totals and "<small>Yes</small>" in page()
+    screen.apply(c, tmp_path / "out", {"action": ["reopen"], "id": [q.id]})
     c.write(tmp_path / "out")
     assert (tmp_path / "out/2027/Amundi_EN_8_2026.pdf").exists()
 
@@ -393,7 +404,7 @@ def test_statements_of_two_years_show_when_the_units_went(tmp_path):
     r = with_statements(tmp_path / "a", {2025: {"PLANA2022": "12"}, 2026: {"PLANA2022": "12"}}).draft()
     assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and not r.questions
     r = with_statements(tmp_path / "b", {2025: OWNED, 2026: {"PLANA2022": "12"}}).draft()
-    assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and "If not, enter the payout under" in asked(r, "units gone")[0] and len(r.questions) == 1
+    assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and dict(r.questions[0].answers)["No"].startswith("Enter the payout under") and len(r.questions) == 1
     r = with_statements(tmp_path / "c", {2025: {"PLANA2022": "12"}}).draft()             # none of this year yet
     assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and {q.topic for q in r.questions} == {"amundi"}
 
@@ -406,8 +417,8 @@ def test_the_list_that_the_app_saved_after_a_yearly_statement(tmp_path):
         r = with_statements(tmp_path / "b", {**statements, 2026: {"PLANA2022": "12"}}, units=units, more=saved).draft()
         assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and not r.questions
         r = with_statements(tmp_path / "b", {**statements, 2026: {"PLANA2022": "10"}}, units=units, more=saved).draft()
-        (says,) = asked(r, "units gone")
-        assert listed(r) == [("PLAN A 2022", 2022, 10, 600)] and "lists 2 AMUNDI PLAN A 2022 that" in says and "If not, enter" in says and "If the fund only changed the number of units" in says and len(r.questions) == 1
+        (q,) = r.questions
+        assert listed(r) == [("PLAN A 2022", 2022, 10, 600)] and q.text.startswith("2 units of AMUNDI PLAN A 2022 are gone.") and q.answers[0] == ("Yes", "") and q.answers[1][1].startswith("Enter the payout") and "If the fund only changed the number of units" in q.more
         r = with_statements(tmp_path / "b", {**statements, 2026: {"PLANA2022": "10"}}, paid(units="2", amount="130"), units, more=saved).draft()
         assert r.totals["gains"] == 10 and listed(r) == [("PLAN A 2022", 2022, 10, 600)] and not r.questions
 
@@ -585,9 +596,9 @@ def test_units_of_this_year_that_are_gone_at_its_end(tmp_path):
     """12 units at the end of 2025, 10 more in 2026, and 17 at its end: 5 went in 2026, and the oldest are the first. A plan that began in 2026 and is gone at its end is in neither statement."""
     units = "AMUNDI PLAN B,2022-06-14,12,720,EUR,one\nAMUNDI PLAN B,2026-06-05,10,650,EUR,two\nAMUNDI PLAN C,2026-06-05,10,650,EUR,two\n"
     r = with_statements(tmp_path, {2025: {"PLANB": "12"}, 2026: {"PLANB": "17"}}, units=units).draft()
-    assert [x[1:] for x in listed(r)] == [(2022, 7, 420), (2026, 10, 650)] and "lists 5 AMUNDI PLAN B and 10 AMUNDI PLAN C that you had" in asked(r, "units gone")[0] and len(r.questions) == 1
+    assert [x[1:] for x in listed(r)] == [(2022, 7, 420), (2026, 10, 650)] and "5 units of AMUNDI PLAN B and 10 units of AMUNDI PLAN C are gone." in asked(r, "units gone")[0] and len(r.questions) == 1
     r = with_statements(tmp_path, {2025: {"PLANB": "9"}, 2026: {"PLANB": "17"}}, units=units.replace("PLAN C", "PLAN B")).draft()            # 3 went before 2026: 32 were bought, and 12 of the 15 are this year's
-    assert "lists 12 AMUNDI PLAN B that you had" in asked(r, "units gone")[0] and sum(x[2] for x in listed(r)) == 17
+    assert "12 units of AMUNDI PLAN B are gone." in asked(r, "units gone")[0] and sum(x[2] for x in listed(r)) == 17
 
 
 def test_the_question_says_that_units_without_a_plan_stand_alone(tmp_path):
@@ -625,7 +636,8 @@ def test_the_day_of_units_that_were_gone_counts(tmp_path):
     units = "AMUNDI PLAN P,2022-06-14,10,400,EUR,one\nAMUNDI PLAN P,2025-06-05,10,800,EUR,two\n"
     statements, now = {2024: {"PLANP": "10"}, 2025: {"PLANP": "15"}, 2026: {"PLANP": "10"}}, paid("2026-11-10", "5", "500")
     r = with_statements(tmp_path, statements, now, units).draft()
-    assert r.sales[0].cost == 300 and len(r.questions) == 1 and "5 AMUNDI PLAN P were gone by 2025-12-31" in asked(r, "units gone")[0] and "the real day changes what the units paid out in 2026 cost" in asked(r, "units gone")[0]
+    assert r.sales[0].cost == 300 and len(r.questions) == 1 and asked(r, "payout day") == ["5 units of AMUNDI PLAN P were gone by 2025-12-31. Were they paid out on that day? The draft assumes so, and another day changes what the units paid out in 2026 cost."]
+    assert r.questions[0].answers[0] == ("Yes", "") and "Enter that payout under payouts" in r.questions[0].answers[1][1] and "the average price depends on the day" in r.questions[0].more
     r = with_statements(tmp_path, statements, now + paid("2025-03-10", "5", "350", payslip="true"), units).draft()
     assert round(r.sales[0].cost, 2) == D("333.33") and not r.questions
     assert not with_statements(tmp_path, statements, paid("2026-11-10", "5", "500", payslip="true"), units).draft().questions                  # nothing is taxed, so the day doesn't matter
@@ -636,7 +648,11 @@ def test_the_day_of_units_that_were_gone_counts(tmp_path):
 def test_units_gone_in_the_year_of_a_purchase_and_a_payout(tmp_path):
     """22 units, 5 paid out in November, and 14 at the end: 3 more are gone. If they went before June, the 5 cost something else, so their day is needed even if the employer taxed them."""
     r = with_statements(tmp_path, {2026: {"PLANB": "14"}}, paid("2026-11-10", "5", "400"), BOUGHT_TWICE).draft()
-    assert "enter the payout too, with its day and payslip = true" in asked(r, "units gone")[0] and "you have nothing to add" not in asked(r, "units gone")[0]
+    (q,) = r.questions
+    assert q.topic == "units gone" and "So enter the payout under payouts in profile.toml: the day, the units, and that it was taxed with your salary." in dict(q.answers)["Yes"]
+    r = with_statements(tmp_path, {2026: {"PLANB": "14"}}, paid("2026-11-10", "5", "400") + 'plan = "PLAN B"\n', BOUGHT_TWICE + "AMUNDI PLAN Z,2020-06-14,4,200,EUR,z\n").draft()
+    (q,) = r.questions                              # all of PLAN Z is gone, so only for the other one the day counts
+    assert "4 units of AMUNDI PLAN Z" in q.text and "you also bought units of AMUNDI PLAN B in the same time" in dict(q.answers)["Yes"]
 
 
 def test_the_day_counts_for_the_next_year(tmp_path):
@@ -644,8 +660,8 @@ def test_the_day_counts_for_the_next_year(tmp_path):
     units, now = "AMUNDI PLAN P,2022-06-14,10,400,EUR,one\nAMUNDI PLAN P,2025-06-05,10,800,EUR,two\n", paid("2026-11-10", "5", "500")
     for payout, cost in (("", 300), (paid("2025-03-10", "5", "350", payslip="true"), D("333.33"))):
         first = with_statements(tmp_path / "a", {2024: {"PLANP": "10"}, 2025: {"PLANP": "15"}}, payout, units, year=2025)
-        says = asked(first.draft(), "units gone")
-        assert len(says) == (not payout) and all("enter the payout too, with its day and payslip = true" in q and "you have nothing to add" not in q for q in says)
+        says = [q for q in first.draft().questions if q.topic == "units gone"]
+        assert len(says) == (not payout) and all("the day changes what the others cost" in dict(q.answers)["Yes"] for q in says)
         first.write(tmp_path / f"out {cost}")
         r = with_statements(tmp_path / "b", {2026: {"PLANP": "10"}}, now, "", more=f'earlier = ["../out {cost}/2026"]').draft()
         assert round(r.sales[0].cost, 2) == cost and not r.questions

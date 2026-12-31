@@ -346,8 +346,9 @@ def finish(records, year, went=(), begun=False):
 
     for t in paid:
         if t.unseen and t.traded.year < year and day_counts(t):
-            records.questions.append(Question("units gone", f"{-t.quantity.normalize():f} {t.symbol} were gone by {t.traded}, and the draft takes that day as the day they were paid out. You also bought units of this plan in the same time. "
-                                              f"So with the average price, the real day changes what the units paid out in {year} cost. Enter that payout too, with its day, and payslip = true if it was taxed with your salary.", t.source))
+            records.questions.append(Question("payout day", f"{-t.quantity.normalize():f} units of {t.symbol} were gone by {t.traded}. Were they paid out on that day? The draft assumes so, and another day changes what the units paid out in {year} cost.", t.source,
+                                              "You also bought units of this plan in the same time, so the average price depends on the day.",
+                                              (("Yes", ""), ("No", "Enter that payout under payouts in profile.toml, with its day, and say if it was taxed with your salary. Until then the draft takes the wrong day."))))
     if year in statements:
         less = {t.symbol: -t.quantity for t in paid if t.unseen and t.traded == end}
         if year - 1 in statements:                  # units that were gone by then have nothing to do with this year
@@ -356,7 +357,7 @@ def finish(records, year, went=(), begun=False):
                 had[x.symbol] += x.quantity if x.acquired.year == year else 0
             less = {symbol: min(units, had[symbol] - shown.get(symbol, 0)) for symbol, units in less.items() if had[symbol] > shown.get(symbol, 0)}
         if less:
-            records.questions.append(Question("units gone", _asks(file, less, shown, year, begun or year - 1 in statements, any(day_counts(t) for t in paid if t.unseen and t.traded == end)), file))
+            records.questions.append(_asks(file, less, shown, year, begun or year - 1 in statements, [t.symbol for t in paid if t.symbol in less and t.unseen and t.traded == end and day_counts(t)]))
         if says := mixed + alone * no_name:
             records.questions.append(Question("amundi", says.strip(), file))
         return
@@ -373,12 +374,12 @@ def finish(records, year, went=(), begun=False):
                                       "the day, the units, the amount and if it was taxed with your salary." + " The units are listed as those of a French fund." * bool(left), "Amundi subscriptions"))
 
 
-def _asks(file, less, shown, year, begun, day_counts):
-    """What to ask about the units that this year's statement no longer lists. less: {plan: units}. day_counts: if the day they went changes the average price of the others."""
-    says = f"{file} no longer lists {' and '.join(f'{units.normalize():f} {symbol}' for symbol, units in less.items())} that you had, so the draft takes them off the list of shares. "
-    says += "Units go when they are paid out. Did your employer tax the gain with your salary? Look for it in your payslips, or ask the employer. If it was taxed there, "
-    says += "enter the payout too, with its day and payslip = true. You also bought units of the plan in the same time, so with the average price that day changes what the others cost, also in later years. " if day_counts else "you have nothing to add. "
-    says += f"If not{'' if begun else f', and it was in {year}'}, enter the payout under payouts in profile.toml: the day, the units and the amount. The tax on it is missing until then."
+def _asks(file, less, shown, year, begun, counts):
+    """What to ask about the units that this year's statement no longer lists. less: {plan: units}. counts: the plans where the day they went changes the average price of the others."""
+    more = f"{file} no longer lists them, so the draft takes them off the list of shares. Units go when they are paid out. Your payslips of that time show if the gain was taxed there, or ask the employer."
     if any(shown.get(symbol) for symbol in less):
-        says += " If the fund only changed the number of units, nothing was paid out, and what you paid for the rest stays the same. Then correct the list of shares by hand."
-    return says
+        more += " If the fund only changed the number of units, nothing was paid out, and what you paid for the rest stays the same. Then correct the list of shares by hand."
+    enter = "enter the payout under payouts in profile.toml: the day, the units"
+    taxed = f"It isn't taxed again here. But you also bought units of {' and '.join(counts)} in the same time, so with the average price the day changes what the others cost, also in later years. So {enter}, and that it was taxed with your salary." * bool(counts)
+    return Question("units gone", f"{' and '.join(f'{units.normalize():f} units of {symbol}' for symbol, units in less.items())} are gone. Did your employer tax the gain with your salary? If not, the tax on it is missing here.", file, more,
+                    (("Yes", taxed), ("No", f"{'E' if begun else f'If it was in {year}, e'}{enter[1:]} and the amount. Until then the tax on it is missing.")))

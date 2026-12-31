@@ -180,6 +180,8 @@ class Question:
     topic: str
     text: str
     source: str = ""
+    more: str = ""              # what explains it, in a closed line
+    answers: tuple = ()         # (answer, what is still to do after it). With nothing to do, the answer settles the question
 
     @property
     def id(self):

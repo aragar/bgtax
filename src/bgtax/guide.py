@@ -69,7 +69,7 @@ TOPICS = {
     **dict.fromkeys(("employment", "reliefs"), {"salary", "reliefs"}),
     "accrued_interest": {"income"}, "foreign tax": {"credits", "dividends"}, "country": {"dividends", "holdings"}, "fund units": {"holdings"}, "loans_given": set(),
     **dict.fromkeys(("holding", "missing purchase", "purchase", "no price", "liquidating payment", "same day", "typed day", "settlement date", "year end", "split", "corporate action",
-                     "delisted", "units gone", "short sale", "broker", "isin", "same ticker", "fees", "earlier years", "filed return"), SHARES),
+                     "delisted", "units gone", "payout day", "short sale", "broker", "isin", "same ticker", "fees", "earlier years", "filed return"), SHARES),
 }
 
 
