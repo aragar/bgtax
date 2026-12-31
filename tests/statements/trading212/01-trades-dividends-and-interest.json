@@ -20,6 +20,6 @@
     {"topic": "period", "says": ["Its first row is of 2026-02-02 and its last of 2026-08-03", "1 January to 31 December 2026"]},
     {"topic": "settlement date", "says": ["The day of the trade is used"]},
     {"topic": "holding", "says": ["doesn't list the shares", "Appendix 8, part I"]},
-    {"topic": "fees", "says": ["charged 0.60 EUR in fees"]}
+    {"topic": "fees", "says": ["charged 0.62 EUR in fees"]}
   ]
 }
