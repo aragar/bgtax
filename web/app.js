@@ -99,7 +99,7 @@ $("answers").onchange = async (ev) => {
       reliefs: {amount: got.reliefs?.amount, without_cash: got.reliefs?.without_cash === true, none: got.reliefs?.none === true},
       purchases: rows("purchases"), payouts: rows("payouts"), income: rows("income"), isins: rows("isins"), without: (Array.isArray(got.without) ? got.without : []).filter(t => typeof t === "string"), review: got.review ?? {}});
     before = [...S.used];
-    for (const f of Object.values(S.files)) uses(f.kind ?? f.type);
+    for (const f of ofYear()) uses(f.kind ?? f.type);
     touched(); draw(); recheck();
   } catch { problem('That is not an "Отговори" file from this app.'); }
   ev.target.value = "";
@@ -109,7 +109,11 @@ const check = async () => {                // what was read from each file. A fi
   const kinds = Object.fromEntries(Object.entries(S.files).map(([n, f]) => [n, f.kind ??= f.type]).filter(([, k]) => k));
   const r = await ask("check", [JSON.stringify(kinds), S.year, JSON.stringify(Object.keys(kinds).filter(n => S.files[n].partial))]);
   if (r.error) return problem(r.error);
-  for (const [n, c] of Object.entries(r.ok)) Object.assign(S.files[n], {type: c.card ? kinds[n] : null, why: c.why ?? "", early: !!c.early, card: c.card, notes: c.notes, wants: c.wants ?? []});
+  for (const [n, c] of Object.entries(r.ok)) Object.assign(S.files[n], {type: c.card && !c.older ? kinds[n] : null, older: c.older ?? 0, why: c.why ?? "", early: !!c.early, card: c.card, notes: c.notes, wants: c.wants ?? []});
+  for (const f of Object.values(S.files)) {        // a file of an earlier year doesn't say that a platform was used in this one
+    const k = owner(f.kind ?? f.type);
+    if (f.older) unused(k); else if (k && !S.used.includes(k)) S.used.push(k);
+  }
 };
 const recheck = async () => { if (Object.values(S.files).some(f => f.kind)) { await run("files", async () => { progress("Reading your files", .5); await check(); }); draw(); } };
 const day = (text) => new Date(text).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
@@ -140,12 +144,13 @@ const drawCard = (name) => {
   card.firstChild.onclick = () => { shown[name] = {open: !card.open, wrong}; };      // stays as the person left it when the list is drawn again
   return card;
 };
+const ofYear = () => Object.values(S.files).filter(f => !f.older);           // older: its year, if it is from before this one, so that it can only say something about shares
 const has = (type) => Object.values(S.files).some(f => f.type === type);
 const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what], i) => ({type, what, name: u.name, unused: !i && !filesOf(k) && k}))).map(n => {
   const [csv, c] = Object.entries(CSV).find(([k, c]) => has(k) && [...c.replaces, ...c.optional].includes(n.type)) ?? [];
   if (!c) return {...n, optional: n.type in EXTRA};
   return c.replaces.includes(n.type) && !has(n.type) ? {...n, type: csv, what: c.what} : {...n, optional: c.optional.includes(n.type)};
-}).filter(n => !n.optional || Object.values(S.files).some(f => (f.type ?? f.kind) === n.type || f.wants?.includes(n.type)));      // an optional file is named only if it would add something
+}).filter(n => !n.optional || ofYear().some(f => (f.type ?? f.kind) === n.type || f.wants?.includes(n.type)));      // an optional file is named only if it would add something
 const owner = (type) => Object.keys(USES).find(k => type in USES[k].files || CSV[type]?.replaces.some(t => t in USES[k].files));
 const removeButton = (name) => { const b = make("button", {type: "button", textContent: "Remove", ariaLabel: "Remove " + name}); b.dataset.remove = name; return b; };
 const countButton = (name) => {             // a statement that ends early counts if the person says so
@@ -184,21 +189,20 @@ $("copyclose").onclick = () => $("copy").close();
 $("copysave").onclick = () => run("copy", () => give(new Blob([$("copytext").value], {type: "text/plain"}), "bgtax report.txt"));
 $("copy").addEventListener("close", () => { $("copytext").value = ""; follow(); });
 const uses = (type) => { for (const k of [owner(type), type === "certificate" && "salary"]) if (k && !S.used.includes(k)) S.used.push(k); };
-const filesOf = (k) => Object.values(S.files).filter(f => owner(f.kind ?? f.type) === k).length;
+const filesOf = (k) => ofYear().filter(f => owner(f.kind ?? f.type) === k).length;
+const unused = (k) => { if (k && !filesOf(k) && !before.includes(k)) { S.used = S.used.filter(x => x !== k); S.without = S.without.filter(t => owner(t) !== k); } };
 const drop = (name) => {                   // a platform goes with its last file, unless an earlier draft had it: then its file is missing
-  const k = owner(S.files[name].kind ?? S.files[name].type);
+  const {older, kind, type} = S.files[name], k = owner(kind ?? type);
   delete S.files[name]; delete shown[name]; ask("remove", [name]);
-  if (k && !filesOf(k)) {
-    S.without = S.without.filter(t => owner(t) !== k);
-    if (!before.includes(k)) S.used = S.used.filter(x => x !== k);
-  }
+  if (k && !older && !filesOf(k)) S.without = S.without.filter(t => owner(t) !== k);
+  unused(k);
 };
 const drawPlatforms = () => $("platforms").replaceChildren(...Object.values(USES).map(u => make("div", {className: "need"}, make("div", {}, make("b", {textContent: u.name}),
   ...Object.entries(u.files).flatMap(([type, what]) => [make("p", {textContent: what}), ...guide(type)])))));
 const drawFiles = () => {
   if ($("platforms").dataset.year !== String(S.year)) { $("platforms").dataset.year = S.year; drawPlatforms(); }
   const files = Object.entries(S.files), out = needs().map(n => {
-    const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type), cards = [...mine, ...refused].map(([name]) => drawCard(name));
+    const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && !f.older && f.kind === n.type), cards = [...mine, ...refused].map(([name]) => drawCard(name));
     const title = make("div", {}, make("b", {textContent: n.name}), " ", n.what), button = (text, onclick) => make("button", {type: "button", textContent: text, ariaLabel: `${text}: ${n.name}, ${n.what}`, onclick});
     if (cards.length) return make("div", {className: "need"}, title, ...(mine.length || refused.some(([, f]) => f.early) ? [] : guide(n.type)), ...cards);
     if (n.optional) return make("details", {className: "way", open: !!ways[n.type], ontoggle: (ev) => { ways[n.type] = ev.target.open; }}, make("summary", {textContent: `You can also add: ${n.what}`}),
@@ -211,7 +215,10 @@ const drawFiles = () => {
   const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));
   if (more.length) out.push(make("h3", {textContent: "Also counted", style: "margin-top:24px"}), ...more.map(([name, f]) => make("div", {className: "need"},
     make("div", {}, make("b", {textContent: f.type === "return" ? "The return you filed last year" : USES[owner(f.type)]?.name ?? ""})), drawCard(name))));
-  const rest = files.filter(([, f]) => !f.type && !shown.includes(f.kind));
+  const older = files.filter(([, f]) => f.older).sort(([, a], [, b]) => b.older - a.older);
+  if (older.length) out.push(make("h3", {textContent: "From earlier years", style: "margin-top:24px"}), make("p", {className: "soft", textContent: "Only for what you bought then."}), ...older.map(([name, f]) => make("div", {className: "need"},
+    make("div", {}, make("b", {textContent: USES[owner(f.kind)]?.name ?? "The list that the app saved"})), drawCard(name))));
+  const rest = files.filter(([, f]) => !f.type && !f.older && !shown.includes(f.kind));
   if (rest.length) out.push(make("h3", {textContent: "Not used", style: "margin-top:24px"}), ...rest.map(([name, f]) => {
     const pick = make("select", {ariaLabel: "What is " + name}, make("option", {value: "", textContent: "Leave it out"}), ...(f.why.includes("picture") ? [make("option", {value: "amundi", textContent: "It is from Amundi"})] : []));
     pick.dataset.kind = name;

@@ -115,8 +115,8 @@ def marked(mark):
 
 def on_the_page(text):
     """The web page has no profile.toml. What the installed app writes there is entered in its steps."""
-    text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter").replace("add them as earlier documents", "add the purchases by hand").replace(", or add your own rates", "").replace("Keep one of them in the profile", "Keep one of them")
-    text = text.replace(", on the review screen or under filed_lines in profile.toml", " on the page").replace("add the older statements, or type", "type").replace(" on the review screen", " on the page")
+    text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter").replace("add them as earlier documents", "add them to your files").replace(", or add your own rates", "").replace("Keep one of them in the profile", "Keep one of them")
+    text = text.replace(", on the review screen or under filed_lines in profile.toml", " on the page").replace(" on the review screen", " on the page")
     text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
     return re.sub(r" under \[?(?:isins|employment|reliefs|manual_income|opening_purchases|foreign_tax|payouts)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
 

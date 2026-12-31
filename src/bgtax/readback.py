@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import copies
+from .model import Records
 from .readers import certificate, etoro, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import number
 
@@ -76,6 +77,15 @@ def period(kind, text):
         return (first, last) if first and last else None
     if found := re.search(r"(?:Tax report for the year ended 31\.12\.|Reporting year: )(\d{4})", text):
         return date(int(found[1]), 1, 1), date(int(found[1]), 12, 31)
+
+
+def last_year(kind, text):
+    """The year in which a statement ends: of its last day, or of its last row if it doesn't say which days it covers. None if it shows no day."""
+    if days := period(kind, text):
+        return days[1].year
+    if kind == "amundi":        # it also prints the days when the units become available
+        return int(day[1]) if (day := re.search(r"Detailed account situation as ?of \d\d/\d\d/(\d{4})", text)) else None
+    return max(map(int, re.findall(r"\b(20\d\d)-\d\d-\d\d", text)), default=None)
 
 
 def account(kind, text):
@@ -397,8 +407,8 @@ def missing(kind, text, year):
     return f"It ends on {long(days[1])}, so {f'{long(first)} to {long(end)} are' if first < end else f'{long(end)} is'} missing."
 
 
-def card(kind, text, found, year, pictures=()):
-    """Everything that the page shows about one file."""
+def card(kind, text, found, year, pictures=(), before=False):
+    """Everything that the page shows about one file. before: it is of an earlier year, so only what it says about shares counts."""
     rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
                 else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _sheets(text, year, found) if kind == "etoro" else _operations(text, year, found) if kind == "revolut-excel" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
     left = {}
@@ -411,9 +421,9 @@ def card(kind, text, found, year, pictures=()):
         unread.append(f"{abs(missing)} more trades in the {'statement than in what was read' if missing > 0 else 'app than in the statement'}")
     unread += [f"Page {n} is a picture" for n in pictures]
     return {"rows": len(rows), "first": days and days[0].isoformat(), "last": days and days[1].isoformat(), "account": account(kind, text),
-            "read": _read(kind, found, year), "matches": sum(abs(a - b) <= Decimal("0.05") for _, a, b, _ in printed),
+            "read": _read(kind, Records(trades=found.trades, earlier=found.earlier, lots=found.lots, splits=found.splits, plans=found.plans) if before else found, year), "matches": sum(abs(a - b) <= Decimal("0.05") for _, a, b, _ in printed),
             "differs": [[what, f"{a:,.2f} {cur}".strip(), f"{b:,.2f} {cur}".strip()] for what, a, b, cur in printed if abs(a - b) > Decimal("0.05")],
             "left": [[why, found] for why, found in left.items()], "unread": unread}
 
 
-__all__ = ["between", "card", "long", "missing", "period"]
+__all__ = ["between", "card", "last_year", "long", "missing", "period"]

@@ -126,7 +126,7 @@ def test_several_lines_for_one_share_and_one_line_for_several(tmp_path):
     returned = filed(("САЩ", 150, "31.12.2025", "500.00", "900.00"), ("САЩ", 10, "31.12.2025", "50.00", "90.00"), ("САЩ", 12, "31.12.2025", "50.00", "99.00"))
     c = case(tmp_path, returned, {AAA: 100, CCC: 22}, [(BBB, "2026-05-05", -50, 900)])
     says = asked(c.draft())[0]
-    assert "Акции 1 (150, САЩ) has the number of AAA0 and BBB0 together, but only one price. Type in what you paid for each." in says
+    assert "Акции 1 (150, САЩ) has the number of AAA0 and BBB0 together, but only one price. Add the statements from when you bought them, or type in what you paid for each." in says
     assert "Акции 2 (10, САЩ) fits CCC0 together with Акции 3. Акции 3 (12, САЩ) fits CCC0 together with Акции 2." in says
     r = confirm(c)
     assert used(r) == [("CCC0", 22, D("189.00"), "BGN", D("96.63"))] and r.sales[0].cost == 0 and "Акции 1 (150, САЩ)" in asked(r)[0]
@@ -443,7 +443,13 @@ def test_only_the_return_of_last_year_and_only_one_list(tmp_path):
     (tmp_path / "out").mkdir()
     (tmp_path / "out/Покупки за 2026.csv").write_text("symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency\n", "utf-8")
     (tmp_path / "b/profile.toml").write_text('earlier = ["../out"]\n' + text, "utf-8")
+    assert cli.load(tmp_path / "b", tmp_path / "b/profile.toml").filed.only_compare            # the app's own list counts, and the return is held against it
+    (tmp_path / "b/profile.toml").write_text('earlier = ["../out"]\nfiled_lines = {"Акции 1" = "none"}\n' + text, "utf-8")
     with pytest.raises(ValueError, match="return.pdf and Покупки за 2026.csv each say what you owned when 2026 began. Keep only one"):
+        cli.load(tmp_path / "b", tmp_path / "b/profile.toml")
+    (tmp_path / "out/Покупки за 2026.csv").rename(tmp_path / "out/Покупки за 2025.csv")                # it says nothing about what was bought in 2025
+    (tmp_path / "b/profile.toml").write_text('earlier = ["../out"]\n' + text, "utf-8")
+    with pytest.raises(ValueError, match="return.pdf says what you owned when 2026 began, and Покупки за 2025.csv what you owned when 2025 began. Keep only the return, or only the list"):
         cli.load(tmp_path / "b", tmp_path / "b/profile.toml")
     (tmp_path / "b/profile.toml").write_text(text.replace("[[earlier_documents]]\nyear = 2025", "[[documents]]"), "utf-8")
     with pytest.raises(ValueError, match="Name last year's under earlier_documents"):
@@ -480,3 +486,199 @@ def test_the_same_on_the_page(session, tmp_path):  # noqa: F811
     session.draft(json.dumps(state(files, used=["ibkr"], review=page["review"])))
     assert session.case.draft().sales[0].cost == D("895.10")
     assert "is the return for 2024, not for 2023" in session.check(json.dumps({"my return.pdf": "return"}), 2024)["my return.pdf"]["why"]
+
+
+GROUPED = filed(("САЩ", 150, "31.12.2025", "500.00", "977.92"), ("Полша", 5, "31.12.2025", "100.00", "45.00"))
+OLD = [(AAA, "2024-03-14", 100, 300), (BBB, "2024-05-15", 50, 250), (BBB, "2024-06-17", -10, 60)]
+
+
+def older(folder, *lots):
+    """The case with these purchases from before the year."""
+    c = case(folder, GROUPED, {AAA: 100, PPP: 5}, [(BBB, "2026-05-05", -50, 900)])
+    (folder / "p.csv").write_text("symbol,acquired,quantity,cost,currency\n" + "".join(f"{x},2024-03-14,{q},{cost},EUR\n" for x, q, cost in lots), "utf-8")
+    text = (folder / "profile.toml").read_text("utf-8")
+    (folder / "profile.toml").write_text('opening_purchases = "p.csv"\n' + text, "utf-8")
+    return cli.load(folder, folder / "profile.toml") if lots else c
+
+
+def test_a_line_with_all_shares_of_a_country(tmp_path):
+    """The line of 150 is 100 AAA for 300 euro and 50 BBB for 200: 500 x 1.95583 = 977.92 leva. The documents show nothing, a part, all, or all for another price."""
+    says = lambda *lots, name="a": {x.place: (x.says, x.same) for x in older(tmp_path / name, *lots).filed.by_country}
+    assert says() == {"САЩ": ("When 2026 began you had 100 AAA0, 50 BBB0.", False)}            # the other line is clear
+    assert says((AAA, 100, 300)) == {"САЩ": ("Your documents show 100 for 586.75 leva: 100 AAA0. When 2026 began you also had 50 BBB0.", False)}
+    assert says((AAA, 100, 300), (BBB, 50, 200)) == {"САЩ": ("Your documents show the same: 100 AAA0, 50 BBB0.", True)}
+    assert says((AAA, 100, 300), (BBB, 50, 201)) == {"САЩ": ("Your documents show 150 for 979.87 leva: 100 AAA0, 50 BBB0.", False)}
+
+
+def test_a_line_whose_purchases_are_all_on_file_needs_no_answer(tmp_path):
+    """First nothing is on file, then all of the USA, then all."""
+    c = older(tmp_path / "a")
+    html = screen.body(c, c.draft(), "", "", "")
+    assert html.count("When 2026 began you had 100 AAA0, 50 BBB0. Add the statements from when you bought them, or type in each purchase.") == 1
+    assert "САЩ: 150 for 977.92 leva in the return. When 2026 began you had 100 AAA0, 50 BBB0." == c.filed.asks.more
+    c = older(tmp_path / "b", (AAA, 100, 300), (BBB, 50, 200))
+    html = screen.body(c, c.draft(), "", "", "").split("class=lines")[1].split("</form>")[0]
+    assert "Your documents show the same: 100 AAA0, 50 BBB0. The draft takes these purchases." in html and html.count("<select") == 1 and "PPP0" in html.split("<select")[1]
+    assert c.draft().sales[0].cost == 200 and "Акции 1" not in c.filed.asks.text and "Акции 2 (5, Полша) fits PPP0." in c.filed.asks.text
+    c = older(tmp_path / "c", (AAA, 100, 300), (BBB, 50, 200), (PPP, 5, 23))
+    html = screen.body(c, c.draft(), "", "", "")
+    assert not asked(c.draft()) and "Your documents show every purchase, so the draft doesn't need these lines." in html and "<select" not in (form := html.split("class=lines")[1].split("</form>")[0]) and "Use these" not in form
+
+
+def test_a_country_with_several_lines_is_compared_as_a_whole(tmp_path):
+    """Two lines, 150 in all, for 100 AAA and 50 BBB, but neither has the number of one of them."""
+    c = case(tmp_path, filed(("САЩ", 90, "31.12.2025", "300.00", "500.00"), ("САЩ", 60, "31.12.2025", "200.00", "400.00")), {AAA: 100, BBB: 50})
+    (x,) = c.filed.by_country
+    assert (x.place, len(x.lines), x.head, x.says, x.same) == ("САЩ", 2, "150 for 900.00 leva in the return", "When 2026 began you had 100 AAA0, 50 BBB0.", False)
+    assert "<b>САЩ</b><br><small>150 for 900.00 leva in the return. When 2026 began you had 100 AAA0, 50 BBB0.</small>" in screen.body(c, c.draft(), "", "", "")
+
+
+FUND, OTHER = "IE0000EEEE05", "IE0000FFFF06"
+
+
+def compared(folder, returned, owned, *lots, choices="", trades=()):
+    """What the app says about each country of a return, with these purchases of 14 March 2024 in euro, or of another day. A leva is 1 / 1.95583 euro."""
+    c = case(folder, returned, owned, trades)
+    (folder / "p.csv").write_text("symbol,acquired,quantity,cost,currency\n" + "".join(f"{x},{day[0] if day else '2024-03-14'},{q},{cost},EUR\n" for x, q, cost, *day in lots), "utf-8")
+    text = (folder / "profile.toml").read_text("utf-8")
+    (folder / "profile.toml").write_text('opening_purchases = "p.csv"\n' + text + choices, "utf-8")
+    c = cli.load(folder, folder / "profile.toml")
+    return c, [(x.place, x.head, x.says, x.same) for x in c.filed.by_country]
+
+
+def test_funds_that_the_return_has_under_another_country(tmp_path):
+    """The return has two Irish funds as units of the USA: 30 for 300 euro and 20 for 100, so 50 for 782.33 leva. The shares of the USA are a line of their own, and 5 of them are missing."""
+    returned = filed(("САЩ", 105, "31.12.2025", "300.00", "600.00"), ("Дялове", "САЩ", 50, "31.12.2025", "400.00", "782.33"))
+    c, says = compared(tmp_path / "a", returned, {AAA: 105, FUND: 30, OTHER: 20}, (AAA, 100, 300), (FUND, 30, 300), (OTHER, 20, 100))
+    assert says == [("САЩ", "105 for 600.00 leva in the return", "Your documents show 100 for 586.75 leva: 100 AAA0. When 2026 began you also had 5 AAA0.", False),
+                    ("САЩ", "50 for 782.33 leva in the return", "Your documents show the same: 30 EEE0 (Ирландия), 20 FFF0 (Ирландия).", True)]
+    assert {x.name for x in c.filed.on_file} == {"Дялове 1"}
+    c, says = compared(tmp_path / "b", returned, {AAA: 105, FUND: 30, OTHER: 20}, (AAA, 105, 300), (FUND, 30, 300), (OTHER, 20, 101))         # another price
+    assert says[-1] == ("Ирландия", "", "When 2026 began you had 30 EEE0, 20 FFF0. The return has no line for this country.", False) and len(says) == 2
+    assert c.filed.says(c.filed.lines[1]) == "has the number of EEE0 and FFF0 together, but by the ISIN the country is Ирландия"
+    one = filed(("САЩ", 150, "31.12.2025", "700.00", "1369.08"))                 # one line for the shares and the funds: 700 euro
+    c, says = compared(tmp_path / "c", one, {AAA: 100, FUND: 30, OTHER: 20}, (AAA, 100, 300), (FUND, 30, 300), (OTHER, 20, 100))
+    assert says == [("САЩ", "150 for 1,369.08 leva in the return", "Your documents show the same: 100 AAA0, 30 EEE0 (Ирландия), 20 FFF0 (Ирландия).", True)]
+
+
+def test_a_fund_whose_purchases_are_missing_is_not_said_to_be_in_a_line(tmp_path):
+    """30 of one Irish fund make up the line of the USA. The other one has no purchase on file, so nothing says that it is in there too. A third share has no ISIN, so its country isn't known."""
+    returned = filed(("САЩ", 100, "31.12.2025", "1.00", "586.75"), ("Дялове", "САЩ", 30, "31.12.2025", "1.00", "586.75"))
+    c, says = compared(tmp_path, returned, {AAA: 100, FUND: 30, OTHER: 20}, (AAA, 100, 300), (FUND, 30, 300))
+    assert says[1:] == [("САЩ", "30 for 586.75 leva in the return", "Your documents show the same: 30 EEE0 (Ирландия).", True), ("Ирландия", "", "When 2026 began you had 20 FFF0. The return has no line for this country.", False)]
+
+
+def test_many_funds_of_another_country_do_not_slow_the_app_down(tmp_path, monkeypatch):
+    """14 funds have 16383 sums. The prices are compared only for a sum that has the number of a line, and here none has."""
+    funds = [f"IE0000FF{n:02}06" for n in range(14)]
+    owned, lines = {f: 7 + 2 ** n for n, f in enumerate(funds)}, [("САЩ", 100000 + n, "31.12.2025", "1.00", "1.00") for n in range(40)]
+    tries, agree = [], reader.Return._agree
+    monkeypatch.setattr(reader.Return, "_agree", lambda self, *some: tries.append(some) or agree(self, *some))
+    _, says = compared(tmp_path, filed(*lines), owned, *((f, q, 10) for f, q in owned.items()))
+    assert len(tries) < 20 and not any(same for *_, same in says)
+
+
+def test_one_of_two_lines_is_for_what_is_from_another_country(tmp_path):
+    """The USA has a line of 100 for 300 euro, or 586.75 leva, and one of 30 for 300 that is the Irish share."""
+    c, says = compared(tmp_path, filed(("САЩ", 100, "31.12.2025", "1.00", "586.75"), ("САЩ", 30, "31.12.2025", "1.00", "586.75")), {AAA: 100, FUND: 30}, (AAA, 90, 200), (FUND, 30, 300))
+    assert says == [("САЩ", "100 for 586.75 leva in the return", "Your documents show 90 for 391.17 leva: 90 AAA0. When 2026 began you also had 10 AAA0.", False),
+                    ("САЩ", "30 for 586.75 leva in the return", "Your documents show the same: 30 EEE0 (Ирландия).", True)]
+
+
+def test_the_price_after_an_earlier_sale(tmp_path):
+    """100 for 300 euro and 50 for 250. 60 are sold in 2025. Of the oldest 40 are left, so the 90 cost 120 + 250 = 370, or 723.66 leva. By the average it is 550 x 90 / 150 = 330, or 645.42."""
+    lots, sold = ((AAA, 100, 300), (AAA, 50, 250, "2024-05-15"), (AAA, -60, 0, "2025-06-17")), lambda leva: filed(("САЩ", 90, "31.12.2025", "1.00", leva))
+    then = statement({AAA: 90}, [(AAA, "2025-06-17", -60, 400)]).replace("2026", "2025")
+    for n, (leva, same, choice) in enumerate((("723.66", True, "average"), ("645.42", True, "average"), ("700.00", False, "average"), ("723.66", True, "fifo"), ("645.42", False, "fifo"))):
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        (folder / "then.csv").write_text(then, "utf-8")
+        _, says = compared(folder, sold(leva), {AAA: 90}, *lots[:2], choices=f'[[earlier_documents]]\nyear = 2025\ntype = "ibkr-csv"\nfile = "then.csv"\n[choices]\nlots = "{choice}"\n')
+        assert says == [("САЩ", f"90 for {leva} leva in the return", f"Your documents show {'the same' if same else '90 for 723.66 leva'}: 90 AAA0." + " When you sell them, the draft deducts 645.42 leva." * (choice == "average"), same)]
+
+
+def test_a_split_that_the_return_does_not_have(tmp_path):
+    """The return has 1000 for 586.75 leva. The documents have 100 for the same 300 euro."""
+    c, says = compared(tmp_path, filed(("САЩ", 1000, "31.12.2025", "1.00", "586.75")), {AAA: 100}, (AAA, 100, 300))
+    assert says == [("САЩ", "1000 for 586.75 leva in the return", "Your documents show 100 for 586.75 leva: 100 AAA0. A split can change the number, not the price.", False)]
+    html = screen.body(c, c.draft(), "", "", "")
+    assert "Your documents show every purchase, so" not in html and "It fits no share on file." in html and "<select name=" in html          # the line isn't explained
+
+
+def test_a_share_that_only_an_older_document_shows(tmp_path):
+    """Trading 212 lists no shares, so nothing of this year names the 9 TTT. They are from the USA by their ISIN, so they belong to its line: 100 for 300 euro and 9 for 90 are 762.77 leva."""
+    c, says = compared(tmp_path, filed(("САЩ", 109, "31.12.2025", "1.00", "762.77")), {AAA: 100}, (AAA, 100, 300), ("US0000TTTT09", 9, 90))
+    assert says == [("САЩ", "109 for 762.77 leva in the return", "Your documents show the same: 100 AAA0, 9 US0000TTTT09.", True)] and c.filed.on_file == {*c.filed.lines}
+
+
+def test_the_saved_list_next_to_the_return(tmp_path):
+    """The app's own list says what was there. The lines of the return are only held against it, and an answer from before changes nothing."""
+    c = case(tmp_path, GROUPED, {AAA: 100, PPP: 5}, [(BBB, "2026-05-05", -50, 900)])
+    screen.apply(c, None, {"action": ["filed"], c.filed.lines[1].id: [PPP]})
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/Покупки за 2026.csv").write_text("symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency,platform\n" + "".join(
+        f"{isin[-5:-1]},{isin},2024-03-14,{q},{cost},EUR,{cost},EUR,Interactive Brokers\n" for isin, q, cost in ((AAA, 100, 300), (BBB, 50, 200), (PPP, 5, 24))), "utf-8")
+    text = (tmp_path / "profile.toml").read_text("utf-8")
+    (tmp_path / "profile.toml").write_text('earlier = ["out"]\n' + text, "utf-8")
+    c = cli.load(tmp_path, tmp_path / "profile.toml")
+    r = c.draft()
+    assert r.sales[0].cost == 200 and [(h["symbol"], h["quantity"], h["cost"]) for h in r.holdings] == [("AAA0", 100, 300), ("PPP0", 5, 24)] and not asked(r) and not c.filed.rows
+    assert [(x.place, x.says, x.same) for x in c.filed.by_country] == [("САЩ", "Your documents show the same: 100 AAA0, 50 BBB0.", True), ("Полша", "Your documents show 5 for 46.94 leva: 5 PPP0.", False)]
+    html = screen.body(c, r, "", "", "")
+    assert "The draft takes the purchases from the list that the app saved. This only compares the two." in html and "<select" not in html.split("class=lines")[1].split("</form>")[0]
+
+
+def test_the_page_takes_the_purchases_from_older_files(session, tmp_path):  # noqa: F811
+    """A statement of 2024 on the page: 100 AAA for 300 dollars, and 50 BBB for 250, of which 10 were sold. The 40 left cost 200. In 2025, 40 are sold for 900."""
+    then = statement({AAA: 100, BBB: 40}, OLD).replace("2026", "2024")
+    now = statement({AAA: 100}, [(BBB, "2025-05-05", -40, 900)]).replace("2026", "2025")
+    files = {n: session.add(n, text.encode()) for n, text in (("then.csv", then), ("now.csv", now))}
+    read = session.check(json.dumps({n: f["type"] for n, f in files.items()}), 2025)
+    assert read["then.csv"]["older"] == 2024 and [what for what, _ in read["then.csv"]["card"]["read"]] == ["2 purchases", "1 sale"] and "older" not in read["now.csv"] and not read["then.csv"]["notes"]
+    bare = lambda **f: {"now.csv": files["now.csv"]} | ({"then.csv": files["then.csv"] | {"type": None, "kind": "ibkr-csv", **f}} if f else {})
+    html = session.draft(json.dumps(state(bare(), used=["ibkr"])))["html"]
+    assert session.case.draft().sales[0].cost == 0 and "data-step=files>Add older statements" in html and "statements of 2024 and earlier, and add them to your files" in html
+    session.draft(json.dumps(state(bare(older=2024), used=["ibkr"])))
+    r, usd = session.case.draft(), session.case.rates
+    assert r.sales[0].cost == usd.convert(D(200), "USD", date(2024, 5, 15), "BGN").quantize(D("0.01")) and len(r.sales) == 1 and [(h["symbol"], h["quantity"]) for h in r.holdings] == [("AAA0", 100)]
+    assert not [q for q in r.questions if q.topic in ("missing purchase", "holding", "not_recognised")]
+    assert "older" not in session.check(json.dumps({"then.csv": "ibkr-csv"}), 2024)["then.csv"]                # for its own year it is an ordinary statement
+    session.add("then.csv", then.replace("January 1, 2024", "February 1, 2024").encode())
+    late = session.check('{"then.csv": "ibkr-csv"}', 2025)["then.csv"]
+    assert late["older"] == 2024 and "card" not in late and "is from 2024. It covers 2024-02-01" in late["why"]
+    session.draft(json.dumps(state(bare(older=2024, why=late["why"]), used=["ibkr"])))
+    asks = {q.topic: q.text for q in session.case.draft().questions}
+    assert session.case.draft().sales[0].cost == 0 and "It covers 2024-02-01" in asks["not_recognised"]          # it is said, and not used
+
+
+def test_the_page_takes_the_list_that_the_app_saved(session, tmp_path):  # noqa: F811
+    """The return of 2024 was made with the app. Its list gives the 40 BBB with their price."""
+    folder = tmp_path / "old"
+    folder.mkdir()
+    (folder / "s.csv").write_text(statement({AAA: 100, BBB: 40}, OLD).replace("2026", "2024"), "utf-8")
+    (folder / "profile.toml").write_text('year = 2024\n[employment]\ntaxable = "0"\ntax_withheld = "0"\n[[documents]]\ntype = "ibkr-csv"\nfile = "s.csv"\n', "utf-8")
+    saved = (cli.load(folder, folder / "profile.toml").write(tmp_path / "out") and None) or next((tmp_path / "out").rglob("Покупки за 2025.csv")).read_bytes()
+    now = session.add("now.csv", statement({AAA: 100}, [(BBB, "2025-05-05", -40, 900)]).replace("2026", "2025").encode())
+    name = "Покупки за 2025 (1).csv"                                         # as a phone names a second download
+    found = session.add(name, saved)
+    assert found["type"] == "saved-list"
+    read = session.check(json.dumps({name: found["type"]}), 2025)[name]
+    assert read["older"] == 2025 and read["card"]["read"][0][0] == "2 purchases"
+    use = lambda **more: json.dumps(state({"now.csv": now, name: found | {"type": None, "kind": "saved-list", "older": 2025}} | more, used=["ibkr"]))
+    session.draft(use())
+    r = session.case.draft()
+    assert r.sales[0].cost == session.case.rates.convert(D(200), "USD", date(2024, 5, 15), "BGN").quantize(D("0.01")) and not [q for q in r.questions if q.topic in ("missing purchase", "holding")]
+    assert "can't be used for 2024" in session.check(json.dumps({name: "saved-list"}), 2024)[name]["why"]
+    session.add("list.csv", saved)
+    assert "its name doesn't say for which year" in session.check(json.dumps({"list.csv": "saved-list"}), 2025)["list.csv"]["why"]
+    session.add("Покупки за 2024.csv", saved)
+    with pytest.raises(ValueError, match="Keep only the newest"):
+        session.draft(use(**{"Покупки за 2024.csv": found | {"type": None, "kind": "saved-list", "older": 2024}}))
+    assert "another program saved" in session.add("x.csv", saved.replace(b",", b";"))["why"]
+
+
+def test_the_yearly_statement_of_a_plan_from_the_year_before_on_the_page(session):  # noqa: F811
+    """It prints later days too, when the units become available. Only the day it is made for counts."""
+    session.add("a.pdf", pdfs.pdf(session.folder / "x.pdf", pdfs.lines(yearly({"PLANA2022": "12"}, 2024))).read_bytes())
+    assert session.check(json.dumps({"a.pdf": "amundi"}), 2025)["a.pdf"]["older"] == 2024
+    assert "older" not in session.check(json.dumps({"a.pdf": "amundi"}), 2024)["a.pdf"]

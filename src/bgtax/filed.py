@@ -72,6 +72,19 @@ class Match:
     tried: bool = True
 
 
+@dataclass
+class Compared:
+    """What the documents say about some lines of one country. same: they show everything, with the same number and price."""
+    place: str
+    lines: list
+    says: str
+    same: bool = False
+
+    @property
+    def head(self):
+        return f"{_plain(sum((x.quantity for x in self.lines), ZERO))} for {sum((x.leva for x in self.lines), ZERO):,.2f} leva in the return" if self.lines else ""
+
+
 def owned(records, year):
     """{security: how many you had when the year began}, worked back from what the statements list at its end. None if no statement says it."""
     key, begin, now, where = records.key, date(year, 1, 1), defaultdict(lambda: ZERO), defaultdict(set)
@@ -99,10 +112,27 @@ def on_file(records, year):
     return {k: held for k, (held, *_) in left.items()}
 
 
+def paid(records, engine, year):
+    """{security: (number of purchases, what they cost in leva, what later sales may still deduct, in leva)} for what the documents leave when the year began. {} if a day has no exchange rate."""
+    begin = date(year, 1, 1)
+    before = Records(earlier=[t for t in records.earlier if t.traded < begin], lots=[x for x in records.lots if x.since < begin], splits=[s for s in records.splits if s.day < begin], key=records.key)
+    leva = lambda amount, currency, day: engine.rates.convert(amount, currency, day, "BGN")
+    try:
+        return {k: (len(lots), sum((leva(q * unit, cur, day) for day, q, unit, cur in lots), ZERO), leva(left, engine.rules["currency"], begin)) for k, (lots, left) in engine.still_there(before).items()}
+    except MissingRate:
+        return {}
+
+
+def funds(records):
+    """{security: if it is a fund}, for those where a document says it"""
+    said = [(records.key(t), "ETF" in t.sec_type) for t in [*records.earlier, *records.trades] if t.sec_type] + [(records.key(h), h.fund) for h in records.holdings]
+    return {k: any(fund for of, fund in said if of == k) for k, _ in said}
+
+
 def countries(records, lines):
     """{security: the country of its registration, as the form writes it}. How it writes most countries isn't known, so another name than these counts only if a line has it."""
     key, out, known = records.key, {}, {"AT", "BG", "CA", "CH", "DE", "ES", "FR", "GB", "ID", "IE", "IT", "JP", "LU", "MT", "NL", "PL", "QA", "SE", "US"}
-    for x in [*records.trades, *records.dividends, *records.holdings]:
+    for x in [*records.trades, *records.dividends, *records.holdings, *records.earlier, *records.lots]:
         code = x.isin[:2] or getattr(x, "country", "")
         if (name := COUNTRY.get(code)) and (code in known or any(line.country == name for line in lines)):
             out[key(x)] = name
@@ -128,8 +158,10 @@ def matches(lines, had, country):
     for x in lines:
         its = [w for w in ways if x in w[0]]
         if not its:                     # some people write another country, such as the one of the shares in a fund
-            its = [((x,), (k,)) for k, q in shares.items() if k not in taken and near(q, x.quantity)]
-            out[x] = Match([k for _, (k,) in its], ways=its, tried=x not in crowded)
+            free = [k for k in shares if k not in taken]
+            its = [((x,), (k,)) for k in free if near(shares[k], x.quantity)]
+            its = its or [((x,), some) for place in {*map(country.get, free)} - {None, x.country} for some, total in _sums([k for k in free if country.get(k) == place], shares.get) if near(total, x.quantity)]
+            out[x] = Match([those[0] for _, those in its if len(those) == 1], ways=its, tried=x not in crowded)
             continue
         own = {y for w in its for y in _uses(w)}
         others, tried = [w for w in ways if x not in w[0] and not own.isdisjoint([*w[0], *w[1]])], own.isdisjoint(crowded)
@@ -204,13 +236,15 @@ def said(lines, typed, review, key, names):
 class Return:
     """The lines of the filed return next to this year's statements. parts: what each document shows. rows: the purchases that the lines stand for. questions: what is still to ask."""
 
-    def __init__(self, records, parts, lines, typed, review, engine, year):
+    def __init__(self, records, parts, lines, typed, review, engine, year, only_compare=False):
+        """only_compare: the list that the app saved says what was there when the year began, so the lines are only held against it."""
         self.lines, self.year, self.key, self.rows, self.questions, self.asks = lines, year, records.key, [], [], None
         self.had, self.there, self.country = owned(records, year), on_file(records, year), countries(records, lines)
         self.names = {self.key(h): h.symbol for h in records.holdings} | self.key.symbol
+        self.paid, self.fund = paid(records, engine, year), funds(records)
         plans = [k for k, symbol in self.names.items() if amundi.ours(symbol)]
         nameless = {k for k in plans if self.names[k] == amundi.SYMBOL and len(plans) > 1}             # a payout without the name of its plan is no share of its own
-        self.matches, self.said = matches(lines, {k: q for k, q in self.had.items() if k not in nameless}, self.country), said(lines, typed, review, self.key, self.names)
+        self.matches, self.said = matches(lines, {k: q for k, q in self.had.items() if k not in nameless}, self.country), {} if only_compare else said(lines, typed, review, self.key, self.names)
         source, chosen = lines[0].source, defaultdict(list)
         for x, k in self.said.items():
             if k:
@@ -241,9 +275,15 @@ class Return:
         for s in sorted((s for p in parts for s in p.splits if s.day.year < year), key=lambda s: s.day, reverse=True):
             self.instead |= {*self.key.ends(s)} if self.key.ends(s)[1] in self.instead else set()
         lacking = [k for k, q in self.had.items() if (q if q is not None else -_net(records, k)) - covered.get(k, ZERO) >= history.CLOSE]
-        if lacking and (left := [x for x in lines if x not in self.said]):
+        can_be = lambda m: {*m.fits, *m.together, *(k for _, those in m.ways for k in those)}
+        full = {k for k, q in self.had.items() if q is not None and abs(q - self.there.get(k, ZERO)) < history.CLOSE and k not in gaps}
+        self.by_country = self._compared()
+        # The documents show every purchase of all that these lines can be.
+        self.on_file = {x for x, m in self.matches.items() if m.tried and can_be(m) and can_be(m) <= full} | {x for c in self.by_country if c.same for x in c.lines}
+        self.needless, self.only_compare = not self.rows and not lacking and {*lines} <= self.on_file, only_compare
+        if lacking and not only_compare and (left := [x for x in lines if x not in self.said and x not in self.on_file]):
             self.asks = Question(TOPIC, f"{source} lists what you owned when {year} began, but without the names of the shares. {' '.join(f'{x.name} ({_plain(x.quantity)}, {x.country}) {self.says(x)}.' for x in left)} "
-                                 "Say which share each line is, on the review screen or under filed_lines in profile.toml. Until then the draft doesn't use these lines.", source)
+                                 "Say which share each line is, on the review screen or under filed_lines in profile.toml. Until then the draft doesn't use these lines.", source, " ".join(f"{c.place}: {f'{c.head}. ' * bool(c.head)}{c.says}" for c in self.by_country))
             self.questions.append(self.asks)
         for x in spare:
             m = self.matches[x]
@@ -281,6 +321,71 @@ class Return:
     def name(self, k):
         return f"{self.names[k]} ({k})" if self.key.isin(k) else k
 
+    def _compared(self):
+        """[Compared] for people who write several shares of one country into a line: the number and the price in leva of each country, shares and units of funds apart, next to what the documents show.
+        Only where a line isn't clear without it, or where something from before the year is on file."""
+        size = lambda k: max(self.had.get(k) or ZERO, self.there.get(k, ZERO))
+        groups, home, rest = defaultdict(list), defaultdict(list), []
+        for x in self.lines:
+            groups[x.country, x.name.startswith("Дялове")].append(x)
+        for k in (k for k in {**self.had, **self.there} if size(k) >= history.CLOSE):
+            here = [g for g in groups if g[0] == self.country.get(k)]
+            if len(here) > 1 and k not in self.fund:            # it can be in either, so only both together say something
+                groups[here[0]] += groups.pop(here[1])
+                home[here[0]] += home.pop(here[1], [])
+            (home[next((g for g in here if g in groups and g[1] == self.fund.get(k)), here[0])] if here else rest).append(k)
+        for g, its in [*groups.items()]:                        # a line can have what is from another country by its ISIN, such as the funds that own shares of this one
+            if self._agree(its, home[g]):
+                continue
+            whole = [k for k in rest if self.there.get(k, ZERO) >= history.CLOSE and size(k) - self.there[k] < history.CLOSE]
+            some = [x for place in {self.country.get(k) for k in whole} for own in [[k for k in whole if self.country.get(k) == place]] for x in [*(((k,), self.there[k]) for k in own), *_sums(own, self.there.get)]]
+            number = lambda lines: sum((x.quantity for x in lines), ZERO)
+            near = lambda wanted: [those for those, total in some if abs(total - wanted) < history.CLOSE]
+            if len(found := [those for those in near(number(its) - sum((self.there.get(k, ZERO) for k in home[g]), ZERO)) if self._agree(its, [*home[g], *those])]) == 1:
+                home[g] += found[0]
+                rest = [k for k in rest if k not in found[0]]
+                continue
+            for x in its[:]:
+                if len(its) > 1 and len(found := [those for those in near(x.quantity) if {*those} <= {*rest} and self._agree([x], those)]) == 1:
+                    its.remove(x)
+                    groups[x], home[x] = [x], [*found[0]]
+                    rest = [k for k in rest if k not in found[0]]
+            rest += home[g] if not its else []
+        out = [c for g, its in groups.items() if (c := self._says(its, home[g]))]
+        for place in dict.fromkeys(self.country.get(k) for k in rest) if out else ():
+            own = self._listed([(k, size(k)) for k in rest if self.country.get(k) == place])
+            out.append(Compared(place or "Country not known", [], f"When {self.year} began you had {own}. {'The return has no line for this country' if place else 'No document says where they are registered'}."))
+        return out
+
+    def _listed(self, shares, place=None):
+        return ", ".join(f"{_plain(q)} {self.names[k]}" + f" ({self.country.get(k) or 'country not known'})" * bool(place and self.country.get(k) != place) for k, q in shares)
+
+    def _agree(self, lines, shares):
+        """If the documents show all these shares, with the number and the price of the lines. A cent for each amount that was rounded."""
+        there, close = [k for k in shares if self.there.get(k, ZERO) >= history.CLOSE], Decimal("0.01")
+        if not there or any(k not in self.paid for k in there) or abs(sum((x.quantity for x in lines), ZERO) - sum((self.there[k] for k in there), ZERO)) >= history.CLOSE:
+            return False
+        near = close * (len(lines) + sum(self.paid[k][0] for k in there))
+        return any(abs(sum((x.leva for x in lines), ZERO) - sum((self.paid[k][n] for k in there), ZERO)) <= near for n in (1, 2))
+
+    def _says(self, lines, shares):
+        """What the documents show about these lines, or None if there is nothing to say."""
+        place, there = lines[0].country if lines else "", [(k, self.there[k]) for k in shares if self.there.get(k, ZERO) >= history.CLOSE]
+        lacks = [(k, self.had[k] - self.there.get(k, ZERO)) for k in shares if self.had.get(k) is not None and self.had[k] - self.there.get(k, ZERO) >= history.CLOSE]
+        if not lines or not there and (not lacks or all(x in self.said or self.matches[x].sure for x in lines)):
+            return None
+        same, says = self._agree(lines, shares), ""
+        if there:
+            on_file, known = sum((q for _, q in there), ZERO), all(k in self.paid for k, _ in there)
+            _, cost, left = (sum((self.paid[k][n] for k, _ in there), ZERO) if known else ZERO for n in range(3))
+            says = f"Your documents show {'the same' if same else _plain(on_file) + f' for {cost:,.2f} leva' * known}: {self._listed(there, place)}."
+            says += f" When you sell them, the draft deducts {left:,.2f} leva." * (known and abs(cost - left) >= Decimal("0.05"))
+            leva, number = sum((x.leva for x in lines), ZERO), sum((x.quantity for x in lines), ZERO)
+            says += " A split can change the number, not the price." * (known and not lacks and abs(number - on_file) >= history.CLOSE and abs(leva - cost) <= leva / 100)
+        if lacks:
+            says += f"{' ' * bool(says)}When {self.year} began you {'also ' * bool(there)}had {self._listed(lacks, place)}."
+        return Compared(place, lines, says, same and not lacks)
+
     def _names(self, lines):
         return ", ".join(x.name for x in lines)
 
@@ -290,14 +395,14 @@ class Return:
         many = ", but there are too many lines to see if some belong together" * (not self.matches[x].tried)
         mates = f" together with {self._names(m.mates)}" * bool(m.mates)
         if m.together:
-            return f"has the number of {' and '.join(map(name, m.together))} together, but only one price. Type in what you paid for each"
+            return f"has the number of {' and '.join(map(name, m.together))} together, but only one price. Add the statements from when you bought them, or type in what you paid for each"
         if m.sure:
             return f"fits {name(m.fits[0])}{mates}"
         if not m.ways:
             return f"fits no share on file{many}"
-        if m.fits and all(self.country.get(k, x.country) != x.country for k in m.fits):
-            return f"has the number of {' or '.join(map(name, m.fits))}, but by the ISIN the country is {' or '.join(dict.fromkeys(self.country[k] for k in m.fits))}"
         can = [*dict.fromkeys(" and ".join(map(name, those)) + " together" * (len(those) > 1) for _, those in m.ways)]
+        if all(self.country.get(k, x.country) != x.country for _, those in m.ways for k in those):
+            return f"has the number of {' or '.join(can[:4])}{' or others' * (len(can) > 4)}, but by the ISIN the country is {' or '.join(dict.fromkeys(self.country[k] for _, those in m.ways for k in those))}"
         if len(can) > 1:
             return f"can be {' or '.join(can[:4])}{' or others' * (len(can) > 4)}"
         return f"can be {can[0]}{mates}" + (f", but so can {self._names(m.rivals)}" if m.rivals else many or ", but no statement says its country")

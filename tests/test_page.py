@@ -161,6 +161,16 @@ def test_what_is_missing_is_said(session):
     assert "No salary" not in session.draft(json.dumps(state(session.files)))["html"]        # the person had none
 
 
+def test_a_file_that_can_not_be_read_does_not_stop_the_others(session, tmp_path):
+    """An eToro account in pounds has no days that the app takes. The other files are still read, and only this one says why not."""
+    from test_etoro import excel
+    excel(tmp_path / "etoro.xlsx", samples.text("etoro/90-account-in-pounds"))
+    session.add("etoro.xlsx", (tmp_path / "etoro.xlsx").read_bytes())
+    read = session.check(json.dumps({"etoro.xlsx": "etoro", "iuvo.pdf": "iuvo"}), 2025)
+    assert "GBP" in read["etoro.xlsx"]["why"] and "older" not in read["etoro.xlsx"] and read["iuvo.pdf"]["card"]["read"]
+
+
+
 @pytest.mark.parametrize("change", [{"purchases": [BOUGHT[0] | {"acquired": ""}]}, {"purchases": [BOUGHT[0] | {"quantity": "-1"}]}, {"purchases": [BOUGHT[0] | {"cost": ""}]},
                                     {"income": [{"platform": "P", "code": "fund", "amount": "1", "currency": "EUR"}]}, {"income": [{"platform": "P", "code": "603", "amount": "x", "currency": "EUR"}]}])
 def test_a_wrong_entry_is_refused(session, change):
@@ -474,6 +484,46 @@ def test_reliefs_on_the_page(tab):
     assert not tab.get_by_label("Sum of your reliefs").is_visible()
     due(95)
     assert not tab.errors
+
+
+def test_statements_of_earlier_years_on_the_page(tab, tmp_path):
+    """Last year's return has 100 AAA and 40 BBB in one line. The statement of 2024 shows what each cost. It doesn't make the page ask for this year's files of its platform."""
+    from test_filed import AAA, BBB, OLD, filed, statement
+    line = filed(("САЩ", 140, "31.12.2024", "500.00", "900.00"), year=2024)
+    pdfs.pdf(tmp_path / "return.pdf", pdfs.lines(line, step=8))
+    for name, year, text in (("then.csv", 2024, statement({AAA: 100, BBB: 40}, OLD)), ("now.csv", 2025, statement({AAA: 100}, [(BBB, "2025-05-05", -40, 900)]))):
+        (tmp_path / name).write_text(text.replace("2026", str(year)), "utf-8")
+    step = lambda name: tab.get_by_role("button", name=name, exact=True).click()
+    add = lambda *names: tab.locator("#statements").set_input_files([str(tmp_path / n) for n in names])
+    tab.get_by_label("Income year").select_option("2025")
+    add("then.csv")
+    old = tab.locator("#needed .need", has_text="then.csv")
+    old.get_by_text("2 purchases, 1 sale", exact=False).wait_for(timeout=90000)
+    assert tab.get_by_text("From earlier years", exact=True).is_visible() and not tab.locator("#needed").get_by_text("Missing").count() and fits(tab)
+    old.locator("summary").first.click()
+    old.get_by_role("button", name="Remove").click()
+    assert not tab.locator("#needed .need").count()
+    add("return.pdf", "now.csv")
+    tab.locator("#needed .need", has_text="now.csv").wait_for(timeout=60000)
+    step("Tax")
+    group = tab.locator("#result .group", has_text="Shares from last year's return").first
+    group.locator("summary").first.click(timeout=60000)
+    assert group.get_by_text("When 2025 began you had 100 AAA0, 40 BBB0.").is_visible() and fits(tab)
+    group.get_by_role("button", name="Add older statements").click()
+    add("then.csv")
+    old.wait_for(timeout=60000)
+    step("Tax")
+    group.get_by_text("Your documents show every purchase").wait_for(timeout=60000, state="attached")
+    step("Files")
+    (tmp_path / "part.csv").write_text((tmp_path / "then.csv").read_text("utf-8").replace("January 1, 2024", "February 1, 2024"), "utf-8")
+    add("part.csv")
+    part = tab.locator("#needed .need", has_text="part.csv")
+    part.get_by_text("It is from 2024. It covers 2024-02-01", exact=False).wait_for(timeout=60000)
+    assert part.get_by_text("Not used").is_visible() and not tab.locator("#needed").get_by_text("Missing").count() and fits(tab)
+    part.get_by_role("button", name="Remove").click()
+    tab.get_by_label("Income year").select_option("2024")
+    tab.locator("#wait").wait_for(state="hidden", timeout=60000)
+    assert not tab.get_by_text("From earlier years", exact=True).count() and tab.locator("#needed .need", has_text="then.csv").get_by_text("All read").count() and not tab.errors
 
 
 def test_from_files_to_download(tab, session, tmp_path):

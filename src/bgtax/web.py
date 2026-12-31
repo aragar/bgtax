@@ -31,7 +31,7 @@ USES = {   # what a person can have used: (name, the files it needs, whether a s
     "peerberry": ("PeerBerry", {"peerberry": "Yearly tax statement"}, True),
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
-ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payout day": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "filed return": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
+ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("files", "Add older statements"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payout day": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("files", "Add older statements"), "filed return": ("files", "Add older statements"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "reliefs": ("extra", "Add reliefs"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets to confirm below, press Use and see the tax change."
@@ -71,9 +71,9 @@ def stand_ins():
 if sys.platform == "emscripten":
     stand_ins()
 
-from . import __version__, cli, example, filed, guide, mask, readback, recognise, report, screen, workbooks  # noqa: E402
+from . import __version__, cli, example, filed, guide, history, mask, readback, recognise, report, screen, workbooks  # noqa: E402
 from .engine import FREE, load_rules, renamed  # noqa: E402
-from .model import Question  # noqa: E402
+from .model import Question, Records  # noqa: E402
 from .readers.pdf import is_sheet, office_text  # noqa: E402
 
 CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",)),
@@ -120,6 +120,12 @@ def _wants(kind, found):
             ["ibkr-trades"] if kind == "ibkr-csv" and any(t.quantity < 0 and t.kind == "stock" for t in found.trades) else [])
 
 
+def _why(name, err):
+    """What a reader says about a file, on its own card."""
+    why = re.sub(rf"^{re.escape(name)} ", "It ", str(err)).removeprefix(f"{name}: ")
+    return why[:1].upper() + why[1:]
+
+
 class Session:
     """One visit: the files that were added, and the draft made from them."""
 
@@ -129,6 +135,17 @@ class Session:
 
     def _path(self, name):
         return self.folder / "in" / Path(name).name
+
+    def _list(self, name):
+        """The list that the app saved for the next year, in a folder of its own under the name that the app gave it. A phone can add something to that name."""
+        named = re.search(r"Покупки за \d{4}(?: до \d{4}-\d\d-\d\d)?", name)
+        if not named or any(mark in name for mark in report.MARKS):
+            raise ValueError(f"{name} belongs to a draft that can't be filed, so it can't be used for another year" if named else
+                             f"{name} looks like a list of purchases that the app saved, but its name doesn't say for which year. The app calls it Покупки за <year>.csv")
+        path = self.folder / "lists" / Path(name).name / f"{named[0]}.csv"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self._path(name), path)
+        return path
 
     def add(self, name, data):
         """Keeps the file and says what it is. A file that can't be used says why, in words for the person."""
@@ -198,17 +215,38 @@ class Session:
             return ""
         return gone and gone + (" Download it again in January." if cli.running(year) else " Download one that covers the whole year.")
 
+    def _older(self, name, kind, year):
+        """The card of a file from before this year, which only says something about shares, and `older`, its year. If it can't be used, `why` instead of the card. {} if it isn't one."""
+        if kind == recognise.LIST:
+            path = self._list(name)
+            rows, separate, listed = cli.purchases(path, year)
+            left = [*rows, *separate, *(listed[2] if listed else [])]
+            return {"older": int(history.LIST.fullmatch(path.name)[1]), "card": readback.card(kind, "", Records(lots=left), year, before=True)}
+        try:
+            its = readback.last_year(kind, self._text(self._path(name), kind, [])) if kind in cli.SHARES else None
+        except (cli.UnreadableStatement, ValueError):
+            its = None                      # what is wrong with it has nothing to do with the year
+        if not its or its >= year:
+            return {}
+        try:
+            found, text, pictures = cli.read({"type": kind}, self._path(name), its, name, self._text, self.mark)
+        except (cli.UnreadableStatement, ValueError) as err:
+            return {"older": its, "why": f"It is from {its}. {_why(name, err)}."}
+        if short := readback.missing(kind, text, its):          # what was owned when it ended says nothing about the next year
+            return {"older": its, "why": f"It is from {its}. {short} Download one that covers the whole year."}
+        return {"older": its, "card": readback.card(kind, text, found, its, pictures, before=True)}
+
     def _card(self, name, kind, year, partial=False):
         """`partial`: the person agreed to count it although it ends before the year does."""
         if (name, kind, year, partial) not in self.cards:
             try:
-                found, text, pictures = cli.read({"type": kind, "partial": partial}, self._path(name), year - (kind == filed.TYPE), name, self._text, self.mark)
-                seen = {"card": readback.card(kind, text, found, year, pictures), "short": self._short(name, kind, year), "wants": _wants(kind, found)}
+                found, text, pictures = cli.read({"type": kind, "partial": partial}, self._path(name), year - (kind == filed.TYPE), name, self._text, self.mark) if kind != recognise.LIST else (None, "", [])
+                seen = self._older(name, kind, year) if not found else {"card": readback.card(kind, text, found, year, pictures), "short": self._short(name, kind, year), "wants": _wants(kind, found)}
             except (cli.UnreadableStatement, ValueError, OSError) as err:
-                why = re.sub(rf"^{re.escape(name)} ", "It ", str(err)).removeprefix(f"{name}: ")
+                why = _why(name, err)
                 short = self._short(name, kind, year)
                 early = bool(short and re.search(r"the whole of|is not for", why))          # nothing else is known to be wrong
-                seen = {"why": short if early else " ".join(filter(None, [why[:1].upper() + why[1:] + ("." if short else ""), short])), "early": early}
+                seen = not early and kind != recognise.LIST and self._older(name, kind, year) or {"why": short if early else " ".join(filter(None, [why + ("." if short else ""), short])), "early": early}
             except Exception as err:                                  # a file may hold something no reader expects
                 seen = {"why": f"The app could not read this file ({type(err).__name__})"}
             self.cards[name, kind, year, partial] = seen
@@ -217,7 +255,7 @@ class Session:
     def check(self, files, year, partial="[]"):
         """What was read from each file, or why it can't be used for this year. `files` is {name: kind} as text, `partial` the names of those that may end early."""
         seen = {name: dict(self._card(name, kind, int(year), name in json.loads(partial))) for name, kind in json.loads(files).items()}
-        said = readback.between({n: (json.loads(files)[n], c["card"]) for n, c in seen.items() if "card" in c})
+        said = readback.between({n: (json.loads(files)[n], c["card"]) for n, c in seen.items() if "card" in c and "older" not in c})
         return {name: c | {"notes": [n for n in (c.get("short"), *said.get(name, [])) if n]} for name, c in seen.items()}
 
     def _profile(self, s):
@@ -225,6 +263,12 @@ class Session:
         profile = {"year": int(s["year"]), "documents": [{"type": f["type"], "file": n} | ({"partial": True} if f.get("partial") is True else {}) for n, f in files.items() if f["type"]]}
         profile["earlier_documents"] = [d | {"year": profile["year"] - 1} for d in profile["documents"] if d["type"] == filed.TYPE]
         profile["documents"] = [d for d in profile["documents"] if d["type"] != filed.TYPE]
+        older = {n: f["kind"] for n, f in files.items() if f.get("older") and not f.get("why")}
+        profile["earlier_documents"] += [{"type": kind, "file": n, "year": int(files[n]["older"])} for n, kind in older.items() if kind != recognise.LIST]
+        lists = [n for n, kind in older.items() if kind == recognise.LIST]
+        if len(lists) > 1:
+            raise ValueError(f"{' and '.join(lists)} each say what you owned when a year began. Keep only the newest")
+        profile["earlier"] = [str(self._list(n).parent.relative_to(self.folder)) for n in lists]
         types = [d["type"] for d in profile["documents"]]
         for name, needs, once in USES.values():
             for t in [*needs, *(c for c, (_, replaced, _) in CSV.items() if set(replaced) & set(needs))]:
@@ -276,14 +320,14 @@ class Session:
         for key in s["used"]:
             for t, what in USES.get(key, ("", {}, False))[1].items():
                 if t not in types and t not in EXTRA and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
-                    if any(not f["type"] and f.get("kind") == t for f in s["files"].values()):
+                    if any(not f["type"] and not f.get("older") and f.get("kind") == t for f in s["files"].values()):
                         continue                                          # it is there, and the question about it says what is wrong
                     ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.")
                     missing[t] = case.more[-1].id
         if "other" in s["used"] and not s["income"]:                  # only a draft from before the page started with the files has it
             ask("other", "You used something the app can't read. Add its income by hand.")
         for name, f in s["files"].items():
-            if not f["type"]:
+            if not f["type"] and (f.get("why") or not f.get("older")):
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in ((k, renamed(case.rules, k, v)) for k, v in saved.get("choices", {}).items()) if v in known.get(k, {}).get("options", {})},

@@ -256,6 +256,13 @@ class Engine:
         """If a purchase that is no longer on the list can still count for the average price."""
         return self.oldest_first and self.choices["lots"] == "average"
 
+    def still_there(self, records):
+        """{security: ([(day, shares left, price of one, currency)] of what sales and splits leave of each purchase, what later sales may still deduct)}"""
+        out = Return(self.rules["year"], self.rules["currency"])
+        book = self._sales(records, out)[0]
+        rows = iter(out.purchases_left)             # in the same order
+        return {k: ([tuple(x[:4]) for x in lots], sum((next(rows)["deductible"] for _ in lots), ZERO)) for k, lots in book.items()}
+
     def left(self, records):
         """What earlier sales and splits leave of each purchase, the way it's saved for the next year, and what is still sold short.
         Without an exchange rate it doesn't say what can still be deducted."""

@@ -139,7 +139,7 @@ def identified(records, isins):
         items[:] = [replace(x, isin=isins[x.symbol]) if not x.isin and x.symbol in isins else x for x in items]
 
 
-def before(base, folder, profile, seen=()):
+def before(base, folder, profile, seen=(), text_for=text_for):
     """What the profile says about earlier years: (documents read, files with purchases you entered, lists the app saved, files with rates)."""
     year, isins = profile["year"], profile.get("isins", {})
     parts, entered, lists, rates = [], [], [], []
@@ -151,7 +151,7 @@ def before(base, folder, profile, seen=()):
             raise ValueError(f"{source} is a filed return for {its_year}. Only the one for {year - 1} says what you owned when {year} began")
         if doc["type"] not in (*SHARES, filed.TYPE):
             raise ValueError(f"{source}: only documents that show purchases of shares are used from earlier years. Known types: {', '.join(SHARES)}")
-        found, text, _ = read(doc, path, its_year, source)
+        found, text, _ = read(doc, path, its_year, source, text_for)
         if doc["type"] in (*EARLY, "ibkr-csv") and (short := readback.missing(doc["type"], text, its_year)):         # what was owned when it ended says nothing about the next year
             raise UnreadableStatement(f"{source}: {short} Download one that covers the whole year.")
         parts.append(found)
@@ -225,7 +225,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             found.ends[doc["file"]], short[doc["file"]] = days[1], gone
         if doc["type"] in SHARES and days and (found.holdings or mark):
             ends.append(days[1])
-    parts, entered, lists, rate_files = before(base, folder, profile)
+    parts, entered, lists, rate_files = before(base, folder, profile, text_for=text_for)
     asks = copies.pdf_first([*((kind, name, found) for kind, name, _, found in files), *((kind, name, p) for p in parts for name, kind in p.types.items())])
     records = copies.once(files, profile["year"]).add(Records(questions=asks)).add(amundi.payouts(profile.get("payouts", []), profile["year"], "Payouts that you entered"))
     until = None if mark else min((day for name, day in records.ends.items() if records.types[name] in SHARES), default=None)
@@ -255,8 +255,10 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     listed, typed = max(reversed(lists), key=lambda x: x[0], default=None), []          # the newest list, yours before one from a folder
     entered, listed = amundi.together([records, *parts], entered, listed)
     lines = [x for p in parts for x in p.filed]
-    if len(sources := sorted({x.source for x in lines} | ({listed[1]} if lines and listed else set()))) > 1:
+    if len(sources := sorted({x.source for x in lines} | ({listed[1]} if lines and listed and profile.get("filed_lines") else set()))) > 1:
         raise ValueError(f"{' and '.join(sources)} each say what you owned when {profile['year']} began. Keep only one")
+    if lines and listed and listed[0] < profile["year"]:
+        raise ValueError(f"{lines[0].source} says what you owned when {profile['year']} began, and {listed[1]} what you owned when {listed[0]} began. Keep only the return, or only the list with your statements since then")
     amundi.complete([records, *parts])
     for q in (q for p in parts for q in p.questions if q.topic == etoro.UNPROVEN):
         if all(q.text != x.text for x in records.questions):
@@ -288,7 +290,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     def join():
         found, went = built()
         if lines:
-            case.filed = filed.Return(found, [records, *parts, Records(earlier=went)], lines, profile.get("filed_lines", {}), case.review["filed"], case.engine, profile["year"])
+            case.filed = filed.Return(found, [records, *parts, Records(earlier=went)], lines, profile.get("filed_lines", {}), case.review["filed"], case.engine, profile["year"], only_compare=bool(listed))
             if case.filed.rows:
                 found, _ = built(case.filed)
             found.questions += case.filed.questions

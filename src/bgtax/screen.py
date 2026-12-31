@@ -100,14 +100,21 @@ def _share(one, two, value, button):
 
 def _filed(filed):
     """All lines of the filed return in one form, with the share that the app suggests already picked."""
-    rows, names = [], sorted(filed.names, key=lambda k: (filed.names[k], k))
+    rows, names, places = [], sorted(filed.names, key=lambda k: (filed.names[k], k)), filed.by_country
+    alone = {c.lines[0]: c.says for c in places if len(c.lines) == 1}               # one line for a whole country has what the documents say about it
+    hint = "Add the statements from when you bought them, or type in each purchase."
     for x in filed.lines:
         m = filed.matches[x]
         picked = (filed.said[x] or NONE) if x in filed.said else m.fits[0] if m.sure else ""
         pick = lambda value, text: f"<option value='{e(value)}'{' selected' if value == picked else ''}>{e(text)}</option>"
         options = pick("", "Choose") + "".join(pick(k, filed.name(k) + " fits" * (k in m.fits)) for k in [*m.fits, *(k for k in names if k not in m.fits)]) + pick(NONE, "Don't use this line")
-        rows.append(f"<label><span><b>{x.quantity.normalize():f} {'units' if x.name.startswith('Дялове') else 'shares'}</b>, {e(x.country)}, {x.leva:,.2f} лв.<br><small>{e(x.name)}, {x.acquired}. It {e(filed.says(x))}.</small></span><select name='{e(x.id)}'>{options}</select></label>")
-    return f"<form method=post class=lines><input type=hidden name=action value=filed>{''.join(rows)}<button class=go>Use these</button></form>"
+        shown, compared = filed.only_compare or x in filed.on_file and x not in filed.said, alone.get(x, "")
+        says = [f"It {filed.says(x)}."] * (not (compared and (m.together or shown))) + [compared] + ([] if filed.only_compare else ["The draft takes these purchases." if compared else "Your documents show the purchases, and the draft takes those."] if shown else [hint] * bool(m.together and compared))
+        rows.append(f"<label><span><b>{x.quantity.normalize():f} {'units' if x.name.startswith('Дялове') else 'shares'}</b>, {e(x.country)}, {x.leva:,.2f} лв.{' ✓' * (x in filed.on_file)}<br><small>{e(x.name)}, {x.acquired}. {e(' '.join(filter(None, says)))}</small></span>"
+                    + f"<select name='{e(x.id)}'>{options}</select>" * (not shown) + "</label>")
+    compared = "".join(f"<p><b>{e(c.place)}{' ✓' * c.same}</b><br><small>{e(f'{c.head}. ' * bool(c.head) + c.says)}</small></p>" for c in places if len(c.lines) != 1)
+    button = "<button class=go>Use these</button>" * any("<select" in row for row in rows)
+    return f"{compared}<form method=post class=lines><input type=hidden name=action value=filed>{''.join(rows)}{button}</form>"
 
 
 def _answers(q, words, button):
@@ -275,7 +282,9 @@ def _last_return(case, result):
     """What you said about the lines of the filed return, to change it."""
     if not case.filed or case.filed.asks in result.questions:
         return ""
-    return f"<details class=group><summary><h3>Shares from last year's return</h3><small>{len(case.filed.lines)}</small></summary><div class=q>{_filed(case.filed)}</div></details>"
+    says = ("<p>The draft takes the purchases from the list that the app saved. This only compares the two.</p>" if case.filed.only_compare else
+            "<p>Your documents show every purchase, so the draft doesn't need these lines.</p>" * case.filed.needless)
+    return f"<details class=group><summary><h3>Shares from last year's return</h3><small>{len(case.filed.lines)}</small></summary><div class=q>{says}{_filed(case.filed)}</div></details>"
 
 
 def _came_from(case, result):
