@@ -16,6 +16,7 @@ from bgtax import cli, report, screen, web
 from test_random_returns import RULES, draft, returns
 from bgtax.securities import Securities
 from bgtax.model import Dividend, Holding, Lot, Question, Records, Trade
+from bgtax.readers.ibkr import place
 
 
 @pytest.fixture
@@ -68,7 +69,7 @@ def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):
     case.records.key = Securities(case.records)
     result = case.draft()
     for html in (screen.page(case, result, folder / "out"), report.as_html(result, case.rules)):
-        assert all(x in html for x in ("38,000.00", "39,500.00", "2,400", "&lt;i&gt;Test", "every purchase loses the same part"))
+        assert all(x in html for x in ("38,000.00", "39,500.00", "2,400", "&lt;i&gt;Test")) and html.count("every purchase loses the same part") == 1
     card = screen._choices(case, result)
     # 800 of 4000 sold. Oldest first: 200 and 3000 are left. A part of every purchase: 800 and 2400. The longest bar is the 3000.
     assert re.findall(r"<span>(\S+)</span><span class=track><i style='width:(\d+)%'></i></span><span>([\d,]+)<", card) == [
@@ -129,6 +130,22 @@ def test_the_lines_add_up_to_what_is_to_be_paid(made):
         *made, taxed = (number(x[2]) for x in inside["Sales"][:[x[0] for x in inside["Sales"]].index("Taxed") + 1])
         assert sum(made) == taxed
         assert abs(gains + losses - sum(number(value) for _, says, value in inside["Sales"][4:] if says and "tax-free" not in says)) < D("0.5")
+
+
+def test_a_purchase_later_on_the_day_of_a_sale_says_what_is_recommended_and_why(site):
+    """10 for 100 are sold for 150, and later that day 10 are bought for 200. The tax is 4.50 or nothing."""
+    ask, folder = site
+    case = cli.load(folder, folder / "profile.toml")
+    day, before = date(2026, 5, 4), case.draft().totals["tax"]
+    case.records.lots.append(Lot("TST", date(2020, 1, 2), D(10), D(100), "EUR", "s"))
+    case.records.trades += [Trade("P", "TST", "stock", day, day, "NYSE", D(q), D(amount), "EUR", "s", seq=place(time, 1, False)) for time, q, amount in (("15:00:00", 10, -200), ("10:00:00", -10, 150))]
+    case.records.key = Securities(case.records)
+    result = case.draft()
+    assert result.totals["tax"] - before == D("4.50")
+    why = "you can&#x27;t have sold a share that you bought later"
+    card = screen._choices(case, result)
+    assert why in card and "you didn&#x27;t own them yet when you sold<b>Recommended. Used now</b>" in card and "the law names the date, not the time<b>-4.50 EUR tax</b>" in card
+    assert why in report.as_html(result, case.rules) and "You bought more of these shares later that day." in report.as_html(result, case.rules)
 
 
 def shares_left(purchases, others=0):

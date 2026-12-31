@@ -10,7 +10,7 @@ from importlib.resources import files
 from itertools import groupby
 
 from . import withheld
-from .history import CLOSE, TOPIC, in_cash, in_own_shares, on_one_day, open_at, owned_sooner, rounded, same
+from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, on_one_day, open_at, owned_sooner, rounded, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
 from .securities import Securities
@@ -369,19 +369,23 @@ class Engine:
         # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs, the day since when it was owned, broker]
         book = defaultdict(list)
         earlier = {id(t) for t in records.earlier}      # they change what is owned, but belong to the returns of their own years
-        order = on_one_day([*records.earlier, *records.trades], key)
-        days = defaultdict(lambda: ([], []))
-        for t in records.trades:
+        trades = [*records.earlier, *records.trades]
+        order, known = on_one_day(trades, key), in_order(trades, key)
+        days, typed = defaultdict(lambda: ([], [])), {(key(x), x.since): x.source for x in records.lots}
+        for t in trades:
             if t.role != ("close" if t.quantity > 0 else "open"):
-                days[t.symbol, t.traded][t.quantity < 0].append(t)
-        for (symbol, day), (bought, sold) in sorted(days.items()):
+                days[key(t), t.traded][t.quantity < 0].append(t)
+        for (security, day), (bought, sold) in sorted(days.items()):
             # The order of what one broker printed is known, but an ordinary purchase is counted before an ordinary sale where it can be.
             at = {id(t): order(t) for t in [*bought, *sold]}
             guessed = {at[id(b)] < at[id(s)] for b in bought for s in sold if b.platform != s.platform or not at[id(b)][0] or "both" not in (b.role, s.role)}
-            if guessed:
-                out.questions.append(Question("same day", f"{symbol} was bought and sold on {day}. "
-                                              f"The app assumes the {'purchase' if True in guessed else 'sale'} came first. Check the order."))
-        made, missing = [], defaultdict(lambda: [ZERO, set(), "", ""])
+            if guessed and (security, day) not in known:
+                out.questions.append(Question("same day", f"{(sold or bought)[0].symbol} was bought and sold on {day}, and your documents don't show which came first. "
+                                              f"The app assumes it was the {'purchase' if True in guessed else 'sale'}. Check the order."))
+            if sold and (source := typed.get((security, day))):
+                out.questions.append(Question("same day", f"{sold[0].symbol} was bought and sold on {day}, and {source} doesn't say when that day it was bought. "
+                                              "The app assumes it was before the sale. Check the order.", source))
+        made, missing = [], defaultdict(lambda: [ZERO, set(), "", "", False])
         marks, heirs = {}, defaultdict(lambda: (set(), set()))          # sale -> what you marked, and for an inherited share where it says that you bought some, and where you entered some
         counted = set()                 # the securities of which a sale of this year already counted purchases that you entered
         short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade]
@@ -443,7 +447,7 @@ class Engine:
                 out.liquidation_cost[named(d)] = out.liquidation_cost.get(named(d), ZERO) + used
 
         splits = sorted(records.splits, key=lambda s: s.day)
-        trades, purchases, sooner = [*records.earlier, *records.trades], records.lots, []
+        purchases, sooner = records.lots, []
         if settling:
             purchases, sooner, over, (size, unsure) = owned_sooner(trades, records.lots, splits, key)
         else:
@@ -463,6 +467,14 @@ class Engine:
                                           "Check the day. If it's right, keep them for the next return.", source))
 
         now_at = open_at(trades, purchases, splits, key, date.max, size=size, turned=(turned := {}))
+
+        # What is bought later on the day of a sale: (security, day) -> [quantity, cost]. The law averages what you own "on the date of the sale", which can mean the whole day.
+        coming, uncarried, last_bought = defaultdict(lambda: [ZERO, ZERO]), set(), last_purchases(trades, key, order)
+        for t in trades if self.choices["same_day"] == "date" else ():
+            if t.quantity > 0 and t.role != "close":
+                bought = turned[id(t)][0] if t.role == "both" else t.quantity
+                coming[key(t), t.traded][0] += bought
+                coming[key(t), t.traded][1] += self.money(-t.amount * bought / t.quantity, t.currency, day_of(t))
 
         unplaced = {key(x) for x in purchases if x.deductible is not None and not x.now_at}         # from a list of an older version, which doesn't say how many shares were at each broker
 
@@ -530,6 +542,12 @@ class Engine:
                 largest[1] += kept - sum((x[1] for x in lots), ZERO)
             lots[:] = [[x[0], plain(x[1]), *x[2:]] for x in lots if x[1]]
 
+        def carry(k):
+            """The average took more or less than the shares that were sold had cost. Those that are left carry the difference, in proportion to their price."""
+            parts = [paid_for(x, x[1]) for x in book[k]]
+            for x, part in zip(book[k], parts):
+                x[5] = pool[k][1] * (part / sum(parts) if sum(parts) else x[1] / pool[k][0]) / x[1]
+
         def buy_back(t, day):
             """A purchase that closes a short position is the purchase price of that sale. Returns what is left of it."""
             left, sold = t.quantity, short[t.platform, key(t)]
@@ -555,7 +573,7 @@ class Engine:
             since = t.since if isinstance(t, Lot) else t.traded
             split(since)
             liquidate(since)
-            lots, stock = book[key(t)], pool[key(t)]
+            lots, stock, later = book[key(t)], pool[key(t)], coming[key(t), since]
             if isinstance(t, Lot):
                 quantity = size[id(t)]
                 lots.append([t.acquired, quantity, t.cost / quantity, t.currency, t.source,
@@ -583,6 +601,12 @@ class Engine:
                     lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None, since, t.platform, t])
                     stock[0] += bought
                     stock[1] += self.money(-t.amount * bought / t.quantity, t.currency, day)
+                    if later[0]:
+                        later[0] -= bought
+                        later[1] -= self.money(-t.amount * bought / t.quantity, t.currency, day)
+                        if key(t) in uncarried and not later[0]:
+                            uncarried.remove(key(t))
+                            carry(key(t))
                 continue
             left, cost, sources, matches = -t.quantity, ZERO, {t.source}, []
             opened, unknown = (left, ZERO) if t.role == "open" else turned.get(id(t), (ZERO, ZERO))         # sold without owning it, so the purchases on file stay as they are
@@ -596,8 +620,9 @@ class Engine:
                 heirs[sale_id(t)][0].update(x[4] for x in bought)
                 heirs[sale_id(t)][1].update(x[4] for x in typed)
             entered = [(x, x[1]) for x in lots if not x[8:]]
-            decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"]
-            average = stock[1] / stock[0] if stock[0] else ZERO
+            bought_later = order(t) < last_bought.get((key(t), since), ())
+            decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"] + ["same_day"] * (bought_later and self.choices["lots"] == "average" and not inherited)
+            average = (stock[1] + later[1]) / (stock[0] + later[0]) if stock[0] else ZERO
             if self.choices["lots"] == "average":
                 sources |= {x[4] for x in lots} if left else set()
                 if self.choices["shares_left"] == "spread" and lots and left and not inherited:
@@ -633,12 +658,12 @@ class Engine:
                 cost = average * covered
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
             stock[0] -= covered
-            stock[1] = stock[1] - cost if stock[0] else ZERO
-            if for_each and covered and self.choices["lots"] == "average":          # the average took more or less than these shares cost, and what was here before the next purchase carries that
-                rest = book[key(t)]
-                parts = [paid_for(x, x[1]) for x in rest]
-                for x, part in zip(rest, parts):
-                    x[5] = stock[1] * (part / sum(parts) if sum(parts) else x[1] / stock[0]) / x[1]
+            stock[1] = stock[1] - cost if stock[0] or later[0] else ZERO
+            if for_each and covered and self.choices["lots"] == "average":
+                if later[0]:                    # the purchases that come later that day are in the average too, so they carry a part of it
+                    uncarried.add(key(t))
+                else:
+                    carry(key(t))
             if t.settled.year != t.traded.year and (not before or t.settled.year == self.rules["year"]):
                 out.questions.append(Question("year end", f"{t.symbol} was sold on {t.traded} and settled on {t.settled}. Decide which "
                                               f"year it belongs to. The law only says the date of transfer.{' The draft leaves it to the earlier year.' if before else on_its_day(t)}", t.source))
@@ -663,7 +688,7 @@ class Engine:
                 lacks = missing[key(t)]
                 lacks[0] += left
                 lacks[1].add(t.source)
-                lacks[2:] = None if t.bought_back else t.platform, t.symbol
+                lacks[2:] = None if t.bought_back else t.platform, t.symbol, lacks[4] or bought_later
             decisions.append(rule)
             if t.bought_back and " " in t.symbol:           # the name of the plan is known
                 decisions.append("fund_plan")
@@ -715,10 +740,10 @@ class Engine:
         for (symbol, day, sold_at, bought_at, source), quantity in elsewhere.items():
             out.questions.append(Question("broker", f"{plain(quantity)} of the {symbol} that you sold at {sold_at} on {day} were bought at {bought_at}, by the documents on file. The draft counts them as moved to {sold_at}. "
                                           f"If you didn't move them, a purchase at {sold_at} is missing. Add it.", source))
-        for security, (left, sources, platform, symbol) in missing.items():
+        for security, (left, sources, platform, symbol, bought_later) in missing.items():
             sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open" and not t.in_payslip), ZERO)
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "
-                                          + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
+                                          + "What you bought later on the day of a sale doesn't count for it. " * bought_later + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
         for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and not {*s.decisions} & {"fund_payout", *FREE}}):
             shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in out.sales if (s.venue, s.reason) == venue}))
             how = (" Search the ISIN in ESMA's instrument register (registers.esma.europa.eu, FIRDS). If all of these segments that it lists "

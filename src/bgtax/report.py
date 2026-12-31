@@ -117,7 +117,7 @@ def as_html(result, rules, mark="", held=YEAR_END, page=False):
     if result.open_points:
         out += ["<h2>Points the law leaves open</h2><p>You can change these on " + ("the page that made this draft." if page else "the review screen, or under [choices] in your profile.") + "</p>",
                 _table(["Point", "Used here", "Alternative", f"#Tax with the alternative, {cur}", "What others say"],
-                       [[e(rules["choices"][p["name"]]["title"]), e(rules["choices"][p["name"]]["options"][p["chosen"]]),
+                       [[e(rules["choices"][p["name"]]["title"]) + (f"<br><small>{e(why)}</small>" if (why := rules["choices"][p["name"]].get("recommended")) and not p.get("lists") else ""), e(rules["choices"][p["name"]]["options"][p["chosen"]]),
                          e(rules["choices"][p["name"]]["options"][p["other"]]), f"{p['tax_change']:+}",
                          "<br>".join(f"<a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in rules["choices"][p["name"]].get("sources", []))] for p in result.open_points])]
         out += [f"<h3>{e(rules['choices'][p['name']]['title'])}</h3>{more}" for p in result.open_points

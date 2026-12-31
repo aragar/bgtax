@@ -14,6 +14,7 @@ from bgtax.engine import Engine, country_of, load_rules
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Split, Trade
 from bgtax.report import as_html
 from bgtax.rates import Rates
+from bgtax.readers.ibkr import place
 
 JAN, MARCH, APRIL, MAY = date(2026, 1, 5), date(2026, 3, 2), date(2026, 4, 1), date(2026, 5, 4)
 RATES = Rates([dict(date=str(day), base="EUR", quote="USD", units="1", rate=rate) for day, rate in ((MARCH, "1.25"), (MAY, "1.60"), (date(2026, 12, 31), "2"))])
@@ -86,7 +87,7 @@ def test_shares_without_a_purchase_are_added_up_over_several_sales():
 def test_a_purchase_counts_before_a_sale_on_the_same_day(bought):
     r = run(trades=[trade("-" + bought, 100, seq=1), trade(bought, -80, seq=2)])
     assert r.totals["gains"] == 20 and not texts(r, "missing purchase")
-    assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02. The app assumes the purchase came first. Check the order."]
+    assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02, and your documents don't show which came first. The app assumes it was the purchase. Check the order."]
 
 
 def test_the_order_is_only_asked_when_the_day_has_both():
@@ -107,7 +108,7 @@ def test_new_shares_after_a_short_sale_that_was_closed_on_the_same_day(choices, 
     r = run(choices, lots=[lot(10, 100)], trades=[*SHORT[sale], trade(5, -45, role="close", seq=2), trade(5, -40, role="open", seq=3)])
     assert r.totals["gains"] == 5 and [(x["quantity"], x["cost"], x["deductible"]) for x in r.purchases_left] == [(5, 40, 40)]
     assert [t[:12] for t in texts(r, "short sale")] == ["One sale of "] * (sale == "both")
-    assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02. The app assumes the sale came first. Check the order."] * (sale == "two")
+    assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02, and your documents don't show which came first. The app assumes it was the sale. Check the order."] * (sale == "two")
 
 
 def test_a_purchase_before_a_sale_that_goes_short_on_the_same_day():
@@ -131,7 +132,7 @@ def test_a_short_sale_elsewhere_says_nothing_about_the_order(other):
     short = trade(-3, 30, **dict(day=MAY) | other, role="open", seq=2, venue="IBIS")
     r = run(lots=[lot(5, 100)], trades=[short, trade(-5, 200, MAY, "close", 1), trade(5, -60, MAY, "open", 3)])
     assert [s.cost for s in r.sales if s.venue == "NYSE"] == [80]
-    assert texts(r, "same day") == ["TST was bought and sold on 2026-05-04. The app assumes the purchase came first. Check the order."]
+    assert texts(r, "same day") == ["TST was bought and sold on 2026-05-04, and your documents don't show which came first. The app assumes it was the purchase. Check the order."]
 
 
 def test_an_ordinary_sale_after_a_short_position_was_closed():
@@ -140,7 +141,7 @@ def test_an_ordinary_sale_after_a_short_position_was_closed():
     for trades, gain in ((day, 10), (day[2:], 5)):
         r = run(trades=trades)
         assert r.totals["gains"] == gain and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(5, 70)]
-        assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02. The app assumes the purchase came first. Check the order."]
+        assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02, and your documents don't show which came first. The app assumes it was the purchase. Check the order."]
 
 
 @pytest.mark.parametrize("seq, cost, first", [(1, 80, "purchase"), (3, 100, "sale")])
@@ -148,7 +149,7 @@ def test_a_short_sale_in_another_account_of_the_same_broker(seq, cost, first):
     """3 are sold short in one account. The other has 5 for 100, sells 5 for 200 and buys 5 for 60. If the short sale was between these, the app can't tell the accounts apart, and asks. The last 5 are left."""
     r = run(lots=[lot(5, 100)], trades=[trade(-3, 30, role="open", seq=seq), trade(-5, 200, role="close", seq=2), trade(5, -60, role="open", seq=4)])
     assert [s.cost for s in r.sales] == [cost] and sum(x["cost"] for x in r.purchases_left) == 60
-    assert texts(r, "same day") == [f"TST was bought and sold on 2026-03-02. The app assumes the {first} came first. Check the order."]
+    assert texts(r, "same day") == [f"TST was bought and sold on 2026-03-02, and your documents don't show which came first. The app assumes it was the {first}. Check the order."]
 
 
 def test_the_oldest_purchase_of_a_day_that_closed_a_short_position():
@@ -171,7 +172,122 @@ def test_which_came_first_is_asked_when_two_brokers_have_the_day():
     assert r.totals["gains"] == 250 and not texts(r, "same day")
     for seq, first in ((4, "sale"), (6, "purchase")):
         r = run(lots=[lot(5, 300)], trades=[before, bought, trade(-5, 450, MAY, seq=seq, platform="Revolut")])
-        assert texts(r, "same day") == [f"TST was bought and sold on 2026-05-04. The app assumes the {first} came first. Check the order."]
+        assert texts(r, "same day") == [f"TST was bought and sold on 2026-05-04, and your documents don't show which came first. The app assumes it was the {first}. Check the order."]
+
+
+# The same day, when the statement prints the times
+
+def at(time, quantity, amount, **other):
+    return trade(quantity, amount, seq=place(time, 1 + (quantity > 0), False), **other)
+
+
+SOLD_THEN_BOUGHT = [at("15:00:00", 10, -200), at("10:00:00", -10, 150)]
+
+
+def left(r):
+    return [(x["quantity"], x["cost"], x["deductible"]) for x in r.purchases_left]
+
+
+def test_shares_bought_later_on_the_day_of_a_sale():
+    """10 that cost 100 are sold for 150, and later that day 10 are bought for 200. Without these: 150 - 100 = 50, less 10% = 45, tax 4.50.
+    With them, 20 cost 300, so the 10 sold cost 150, and there is no gain. What isn't deducted now is deducted later."""
+    r = run(lots=[lot(10, 100)], trades=SOLD_THEN_BOUGHT)
+    assert (r.totals["gains"], r.totals["tax"], left(r), point(r, "same_day")["tax_change"]) == (50, D("4.50"), [(10, 200, 200)], D("-4.50"))
+    assert "same_day" in r.sales[0].decisions and not texts(r, "same day")
+    r = run({"same_day": "date"}, lots=[lot(10, 100)], trades=SOLD_THEN_BOUGHT)
+    assert (r.totals["gains"], r.totals["tax"], left(r), point(r, "same_day")["tax_change"]) == (0, 0, [(10, 200, 150)], D("4.50"))
+    assert r.sales[0].cost == 150 and not texts(r, "same day")
+
+
+def test_a_purchase_for_less_on_the_day_of_a_sale_makes_the_loss_smaller():
+    """10 that cost 100 are sold for 80, and later that day 10 are bought for 60. A loss of 20. With all 20 for 160, the 10 sold cost 80, and there is none. Another sale gains 100: 80 or 100, less 10%, and 10% of that."""
+    other = trade(-1, 100, day=MAY, symbol="OTH", isin="DE000TEST002")
+    r = run(lots=[lot(10, 100), lot(1, 0, symbol="OTH", isin="DE000TEST002")], trades=[at("15:00:00", 10, -60), at("10:00:00", -10, 80), other])
+    assert (r.totals["losses"], r.totals["tax"], point(r, "same_day")["tax_change"]) == (20, D("7.20"), D("1.80"))
+
+
+def test_a_purchase_that_only_closes_a_short_sale_leaves_nothing_open():
+    r = run(lots=[lot(10, 100)], trades=[at("10:00:00", -15, 150, role="both"), at("11:00:00", 5, -45, role="close")])
+    assert r.totals["gains"] == 5 and "same_day" not in r.sales[0].decisions and "same_day" not in {p["name"] for p in r.open_points}
+
+
+def test_a_purchase_before_the_sale_leaves_nothing_open():
+    """By the times and by the date, 10 of 20 that cost 300 are sold."""
+    r = run(lots=[lot(10, 100)], trades=[at("15:00:00", -10, 150), at("10:00:00", 10, -200)])
+    assert r.sales[0].cost == 150 and "same_day" not in r.sales[0].decisions and "same_day" not in {p["name"] for p in r.open_points} and not texts(r, "same day")
+
+
+@pytest.mark.parametrize("choice, gains, later", [("time", (60, 0), 190), ("date", (D("46.67"), D("13.33")), D("163.3333"))])
+def test_several_sales_and_purchases_on_one_day(choice, gains, later):
+    """10 for 100 are sold for 150, 10 for 200 are sold for 210, and 10 for 190 are left. By the times each sale has its own price.
+    By the date all 30 cost 490, so each 10 cost 163.33: 150 - 163.33 and 210 - 163.33."""
+    day = [at("10:00:00", -10, 150), at("11:00:00", 10, -200), at("12:00:00", -10, 210), at("13:00:00", 10, -190)]
+    r = run({"same_day": choice}, lots=[lot(10, 100)], trades=day)
+    assert (r.totals["gains"], r.totals["losses"]) == gains and left(r) == [(10, 190, later)] and not texts(r, "same day")
+
+
+@pytest.mark.parametrize("choice, cost", [("time", 150), ("date", 140)])
+def test_a_purchase_before_and_one_after_a_sale(choice, cost):
+    """By the times, 10 of 20 for 300 are sold. By the date, 10 of 30 for 420: the last 10 cost 150 USD, 120 EUR."""
+    day = [at("16:00:00", 10, -150, currency="USD"), at("15:00:00", -10, 150), at("10:00:00", 10, -200)]
+    r = run({"same_day": choice}, lots=[lot(10, 100)], trades=day)
+    assert r.sales[0].cost == cost and "same_day" in r.sales[0].decisions and sum(x["deductible"] for x in r.purchases_left) == 420 - cost
+
+
+@pytest.mark.parametrize("choice", [{"same_day": "time"}, {"same_day": "date"}, {"lots": "fifo"}])
+def test_a_later_purchase_does_not_stand_for_a_missing_one(choice):
+    """Nothing was owned by the documents when 10 were sold. The 10 bought later that day are still there."""
+    r = run(choice, trades=SOLD_THEN_BOUGHT)
+    assert texts(r, "missing purchase")[0].startswith("10 of the 10 TST sold have no purchase on file. Their cost counts as zero until you add it. What you bought later on the day of a sale doesn't count for it. Look in") and r.totals["gains"] == 150 and left(r) == [(10, 200, 200)]
+
+
+def test_only_a_later_purchase_on_the_day_of_a_missing_one_is_mentioned():
+    other = dict(symbol="OTH", isin="DE000TEST002")
+    r = run(trades=[*SOLD_THEN_BOUGHT, trade(-15, 300, MAY), trade(-1, 10, **other), trade(1, -10, MAY, **other)])
+    assert [(x[:20], "later on the day of a sale" in x) for x in texts(r, "missing purchase")] == [("1 of the 1 OTH sold ", False), ("15 of the 25 TST sol", True)]
+
+
+def test_the_oldest_first_does_not_need_the_date():
+    r = run({"lots": "fifo"}, lots=[lot(10, 100)], trades=SOLD_THEN_BOUGHT)
+    assert r.totals["gains"] == 50 and left(r) == [(10, 200, 200)] and "same_day" not in {p["name"] for p in r.open_points} and "same_day" not in r.sales[0].decisions
+    assert left(run({"lots": "fifo", "same_day": "date"}, lots=[lot(10, 100)], trades=SOLD_THEN_BOUGHT)) == [(10, 200, 200)]
+
+
+@pytest.mark.parametrize("bought", [at("15:00:00", 10, -200, platform="Revolut", source="other.pdf"), at("15:00:00", 10, -200, source="other.pdf"), at("10:00:00", 10, -200), at("", 10, -200)])
+def test_the_order_is_asked_when_the_times_do_not_show_it(bought):
+    """At another broker, in another document, in the same second, or without a time. The purchase counts first: 10 of 20 that cost 300."""
+    r = run(lots=[lot(10, 100)], trades=[bought, at("10:00:00", -10, 150)])
+    assert r.sales[0].cost == 150 and len(texts(r, "same day")) == 1 and "same_day" not in {p["name"] for p in r.open_points}
+
+
+def test_the_order_of_a_typed_purchase_is_asked():
+    r = run(lots=[lot(10, 100), lot(10, 200, MARCH)], trades=[at("10:00:00", -10, 150)])
+    assert r.sales[0].cost == 150
+    assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02, and old.pdf doesn't say when that day it was bought. The app assumes it was before the sale. Check the order."]
+    assert not texts(run(lots=[lot(10, 200, MARCH)], trades=[at("10:00:00", 10, -150)]), "same day")
+
+
+@pytest.mark.parametrize("choice, cost", [("time", 200), ("date", 150)])
+def test_a_sale_and_a_later_purchase_on_a_day_of_an_earlier_year(choice, cost):
+    """That year's sale took 100 or 150 of the 300, so 200 or 150 are left to deduct."""
+    r = run({"same_day": choice}, lots=[lot(10, 100)], earlier=[replace(t, traded=NEW, settled=NEW) for t in SOLD_THEN_BOUGHT], trades=[trade(-10, 300)])
+    assert r.sales[0].cost == cost and not texts(r, "same day")
+
+
+@pytest.mark.parametrize("choice, gains, deductible", [("time", 5, 40), ("date", D("11.67"), D("46.6667"))])
+def test_a_short_sale_and_a_later_purchase_on_one_day(choice, gains, deductible):
+    """10 for 100 are owned, and 15 are sold for 150. 5 of these are bought back for 45, and then 5 are bought for 40. By the date the 10 sold cost 10/15 of 140: 93.33."""
+    day = [at("10:00:00", -15, 150, role="both"), at("11:00:00", 5, -45, role="close"), at("12:00:00", 5, -40, role="open")]
+    r = run({"same_day": choice}, lots=[lot(10, 100)], trades=day)
+    assert r.totals["gains"] == gains and left(r) == [(5, 40, deductible)] and not texts(r, "same day")
+
+
+@pytest.mark.parametrize("choice, gains, deductible", [("time", 11, 40), ("date", D("17.39"), D("46.3889"))])
+def test_a_purchase_that_closes_a_short_sale_and_leaves_some(choice, gains, deductible):
+    """As before, but 8 are bought for 72: 5 of these close the short sale for 45, and the 3 for 27 are sold for 33. By the date all 18 cost 167, so 10 cost 92.78 and 3 cost 27.83."""
+    day = [at("10:00:00", -15, 150, role="both"), at("11:00:00", 8, -72, role="both"), at("11:30:00", -3, 33, role="close"), at("12:00:00", 5, -40, role="open")]
+    r = run({"same_day": choice}, lots=[lot(10, 100)], trades=day)
+    assert r.totals["gains"] == gains and sum(x["deductible"] for x in r.purchases_left) == pytest.approx(deductible, abs=D("0.0002")) and not texts(r, "same day")
 
 
 # Splits
@@ -413,6 +529,20 @@ def test_a_repayment_after_a_sale_and_a_new_purchase(last_year):
     else:
         r = run(choices, dividends=now["dividends"], trades=sale["trades"] + now["trades"], lots=sale["lots"])
     assert r.dividends[0]["due"] == D("0.50") and [x["deductible"] for x in r.purchases_left] == [20, 0]
+
+
+@pytest.mark.parametrize("choice, day, repaid, due, left", [
+    ("date", [("10", -10, 150), ("15", 10, -100), ("16", 10, -200)], 200, "0.56", ["0", "77.78"]),
+    ("time", [("10", -10, 150), ("15", 10, -100), ("16", 10, -200)], 220, "0.50", ["0", "90"]),
+    ("date", [("10", -9, 90), ("15", 10, -1000)], 110, "0.20", ["0", "499.01"]),
+    ("date", [("10", -10, 90), ("11", 1, -1), ("15", 10, -1000)], 110, "0.47", ["0", "476.14"])])
+def test_a_repayment_after_a_sale_and_a_later_purchase_on_one_day(choice, day, repaid, due, left):
+    """10 for 100 are sold, or 9 of them, and more are bought that day. If the whole day counts, all that is left carries the average, in proportion to its price, and nothing carries less than zero.
+    1. 400 for 30 leave 266.67 for 20: 88.89 and 177.78. Each gets 100 back, so 11.11 are taxed. 2. By the time they have their own 100 and 200. Each gets 110 back.
+    3. 1100 for 20 leave 605 for 11: 5.99 for the old share and 599.01. Each share gets 10 back, so 4.01 are taxed. 4. 1101 for 21 leave 576.71 for 11: 0.58 and 576.14, and 9.42 are taxed."""
+    r = run(LIQUIDATION | {"payment_divided": "share", "same_day": choice}, lots=[lot(10, 100)], dividends=[paid(repaid, APRIL, liquidating=True)],
+            trades=[trade(quantity, amount, JAN, seq=place(f"{hour}:00:00", n, False)) for n, (hour, quantity, amount) in enumerate(day)])
+    assert r.dividends[0]["due"] == D(due) and [round(x["deductible"], 2) for x in r.purchases_left] == [*map(D, left)]
 
 
 def test_the_shares_that_are_left_can_decide_the_tax_on_a_repayment():

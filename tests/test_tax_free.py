@@ -10,7 +10,7 @@ import pytest
 
 from bgtax import cli, report, screen
 from bgtax.engine import FREE, Engine, load_rules, sale_id
-from bgtax.model import Lot, Records, Trade
+from bgtax.model import TIMED, Lot, Records, Trade
 from bgtax.rates import Rates
 from bgtax.securities import Securities
 from test_engine_details import ISIN, JAN, MARCH, MAY, RATES, lot, paid, split, texts, trade
@@ -153,6 +153,15 @@ def test_the_sale_after_an_inherited_one_takes_the_same_purchase_as_without_the_
     trades = [trade(10, -3000, seq=1), trade(-10, 1600, seq=2), trade(-10, 5000, seq=3, venue="EUIBSILP")]
     r = run({sale_id(trades[1]): ("inherited", PROOF)}, {"lots": "fifo"}, lots=[lot(10, 1500), lot(10, 2000, MARCH)], trades=trades)
     assert [s.cost for s in r.sales] == [1500, 2000]
+
+
+@pytest.mark.parametrize("choice", ["time", "date"])
+def test_a_purchase_later_on_the_day_of_an_inherited_sale(choice):
+    # 10 inherited, entered as worth 1500, and 10 bought for 1000. The inherited ones are sold, and 10 more bought for 2000 later that day. In May 10 of the 20 bought ones are sold for 1600: 1600 - 1500, less 10%.
+    trades = [trade(10, -1000, JAN), trade(-10, 1600, seq=TIMED), trade(10, -2000, seq=2 * TIMED), trade(-10, 1600, MAY)]
+    r = run({sale_id(trades[1]): ("inherited", PROOF)}, {"same_day": choice}, lots=[lot(10, 1500)], trades=trades)
+    assert [(s.status, s.cost) for s in r.sales] == [("exempt", 1500), ("doubtful", 1500)] and r.totals["taxable_sales"] == 90
+    assert "same_day" not in r.sales[0].decisions and not texts(r, "same day") and sum(x["quantity"] for x in r.purchases_left) == 10
 
 
 def test_two_inherited_sales_without_a_proof_both_ask_for_it():

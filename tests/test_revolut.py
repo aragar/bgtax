@@ -5,7 +5,7 @@ from decimal import Decimal as D
 import pytest
 
 import samples
-from bgtax import readback
+from bgtax import history, readback
 from bgtax.readers import revolut
 from bgtax.readers.pdf import UnreadableStatement
 
@@ -83,6 +83,13 @@ def test_the_page_shows_a_split_that_was_left_out():
     text = f"Account Statement\nPeriod 01 Jan 2025 - 31 Dec 2026\n{{}}USD Transactions\n{row}\nRevolut Securities Europe UAB\n"
     left = lambda text: readback.card("revolut-securities", text, revolut.statement(text, 2026, "r"), 2026)["left"]
     assert left(text.format("")) == [["a split that the app asks about", [row]]] and not left(text.format("USD Portfolio breakdown\nEEE Example Company US0000TEST50 20 US$6 US$90 80%\n"))
+
+
+def test_the_times_of_two_trades_on_one_day_give_their_order():
+    """The rows are out of order here. The sale at 10:00 was before the purchase at 15:00."""
+    rows = "01 Jun 2026 15:00:00 GMT EEE Trade - Market 5 US$2 Buy US$10 US$0 US$0\n01 Jun 2026 10:00:00 GMT EEE Trade - Market 5 US$3 Sell US$15 US$0 US$0\n"
+    r = revolut.statement(f"Account Statement\nPeriod 01 Jan 2025 - 31 Dec 2026\nUSD Transactions\n{rows}Revolut Securities Europe UAB\n", 2026, "r")
+    assert [t.quantity for t in sorted(r.trades, key=lambda t: t.seq)] == [-5, 5] and history.in_order(r.trades, lambda t: t.symbol) == {("EEE", date(2026, 6, 1))}
 
 
 def test_a_split_without_a_list_of_shares():

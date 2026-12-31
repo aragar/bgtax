@@ -157,7 +157,7 @@ def _choices(case, result):
             buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says[:1].upper() + says[1:])}<b>{'Recommended. ' if 'recommended' in about and key == about['cautious'] else ''}{effect}</b>" + (_owned(p, key) if p.get("lists") else ""),
                              f"aria-pressed={str(used).lower()}")
         sources = "".join(f"<br><a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in about.get("sources", []))
-        intro = why = ""
+        intro, why = f"<p class=soft>{e(about['recommended'])}</p>" if "recommended" in about else "", ""
         if p.get("lists"):
             others = len(p["lists"]) - 1
             intro = f"<p class=soft>{e(report.effect(p, about))}</p><p style='margin-top:10px'>{e(p['lists'][0]['name'])}, shares left:</p>"

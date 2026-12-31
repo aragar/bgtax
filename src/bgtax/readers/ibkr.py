@@ -3,7 +3,7 @@ import re
 from datetime import date, timedelta
 from decimal import ROUND_UP, Decimal
 
-from ..model import Dividend, Holding, Income, Question, Records, Split, Trade
+from ..model import TIMED, Dividend, Holding, Income, Question, Records, Split, Trade
 from .pdf import UnreadableStatement, covers, number
 
 NUM = r"-?[\d,]+(?:\.\d+)?"
@@ -87,13 +87,13 @@ def _role(line):
 
 
 def place(time, n, closes):
-    """Sorts the trades of one day. In the same second, a purchase that closes a position counts last, because its sale was before it."""
-    return int((time or "0").replace(":", "").ljust(6, "0")) * 10**6 + n + 500_000 * closes
+    """Sorts the trades of one day. In the same second, a purchase that closes a position counts last, because its sale was before it. Without a time the result is below TIMED."""
+    return int((time or "0").replace(":", "").ljust(6, "0")) * TIMED + n + 500_000 * closes
 
 
 def same_second(r, source):
     """Asks about a purchase that closed a short position and opened another one in the second of a sale."""
-    second = lambda t: (t.traded, t.symbol, t.seq // 10**6)
+    second = lambda t: (t.traded, t.symbol, t.seq // TIMED)
     for day, symbol in sorted({x[:2] for x in {second(t) for t in r.trades if t.quantity > 0 and t.role == "both"} & {second(t) for t in r.trades if t.quantity < 0}}):
         r.questions.append(Question("same day", f"{symbol} was bought and sold on {day}, and the report doesn't show which came first. The app assumes it was the sale. Check the order.", source))
 

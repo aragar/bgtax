@@ -7,7 +7,7 @@ from decimal import Decimal
 from itertools import accumulate
 
 from ..model import Dividend, Holding, Question, Records, Split, Trade, Withheld
-from .ibkr import ISIN
+from .ibkr import ISIN, place
 from .pdf import UnreadableStatement, covers
 from .table import PENCE, Row
 
@@ -100,7 +100,7 @@ def statement(text, year, source, partial=False):
             if day.year > year:
                 continue
             trades.append(Trade(PLATFORM, m[1], "stock", day, day, "", -quantity if sold else quantity, amount if sold else -amount, currency, source,
-                                isin[0], n, False, "ETF" if "ETF" in isin[1] or "UCITS" in isin[1] else ""))
+                                isin[0], place(row[2], n, False), False, "ETF" if "ETF" in isin[1] or "UCITS" in isin[1] else ""))
         elif m := DIVIDEND.match(rest):
             if day.year == year:
                 amount, currency = _money(m[2])

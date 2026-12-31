@@ -23,7 +23,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from bgtax.engine import Engine, load_rules
-from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Split, Trade
+from bgtax.model import TIMED, Dividend, Gain, Holding, Income, Lot, Records, Split, Trade
 from bgtax.rates import Rates
 
 RULES, FIRST = load_rules(2026), date(2026, 1, 5)
@@ -50,6 +50,7 @@ def security(draw, n):
     symbol, isin, currency = f"T{n}", f"US0000TEST0{n}", draw(CURRENCIES)
     kind, venue = draw(st.sampled_from([("stock", "NYSE"), ("stock", "IBIS"), ("option", "CBOE")]))
     lots = [Lot(symbol, date(2020 + i, 1, 2), q, q * draw(PRICE), draw(CURRENCIES), "old", isin=isin) for i, q in enumerate(draw(st.lists(COUNT, max_size=2)))]
+    timed = draw(st.sampled_from([1, TIMED]))           # if the statement prints the times
     held, day, trades, splits, dividends = sum((x.quantity for x in lots), D(0)), FIRST, [], [], []
     for seq in range(draw(st.integers(2, 7))):
         # Several things can happen on one day, but a split comes after the close.
@@ -57,7 +58,7 @@ def security(draw, n):
         what = draw(st.sampled_from(["buy", "buy", "sell", "sell", "end", "split", "dividend", "dividend"]))
         if what in ("buy", "sell") or what == "end" and held:
             q = -held if what == "end" else draw(COUNT) * (1 if what == "buy" else -1)        # "end": back to none, owned or short
-            trades.append(Trade("Interactive Brokers", symbol, kind, day, day + timedelta(days=2), venue, q, -q * draw(PRICE), currency, "t", isin, seq, False, "COMMON", role=role(held, q)))
+            trades.append(Trade("Interactive Brokers", symbol, kind, day, day + timedelta(days=2), venue, q, -q * draw(PRICE), currency, "t", isin, seq * timed + timed, False, "COMMON", role=role(held, q)))
             held += q
         elif kind == "stock" and what == "split":
             new, old = draw(st.sampled_from([(2, 1), (3, 1), (1, 2), (1, 2), (1, 10)]))

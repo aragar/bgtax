@@ -8,7 +8,7 @@ import openpyxl
 import pytest
 
 import samples
-from bgtax import cli, readback, recognise, web
+from bgtax import cli, history, readback, recognise, web
 from bgtax.readers import revolut_excel
 from bgtax.readers.pdf import UnreadableStatement, text_of
 from test_copies import draft, shares  # noqa: F401
@@ -49,6 +49,11 @@ def read(*rows, year=2026):
 
 def said(result, topic):
     return [q.text for q in result.questions if q.topic == topic]
+
+
+def test_the_times_of_two_trades_on_one_day_give_their_order():
+    trades = read(PAID_IN, BUY, SELL.replace("06-01T14:30:00", "03-02T14:30:01")).trades
+    assert [t.quantity for t in sorted(trades, key=lambda t: t.seq)] == [4, -4] and history.in_order(trades, lambda t: t.symbol) == {("TSTA", date(2026, 3, 2))}
 
 
 def test_the_draft(draft):  # noqa: F811

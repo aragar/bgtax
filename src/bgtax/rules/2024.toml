@@ -112,6 +112,12 @@ explain = "The shares sold are matched to the actual purchase. Interactive Broke
 quote = "не може да бъде доказано коя част се продава"
 basis = "law"
 
+[decisions.same_day]
+article = "чл. 33, ал. 4"
+explain = "You bought more of these shares later that day. The average price covers the shares that you held on the date of the sale. The law doesn't say if that is the moment of the sale or the end of that day."
+quote = "държаните към датата на продажбата финансови активи от същия вид и издател"
+basis = "open"
+
 [decisions.no_cost]
 article = "чл. 33, ал. 6, т. 3"
 explain = "If there is no document for the purchase price, the price is zero and the whole sale is gain."
@@ -293,6 +299,21 @@ options = { "average" = "the average price", "fifo" = "the oldest purchase first
 [[choices.lots.sources]]
 says = "Muchakova uses the average price"
 url = "https://muchakova.com/blog/tax-loss-harvesting-po-balgarski.html"
+
+[choices.same_day]
+title = "Shares bought later on the day of a sale"
+cautious = "time"
+alternative = "date"
+options = { "time" = "not in the average price: you didn't own them yet when you sold", "date" = "in the average price: the law names the date, not the time" }
+recommended = "Leaving them out is recommended, because you can't have sold a share that you bought later. The tax can be higher or lower. Use the same way every year, or part of a price can count twice."
+
+[[choices.same_day.sources]]
+says = "Muchakova says that the sale has to come first and the purchase after it, because a purchase before the sale changes the average price. The post doesn't mention both on one day"
+url = "https://muchakova.com/blog/tax-loss-harvesting-po-balgarski.html"
+
+[[choices.same_day.sources]]
+says = "NAP's handbook for 2026 averages what is owned on the date of the sale. Its example has no purchase on that date"
+url = "https://kik-info.com/files/naruchnik-zddfl-2026/FISH-II.III.10.pdf"
 
 [choices.shares_left]
 title = "Which of your shares did you sell?"

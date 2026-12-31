@@ -281,10 +281,10 @@ def test_one_payout_written_as_a_table(tmp_path):
 
 
 def test_everything_paid_out(tmp_path):
-    """Also what was subscribed on the same day."""
+    """Also what was subscribed on the same day. No document says if that came first, so the app asks."""
     c = case(tmp_path, paid(units="25", amount="1500"), UNITS + "AMUNDI,2026-06-10,3,180,EUR,three\n")
     folder, r = c.write(tmp_path / "out")
-    assert r.sales[0].cost == 1400 and not c.records.holdings and not r.purchases_left and {q.topic for q in r.questions} == {"amundi"}
+    assert r.sales[0].cost == 1400 and not c.records.holdings and not r.purchases_left and {q.topic for q in r.questions} == {"amundi", "same day"}
     assert "Amundi, employee share plan" in [x.value for x in openpyxl.load_workbook(folder / "Капиталови Продажби 2026.xlsx").active["B"]]
 
 

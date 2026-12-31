@@ -13,6 +13,7 @@ from bgtax import cli, history, report, screen
 from bgtax.engine import Engine, cents, load_rules
 from bgtax.model import Dividend, Holding, Lot, Question, Records, Split, Trade
 from bgtax.rates import Rates
+from bgtax.readers.ibkr import place
 from test_people import account, orders
 
 ISIN = "US0000TEST01"
@@ -552,6 +553,71 @@ def test_new_shares_after_a_short_sale_on_one_day_of_an_earlier_year(choices):
     for listed in (None, (2026, "saved.csv", [bought(5, 40, day, isin=ISIN)])):
         r = run(Records(trades=[trade(-5, 80, date(2026, 5, 6))]), old, listed=listed, **choices)
         assert r.totals["cost"] == 40 and not r.purchases_left and not asked(r) and not asked(r, "missing purchase")
+
+
+@pytest.mark.parametrize("choice, cost, other", [("time", 200, 150), ("date", 150, 200)])
+def test_a_purchase_later_on_the_day_that_everything_was_sold_in_an_earlier_year(choice, cost, other):
+    """10 for 100 were sold in 2025, and later that day 10 were bought for 200. These are sold this year. By the time, last year's sale took the 100. By the date it took half of the 300."""
+    day, at = date(2025, 6, 2), lambda time, quantity, amount: trade(quantity, amount, day, seq=place(time, 1, False))
+    old = [Records(trades=[trade(10, -100, date(2025, 3, 3)), at("15:00:00", 10, -200), at("10:00:00", -10, 150)])]
+    now = lambda: Records(trades=[trade(-10, 300, date(2026, 6, 1))])
+    r = run(now(), old, same_day=choice)
+    assert r.totals["cost"] == cost and not r.purchases_left and quiet(r)
+    # The draft shows what the other way would cost: 50 more or less, less 10%, and 10% of that.
+    engine = Engine(load_rules(2026), Rates(), choices={"same_day": choice})
+    point, = [p for p in engine.run(history.merge(now(), old, [], None, 2026, engine)).open_points if p["name"] == "same_day"]
+    assert point["tax_change"] == D("0.09") * (cost - other)
+    # The list that the app saved with that return says the same.
+    saved = bought(10, 200, day, isin=ISIN, source="saved.csv", deductible=D(cost), deductible_currency="EUR")
+    r = run(now(), old, listed=(2026, "saved.csv", [saved]), same_day=choice)
+    assert r.totals["cost"] == cost and quiet(r)
+
+
+def test_a_saved_list_from_a_return_that_counted_the_same_day_the_other_way():
+    """The list decides, because that return already deducted the rest. By the date, the purchase of March would still count, so the app says that the list leaves it out."""
+    day, at = date(2025, 6, 2), lambda time, quantity, amount: trade(quantity, amount, day, seq=place(time, 1, False))
+    old = [Records(trades=[trade(10, -100, date(2025, 3, 3)), at("15:00:00", 10, -200), at("10:00:00", -10, 150)])]
+    for choice, cost, asks in (("date", 200, 1), ("time", 150, 0)):
+        saved = bought(10, 200, day, isin=ISIN, source="saved.csv", deductible=D(cost), deductible_currency="EUR")
+        r = run(Records(trades=[trade(-10, 300, date(2026, 6, 1))]), old, listed=(2026, "saved.csv", [saved]), same_day=choice)
+        assert r.totals["cost"] == cost and ["because later sales used it up" in x for x in asked(r)] == [True] * asks
+    # A list without the share: the documents decide, and the app asks about it.
+    for choice, cost in (("time", 200), ("date", 150)):
+        r = run(Records(trades=[trade(-10, 300, date(2026, 6, 1))]), old, listed=(2026, "saved.csv", [bought(1, 5, day, symbol="OTH", isin="US0000TEST02")]), same_day=choice)
+        assert r.totals["cost"] == cost and "saved.csv doesn't have TST" in asked(r)[0]
+
+
+def test_a_saved_list_and_the_statements_of_that_year_agree_about_the_order_of_a_day():
+    """1 for 24, then on one day 3 for 36, 1 sold, and 6 for 84. By the time, that sale took 15 of the 60, so 129 are left for 9 shares. The list has the oldest sold first: 3 for 36 and 6 for 84."""
+    day, at = date(2025, 6, 3), lambda time, quantity, amount: trade(quantity, amount, day, seq=place(time, 1, False))
+    old = [Records(trades=[trade(1, -24, date(2025, 3, 3)), at("09:11:00", 3, -36), at("09:39:00", -1, 14), at("13:24:00", 6, -84)])]
+    listed = (2026, "saved.csv", [bought(q, cost, day, isin=ISIN, source="saved.csv", deductible=D(left), deductible_currency="EUR") for q, cost, left in ((3, 36, "38.7"), (6, 84, "90.3"))])
+    r = run(Records(trades=[trade(-9, 200, date(2026, 6, 1))]), old, listed=listed)
+    assert r.totals["cost"] == 129 and quiet(r)
+
+
+@pytest.mark.parametrize("names", [("one.csv", "two.csv"), ("T, O-1.csv", "T, O-2.csv")])
+def test_a_day_of_an_earlier_year_in_two_documents(names):
+    """10 for 100 are sold, and later that day 10 are bought for 200. If one document shows the whole day, its times decide, whichever comes first: these 10 cost 200. If each shows a part, the purchase
+    counts first, so they cost half of the 300, and the app asks."""
+    day, (one, two) = date(2025, 6, 2), names
+    first, sold, last = trade(10, -100, date(2025, 3, 3)), trade(-10, 150, day, seq=place("10:00:00", 1, False)), trade(10, -200, day, seq=place("15:00:00", 1, False))
+    document = lambda name, *trades: Records(trades=[replace(t, source=name) for t in trades])
+    ask = "TST was bought and sold on 2025-06-02, and your documents don't show which came first. The app assumes it was the purchase. Check the order."
+    for whole, cost, questions in ((True, 200, []), (False, 150, [ask])):
+        parts = [document(one, first, sold), document(two, first, sold, last) if whole else document(two, last)]
+        for old in (parts, parts[::-1]):
+            r = run(Records(trades=[trade(-10, 300, date(2026, 6, 1))]), old)
+            assert r.totals["cost"] == cost and asked(r, "same day") == questions
+
+
+def test_shares_sold_out_twice_on_one_day_of_an_earlier_year_are_gone():
+    """10 are sold, 10 are bought, and these are sold too. What was bought a month later has nothing to do with that day."""
+    day, at = date(2025, 6, 2), lambda time, quantity, amount: trade(quantity, amount, day, seq=place(time, 1, False))
+    old = [Records(trades=[trade(10, -100, date(2025, 3, 3)), at("10:00:00", -10, 150), at("11:00:00", 10, -200), at("12:00:00", -10, 210), trade(10, -500, date(2025, 7, 1))])]
+    for choice in ("time", "date"):
+        records = history.merge(Records(trades=[trade(-10, 300, date(2026, 6, 1))]), old, [], None, 2026, Engine(load_rules(2026), Rates(), choices={"same_day": choice}))
+        assert [t.amount for t in records.earlier] == [-500]
 
 
 # Bought for 1000 on 31 December and settled on 5 January. Sold on 2 January, and that was settled on 6 January.

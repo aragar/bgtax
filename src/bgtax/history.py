@@ -10,13 +10,14 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from . import copies
-from .model import Lot, Question, Records, Split, Trade
+from .model import TIMED, Lot, Question, Records, Split, Trade
 from .rates import MissingRate
 from .securities import Securities
 
 ZERO = Decimal(0)
 CLOSE = Decimal("0.001")       # brokers round a part of a share
 TOPIC = "earlier years"
+TAG = "\0"                       # after the name of a document, where no file name can have it: the place in the list of `_left`
 LIST = re.compile(r"Покупки за (\d{4})(?: до (\d{4}-\d\d-\d\d))?\.csv")       # the file that the app saves with every return: what the next year starts with. The day is there if a statement ended before the year did
 
 
@@ -33,7 +34,7 @@ def _file(source):
 def _once(parts, row, day, questions, accounts=None):
     """Purchases and sales that two documents show count once. `parts` are the rows of one document each, `accounts` the number of its account, if it's known."""
     accounts = accounts or [""] * len(parts)
-    order = sorted(range(len(parts)), key=lambda n: not accounts[n])            # one without a number can be a copy of any other
+    order = sorted(range(len(parts)), key=lambda n: (not accounts[n], -len(parts[n])))          # one without a number can be a copy of any other. The longest one first, so that a day stays in one document
     parts, accounts, out = [parts[n] for n in order], [accounts[n] for n in order], []
     for n, rows in enumerate(parts):
         new, before = Counter(map(row, rows)), Counter()
@@ -113,23 +114,41 @@ def _entered_whole(trades, entered, listed, splits, key, questions):
     return trades
 
 
+def in_order(trades, key):
+    """The (security, day) whose trades are all in one document that shows when they were made. The times of two brokers can be those of two time zones."""
+    days = defaultdict(list)
+    for t in trades:
+        days[key(t), t.traded].append(t)
+    seconds = lambda its, sign: {t.seq // TIMED for t in its if t.quantity * sign > 0}
+    return {day for day, its in days.items() if len({t.source.split(TAG)[0] for t in its}) == 1 and all(t.seq >= TIMED for t in its) and not seconds(its, 1) & seconds(its, -1)}
+
+
 def on_one_day(trades, key):
-    """How to sort the trades of one day: ordinary purchases first, then sales and purchases that close a short position, in their order.
+    """How to sort the trades of one day: in their order, if it's known. If not, ordinary purchases first, then sales and purchases that close a short position, as they are listed.
 
     What was owned at a broker had all been sold when a sale there went short. So an ordinary purchase after that counts right after it, and not before.
     """
-    place, turned = lambda t: (t.platform, key(t), t.traded), defaultdict(list)
+    place, turned, known = lambda t: (t.platform, key(t), t.traded), defaultdict(list), in_order(trades, key)
     for t in sorted(trades, key=lambda t: t.seq):
         if t.role == "both" or t.role == "open" and t.quantity < 0:
             turned[place(t)].append(t.seq)
 
     def order(t):
-        if t.quantity < 0 or t.role in ("close", "both"):
+        if t.quantity < 0 or t.role in ("close", "both") or (key(t), t.traded) in known:
             return 1, t.seq, 0, 0
         places = turned.get(place(t), []) if t.role else []
         before = bisect_left(places, t.seq)
         return (1, places[before - 1], 1, t.seq) if before else (0, t.seq, 0, 0)
     return order
+
+
+def last_purchases(trades, key, order):
+    """(security, day) -> the place of its last purchase that doesn't only close a short position"""
+    last = {}
+    for t in trades:
+        if t.quantity > 0 and t.role != "close":
+            last[key(t), t.traded] = max(last.get((key(t), t.traded), ()), order(t))
+    return last
 
 
 def _take(places, quantity, broker):
@@ -152,16 +171,18 @@ def paid_out(split, by, lost):
     return {min(parts, key=lambda p: abs(parts[p] - lost), default=""): lost}
 
 
-def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turned=None):
+def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turned=None, whole_day=False):
     """For each security: how many shares these documents leave at `end`, the trades, lots and splits since it was last sold out, and
     where they are: [[broker, shares, day of the purchase]].
 
     `over` gets each sale of more than was bought: security -> [the sale, with only the missing part as its quantity]. An older purchase is missing there.
     `size` is what in_own_shares found, and `at` gets each split with the shares held before it: [split, all, platform -> how many, "" for purchases without a known broker].
-    `turned` gets each sale that closed what was owned at its broker and opened a short position: id -> [shares sold short, shares sold whose broker isn't known].
+    `turned` gets each sale that closed what was owned at its broker and opened a short position: id -> [shares sold short, shares sold whose broker isn't known], and each purchase that did the opposite: id -> [shares left of it, zero].
+    `whole_day` keeps what was sold out before a purchase later that day, because the choice same_day can still count it.
     """
     size = in_own_shares(trades, lots, splits, key)[0] if size is None else size
     order, placed = on_one_day(trades, key), set()
+    last_bought = last_purchases(trades, key, order) if whole_day else {}
     events = [((x.since, 0, 0), key(x), x) for x in lots if x.since < end]
     events += [((t.traded, 1, *order(t)), key(t), t) for t in trades if t.traded < end]
     events += [((s.day, 2), key.ends(s)[1], s) for s in splits if s.day < end]
@@ -199,6 +220,8 @@ def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turne
             closed = min(x.quantity, s["short"][x.platform]) if x.role in ("close", "both") else ZERO
             s["short"][x.platform] -= closed
             bought = x.quantity - closed if x.role != "close" else ZERO
+            if x.role == "both" and turned is not None:
+                turned[id(x)] = bought, ZERO
             s["held"] += bought
             s["by"][x.platform] += bought
             s["places"].append([x.platform, bought, x.traded])
@@ -219,6 +242,8 @@ def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turne
         s["rows"].append(x)
         if same(s["held"], ZERO) and all(same(q, ZERO) for q in s["short"].values()):
             del state[security]         # sold out: what came before no longer matters
+            if isinstance(x, Trade) and order(x) < last_bought.get((security, x.traded), ()):
+                state[security]["rows"] = s["rows"]
     return {security: (s["held"], s["rows"], s["places"]) for security, s in state.items()}
 
 
@@ -369,14 +394,15 @@ def _left(engine, key, lots, trades, splits, dividends):
     exchange rate]. And the short positions that are still open: security -> sales, each with the shares still to buy back."""
     of, found, short = [*lots, *trades], defaultdict(list), defaultdict(list)
     ids = lambda security: dict(symbol=security, isin=security)
-    tagged = [replace(x, source=str(n), **ids(key(x))) for n, x in enumerate(of)]
+    tagged = [replace(x, source=f"{x.source}{TAG}{n}", **ids(key(x))) for n, x in enumerate(of)]
+    place = lambda source: int(source.split(TAG)[1])
     pairs = lambda s: ((k, k) for k in key.ends(s))
     rows, sold = engine.left(Records(lots=tagged[:len(lots)], earlier=tagged[len(lots):], splits=[replace(s, **dict(zip(("old", "new"), pairs(s)))) for s in splits],
                                      dividends=[replace(d, **ids(key(d))) for d in dividends]))
     for r in rows:
-        found[r["isin"] or r["symbol"]].append((of[int(r["source"])], r["acquired"], r["quantity"], r["cost"], r["deductible"]))
+        found[r["isin"] or r["symbol"]].append((of[place(r["source"])], r["acquired"], r["quantity"], r["cost"], r["deductible"]))
     for t, quantity, security in sold:
-        t = _after(of[int(t.source)], splits, key)      # under the ticker and ISIN that it had when these documents end. A newer one would look like another security.
+        t = _after(of[place(t.source)], splits, key)      # under the ticker and ISIN that it had when these documents end. A newer one would look like another security.
         short[security].append(replace(t, quantity=-quantity, amount=t.amount * quantity / -t.quantity, role="open"))
     return found, short
 
@@ -520,7 +546,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
         for x in rows:
             listed_lots[key(x)].append(x)
         over = defaultdict(list)
-        shown = open_at(old, lots, splits, key, begin, over)
+        shown = open_at(old, lots, splits, key, begin, over, whole_day=True)
         # Purchases that you typed in, or that only the file shows, help to see how many shares there were at each sale.
         extra = _once([separate + [x for x in found if not on(shows[key(x)], x.acquired)] for _, found, separate in entered], lambda x: (key(x), x.acquired, x.quantity, x.cost, x.currency), lambda x: x.acquired, [])
         past, became = [s for s in splits if s.day < begin], defaultdict(list)      # security when the year of the file began -> its purchases in the documents
@@ -528,7 +554,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
             became[key(_after(x, past, key))].append(x)
         typed_days = {(key(_after(x, past, key)), x.acquired) for x in extra}
         only_there = [replace(x, deductible=None) for x in rows if (key(x), x.acquired) not in typed_days and not on(became[key(x)], x.acquired)]
-        everything = open_at(old, [*lots, *extra, *only_there], splits, key, begin)
+        everything = open_at(old, [*lots, *extra, *only_there], splits, key, begin, whole_day=engine.choices["same_day"] == "date")
         over = {key(_after(t, past, key)) for found in over.values() for t in found}
         (alone, _), (together, short) = (_left(engine, key, [x for x in [*lots, *more] if x.acquired < begin], [t for t in old if t.traded < begin], past,
                                  [d for p in parts for d in p.dividends if d.paid < begin]) for more in ([], [*extra, *only_there]))
@@ -623,7 +649,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
         lots += new
 
     over = defaultdict(list)
-    needed = open_at(old, lots, splits, key, new_year, over, in_own_shares([*old, *records.trades], lots, splits, key)[0])
+    needed = open_at(old, lots, splits, key, new_year, over, in_own_shares([*old, *records.trades], lots, splits, key)[0], whole_day=True)
     records.oversold += [t for found in over.values() for t in found if not listed or t.traded >= begin]
     keep = {id(x) for _, rows, _ in needed.values() for x in rows}
     # A purchase that counts for an earlier sale only with the day of settlement: the engine needs all of that security, because the choice can change.

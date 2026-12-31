@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from ..model import Dividend, Question, Records, Split, Trade
-from .ibkr import ISIN
+from .ibkr import ISIN, place
 from .pdf import UnreadableStatement
 from .revolut import PLATFORM, _splits
 from .table import rows
@@ -89,7 +89,7 @@ def _trade(row, time, n, sold, source, decimal):
     if min(quantity, price, total) <= 0 or costs < -rounded:
         raise row.wrong(f"{quantity} shares for {price} {currency} each don't fit the total of {total} {currency}")
     amount = total if costs <= rounded else round(worth, 2)
-    return Trade(PLATFORM, row["Ticker"], "stock", time.date(), time.date(), "", -quantity if sold else quantity, amount if sold else -amount, currency, source, seq=n, row=row.n), abs(amount - total)
+    return Trade(PLATFORM, row["Ticker"], "stock", time.date(), time.date(), "", -quantity if sold else quantity, amount if sold else -amount, currency, source, seq=place(f"{time:%H:%M:%S}", n, False), row=row.n), abs(amount - total)
 
 
 def statement(text, year, source):

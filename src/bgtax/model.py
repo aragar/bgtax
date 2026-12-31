@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
+TIMED = 10**6
+
 
 @dataclass(frozen=True)
 class Trade:
@@ -19,7 +21,7 @@ class Trade:
     currency: str
     source: str
     isin: str = ""
-    seq: int = 0         # its place on the day, in the order of the statement or of the times that it prints
+    seq: int = 0         # its place on the day. With the time that the statement prints it is TIMED or more, see `place` in readers/ibkr.py
     expired: bool = False   # an option that ended without being used or sold
     sec_type: str = ""   # as printed by the platform, for example COMMON or ETF
     delisted: bool = False  # shares the platform removed without paying for them
