@@ -283,9 +283,116 @@ def test_a_repayment_lowers_what_later_sales_may_deduct():
 
 
 def test_a_repayment_is_taken_off_only_once():
-    # 100 paid less 30 repaid. How the 70 are spread over the two sales and the last share is issue 101.
+    # 100 paid less 30 repaid leave 7 for each share.
     r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(30, liquidating=True)], trades=[trade(-5, 80, APRIL), trade(-4, 80, MAY)])
-    assert sum(s.cost for s in r.sales) + r.purchases_left[0]["deductible"] == 70
+    assert [s.cost for s in r.sales] == [35, 28] and r.purchases_left[0]["deductible"] == 7
+
+
+@pytest.mark.parametrize("choice, cost", [("average", 480), ("fifo", 240)])
+def test_a_sale_after_a_repayment_costs_the_same_this_year_and_next(choice, cost):
+    """10 for 1,000, of which 400 are repaid: 60 for each share are left. Then 10 more for 1,800. 4 sold cost 4 x 60 with the oldest first, and 4 x 120 with the average of 2,400 for 20.
+    With the repayment in last year's return, its list starts this year."""
+    choices, repaid, now = LIQUIDATION | {"lots": choice}, [paid(400, date(2026, 1, 5), liquidating=True)], [trade(10, -1800, MARCH), trade(-4, 500, MAY)]
+    before = run(choices, lots=[lot(10, 1000)], dividends=repaid)
+    left, = before.purchases_left
+    listed = [lot(left["quantity"], left["cost"], left["acquired"], deductible=left["deductible"], deductible_currency="EUR")]
+    for r in (run(choices, lots=[lot(10, 1000)], dividends=repaid, trades=now), run(choices, lots=listed, trades=now)):
+        assert [(s.cost, sum(m["base"] for m in s.matches)) for s in r.sales] == [(cost, cost)] and sum(x["deductible"] for x in r.purchases_left) == 2400 - cost
+
+
+def test_a_repayment_lowers_each_purchase_by_the_same_part():
+    """1 for 10 and, on a day when a euro is 1.25 dollars, 1 for 112.50 dollars, which are 90 euro. 50 repaid leave half of each price. The list keeps the price in dollars."""
+    r = run(LIQUIDATION | {"lots": "fifo"}, lots=[lot(1, 10)], dividends=[paid(50, APRIL, liquidating=True)], trades=[trade(1, "-112.50", currency="USD"), trade(-1, 50, MAY)])
+    assert r.sales[0].cost == 5 and [(x["cost"], x["currency"], x["deductible"]) for x in r.purchases_left] == [(D("112.50"), "USD", 45)]
+
+
+@pytest.mark.parametrize("choice", ["average", "fifo"])
+def test_repayments_above_the_price_and_one_that_was_taken_back(choice):
+    """Of 100 paid, 80 are set against the first payment and 20 against the second. The third finds nothing, so 60 of all 160 are taxed. The company takes 40 back, in May or on the day of
+    the third payment: 120 were paid out, so 20 are taxed, and the shares have no price left either way."""
+    out = [paid(80, liquidating=True), paid(50, APRIL, liquidating=True), paid(30, date(2026, 4, 2), liquidating=True)]
+    for back, due in (([], 3), ([paid(-40, MAY, liquidating=True)], 1), ([paid(-40, date(2026, 4, 2), liquidating=True)], 1)):
+        r = run(LIQUIDATION | {"lots": choice}, lots=[lot(6, 60), lot(4, 40, NEW)], dividends=[*back, *out], trades=[trade(-5, 90, date(2026, 6, 1))])
+        assert (r.dividends[0]["cost"], r.dividends[0]["due"], r.sales[0].cost) == (100, due, 0) and sum(x["deductible"] for x in r.purchases_left) == 0
+        assert not texts(r, "liquidating payment")
+
+
+def test_what_was_taken_back_lowers_the_last_payment_of_that_company():
+    """5 are sold between two payments of 40 for 100. The 30 that were taken back belong to the second, so the sale costs (100 - 40) / 2 = 30, and 30 - 10 are left."""
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(40, liquidating=True), paid(40, date(2026, 5, 20), liquidating=True), paid(-30, date(2026, 6, 1), liquidating=True)], trades=[trade(-5, 90, MAY)])
+    assert (r.sales[0].cost, r.dividends[0]["cost"], r.purchases_left[0]["deductible"]) == (30, 50, 20) and not texts(r, "liquidating payment")
+    # The dollar has another rate each time: 40, -31.25 and 25 euro, so 33.75 are left. Without the last one or the first one nothing is missing either.
+    dollars = [paid(gross, day, liquidating=True, currency="USD") for gross, day in ((50, MARCH), (-50, MAY), (50, date(2026, 12, 31)))]
+    for its, gross in ((dollars, D("33.75")), (dollars[:2], D("8.75")), (dollars[1:], D("-6.25"))):
+        r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=its)
+        assert (r.dividends[0]["gross"], r.dividends[0]["cost"]) == (gross, max(gross, 0)) and not texts(r, "liquidating payment")
+
+
+def test_what_was_taken_back_in_another_currency():
+    # 50 dollars are 40 euro. Of the 45 euro, 5 have no payment.
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(50, liquidating=True, currency="USD"), paid(-45, MAY, liquidating=True)])
+    asked, = texts(r, "liquidating payment")
+    assert asked.startswith("5 EUR of a payment for TST")
+
+
+@pytest.mark.parametrize("before", [[], [paid(30, liquidating=True)], [paid(60, liquidating=True, symbol="OTH", isin="DE000TEST002")]])
+def test_a_repayment_that_was_taken_back_without_the_payment_is_a_question(before):
+    """The 40 belong to a payment that isn't in the documents, or has another name. How much of it lowered the price isn't known, so the price stays, and the draft asks."""
+    r = run(LIQUIDATION, lots=[lot(10, 100, deductible=D(60), deductible_currency="EUR")], dividends=[*before, paid(-40, MAY, liquidating=True)])
+    asked, = texts(r, "liquidating payment")
+    assert f"{40 - 30 * (before != [] and before[0].symbol == 'TST')} EUR of a payment for TST were taken back on {MAY}" in asked
+    assert r.purchases_left[0]["deductible"] == 60 and sum(x["due"] for x in r.dividends) == 3 * (before != [] and before[0].symbol == "OTH")
+    assert not texts(run({}, lots=[lot(10, 100)], dividends=[*before, paid(-40, MAY, liquidating=True)]), "liquidating payment")
+
+
+def test_a_repayment_when_only_shares_that_cost_nothing_are_listed():
+    """With the average price, 10 for 100 and 10 for nothing cost 5 each. The oldest 10 are sold, so the list has the others, with 50 to deduct. 20 repaid leave 30."""
+    r = run(LIQUIDATION, lots=[lot(10, 100), lot(10, 0, NEW)], dividends=[paid(20, APRIL, liquidating=True)], trades=[trade(-10, 90)])
+    assert (r.sales[0].cost, r.dividends[0]["cost"]) == (50, 20) and [x["deductible"] for x in r.purchases_left] == [30]
+
+
+def test_how_a_repayment_was_divided_is_a_question_only_if_it_matters():
+    """5 for 20 and 5 for 80, 50 repaid. The oldest 5 sold cost 10. If each share lost 5, they would cost nothing."""
+    lots, repaid = [lot(5, 20), lot(5, 80, NEW)], [paid(50, liquidating=True)]
+    r = run(LIQUIDATION | {"lots": "fifo"}, lots=lots, dividends=repaid, trades=[trade(-5, 90, MAY)])
+    asked, = texts(r, "liquidating payment")
+    assert r.sales[0].cost == 10 and "TST" in asked and "doesn't say how to divide" in asked
+    for choices, records in ((LIQUIDATION, {}), ({"lots": "fifo"}, {}), (LIQUIDATION | {"lots": "fifo"}, dict(lots=[lot(5, 50), lot(5, 50, NEW)])),
+                             (LIQUIDATION | {"lots": "fifo"}, dict(dividends=[paid(100, liquidating=True)])), (LIQUIDATION | {"lots": "fifo"}, dict(dividends=[paid(0, liquidating=True)]))):
+        assert not texts(run(choices, **dict(lots=lots, dividends=repaid, trades=[trade(-5, 90, MAY)]) | records), "liquidating payment")
+
+
+def test_a_repayment_after_a_split_counts_after_it():
+    """10 for 100 become 20. 5 more for 100 come in May, before 150 are repaid: 200 were paid until then, so nothing is taxed."""
+    r = run(LIQUIDATION, lots=[lot(10, 100)], dividends=[paid(150, date(2026, 6, 1), liquidating=True)], splits=[split()], trades=[trade(5, -100, MAY)])
+    assert (r.dividends[0]["cost"], r.dividends[0]["due"]) == (150, 0) and sum(x["deductible"] for x in r.purchases_left) == 50
+
+
+@pytest.mark.parametrize("new", [("DE000TEST001", "TST"), ("DE000TEST009", "NEW"), ("DE000TEST009", "TST")])
+@pytest.mark.parametrize("named", ["old", "new"])
+@pytest.mark.parametrize("day, sold", [(APRIL, []), (date(2026, 3, 9), [trade(-2, 30, MAY)]), (date(2026, 4, 2), [trade(-2, 30, MAY)])])
+def test_a_repayment_near_a_split_finds_the_price_by_either_name(new, named, day, sold):
+    """10 for 100, 60 repaid before a split of 2 for 1, on its day or after it. Of the 40 that are left, 2 of the 20 new shares take 4."""
+    trades = [replace(t, isin=new[0], symbol=new[1]) for t in sold]
+    payment = replace(paid(60, day, liquidating=True), **dict(isin=new[0], symbol=new[1]) if named == "new" else {})
+    r = run(LIQUIDATION, lots=[lot(10, 100, isin=ISIN)], dividends=[payment], splits=[split(APRIL, 2, before=10, after=20, new=new)], trades=trades)
+    assert r.dividends[0]["cost"] == 60 and r.dividends[0]["due"] == 0
+    assert [s.cost for s in r.sales] == [4] * len(sold) and [(x["quantity"], x["deductible"]) for x in r.purchases_left] == [(20 - 2 * len(sold), 40 - 4 * len(sold))]
+
+
+@pytest.mark.parametrize("day, named", [(MARCH, "DE000TEST009"), (MAY, ISIN), (MAY, "DE000TEST005")])
+def test_a_repayment_finds_the_price_through_two_splits(day, named):
+    """10 for 100 get a new ISIN twice in April. 60 repaid under any of the three names leave 40."""
+    names = [(ISIN, "TST"), ("DE000TEST005", "MID"), ("DE000TEST009", "NEW")]
+    splits = [split(date(2026, 4, n), 1, before=10, after=10, old=names[n - 1], new=names[n]) for n in (1, 2)]
+    r = run(LIQUIDATION, lots=[lot(10, 100, isin=ISIN)], dividends=[replace(paid(60, day, liquidating=True), isin=named, symbol=dict(names)[named])], splits=splits)
+    assert (r.dividends[0]["cost"], r.dividends[0]["due"]) == (60, 0) and [(x["symbol"], x["deductible"]) for x in r.purchases_left] == [("NEW", 40)]
+
+
+def test_a_repayment_before_a_split_counts_for_the_half_share_that_was_paid_in_cash():
+    """5 for 100, 60 repaid, then 1 for 2: 2 shares and money for a half. 40 are left for 2.5, so 32 for 2. The half share takes 8 with it."""
+    r = run(LIQUIDATION, lots=[lot(5, 100, isin=ISIN)], dividends=[paid(60, liquidating=True)], splits=[split(APRIL, 1, 2, before=5, after=2)])
+    assert [(x["quantity"], x["deductible"]) for x in r.purchases_left] == [(2, 32)]
 
 
 def test_a_repayment_on_the_day_of_a_sale_comes_first():

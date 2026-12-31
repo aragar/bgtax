@@ -97,26 +97,6 @@ line = 'return tomllib.loads(path.read_text("utf-8"))'
 mistake = "return tomllib.loads(path.read_text(None))"
 
 [[harmless]]
-why = "Differs only for a liquidating payment before the split. The line itself is the wrong one there, so this goes when issue 110 is fixed."
-line = "pool.pop(k, None), repaid.pop(k, None)"
-mistake = "pool.pop(None, None), repaid.pop(k, None)"
-
-[[harmless]]
-why = "The old name of a share is not used after the split, and both lists always have an entry for it."
-line = "pool.pop(k, None), repaid.pop(k, None)"
-mistake = "pool.pop(k, ), repaid.pop(k, None)"
-
-[[harmless]]
-why = "The old name of a share is not used after the split, and both lists always have an entry for it."
-line = "pool.pop(k, None), repaid.pop(k, None)"
-mistake = "pool.pop(k, None), repaid.pop(None, None)"
-
-[[harmless]]
-why = "The old name of a share is not used after the split, and both lists always have an entry for it."
-line = "pool.pop(k, None), repaid.pop(k, None)"
-mistake = "pool.pop(k, None), repaid.pop(k, )"
-
-[[harmless]]
 why = "The year and the currency aren't used, because only the lists of this return are read."
 line = 'out = Return(self.rules["year"], self.rules["currency"])'
 mistake = 'out = Return(None, self.rules["currency"])'

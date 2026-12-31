@@ -213,7 +213,7 @@ def test_gains_and_losses_are_those_of_the_taxed_sales(made):
 def test_each_sale_shows_the_prices_it_deducts(made):
     """Oldest first names the purchases. The average price has no day. Only a short sale names the day it was closed."""
     records, answers, choices, _ = made
-    r = draft(records, answers, choices | dict(liquidating_payment="dividend"))
+    r = draft(records, answers, choices)
     assert all(abs(sum(m["base"] for m in s.matches) - s.cost) <= D("0.01") for s in r.sales)
     sold = {closing: {(t.symbol, paid_on(t, choices)) for t in records["trades"] if t.quantity < 0 and (t.role == "close") == closing} for closing in (True, False)}
     assert all((m["day"] is None) == (choices["lots"] == "average") for s in r.sales if (s.symbol, s.day) in sold[True] - sold[False] for m in s.matches)
@@ -231,19 +231,21 @@ def test_a_choice_changes_the_tax_in_the_right_direction(made):
 
 @given(returns(), st.data())
 def test_a_year_cut_in_two_gives_the_same_gains(made, data):
-    """What is left after the first part starts the second, as with last year's file. Left out: a short sale that is open at
-    the cut, and payments counted as a liquidation share (issue 101)."""
+    """What is left after the first part starts the second, as with last year's file. Left out: a short sale that is open at the cut."""
     records, answers, choices, _ = made
     assume(records["trades"])
-    choices, cut = choices | dict(liquidating_payment="dividend"), data.draw(st.sampled_from(sorted({t.traded for t in records["trades"]})))
+    cut = data.draw(st.sampled_from(sorted({t.traded for t in records["trades"]})))
     named = [Holding(f"T{n}", f"US0000TEST0{n}", "", D(1), "EUR", "h") for n in range(3)]           # links each ticker to its ISIN
-    part = lambda lots, inside: dict(lots=lots, holdings=named, trades=[t for t in records["trades"] if inside(t.traded)], splits=[s for s in records["splits"] if inside(s.day)])
+    part = lambda lots, inside: dict(lots=lots, holdings=named, trades=[t for t in records["trades"] if inside(t.traded)], splits=[s for s in records["splits"] if inside(s.day)],
+                                      dividends=[d for d in records["dividends"] if inside(d.paid)])
     first = draft(part(records["lots"], lambda day: day <= cut), answers, choices)
     assume(not [q for q in first.questions if "was still open on 31 December" in q.text])
     second = draft(part(carried(first, cut), lambda day: day > cut), answers, choices)
     whole = draft(part(records["lots"], lambda day: True), answers, choices)
     gains = lambda r: sum(s.result for s in r.sales)
     assert abs(gains(first) + gains(second) - gains(whole)) <= D("0.02")
+    set_off = lambda r: sum(r.liquidation_cost.values())
+    assert abs(set_off(first) + set_off(second) - set_off(whole)) <= D("0.02")
     left = lambda r, name: sum(x[name] for x in r.purchases_left)
     assert left(second, "quantity") == left(whole, "quantity") and abs(left(second, "deductible") - left(whole, "deductible")) <= D("0.02")
 

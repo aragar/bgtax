@@ -13,7 +13,7 @@ from bgtax.engine import FREE, Engine, load_rules, sale_id
 from bgtax.model import Lot, Records, Trade
 from bgtax.rates import Rates
 from bgtax.securities import Securities
-from test_engine_details import JAN, MARCH, MAY, RATES, lot, paid, texts, trade
+from test_engine_details import ISIN, JAN, MARCH, MAY, RATES, lot, paid, split, texts, trade
 
 ELSEWHERE = dict(venue="", platform="Fund house")           # not on a market
 SOLD = trade(-10, 160, **ELSEWHERE)
@@ -109,10 +109,23 @@ def test_inherited_shares_without_a_proof_stay_as_they_are():
 
 
 def test_money_that_was_paid_back_lowers_the_price_of_the_others():
-    # 10 entered for 100 and 10 bought for 100. 30 paid back lowers what the bought ones can still deduct: 160 - 70 = 90, less 10%.
+    # 10 entered for 100 and 10 bought for 100. Of the 30 paid back, 15 lower what the bought ones can still deduct: 160 - 85 = 75, less 10%.
     trades = [trade(10, -100, JAN), trade(-10, 160, date(2026, 4, 1)), trade(-10, 160, MAY)]
     r = run({sale_id(trades[1]): ("inherited", PROOF)}, {"liquidating_payment": "liquidation"}, lots=[lot(10, 100)], trades=trades, dividends=[paid(30, liquidating=True)])
-    assert [(s.status, s.cost) for s in r.sales] == [("exempt", 100), ("doubtful", 70)] and r.totals["taxable_sales"] == 81
+    assert [(s.status, s.cost) for s in r.sales] == [("exempt", 85), ("doubtful", 85)] and r.totals["taxable_sales"] == D("67.50")
+    assert not texts(r, "liquidating payment")
+    # Entered for 200, they lose 20 of the 30, and the bought ones 10. With 15 for each, the price that was entered wouldn't matter, so the draft asks.
+    r = run({sale_id(trades[1]): ("inherited", PROOF)}, {"liquidating_payment": "liquidation"}, lots=[lot(10, 200)], trades=trades, dividends=[paid(30, liquidating=True)])
+    assert [s.cost for s in r.sales] == [180, 90] and "The price that you entered" in texts(r, "liquidating payment")[0]
+    # Without a proof the draft also shows the tax if the mark is right, and there it matters. A split in between changes only the number.
+    for choices in ({}, {"lots": "fifo"}):
+        r = run({sale_id(trades[1]): ("inherited", "")}, {"liquidating_payment": "liquidation"} | choices, lots=[lot(10, 200)], trades=trades, dividends=[paid(30, liquidating=True)])
+        assert len(texts(r, "liquidating payment")) == 1
+    new = ("DE000TEST009", "NEW")
+    late = [trade(10, -100, JAN), *(trade(-20, 160, day, isin=new[0], symbol=new[1]) for day in (date(2026, 5, 6), date(2026, 5, 7)))]
+    r = run({sale_id(late[1]): ("inherited", PROOF)}, {"liquidating_payment": "liquidation"}, lots=[lot(10, 200, isin=ISIN)], trades=late, dividends=[paid(30, liquidating=True)],
+            splits=[split(before=20, after=40, new=new)])
+    assert len(texts(r, "liquidating payment")) == 1
 
 
 def test_a_sale_of_an_earlier_year_only_decides_what_is_left():

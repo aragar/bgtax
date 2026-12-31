@@ -56,7 +56,7 @@ basis = "open"
 
 [decisions.liquidating_payment]
 article = "§ 1, т. 6 и чл. 38, ал. 4"
-explain = "Money from a company that is closing down can be a liquidation share. Then the 5% is due only on the part above the purchase price (code 8142). Without proof that the company is closing down, all of it is a dividend."
+explain = "Money from a company that is closing down can be a liquidation share. Then the 5% is due only on the part above the purchase price (code 8142). Without proof that the company is closing down, all of it is a dividend. The law doesn't say how to divide the payment over shares bought at different prices."
 quote = "върху положителната разлика между стойността на ликвидационния дял и документално доказаната цена на придобиване"
 basis = "open"
 

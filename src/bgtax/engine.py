@@ -345,6 +345,7 @@ class Engine:
                 proven.free = {k: (why, proof or "?") for k, (why, proof) in self.free.items()}
                 sure = proven._run(records)
                 out.if_exempt = sure.if_exempt or sure.totals
+                out.questions += [q for q in sure.questions if q.topic == "liquidating payment" and q not in out.questions]
         return out
 
     def _sales(self, records, out):
@@ -377,19 +378,48 @@ class Engine:
         # A trade that was settled in the next year counts on its own day, because the year and the exchange rate have to come from one date.
         settling = self.choices["rate_date"] == "settled"
         day_of = lambda t: t.settled if settling and t.settled.year == t.traded.year else t.traded
-        # A liquidation share is taxed only above the purchase price, so that part of the price can't be used again later.
-        pending = sorted((d for d in records.dividends if d.liquidating), key=lambda d: d.paid) \
-            if self.choices["liquidating_payment"] == "liquidation" else []
-        repaid, out.liquidation_cost = defaultdict(lambda: ZERO), {}
         on_its_day = lambda t: f" The draft counts it on {t.traded}, for the year and for the exchange rate." * settling
+        # A liquidation share is taxed only above the purchase price, so that part of the price can't be used again later.
+        named = lambda d: d.isin or d.symbol        # as in the lines of the dividends
+        pending = []                                # [payment, amount]
+        for d in sorted((d for d in records.dividends if d.liquidating and self.choices["liquidating_payment"] == "liquidation"), key=lambda d: d.paid):
+            amount = self.money(d.gross, d.currency, d.paid)
+            for x in reversed(pending):             # what was taken back lowers the payment that it belongs to
+                if amount * x[1] < 0 and named(x[0]) == named(d):
+                    amount, x[1] = (amount + x[1], ZERO) if abs(amount) > abs(x[1]) else (ZERO, amount + x[1])
+            pending.append([d, amount])
+        for d, amount in pending:
+            if amount < 0 and sum(x.gross for x, _ in pending if (named(x), x.currency) == (named(d), d.currency)) < 0:         # not just another exchange rate
+                out.questions.append(Question("liquidating payment", f"{plain(cents(-amount))} {out.currency} of a payment for {d.symbol} were taken back on {d.paid}, but no document shows that payment in {self.rules['year']} "
+                                              "under the same name. The draft doesn't count them, so the tax can be too high. Look for the payment, also in your earlier return and before a split. "
+                                              "If it was taken off the purchase price, that part can be deducted again.", d.source))
+        out.liquidation_cost = {}
+        uneven, divided = set(), {}                 # the securities where such a payment was divided over purchases at different prices, and the symbols and files where that decides what a sale costs
+
+        def owned_as(k):
+            """The name under which the share is in the book at that moment. A statement can name it as it was before a split, or as it is after it."""
+            names = [k]
+            for x in names:
+                names += [y for s in records.splits for y in key.ends(s) if x in key.ends(s) and y not in names]
+            return next((x for x in names if book.get(x)), k)
 
         def liquidate(until):
-            while pending and (until is None or pending[0].paid <= until):
-                d = pending.pop(0)
-                k = key(d)
-                used = min(pool[k][1] - repaid[k], self.money(d.gross, d.currency, d.paid))
-                repaid[k] += used
-                out.liquidation_cost[k] = out.liquidation_cost.get(k, ZERO) + used
+            while pending and (until is None or pending[0][0].paid <= until):
+                d, amount = pending.pop(0)
+                k = owned_as(key(d))
+                lots, had = book[k], pool[k][1]
+                used = min(had, max(amount, ZERO))
+                if used:
+                    parts = [paid_for(x, x[1]) for x in lots]
+                    price, shares = sum(parts), sum(x[1] for x in lots)
+                    if used < had and price and any(abs(used * (p / price - x[1] / shares)) > CLOSE for x, p in zip(lots, parts)):
+                        uneven.add(k)
+                        if self.choices["lots"] == "fifo":
+                            divided[d.symbol] = d.source
+                    for x, part in zip(lots, parts):        # each purchase loses the same part of its price
+                        x[5] = part * (had - used) / had / x[1]
+                    pool[k][1] -= used
+                out.liquidation_cost[named(d)] = out.liquidation_cost.get(named(d), ZERO) + used
 
         splits = sorted(records.splits, key=lambda s: s.day)
         trades, purchases, sooner = [*records.earlier, *records.trades], records.lots, []
@@ -418,10 +448,12 @@ class Engine:
         def split(until):
             """The shares held at a split change in number. What was paid for them doesn't, and neither do the purchase dates."""
             while splits and (until is None or splits[0].day < until):
+                liquidate(splits[0].day)            # while the share still has its old name
                 s = splits.pop(0)
                 _, new = key.ends(s)
                 olds = list(dict.fromkeys(key.ends(s)))
-                unplaced.update([new] * bool(unplaced & {*olds}))
+                for found in (unplaced, uneven):
+                    found.update([new] * bool(found & {*olds}))
                 held = [x for k in olds for x in book.pop(k, [])]
                 quantity, ratio = sum((x[1] for x in held), ZERO), s.new_for / s.old_for
                 whole = quantity * s.new_for / s.old_for
@@ -431,10 +463,8 @@ class Engine:
                 if held:
                     max(book[new], key=lambda x: x[1])[1] += now - sum((x[1] for x in book[new]), ZERO)
                     book[new] = [x for x in book[new] if x[1]]          # all of a small purchase can be paid in cash
-                cost, back = sum((pool[k][1] for k in olds), ZERO) * kept, sum((repaid[k] for k in olds), ZERO)
-                for k in olds:
-                    pool.pop(k, None), repaid.pop(k, None)
-                pool[new], repaid[new] = [sum((x[1] for x in book[new]), ZERO), cost], back
+                cost = sum((pool.pop(k, (ZERO, ZERO))[1] for k in olds), ZERO) * kept
+                pool[new] = [sum((x[1] for x in book[new]), ZERO), cost]
                 for platform in {p for p, k in short if k in olds}:
                     sold = [x for k in olds for x in short.pop((platform, k), [])]
                     short[platform, new] = sorted(([q * s.new_for / s.old_for, *rest] for q, *rest in sold), key=lambda x: (x[2].traded, x[2].seq))
@@ -545,6 +575,8 @@ class Engine:
                 owned, lots = lots, typed
                 heirs[sale_id(t)][0].update(x[4] for x in bought)
                 heirs[sale_id(t)][1].update(x[4] for x in typed)
+                if key(t) in uneven:
+                    divided.setdefault(t.symbol, t.source)
             entered = [(x, x[1]) for x in lots if not x[8:]]
             decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"]
             average = stock[1] / stock[0] if stock[0] else ZERO
@@ -583,11 +615,7 @@ class Engine:
                 cost = average * covered
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
             stock[0] -= covered
-            full, back = cost, ZERO if inherited else min(cost, repaid[key(t)])
-            if back:
-                cost -= back
-                repaid[key(t)] -= back
-            stock[1] = stock[1] - full if stock[0] else ZERO
+            stock[1] = stock[1] - cost if stock[0] else ZERO
             if t.settled.year != t.traded.year and (not before or t.settled.year == self.rules["year"]):
                 out.questions.append(Question("year end", f"{t.symbol} was sold on {t.traded} and settled on {t.settled}. Decide which "
                                               f"year it belongs to. The law only says the date of transfer.{' The draft leaves it to the earlier year.' if before else on_its_day(t)}", t.source))
@@ -625,6 +653,10 @@ class Engine:
                 short[t.platform, key(t)].append([opened, sale, t])
         split(None)
         liquidate(None)
+        for symbol, source in sorted(divided.items()):
+            out.questions.append(Question("liquidating payment", f"The payment for {symbol} lowers what you can still deduct, and you bought these shares at different prices. The law doesn't say how to divide the payment. "
+                                          "The draft takes the same part off each price, so a share that cost more loses more. If each share loses the same amount instead, one sale can deduct more and another one less. "
+                                          "The price that you entered for shares you inherited counts here too.", source))
         still = {id(x[8]) for held in book.values() for x in held if x[8:]}
         for t in records.trades if settling else ():
             if t.settled.year > t.traded.year and id(t) in still:
@@ -649,7 +681,7 @@ class Engine:
         for security, lots in book.items():
             # What is still to deduct can differ from the prices in the list, so next year needs both.
             parts = [x[1] if self.choices["lots"] == "average" else paid_for(x, x[1]) for x in lots]
-            whole, to_deduct = sum(parts, ZERO), pool[security][1] - repaid[security]
+            whole, to_deduct = sum(parts, ZERO), pool[security][1]
             places = [(name or "?", rounded(sum(x[1] for x in its))) for name, its in groupby(now_at[security][2] if security in now_at else (), lambda x: x[0])]
             places = "; ".join(f"{name} {plain(q)}" for name, q in places if q)
             for (day, quantity, unit, currency, source, _, _, broker, *_), part in zip(lots, parts):

@@ -79,6 +79,10 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 
 *Open:* the code when a treaty gives a credit but no tax was withheld. The app uses 3. The instructions would also allow 1 with a credit of zero. The tax is the same.
 
+**Liquidating payment.** ЗДДФЛ чл. 38, ал. 4 taxes a liquidation share only „върху положителната разлика между стойността на ликвидационния дял и документално доказаната цена на придобиване“. Nothing in чл. 33, чл. 38 or § 1 says how to divide several payments, or one payment over shares bought at different prices.
+
+*App:* only with the choice `liquidating_payment = "liquidation"`. It takes a payment off the whole price that is left, and the same part off the price of each share. What was used can't be deducted from a later sale. If the prices differ and that changes what one sale deducts, the draft asks. It also asks about money that the company took back, unless the payment is in the same documents.
+
 ## Interest (Appendix 6, code 603)
 
 **Tax-free interest**, ЗДДФЛ чл. 13, ал. 1:
