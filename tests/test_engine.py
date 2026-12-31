@@ -704,6 +704,7 @@ def paid_by(*companies, chosen="company", year=2026):
     ([("RU", 100, 15), ("RU", 200, 0)], [0, 10], None),                                 # nobody says if the treaty still applies
     ([("QA", 100, 15), ("QA", 200, 0)], [5, 10], None),                                 # the treaty lets Qatar take nothing
     ([("XS", 100, 15), ("XS", 200, 0)], [0, 10], None),                                 # no country
+    ([("ZZ", 100, 20), ("ZZ", 200, 0)], [0, 10], None),                                 # two letters that are no country, so perhaps two countries
     ([("IE", 100, 25), ("IE", 200, 0, {"after_tax": True})], [0, 10], None),            # its foreign tax isn't known yet
     ([("IE", 100, 25), ("IE", 200, 0, {"liquidating": True})], [0, 10], None)])         # another kind of income
 def test_foreign_tax_above_the_bulgarian_one_can_count_for_the_country(year, companies, alone, together):

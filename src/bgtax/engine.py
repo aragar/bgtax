@@ -906,7 +906,7 @@ class Engine:
             gross, tax = self.money(d.gross, d.currency, d.paid), self.money(d.tax, d.currency, d.paid)
             row["gross"], row["foreign_tax"] = row["gross"] + gross, row["foreign_tax"] + tax
             limit = limits.get(d.isin[:2])                              # none without a treaty, and "" where the table says that others can't use the tax
-            if d.isin and not d.isin.startswith("X") and limit != "" and not treaty:
+            if country_of(d.isin) != "?" and limit != "" and not treaty:
                 x = shares.setdefault(key, dict(country=d.isin[:2], counts=ZERO, most=ZERO, corrected=False))
                 most = tax if limit is None else gross * Decimal(limit) / 100
                 x["counts"], x["most"], x["corrected"] = x["counts"] + min(tax, most), x["most"] + most, x["corrected"] or limit is not None and (gross <= 0 or tax < 0)
@@ -946,7 +946,7 @@ class Engine:
                     row["method"], row["allowed_credit"], row["decision"][1] = "1", row["credit"] + row["due"], "dividend_limit"
                     row["credit"], row["due"] = row["credit"] + used, row["due"] - used
             if (moved := sum(row["credit"] for row, _ in here) - own) > 0:
-                out.shared_credit.append(dict(country=here[0][0]["country"] if here[0][0]["country"] != "?" else country, paid=sum(row["foreign_tax"] for row, _ in here), counts=counts, own=own, moved=moved))
+                out.shared_credit.append(dict(country=here[0][0]["country"], paid=sum(row["foreign_tax"] for row, _ in here), counts=counts, own=own, moved=moved))
             if any(row["due"] for row, _ in here):
                 out.questions += [Question("foreign tax", f"{row['payer']}: a dividend or the foreign tax on it was corrected later, so the app can't tell how much of the tax on each payment "
                                            "the tax treaty allows. Here the tax covers only the dividends of the same company, so the tax in the draft may be too high.", row["source"]) for row in unsure]
