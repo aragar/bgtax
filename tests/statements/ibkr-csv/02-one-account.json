@@ -16,7 +16,7 @@
   {"symbol": "SPL", "isin": "DE000TEST004", "name": "SPLIT COMPANY", "quantity": "1200", "currency": "EUR"}
  ],
  "splits": [
-  {"day": "2026-08-12", "old": ["DE000TEST003", "SPL.OLD"], "new": ["DE000TEST004", "SPL"], "new_for": "3", "old_for": "1", "before": "400", "after": "1200", "platforms": ["Interactive Brokers"]}
+  {"day": "2026-08-12", "old": ["DE000TEST003", "SPL.OLD"], "new": ["DE000TEST004", "SPL"], "new_for": "3", "old_for": "1", "before": "400", "after": "1200", "platforms": ["Interactive Brokers"], "printed": true}
  ],
  "names": {"SPL": "SPLIT COMPANY"},
  "questions": [

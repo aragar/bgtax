@@ -277,6 +277,49 @@ def test_a_smaller_ratio_that_no_part_of_a_share_explains(low, high):
     assert (found.new_for, found.old_for) == (low.new_for, low.old_for) and "lacks an older purchase" in asked.text
 
 
+@pytest.mark.parametrize("order", permutations(range(3)))
+def test_three_ratios_for_one_split(order):
+    """3 for 2: A's 25 became 37 and cash for half a share, B's file lacks 12 of its 24, and C's 10 became 15. In pairs, A and B alone would make 37 for 25 of it. 37 + 18 + 15 = 70."""
+    given = [at("A", 25, 37, new_for=37, old_for=25), at("B", 12, 24), at("C", 10, 15, new_for=3, old_for=2)]
+    (found,), asked = copies.split([("", given[n]) for n in order], KEY)
+    assert (found.new_for, found.old_for, found.before, found.after) == (3, 2, 47, 70)
+    assert ["also fits A.pdf if a part" in q.text or "lacks an older purchase" in q.text and "B.pdf shows a split of TST, 2 for 1" in q.text for q in asked] == [True, True] and all("The draft uses 3 for 2" in q.text for q in asked)
+
+
+@pytest.mark.parametrize("names", ["AB", "BA"])
+@pytest.mark.parametrize("few, many, lacks, after", [((3, 4), (9, 12), (4, 6, 3, 2), "21.333333333"), ((4, 5), (12, 15), (6, 8, 4, 3), "27.5")])
+def test_cash_for_a_part_of_a_share_has_to_explain_every_file(names, few, many, lacks, after):
+    """4 for 3: 3 became 4 and 9 became 12. The file of C lacks 2 of its 6. 3 for 2 would also make 4 of the 3 and cash for half a share, but not 12 of the 9. So all 16 become 21 1/3. The same with 5 for 4: 4, 12 and 6 are 22, and become 27.5."""
+    ratio = dict(new_for=few[1], old_for=few[0])
+    given = [at(names[0], *few, **ratio), at(names[1], *many, **ratio), at("C", lacks[0], lacks[1], new_for=lacks[2], old_for=lacks[3])]
+    (found,), (asked,) = copies.split([("", s) for s in given], KEY)
+    assert (found.new_for, found.old_for) == (few[1], few[0]) and round(found.after, 9) == D(after) and "lacks an older purchase" in asked.text
+
+
+@pytest.mark.parametrize("order", [1, -1])
+@pytest.mark.parametrize("printed, other, after", [
+    (at("A", 10, 25, new_for=5), at("B", 1, 2), 27),                                          # 1 share is 2.5: 2, and cash for the half
+    (at("A", 10, 30, new_for=3), at("B", 8, 12, new_for=3, old_for=2), 54),                  # nearer to 1, but only worked out
+])
+def test_a_ratio_that_a_file_prints_counts(order, printed, other, after):
+    if printed.after == 25:
+        printed = replace(printed, old_for=D(2))
+    (found,), (asked,) = copies.split([("", replace(printed, printed=True)), ("", other)][::order], KEY)
+    assert (found.new_for, found.old_for, found.after) == (printed.new_for, printed.old_for, after)
+    assert "for all shares, because A.pdf prints that ratio, and the other one is only worked out from the number of shares. Check" in asked.text
+
+
+def test_two_files_that_print_another_ratio():
+    (found,), (asked,) = copies.split([("", replace(at("A", 10, 30, new_for=3), printed=True)), ("", replace(at("B", 8, 16), printed=True))], KEY)
+    assert (found.new_for, found.after) == (2, 36) and "because the files print both, and this one is closer to 1" in asked.text
+
+
+def test_a_part_of_a_share_paid_in_cash_in_a_reverse_split():
+    """1 for 10: 10 became 1, and 25 became 2 and cash for half a share. The list keeps those 2."""
+    (found,), (asked,) = copies.split([("", at("A", 10, 1, new_for=1, old_for=10)), ("", at("B", 25, 2, new_for=2, old_for=25))], KEY)
+    assert (found.new_for, found.old_for, found.before, found.after) == (1, 10, 35, 3) and "it also fits B.pdf if a part of a share was paid in cash" in asked.text
+
+
 def test_two_splits_in_one_file_stay_two():
     """Another file that shows one of them, with the same ratio or another one, changes nothing."""
     one, two = at("A", 10, 20), at("A", 20, 60, new_for=3)

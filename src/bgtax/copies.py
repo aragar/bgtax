@@ -206,13 +206,13 @@ def split(found, key):
         if not any(mine and mine == number or not apart(mine, number) and (not s.counted or not x.counted or (s.before, s.after) == (x.before, x.after)) for number, x in seen):
             kept.append(s)
         seen.append((mine, s))
-    out, questions = [(_together(kept), {s.source for _, s in seen}) for kept, seen in groups.values()], []            # (the split, the files that show it)
-    says, ratio = lambda s: f"{s.new_for.normalize():f} for {s.old_for.normalize():f}", lambda s: s.new_for / s.old_for
+    out = [(s := replace(_together(kept), printed=any(x.printed for _, x in seen)), {x.source for _, x in seen}, [s]) for kept, seen in groups.values()]            # (the split, the files that show it, its rows in different accounts)
+    ratio = lambda s: s.new_for / s.old_for
 
     def at_one_broker(x, y):
         """Two accounts can show one split, and a file that lacks a purchase makes another ratio of it. But two rows of one file are two splits.
         A trade on the morning of the split makes that day the last one with old shares, so another account can show the day before."""
-        (one, its), (two, others) = x, y
+        (one, its, _), (two, others, _) = x, y
         return {*one.platforms} & {*two.platforms} and (two.day - one.day).days <= 1 and key.ends(one) == key.ends(two) and not its & others
 
     def at_two_brokers(x, y):
@@ -226,26 +226,43 @@ def split(found, key):
                 out.append(y)
                 continue
             found = min(near, key=lambda x: (ratio(x[0]) != ratio(y[0]), y[0].day - x[0].day))
-            x, s = found[0], y[0]
-            # Some files print only the shares that a split added or left. The ratio looks bigger if the file lacks a purchase, and smaller if a part of a share was paid in cash.
-            right, other = sorted((x, s), key=lambda s: abs(ratio(s) - 1))
-            if cash := right.after % 1 == 0 and 0 < right.before * ratio(other) - right.after < 1 and other.new_for + other.old_for < right.new_for + right.old_for:
-                right, other = other, right
-            if ratio(x) != ratio(s):
-                shows = lambda s: f"{s.source} show{'s' * (', ' not in s.source)}"
-                why = f"it also fits {other.source} if a part of a share was paid in cash" if cash else "a split looks bigger than it was if the file lacks an older purchase"
-                questions.append(Question("split", f"{shows(x)} a split of {x.new[1]}, {says(x)}, after the close of {x.day}, but {shows(s)} {says(s)} after the close of {s.day}. "
-                                          f"The draft uses {says(right)} for all shares, because {why}. Check which one is right.", s.source))
-                fixed = replace(other, new_for=right.new_for, old_for=right.old_for, after=other.after if cash else other.before * ratio(right))
-                x, s = (fixed if z is other else z for z in (x, s))
-            named = next((z for z in (x, s) if z.new[0]), x)         # not every broker prints the ISIN
-            out[out.index(found)] = replace(_together([x, s]), old=named.old, new=named.new, platforms=tuple(dict.fromkeys(x.platforms + s.platforms))), found[1] | y[1]
-    return [s for s, _ in out], questions
+            parts = found[2] + y[2]
+            out[out.index(found)] = _one_ratio(parts)[0], found[1] | y[1], parts
+    return [s for s, *_ in out], [q for *_, parts in out for q in _one_ratio(parts)[1]]
+
+
+def _one_ratio(parts):
+    """The same split as different accounts show it, with one ratio for all shares, and what to ask if they show several.
+    A ratio that a file prints is right. Others are worked out from numbers of shares: they look bigger if the file lacks a purchase, and smaller if a part of a share was paid in cash."""
+    says, ratio = lambda s: f"{s.new_for.normalize():f} for {s.old_for.normalize():f}", lambda s: s.new_for / s.old_for
+    in_cash = lambda s, exact: s.after % 1 == 0 and 0 < s.before * exact - s.after < 1
+    able = [s for s in parts if s.printed] or parts
+    right = min(able, key=lambda s: abs(ratio(s) - 1))
+    size = lambda s: s.new_for + s.old_for
+    if not right.printed:
+        explains = lambda exact: all(in_cash(s, exact) for s in parts if abs(ratio(s) - 1) < abs(exact - 1))
+        right = min((s for s in able if ratio(s) != ratio(right) and size(s) < size(right) and explains(ratio(s))), key=size, default=right)
+    out, questions = [], []
+    for s in parts:
+        if ratio(s) == ratio(right):
+            out.append(s)
+            continue
+        cash = in_cash(s, ratio(right))
+        out.append(replace(s, new_for=right.new_for, old_for=right.old_for, after=s.after if cash else s.before * ratio(right)))
+        like = min((x for x in parts if ratio(x) == ratio(right) and x.printed == right.printed), key=lambda x: (not {*x.platforms} & {*s.platforms}, abs(x.day - s.day)))
+        one, two = sorted((like, s), key=parts.index)
+        shows = lambda s: f"{s.source} show{'s' * (', ' not in s.source)}"
+        why = ("the files print both, and this one is closer to 1" if s.printed else f"{like.source} print{'s' * (', ' not in like.source)} that ratio, and the other one is only worked out from the number of shares" if right.printed else
+               f"it also fits {s.source} if a part of a share was paid in cash" if cash else "a split looks bigger than it was if the file lacks an older purchase")
+        questions.append(Question("split", f"{shows(one)} a split of {one.new[1]}, {says(one)}, after the close of {one.day}, but {shows(two)} {says(two)} after the close of {two.day}. "
+                                  f"The draft uses {says(right)} for all shares, because {why}. Check which one is right.", two.source))
+    named = next((s for s in parts if s.new[0]), parts[0])         # not every broker prints the ISIN
+    return replace(_together(out), old=named.old, new=named.new, platforms=tuple(dict.fromkeys(p for s in parts for p in s.platforms))), questions
 
 
 def _together(kept):
     """The same split of several accounts."""
-    return kept[0] if len(kept) == 1 else replace(kept[0], before=sum(s.before for s in kept), after=sum(s.after for s in kept), counted=all(s.counted for s in kept), source=", ".join(dict.fromkeys(s.source for s in kept)))
+    return kept[0] if len(kept) == 1 else replace(kept[0], before=sum(s.before for s in kept), after=sum(s.after for s in kept), counted=all(s.counted for s in kept), printed=any(s.printed for s in kept), source=", ".join(dict.fromkeys(s.source for s in kept)))
 
 
 def entered(typed, records, choices):

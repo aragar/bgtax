@@ -372,7 +372,7 @@ def _splits(rows, source):
         if not 0 <= before * new_for / old_for - after < 1:
             rest += g["rows"]
             continue
-        found.append((Split(g["day"], (old, old_symbol), (new, symbol), new_for, old_for, before, after, source, (PLATFORM,)), after))
+        found.append((Split(g["day"], (old, old_symbol), (new, symbol), new_for, old_for, before, after, source, (PLATFORM,), printed=True), after))
     return found, rest
 
 

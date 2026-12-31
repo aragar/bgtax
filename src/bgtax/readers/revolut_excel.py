@@ -48,7 +48,15 @@ def table(text, source=""):
 def marks(text):
     """What tells each row apart. The rows have no number, but their time is so exact that two files with the same row are of one account.
     A split or a dividend can be booked for all accounts at once, so there the number of shares or the amount has to be the same too."""
-    return {(time, row["Type"], row["Ticker"], *(() if what(row) in (BUY, SELL, "moved") else (row["Quantity"], row["Total Amount"]))) for time, row in table(text)}
+    found = table(text)
+    decimal = _decimal(row for _, row in found)
+
+    def size(row):              # as numbers, because one file can write 4 and another one 4.0
+        try:
+            return row["Quantity"] and row.amount("Quantity", decimal), row["Total Amount"] and _money(row, "Total Amount")
+        except UnreadableStatement:             # in a row that the reader didn't need
+            return row["Quantity"], row["Total Amount"]
+    return {(time, row["Type"], row["Ticker"], *(() if what(row) in (BUY, SELL, "moved") else size(row))) for time, row in found}
 
 
 def _money(row, name):
@@ -155,7 +163,7 @@ def statement(text, year, source):
                 ask("corporate action", f"{says}, but it isn't clear how many there were before it. The draft leaves the split out, so the purchase price of later sales is wrong. If the file isn't for all time, download one that is. Otherwise work out the price by hand.")
                 continue
             r.splits.append(Split(day, *[("", symbol)] * 2, *ratio, had, had + added, source, (PLATFORM,)))
-            ask("corporate action", f"{says}. By the rows before it you had {had.normalize():f}, so it looks like {ratio[0]} for {ratio[1]}. Check this ratio in the Revolut app, because another one means that a purchase is missing. The price you paid carries over.")
+            ask("corporate action", f"{says}. By the rows before it you had {had.normalize():f}, so it looks like {ratio[0]} for {ratio[1]}, and the draft uses that unless another file shows another ratio. Check it in the Revolut app, because another one means that a purchase is missing. The price you paid carries over.")
     if unknown := sorted({x.symbol for x in [*r.trades, *r.dividends]}):
         ask("isin", f"The file gives no ISIN for {', '.join(unknown)}. Add them under [isins] in profile.toml.")
     if r.trades or r.earlier:

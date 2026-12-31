@@ -177,7 +177,7 @@ def test_the_ratio_of_a_split(before, rows, ratio):
     if ratio is None:
         assert not r.splits and "it isn't clear how many there were before it" in asked
     else:
-        assert [(s.day, s.new_for, s.old_for) for s in r.splits] == [(date(2026, 3, 31), *ratio)] and f"it looks like {ratio[0]} for {ratio[1]}" in asked
+        assert [(s.day, s.new_for, s.old_for) for s in r.splits] == [(date(2026, 3, 31), *ratio)] and f"it looks like {ratio[0]} for {ratio[1]}, and the draft uses that unless another file" in asked
 
 
 @pytest.mark.parametrize("row", ["2026-03-05T06:00:00.000Z,TSTA,SPINOFF,1,,$0,USD,1.25\n", "2025-11-04T06:00:00.000Z,TSTA,REWARD,1,,$24,USD,1.25\n"])
@@ -319,6 +319,8 @@ def test_two_excel_files_with_a_split_at_the_same_moment(draft):  # noqa: F811
     assert sorted(x["quantity"] for x in r.purchases_left) == [8, 20] and not said(r, "split")
     with pytest.raises(UnreadableStatement, match="b.csv and a.csv are for the same account"):
         draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + PAID_IN.replace("T09", "T10") + SPLIT.format(4))})
+    with pytest.raises(UnreadableStatement, match="b.csv and a.csv are for the same account"):              # the same number, written in another way
+        draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + PAID_IN.replace("T09", "T10") + SPLIT.format("4.0"))})
 
 
 @pytest.mark.parametrize("amount, gross", [("$2.55", "1.28"), ("$3.55", "3.05")])

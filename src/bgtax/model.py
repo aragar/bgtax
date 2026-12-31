@@ -140,6 +140,7 @@ class Split:
     source: str
     platforms: tuple = ()   # whose shares `before` counts, if that is known. The split itself covers every share, wherever it is
     counted: bool = True    # False: the file starts later than the account, so it can lack some of the shares that were split
+    printed: bool = False   # the file prints this ratio, and a real one has shown how. Otherwise it's worked out from the numbers of shares, and those can lack a purchase or a part that was paid in cash
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,7 @@
    "old_for": "1",
    "before": "2",
    "after": "20",
-   "platforms": ["Interactive Brokers"]
+   "platforms": ["Interactive Brokers"], "printed": true
   }
  ],
  "lists_owned": ["Interactive Brokers"],
