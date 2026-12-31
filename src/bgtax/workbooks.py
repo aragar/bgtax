@@ -4,10 +4,12 @@ Layout: `<filing year>/` holds the documents of the income year before it. Each 
 transaction, with a summary next to it whose rows are the rows of the declaration.
 """
 import csv
+import filecmp
 import shutil
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
+from itertools import count
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
@@ -326,9 +328,13 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
     fund = "603" if any(i["decision"] == "fund_income" for i in result.income) else dividend         # the code that you chose for it
     for kind, path, label in documents:
         name = NAMES[kind].format(cur=label or "EUR", label=label, year=year, dividend=dividend, fund=fund) + (path.suffix.lower() if kind not in TABLES else ".xlsx" if is_sheet(path) else ".csv")         # a phone can give them another ending
-        target = folder / named(path.name if kind == "certificate" or kind == "amundi" and label is None else name, mark if mark == "example" else "")      # a real statement keeps its name
-        if not target.exists():          # an original document is never overwritten
-            shutil.copy2(path, target)
+        target = original = folder / named(path.name if kind == "certificate" or kind == "amundi" and label is None else name, mark if mark == "example" else "")      # a real statement keeps its name
+        for n in count(2):
+            if not target.exists():      # an original document is never overwritten
+                shutil.copy2(path, target)
+            if filecmp.cmp(path, target, shallow=False):
+                break
+            target = original.with_stem(f"{original.stem} {n}")          # another account
     for name, book in books.items():
         book.save(folder / name)
     for name in {*lists} - {left}:           # from a draft with another last day. Next year would take the wrong one

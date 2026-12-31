@@ -46,6 +46,17 @@ def test_year_folder(tmp_path):
     assert (folder / "P2P_iuvo_EUR_603_508_606.pdf").read_bytes() == b"kept"
 
 
+def test_statements_of_two_accounts_get_a_copy_each(tmp_path):
+    docs = [tmp_path / n for n in ("one.pdf", "two.pdf", "three.pdf")]
+    for doc in docs:
+        doc.write_bytes(doc.name.encode())
+    result, name = Engine(load_rules(2026), RATES).run(Records()), "P2P_iuvo_EUR_603_508_606"
+    save = lambda *docs: write_year(tmp_path / "out", [("iuvo", doc, "EUR") for doc in docs], result, Records(), RATES, country_of, replace=True)
+    for order in (docs[:2], docs[:2], docs[1::-1], [docs[0], docs[0]]):          # again, the other way round, and one file twice
+        assert {p.name: p.read_text() for p in save(*order).glob("*.pdf")} == {f"{name}.pdf": "one.pdf", f"{name} 2.pdf": "two.pdf"}
+    assert (save(docs[2], *docs[:2]) / f"{name} 3.pdf").read_text() == "three.pdf" and len([*(tmp_path / "out" / "2027").glob("*.pdf")]) == 3
+
+
 @pytest.mark.parametrize("choice", ["8143", "603"])
 def test_the_copy_of_a_fund_statement_has_the_code_that_was_chosen(tmp_path, choice):
     doc, rec = tmp_path / "x.pdf", Records(income=[Income("Revolut Flexible Cash", "fund", D(10), "EUR", "x.pdf", isin="IE000TEST012")])
