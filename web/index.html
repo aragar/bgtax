@@ -10,26 +10,25 @@
 </head>
 <body>
 <header class="band"><div class="in">
-  <div><h1>Your Bulgarian tax return</h1><p>Add your statements and get a draft with every figure explained.</p></div>
+  <div><h1>Your Bulgarian tax return</h1></div>
   <label class="year">Income year <select id="year"></select></label>
 </div></header>
 <main>
   <nav id="steps" aria-label="Steps"></nav>
   <p class="example" id="example" hidden><span><b>Example, not a return.</b> Invented data only.</span> <button type="button" data-example="leave" id="leave">Clear example</button></p>
-  <p class="msg warn" id="early" hidden><b><span class="y"></span> isn't over yet, so your draft will be preliminary.</b> Make it again in January, with statements up to 31 December.</p>
+  <p class="msg warn" id="early" hidden><b><span class="y"></span> isn't over yet, so this draft is preliminary.</b> Make it again in January, with statements up to 31 December.</p>
   <p class="msg bad" id="error" role="alert" hidden></p>
 
   <section data-view="files">
-    <h2 data-own>Add your files</h2>
-    <label class="drop" id="drop" data-own><input type="file" id="statements" multiple><b>Choose files</b><span>or drop them here, all at once</span></label>
-    <p class="soft" data-own>The app sees by itself what each one is. It needs statements in English for the whole of <span class="y"></span>. The certificate from your employer is in Bulgarian.</p>
-    <p class="try" data-own>New here? <button type="button" data-example="open">Try it with an example</button></p>
+    <h2 class="unseen" data-own>Your files</h2>
+    <label class="drop" id="drop" data-own><input type="file" id="statements" multiple><b>Choose files</b></label>
+    <p class="try" data-own><button type="button" data-example="open">Try an example</button></p>
     <div id="needed"></div>
-    <p class="msg" id="more" hidden><b>Did you use another platform too?</b> Its income isn't in the tax until you add its file.</p>
-    <details class="group" data-own><summary><h3>Which files do I need?</h3></summary><div id="platforms"></div>
+    <p class="soft" id="more" hidden>Did you use another platform too? Its income counts only if you add its file.</p>
+    <details class="group" data-own><summary><h3>Which files do I need?</h3></summary><p class="soft">Statements for the whole of <span class="y"></span>, in English. Your employer's certificate can stay in Bulgarian.</p><div id="platforms"></div>
       <p class="soft">Is yours not here? <a href="https://github.com/aragar/bgtax/issues/new?template=problem.yml&amp;title=Read+another+platform" target="_blank" rel="noopener">Ask for it</a>, and enter its income in the next step.</p></details>
     <details class="group" data-own><summary><h3>Continue from an earlier draft</h3></summary>
-      <p class="soft">Open the folder you downloaded and pick the file "Отговори". Then add your statements again.</p>
+      <p class="soft">Pick "Отговори" from the folder you downloaded, and add your statements again.</p>
       <label class="file">Pick the file<input type="file" id="answers"></label></details>
     <div class="next"><button type="button" class="go" data-step="extra">Next: other</button></div>
   </section>
@@ -37,16 +36,17 @@
   <section data-view="extra" hidden>
     <h2>Not in your statements</h2>
     <div class="card"><h3>Salary</h3><label class="none"><input type="checkbox" id="nosalary"> <span>I had no salary in <span class="y"></span></span></label>
-      <div id="salary"><p class="soft" id="readsalary" hidden>Taken from the certificate in your files. If another employer's certificate can't be read, enter the sum of all your employers here.</p><p class="soft" id="typesalary">Add your employer's certificate (служебна бележка) to your files, and the app reads it. Or copy it from there. In the one for 2026, take row 6, the yearly base before reliefs, and row 20, all the tax withheld. If row 6 is empty, take the income less the contributions.</p><div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
+      <div id="salary"><div id="readsalary" hidden><p class="soft">Taken from your employer's certificate.</p><details class="way"><summary>Another certificate can't be read?</summary><p>Enter the sum of all your employers here.</p></details></div>
+      <div id="typesalary"><p class="soft">Add your employer's certificate (служебна бележка) to your files. Or copy from it: in the one for 2026, row 6, the yearly base before reliefs, and row 20, all the tax withheld.</p><details class="way"><summary>Is row 6 empty?</summary><p>Take the income less the contributions.</p></details></div><div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
       <label>Tax withheld<input id="withheld" type="number" inputmode="decimal" min="0" step="any"></label></div></div></div>
     <div class="card"><h3>Tax reliefs</h3><label class="none"><input type="checkbox" id="norelief"> <span>I use none for <span class="y"></span></span></label>
-      <div id="reliefs"><p class="soft">For example for children, a disability, voluntary insurance or donations, also if your employer already counted them. <a href="https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya" target="_blank" rel="noopener">NAP's list</a> says how much each one is.</p>
+      <div id="reliefs"><p class="soft">For children, a disability, voluntary insurance, donations and others, also if your employer already counted them. <a href="https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya" target="_blank" rel="noopener">NAP's list</a></p>
       <div class="fields"><label>Sum of your reliefs<input id="relief" type="number" inputmode="decimal" min="0" step="any"></label></div>
       <label class="none"><input type="checkbox" id="withoutcash"> <span>All my taxed income came by bank, and I spent at least 80% of it without cash. This takes 1% off the tax.</span></label></div></div>
-    <div class="card"><h3>Purchases from earlier years</h3><p class="soft">Shares you sold or still own that you bought before <span class="y"></span>. Without them, their cost counts as zero. If you have the PDF of last year's return, add it to your files instead: the app then suggests which share each line is.</p><div id="purchases"></div><datalist id="brokers"><option>Interactive Brokers<option>Revolut<option>Trading 212</datalist>
+    <div class="card"><h3>Purchases from earlier years</h3><p class="soft">Shares you bought before <span class="y"></span> and sold or still own. Without them, their cost counts as zero.</p><details class="way"><summary>Do you have last year's return?</summary><p>Add its PDF to your files instead. The app then suggests which share each line is.</p></details><div id="purchases"></div><datalist id="brokers"><option>Interactive Brokers<option>Revolut<option>Trading 212</datalist>
       <button type="button" data-add="purchases">Add a purchase</button></div>
     <div class="card"><h3>Other income</h3><p class="soft">From a platform the app can't read.</p><div id="income"></div><button type="button" data-add="income">Add income</button></div>
-    <details class="group" id="plan"><summary><h3>Employee plan payouts</h3></summary><p class="soft">Units that were paid out, also in earlier years. The amount is the one before tax. If the gain is in a payslip, it isn't taxed again.</p><div id="payouts"></div>
+    <details class="group" id="plan"><summary><h3>Employee plan payouts</h3></summary><p class="soft">Also those of earlier years. Enter the amount before tax. A gain that is in a payslip isn't taxed again.</p><div id="payouts"></div>
       <button type="button" data-add="payouts">Add a payout</button></details>
     <details class="group" id="isinbox"><summary><h3>Missing ISINs</h3></summary><p class="soft">Only if the draft asks for one.</p><div id="isins"></div><button type="button" data-add="isins">Add an ISIN</button></details>
     <div class="next"><button type="button" data-step="files">Back</button><button type="button" class="go" data-step="result">Work out the tax</button></div>
@@ -66,8 +66,8 @@
 
   <div id="wait" hidden role="status"><span id="doing"></span><div class="track"><i id="bar"></i></div></div>
   <footer>
-    <p><b>Your files stay on this device.</b> The page reads them in your browser and sends them nowhere. Closing it forgets everything, so download the draft first.</p>
-    <p class="soft">This is a draft and not tax advice. Check it against the official form before you file. <a href="https://github.com/aragar/bgtax">Source code</a></p>
+    <p><b>Your files stay on this device.</b> The page sends them nowhere. Closing it forgets everything, so download the draft first.</p>
+    <p class="soft">A draft, not tax advice. Check it against the official form. <a href="https://github.com/aragar/bgtax">Source code</a></p>
   </footer>
 </main>
 <script>/*js*/</script>

@@ -190,7 +190,7 @@ const drawFiles = () => {
     if (cards.length) return make("div", {className: "need"}, title, ...(mine.length || refused.some(([, f]) => f.early) ? [] : guide(n.type)), ...cards);
     if (n.optional) return make("details", {className: "way", open: !!ways[n.type], ontoggle: (ev) => { ways[n.type] = ev.target.open; }}, make("summary", {textContent: `You can also add: ${n.what}`}),
       make("p", {textContent: `${EXTRA[n.type] ?? "It shows where each sale was made, which can lower the tax"}. You don't need it.`}), ...way(n.type));
-    if (S.without.includes(n.type)) { title.append(make("br"), make("small", {textContent: "You go on without it. Nothing from it is in the tax."})); return make("div", {className: "need"}, title, button("Undo", () => { S.without = S.without.filter(t => t !== n.type); touched(); draw(); $("statements").focus({preventScroll: true}); })); }
+    if (S.without.includes(n.type)) { title.append(make("br"), make("small", {textContent: "Left out of the tax."})); return make("div", {className: "need"}, title, button("Undo", () => { S.without = S.without.filter(t => t !== n.type); touched(); draw(); $("statements").focus({preventScroll: true}); })); }
     return make("div", {className: "need"}, title, make("span", {className: "tag no", textContent: "Missing"}),
       n.unused ? button("I didn't use it", () => { S.used = S.used.filter(k => k !== n.unused); before = before.filter(k => k !== n.unused); touched(); draw(); $("statements").focus({preventScroll: true}); })
         : button("Go on without it", () => { S.without.push(n.type); touched(); draw(); $("statements").focus({preventScroll: true}); }), ...guide(n.type));

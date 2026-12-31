@@ -140,7 +140,7 @@ def test_on_the_page(tab):  # noqa: F811
     needed.locator("details.read > summary").click()
     assert needed.get_by_text("It ends on 30 Nov 2025").is_visible()
     needed.get_by_role("button", name="Go on without it").click()
-    assert needed.get_by_text("Missing", exact=True).count() == 0 and needed.get_by_text("You go on without it").is_visible() and fits(tab)
+    assert needed.get_by_text("Missing", exact=True).count() == 0 and needed.get_by_text("Left out of the tax.").is_visible() and fits(tab)
     needed.get_by_role("button", name="Undo").click()
     assert needed.get_by_text("Missing", exact=True).count() == 1
     needed.get_by_role("button", name="Go on without it").click()

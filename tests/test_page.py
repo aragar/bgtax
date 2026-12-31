@@ -348,7 +348,7 @@ def test_a_certificate_on_the_page(tab, tmp_path):
     card.get_by_text("Matches the totals in the statement").wait_for(timeout=90000, state="attached")
     assert "16,320.24" in card.text_content() and fits(tab)
     tab.get_by_role("button", name="Other", exact=True).click()
-    assert tab.get_by_text("Taken from the certificate in your files").is_visible() and not tab.get_by_label("I had no salary in").is_visible() and tab.get_by_label("Taxable income").is_visible()
+    assert tab.get_by_text("Taken from your employer's certificate").is_visible() and not tab.get_by_label("I had no salary in").is_visible() and tab.get_by_label("Taxable income").is_visible()
     tab.get_by_role("button", name="Tax", exact=True).click()
     tab.locator("#result h1", has_text="0 EUR").wait_for(timeout=60000)
     assert "16,320.24 taxed" in tab.locator("#result").text_content() and "Donations of 85.00 EUR" in tab.locator("#result").text_content()
