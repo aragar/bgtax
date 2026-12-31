@@ -42,18 +42,18 @@ def test_every_line_of_the_return(draft):
     assert t["losses"] == D("0.50")             # iuvo
     assert (t["net_sales"], t["sale_costs"]) == (D("16.50"), D("1.65"))      # 17 - 0.50, and 10% costs
     assert t["taxable_sales"] == D("14.85")     # 16.50 - 1.65
-    assert t["603"] == D("220.60")              # iuvo 103 + 1 late fees, Robocash 10, Bondora 5 that were paid out (7 were only added), Flexible Cash 100, broker 2 USD = 1.60
+    assert t["603"] == D("120.60")              # iuvo 103 + 1 late fees, Robocash 10, Bondora 5 that were paid out (7 were only added), broker 2 USD = 1.60
     assert t["606"] == 3                        # iuvo rewards 2, Robocash bonus 1
-    assert t["base"] == D("1238.45")            # salary 1000 + 14.85 + 220.60 + 3
-    assert t["tax"] == D("123.85")
-    assert t["left_to_pay"] == D("23.85")       # 100 already withheld
-    assert t["discount"] == D("1.19")           # 5%
-    assert t["due"] == 22                       # 23.85 - 1.19, in whole euro
-    assert t["dividend_tax_due"] == 0
+    assert t["base"] == D("1138.45")            # salary 1000 + 14.85 + 120.60 + 3
+    assert t["tax"] == D("113.85")
+    assert t["left_to_pay"] == D("13.85")       # 100 already withheld
+    assert t["discount"] == D("0.69")           # 5%
+    assert t["due"] == 13                       # 13.85 - 0.69, in whole euro
+    assert t["dividend_tax_due"] == 5          # Flexible Cash: 5% of 100
 
 
 def test_dividend_credit(draft):
-    d, = draft[0]["dividends"]                  # 10 USD = 8.00, 1 USD withheld = 0.80, 5% of 8.00 = 0.40
+    d, _ = draft[0]["dividends"]                # 10 USD = 8.00, 1 USD withheld = 0.80, 5% of 8.00 = 0.40
     assert [D(str(d[k])) for k in ("gross", "foreign_tax", "allowed_credit", "credit", "due")] == [8, D("0.80"), D("0.40"), D("0.40"), 0]
 
 

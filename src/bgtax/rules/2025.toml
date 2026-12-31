@@ -458,7 +458,14 @@ url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
 title = "Income from Revolut Flexible Cash"
 cautious = "603"
 alternative = "8141"
+start = "8141"
+in_use = "not confirmed by NAP"
 options = { "603" = "interest (603), 10%", "8141" = "dividend (8141), 5%" }
+
+[choices.fund_income.warnings.8141]
+says = "NAP hasn't confirmed that this is a dividend. Revolut calls it interest, and so does a summary of a NAP ruling, which doesn't show if the word is NAP's own. If NAP sees it as interest, you have to pay the difference."
+link = "The summary of the ruling."
+url = "https://kik-info.com/stanovishta-na-nap/b838a599350d36fc72f88c547cda7d09"
 
 [[choices.fund_income.sources]]
 says = "NAP, in the public summary of a ruling on contractual funds: what is paid out to holders of units is a dividend"

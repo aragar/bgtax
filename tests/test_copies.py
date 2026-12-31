@@ -175,7 +175,7 @@ def test_two_statements_without_an_account_number_that_differ(draft):
 def test_one_statement_for_each_currency(draft):
     cash = samples.text("revolut-flexible-cash/01-one-currency")
     r = draft({"a.pdf": ("revolut-flexible-cash", cash), "b.pdf": ("revolut-flexible-cash", cash.replace("EUR", "USD"))})
-    assert r.totals["base"] == 1234 + 617 and not topics(r)              # 1234 USD / 2
+    assert [d["gross"] for d in r.dividends] == [1234 + 617] and not topics(r)              # 1234 USD / 2
 
 
 REVOLUT = """Account Statement

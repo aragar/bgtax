@@ -369,7 +369,10 @@ def test_expired_option_and_other_open_points():
     records = dict(trades=[t], lots=[Lot("OPT", DAY, D(1), D(200), "EUR", "o")], gains=[Gain("P2P", D(100), D(40), "EUR", "p")],
                    income=[Income("P2P", "accrued", D(30), "EUR", "p"), Income("F", "fund", D(1000), "EUR", "f", isin="IE000TEST001")])
     r = Engine(load_rules(2026), RATES).run(Records(**records))
-    assert (r.totals["gains"], r.totals["losses"], r.totals["606"], r.totals["603"]) == (100, 40, 0, 1000)       # 508 is the start for sold loans, and interest that was only added doesn't count
+    # 508 is the start for sold loans, a dividend for the fund, 5% of 1000, and interest that was only added doesn't count
+    assert (r.totals["gains"], r.totals["losses"], r.totals["606"], r.totals["603"], r.totals["dividend_tax_due"]) == (100, 40, 0, 0, 50)
+    said = report.risks(r, load_rules(2026))["fund_income"]             # as interest it would be 10%, so 50 more
+    assert "confirmed that this is a dividend" in said and "you pay 50.00 EUR more" in said and ">The summary of the ruling.</a>" in said
     r = Engine(load_rules(2026), RATES, policy="cautious").run(Records(**records))
     assert (r.totals["gains"], r.totals["losses"], r.totals["606"]) == (0, 0, 100)
     r = Engine(load_rules(2026), RATES, policy="alternative", choices={"fund_income": "8143"}).run(Records(**records))
@@ -379,7 +382,7 @@ def test_expired_option_and_other_open_points():
 
 @pytest.mark.parametrize("year, code", [(2023, "8141"), (2024, "8141"), (2025, "8141"), (2026, "8143")])
 def test_the_code_of_dividends_is_the_one_in_the_form_of_that_year(year, code):
-    """Appendix 8, part III. The form for 2026 gave dividends a new code, and kept 8142 for liquidation shares. Cash of a fund counts as a dividend only if you choose that."""
+    """Appendix 8, part III. The form for 2026 gave dividends a new code, and kept 8142 for liquidation shares. Cash of a fund counts as a dividend unless you choose interest."""
     rules = load_rules(year)
     day, currency = date(year, 5, 4), rules["currency"]
     pay = [Dividend("TST", "DE000TEST001", "T", day, D(100), D(0), currency, "d"), Dividend("OLD", "DE000TEST002", "O", day, D(60), D(0), currency, "d", True)]
@@ -442,6 +445,16 @@ def test_gains_in_another_currency_have_no_day(code):
     assert r.totals["base"] == (90 if code == "508" else 100) and any(q.topic == "rate" and "31 December" in q.text for q in r.questions)
     r = Engine(load_rules(2026), rates, choices={"p2p_gains": code}).run(Records(gains=[Gain("P2P", D(0), D(125), "USD", "p")]))
     assert any(q.topic == "rate" for q in r.questions) == (code == "508")       # losses aren't converted under 606
+
+
+@pytest.mark.parametrize("code, tax", [("8143", 5), ("603", 10)])
+def test_what_a_fund_paid_in_another_currency_has_no_day(code, tax):
+    # 125 USD at 1.25 are 100 EUR: 5% as a dividend, 10% as interest.
+    rates = Rates([dict(date=day, base="EUR", quote="USD", units="1", rate=rate) for day, rate in ((str(DAY), "2"), ("2026-12-31", "1.25"))])
+    for on, currency, asked in ((None, "USD", 1), (None, "EUR", 0), (DAY, "USD", 0)):
+        r = Engine(load_rules(2026), rates, choices={"fund_income": code}).run(Records(income=[Income("F", "fund", D(125), currency, "f", on, isin="IE000TEST001")]))
+        assert sum("so the rate of 31 December is used" in q.text for q in r.questions) == asked
+        assert on or currency == "EUR" or r.totals["dividend_tax_due"] + r.totals["tax"] == tax
 
 
 def test_unknown_choice_is_refused():
@@ -637,8 +650,8 @@ def test_foreign_tax_on_interest(income, treaty, full):
 @pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
 def test_only_the_owner_picks_another_default(year):
     points = load_rules(year)["choices"]
-    assert {n: (p["cautious"], p["start"]) for n, p in points.items() if "start" in p} == {"interest_credit": ("treaty", "full"), "p2p_gains": ("606", "508"), "accrued_interest": ("include", "exclude")}
-    assert [n for n, p in points.items() if "warnings" in p] == ["interest_credit", "accrued_interest"]
+    assert {n: (p["cautious"], p["start"]) for n, p in points.items() if "start" in p} == {"interest_credit": ("treaty", "full"), "p2p_gains": ("606", "508"), "accrued_interest": ("include", "exclude"), "fund_income": ("603", load_rules(year)["dividend_code"])}
+    assert [n for n, p in points.items() if "warnings" in p] == ["interest_credit", "accrued_interest", "fund_income"]
 
 
 @pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])

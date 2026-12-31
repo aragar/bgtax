@@ -22,12 +22,11 @@ def tab(request, site):  # noqa: F811
 
 
 def test_settle_choose_and_save(tab):
-    assert tab.locator("h1").inner_text() == "190 EUR"
+    assert tab.locator("h1").inner_text() == "145.00 EUR"         # 95 of income tax and 50 on the dividend
     tab.get_by_text("Employee plan", exact=True).click()
-    tab.get_by_role("button", name="Settled").click()
-    assert tab.get_by_text("Everything is settled").is_visible()
-    tab.get_by_role("button", name="dividend (8143)").click()
-    assert tab.locator("h1").inner_text().startswith("145")      # 95 of income tax and 50 on the dividend
+    tab.get_by_role("button", name="Settled").locator("visible=true").click()
+    tab.get_by_role("button", name="interest (603)").click()       # the other question is only about the country of the dividend
+    assert tab.locator("h1").inner_text() == "190 EUR" and tab.get_by_text("Everything is settled").is_visible()
     tab.get_by_role("button", name="Save", exact=True).click()
     assert "Saved to" in tab.get_by_role("status").inner_text()
     tab.get_by_role("button", name="Save again").click()

@@ -44,12 +44,18 @@ def site(tmp_path):
 def test_settling_choosing_and_saving(site):
     ask, folder = site
     page = ask()[1]
-    assert ">190 EUR<" in page.replace(".00", "") and "1 left to settle" in page and "<b>P2P" not in page
-    q = re.search(r"name='id' value='(\w+)'", page).group(1)
-    assert ask({"action": "settle", "id": q, "note": "checked <i>"})[0] == 303
-    assert ask({"action": "choice", "name": "fund_income", "value": "8143"})[0] == 303
-    q = re.search(r"name='id' value='(\w+)'", asked := ask()[1]).group(1)          # as a dividend it needs a country, and nothing says it
-    assert "are registered: F. Appendix 8 asks for it" in asked and ask({"action": "settle", "id": q, "note": "Ireland"})[0] == 303
+    # Interest: 10% of 1000 less the 5% for paying early is 95. The fund pays a dividend of 1000, 5% is 50. As interest it would be 100, before those 5%.
+    assert ">145 EUR<" in page.replace(".00", "") and "2 left to settle" in page and "<b>P2P" not in page and "you pay 50.00 EUR more" in page
+    assert "are registered: F. Appendix 8 asks for it" in page                  # a dividend needs a country, and nothing says it
+    assert "<b>Income from Revolut Flexible Cash:</b> the choice in use is not confirmed by NAP." in page
+    case = cli.load(folder, folder / "profile.toml")
+    for html in (page, report.as_html(case.draft(), case.rules)):         # the text of a source is no link, only the name of its site
+        said = html[html.index("what is paid out to holders of units is a dividend"):]
+        assert said.startswith("what is paid out to holders of units is a dividend. <a href='https://kik-info.com/stanovishta-na-nap/9a369bb72596d24073b299baea953436'>kik-info.com</a>")
+        assert ">revolut.com</a>" in said and ">finoro.bg</a>" in said
+    for q in re.findall(r"name='id' value='(\w+)'", page):
+        assert ask({"action": "settle", "id": q, "note": "checked <i>"})[0] == 303
+    assert ask({"action": "choice", "name": "fund_income", "value": "603"})[0] == 303 and ">190 EUR<" in ask()[1].replace(".00", "")
     page = ask()[1]
     assert "Everything is settled" in page and "checked &lt;i&gt;" in page
     ask({"action": "write"})

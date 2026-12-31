@@ -875,6 +875,8 @@ class Engine:
                 code, decision = "603", "accrued_interest"
             elif code == "fund":
                 if self.choices["fund_income"] == self.rules["dividend_code"]:
+                    if i.on is None and i.currency not in ("EUR", "BGN"):
+                        out.questions.append(Question("dividend rate", f"{i.platform}: income in {i.currency} has no date, so the rate of 31 December is used.", i.source))
                     out.fund_dividends.append(Dividend(i.platform, i.isin, i.platform, i.on or end, i.amount, ZERO, i.currency, i.source))
                     continue
                 code, decision = "603", "fund_income"

@@ -3,6 +3,7 @@ import json
 import re
 from dataclasses import asdict, replace
 from html import escape
+from urllib.parse import urlsplit
 
 LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax_base"),
           ("cost", "Appendix 5, table 2, code 508: purchase price", "lots"),
@@ -85,6 +86,11 @@ def risks(result, rules):
     return out
 
 
+def others(about):
+    """What others say about a choice, each with a short link to its site."""
+    return [f"{escape(s['says'])}. <a href='{escape(s['url'])}'>{escape(urlsplit(s['url']).hostname.removeprefix('www.'))}</a>" for s in about.get("sources", [])]
+
+
 def marked(mark):
     return f"<b>{escape(MARKS[mark][0])}.</b> {escape(MARKS[mark][1])}" if mark else ""
 
@@ -119,7 +125,7 @@ def as_html(result, rules, mark="", held=YEAR_END, page=False):
                 _table(["Point", "Used here", "Alternative", f"#Tax with the alternative, {cur}", "What others say"],
                        [[e(rules["choices"][p["name"]]["title"]) + (f"<br><small>{e(why)}</small>" if (why := rules["choices"][p["name"]].get("recommended")) and not p.get("lists") else ""), e(rules["choices"][p["name"]]["options"][p["chosen"]]),
                          e(rules["choices"][p["name"]]["options"][p["other"]]), f"{p['tax_change']:+}",
-                         "<br>".join(f"<a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in rules["choices"][p["name"]].get("sources", []))] for p in result.open_points])]
+                         "<br>".join(others(rules["choices"][p["name"]]))] for p in result.open_points])]
         out += [f"<h3>{e(rules['choices'][p['name']]['title'])}</h3>{more}" for p in result.open_points
                 if (more := lists(p, rules["choices"][p["name"]], cur))]
     return "".join(out) + figures(result, rules, held) + "</html>"

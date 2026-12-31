@@ -158,14 +158,14 @@ def _choices(case, result):
             effect = "Used now" if used else "Same tax" if not p["tax_change"] else f"{p['tax_change']:+} {result.currency} tax"
             buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says[:1].upper() + says[1:])}<b>{'Recommended. ' if 'recommended' in about and key == about['cautious'] else ''}{effect}</b>" + (_owned(p, key) if p.get("lists") else ""),
                              f"aria-pressed={str(used).lower()}")
-        sources = "".join(f"<br><a href='{e(s['url'])}'>{e(s['says'])}</a>" for s in about.get("sources", []))
+        sources = "".join(f"<li>{x}</li>" for x in report.others(about))
         intro, why = f"<p class=soft>{e(about['recommended'])}</p>" if "recommended" in about else "", ""
         if p.get("lists"):
             others = len(p["lists"]) - 1
             intro = f"<p class=soft>{e(report.effect(p, about))}</p><p style='margin-top:10px'>{e(p['lists'][0]['name'])}, shares left:</p>"
             why = f"<details><summary class=soft>Why, and what you paid{f', also for {others} other securities' if others > 1 else ', also for another security' if others else ''}</summary>{report.lists(p, about, result.currency)}</details>"
         out.append(f"<div class=card id={p['name']}><h3>{e(about['title'])}</h3>" + (f"<p class='msg warn'>{risks[p['name']]}</p>" if p["name"] in risks else "") + f"{intro}<div class=pick>{buttons}</div>{why}" +
-                   (f"<details><summary class=soft>What others say</summary><small>{sources[4:]}</small></details>" if sources else "") + "</div>")
+                   (f"<details><summary class=soft>What others say</summary><ul class=soft>{sources}</ul></details>" if sources else "") + "</div>")
     return "".join(out)
 
 

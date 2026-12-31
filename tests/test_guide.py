@@ -199,6 +199,16 @@ def test_what_the_list_of_shares_lacks_stays_visible(topic, says, settled):
     assert "8" not in shown(draft(more=more))
 
 
+def test_the_payer_of_flexible_cash_is_the_fund_so_you_write_its_name():
+    result = draft(more=dict(trades=[], lots=[], dividends=[], holdings=[], income=[Income("Revolut Flexible Cash", "fund", D(400), "EUR", "f.pdf", isin="IE000TEST012")]))
+    assert shown(result)["8"][0, 0] == [("", YOURS)] + [(v, TYPE) for v in ("Ирландия", "8143", "3", "400.00", "20.00")]                 # 5% of 400
+    page = next(p for p in guide.pages(result, load_rules(2026)) if p.key == "8")
+    assert "the form asks who paid the income" in page.tables[0].notes[0] and not any("Flexible Cash" in n for p in guide.pages(draft(), load_rules(2026)) for t in p.tables for n in t.notes)
+    # In another currency the rate is a question, so nothing of it is typed yet
+    result.questions = [Question("dividend rate", "")]
+    assert {how for _, how in shown(result)["8"][0, 0]} == {YOURS, OPEN}
+
+
 def test_no_figure_outside_the_tables_while_a_question_can_change_it():
     result = draft(more=dict(gains=[Gain("iuvo", D("12.10"), D("3.20"), "EUR", "iuvo.pdf")]), reliefs={"amount": "1000"}, employment={"taxable": "21000", "tax_withheld": "1000"})
     result.certificates = [dict(employer="123456789", income=D(23000), paid=D(2000), base=D(21000), tax=D(1000), source="c.pdf", inside=False)]

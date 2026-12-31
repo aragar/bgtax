@@ -46,6 +46,15 @@ def test_year_folder(tmp_path):
     assert (folder / "P2P_iuvo_EUR_603_508_606.pdf").read_bytes() == b"kept"
 
 
+@pytest.mark.parametrize("choice", ["8143", "603"])
+def test_the_copy_of_a_fund_statement_has_the_code_that_was_chosen(tmp_path, choice):
+    doc, rec = tmp_path / "x.pdf", Records(income=[Income("Revolut Flexible Cash", "fund", D(10), "EUR", "x.pdf", isin="IE000TEST012")])
+    doc.write_bytes(b"original")
+    result = Engine(load_rules(2026), RATES, choices={"fund_income": choice}).run(rec)
+    folder = write_year(tmp_path / "out", [("revolut-flexible-cash", doc, None)], result, rec, RATES, country_of)
+    assert [p.name for p in folder.glob("*.pdf")] == [f"Revolut_FlexibleCash_2026_{choice}.pdf"]
+
+
 def test_tax_free_sales_are_listed_for_both_kinds_of_market():
     trades = [Trade("Interactive Brokers", "TST", "stock", DAY, DAY, "IBIS", D(-1), D(100), "EUR", "t", "DE000TEST001", 0, False, "COMMON")]
     result = Engine(load_rules(2026), RATES, {("DE000TEST001", "IBIS"): "XETS"}).run(Records(trades=trades, lots=[Lot("TST", DAY, D(1), D(40), "EUR", "o")]))

@@ -65,7 +65,7 @@ TOPICS = {
     **dict.fromkeys(("rate", "mintos"), {"sales", "income", "credits"}),
     **dict.fromkeys(("interest", "interest paid", "interest correction"), {"income", "credits"}),
     **dict.fromkeys(("other income", "dividend kind"), {"sales", "income", "dividends"}),
-    **dict.fromkeys(("dividend tax", "dividend missing", "dividend row", "dividend total", "dividends differ", "tax correction"), {"dividends"}),
+    **dict.fromkeys(("dividend tax", "dividend missing", "dividend row", "dividend total", "dividends differ", "tax correction", "dividend rate"), {"dividends"}),
     **dict.fromkeys(("employment", "reliefs"), {"salary", "reliefs"}),
     "accrued_interest": {"income"}, "foreign tax": {"credits", "dividends"}, "country": {"dividends", "holdings"}, "fund units": {"holdings"}, "loans_given": set(),
     **dict.fromkeys(("holding", "missing purchase", "purchase", "no price", "liquidating payment", "same day", "typed day", "settlement date", "year end", "split", "corporate action",
@@ -210,10 +210,12 @@ def _dividends(result, listed, waits):
         price = [put(money(d["cost"])), put(money(max(d["gross"] - d["cost"], ZERO)), known)] if share else ["", ""]
         # By the notes of the form, 9 to 12 stay empty with method 2. Without a method there is no credit, but the total adds up column 12.
         credit = [put(money(d[k]), known) for k in ("foreign_tax", "allowed_credit", "credit")] if d["method"] == "1" or not known else ["", "", ""]
-        rows.append([str(n), put(d["payer"]), put(d["country"], d["country"] != "?"), put(d["code"]), put(d["method"], known), put(money(d["gross"]), known), *price,
+        rows.append([str(n), Fill("", YOURS) if "fund_income" in d["decision"] else put(d["payer"]), put(d["country"], d["country"] != "?"), put(d["code"]), put(d["method"], known), put(money(d["gross"]), known), *price,
                      *(["", "", "", ""] if d["method"] == "2" else [*credit, put(money(d["due"]), known)])])
     lacking = [d["payer"] for d in listed if not d["tax_known"]]
     notes = [f"{', '.join(lacking)}: your documents show only what was left after foreign tax. The form wants the amount before it, so enter that tax in the app first."] * bool(lacking)
+    if any("fund_income" in d["decision"] for d in listed):
+        notes.append("“Yours” in column 2 is the name of the fund behind Revolut Flexible Cash, because the form asks who paid the income. Revolut's page about Flexible Cash Funds names Fidelity Institutional Liquidity Fund plc. Check that it's yours.")
     if any(d["method"] == "3" and d["due"] for d in listed):
         notes.append("Column 12 has the tax with method 3 too, because the total adds it up. The form's own notes name that column only for methods with a credit.")
     if result.shared_credit:
