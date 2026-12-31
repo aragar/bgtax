@@ -8,6 +8,7 @@ from .pdf import UnreadableStatement, covers, number
 
 NUM = r"-?[\d,]+(?:\.\d+)?"
 PLATFORM = "Interactive Brokers"
+OFFSET = ", expired or assigned"          # in Trade.used, instead of the shares that changed hands
 KINDS = {"Stocks": "stock", "Equity and Index Options": "option", "Forex": "forex",
          "Bonds": None, "Futures": None, "CFDs": None, "Funds": None, "Warrants": None, "Structured Products": None,
          "Crypto": None, "Mutual Funds": None, "Treasury Bills": None}
@@ -86,9 +87,33 @@ def _role(line):
     return {(True, False): "open", (False, True): "close", (True, True): "both"}.get(("O" in codes, "C" in codes or "Ep" in codes), "")
 
 
+def used(line, kind, symbol, quantity, amount):
+    """Of an option that was exercised (code Ex) or assigned (A): which shares changed hands, and at what price. The trade in these shares has the same codes, the same time
+    and the price of the option, so it gets the same text. "" for every other trade."""
+    codes = {*line.split()[-1].split(";")}
+    if "GEA" in codes:
+        return f"{symbol}{OFFSET}" * (kind == "option")
+    if not {"A", "Ex"} & codes:
+        return ""
+    if kind != "option":
+        return f"{symbol} at {abs(amount / quantity).normalize():f}, {'bought' if quantity > 0 else 'sold'}"
+    if not (its := re.fullmatch(r"(.+) \d\d[A-Z]{3}\d\d ([\d.]+) ([CP])", symbol)):
+        return symbol
+    # What you bought goes down when it's used, what you wrote goes up. You get shares with a call that you bought and with a put that you wrote.
+    return f"{its[1]} at {number(its[2]).normalize():f}, {'bought' if (its[3] == 'C') == (quantity < 0) else 'sold'}"
+
+
 def place(time, n, closes):
     """Sorts the trades of one day. In the same second, a purchase that closes a position counts last, because its sale was before it. Without a time the result is below TIMED."""
     return int((time or "0").replace(":", "").ljust(6, "0")) * TIMED + n + 500_000 * closes
+
+
+def offset(r, source):
+    """Asks about an option with the code GEA. No statement with it was seen yet."""
+    for t in r.trades:
+        if t.used.endswith(OFFSET):
+            r.questions.append(Question("short sale", f"{t.symbol} ended on {t.traded} with the code GEA. Interactive Brokers explains it as “Expiration or Assignment resulting from offsetting positions”, "
+                                        "so the statement doesn't say if it expired or was used. The draft counts it as used. Check it, because the tax can be different if you count what you paid for an option that expired as a loss.", source))
 
 
 def same_second(r, source):
@@ -129,12 +154,14 @@ def trades(text, year, source, partial=False):
             if m["settle"] is None:
                 r.questions.append(Question("settlement date", f"{m['sym']} on {day} has no settlement date. "
                                             "The trade date is used.", source))
-            role = _role(line)            # the report lists all purchases of a share before its sales, so the lines are not in the order of the trades
+            ended = used(line, KINDS[kind], m["sym"], qty, amount)
+            role = _role(line) or "close" * (kind != "Stocks" and bool(ended))            # the report lists all purchases of a share before its sales, so the lines are not in the order of the trades
             r.trades.append(Trade(PLATFORM, m["sym"], KINDS[kind], day,
                                   date.fromisoformat(m["settle"] or m["day"]), "" if m["venue"] == "--" else m["venue"],
                                   qty, amount, currency, source, isins.get(m["sym"], ("",))[0], place(m["time"], n, qty > 0 and role in ("close", "both")), bool(re.search(r"\bEp\b", line)),
-                                  isins.get(m["sym"], ("",) * 3)[2], role=role))
+                                  isins.get(m["sym"], ("",) * 3)[2], role=role, used=ended))
     same_second(r, source)
+    offset(r, source)
     for cur, amounts in conversions.items():
         r.notes.append(Question("currency_conversion", f"{len(amounts)} conversions between euro and {cur}, {sum(amounts)} {cur} in total.", source))
     for key in orders.keys() | fills.keys():

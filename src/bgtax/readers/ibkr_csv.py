@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date
 
 from ..model import Question, Records, Trade
-from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, TITLES, _role, payments, place, same_second
+from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, TITLES, _role, offset, payments, place, same_second, used
 from .pdf import UnreadableStatement, covers, number
 from .table import Row, of_kind
 
@@ -108,10 +108,12 @@ def _trades(rows, names, cash, source):
             conversions.setdefault(cur, []).append(abs(amount))
             continue
         isin, _, sec_type = names.get(symbol, ("", "", ""))
-        role, (day, time) = _role(x["Code"] or "-"), _when(x)
+        ended, (day, time) = used(x["Code"] or "-", KINDS[kind], symbol, quantity, amount), _when(x)
+        role = _role(x["Code"] or "-") or "close" * (kind != "Stocks" and bool(ended))
         r.trades.append(Trade(PLATFORM, symbol, KINDS[kind], day, day, "", quantity, amount, cur, source, isin, place(time, n, quantity > 0 and role in ("close", "both")),
-                              "Ep" in x["Code"].split(";"), sec_type, role=role, row=x.n))
+                              "Ep" in x["Code"].split(";"), sec_type, role=role, row=x.n, used=ended))
     same_second(r, source)
+    offset(r, source)
     for cur, amounts in conversions.items():
         r.notes.append(Question("currency_conversion", f"{len(amounts)} conversions between euro and {cur}, {sum(amounts)} {cur} in total.", source))
     for cur in sorted({*cash, *(c for c, _ in moved)}):

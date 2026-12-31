@@ -1,5 +1,7 @@
 """The Activity Statement of Interactive Brokers as a CSV, alone and next to other files. Every figure, account and company is invented."""
+import csv
 import json
+import re
 from decimal import Decimal as D
 
 import pytest
@@ -141,6 +143,44 @@ def test_another_amount_in_the_report_is_a_question(draft):  # noqa: F811
     """4.5 shares were sold for 85.50 by the CSV. A cent more is rounding, and 95.50 is not."""
     asked = lambda amount: [q.text for q in draft(OF | {"a.pdf": ("ibkr-trades", REPORT.replace("19.0000 85.50", f"19.0000 {amount}"))}).questions if q.topic == "copy"]
     assert not asked("85.51") and asked("95.50") == ["a.pdf and b.csv show another amount for the same trades. TST sold on 2026-06-10: 95.50 or 85.5 EUR. The draft uses the first one. Check which is right."]
+
+
+USED = samples.text("ibkr-csv/03-options-that-were-used")
+
+
+def report_of(text, code=lambda x: x):
+    """The Trade Confirmation Report with the trades of a CSV. Nobody has seen yet which codes it has for an option that was used, so `code` changes them."""
+    rows = {"Stocks": [], "Equity and Index Options": []}
+    for _, _, _, kind, _, symbol, when, quantity, price, _, amount, *_, codes in csv.reader(line for line in text.splitlines() if line.startswith("Trades,Data,Order")):
+        for venue in ("-", "NYSE"):
+            rows[kind].append(f"X000 {symbol} {when} {when[:10]} {venue} {'SELL' if quantity[0] == '-' else 'BUY'} {quantity} {price} {amount} 0.00 0.00 - {code(codes)}")
+    return "\n".join(["Trade Confirmation Report\nJanuary 1, 2026 - December 31, 2026\nTrades", *(line for kind, its in rows.items() for line in (kind, "USD", *its)), "Financial Instrument Information\nStocks\n"
+                      "ABC TEST COMPANY 12350 US0000TEST02 ABC NYSE 1 COMMON\nXYZ EXAMPLE COMPANY 12349 US0000TEST05 XYZ NYSE 1 COMMON\n"])
+
+
+@pytest.mark.parametrize("code", [lambda x: x, lambda x: re.sub(";?(Ex|A);?", "", x) or "-", lambda x: re.sub("^(A|C);(C|Ex)$", "-", x)])
+@pytest.mark.parametrize("choice", ["no_loss", "loss", "price"])
+def test_the_csv_says_which_options_were_used_if_the_report_does_not(draft, choice, code):  # noqa: F811
+    of = {"b.csv": ("ibkr-csv", USED)}
+    one, both = (draft(files, choices={"used_option": choice}) for files in (of, of | {"a.pdf": ("ibkr-trades", report_of(USED, code))}))
+    assert [both.totals[x] for x in ("gains", "losses")] == [one.totals[x] for x in ("gains", "losses")] and "copy" not in topics(both)
+    # Without the CSV, a report without these codes shows no option that was used.
+    assert len([s for s in both.sales if "used_option" in s.decisions]) == len([s for s in one.sales if "used_option" in s.decisions]) >= (2 if choice != "loss" else 0)
+
+
+def test_another_option_that_was_used_in_the_report_is_a_question(draft):  # noqa: F811
+    text = report_of(USED).replace("300 4.1 -1,230 0.00 0.00 - O", "300 4.1 -1,230 0.00 0.00 - Ex;O")
+    r = draft({"b.csv": ("ibkr-csv", USED), "a.pdf": ("ibkr-trades", text)})
+    assert [q.text for q in r.questions if q.topic == "copy"] == ["a.pdf and b.csv don't mark the same trades as an option that was used (exercised or assigned): ABC on 2026-03-10. The draft uses the first one. Check these trades."]
+
+
+@pytest.mark.parametrize("report", [False, True])
+def test_an_option_that_expired_or_was_assigned_is_a_question(draft, report):  # noqa: F811
+    # 210 dollars were paid for the call. It doesn't count as a loss, but nobody has seen this code in a statement yet.
+    text = USED.replace("-1,0,4,0,0,-211,0,-400,C;Ex", "-1,0,4,0,0,-211,0,-400,C;GEA")
+    r = draft({"a.pdf": ("ibkr-trades", report_of(text))} if report else {"b.csv": ("ibkr-csv", text)})
+    assert text != USED and [q.text.split(".")[0] for q in r.questions if q.topic == "short sale"] == ["XYZ 19JUN26 50 C ended on 2026-06-19 with the code GEA"]
+    assert [s.cost for s in r.sales if s.symbol == "XYZ 19JUN26 50 C" and s.status == "not counted"] == [105]            # at 2 dollars for a euro
 
 
 def test_a_pdf_that_does_not_show_its_account(draft):  # noqa: F811

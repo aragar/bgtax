@@ -18,13 +18,17 @@ The rules compare a return with itself or with sums of what went in. They can't 
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal as D
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from bgtax.engine import Engine, load_rules
+from bgtax.history import merge
 from bgtax.model import TIMED, Dividend, Gain, Holding, Income, Lot, Records, Split, Trade
 from bgtax.rates import Rates
+from test_history import saved
 
 RULES, FIRST = load_rules(2026), date(2026, 1, 5)
 RATES = Rates([dict(date=str(date(2025, 12, 28) + timedelta(days=n)), base="EUR", quote=currency, units="1", rate=str(D(low + n % 37) / 100))
@@ -191,17 +195,21 @@ def test_everything_received_is_counted_once(made):
 @given(returns())
 def test_gains_and_losses_are_those_of_the_taxed_sales(made):
     """10% is taken off what is left after the losses, and 10% tax off all income together."""
-    records, answers, choices, _ = made
+    records, answers, choices, held = made
     r = draft(records, answers, choices)
     kinds = {t.symbol: (t.kind, t.currency) for t in records["trades"]}
+    waits = {f"T{n}" for n, h in enumerate(held) if h < 0 and choices["short_sale_year"] == "closed"}         # still sold short, so a part doesn't count this year
     for s in r.sales:
         kind, currency = kinds[s.symbol]
+        if s.status == "not counted" and s.symbol in waits:
+            assert "still open on 31 December" in s.reason and not s.cost
+            continue
         if s.venue == "IBIS":
             assert s.status == MARKETS[answers.get((s.isin, s.venue))]
         elif s.venue:       # an expired option and a delisted share have none. New York in euro is a market the app doesn't know.
             assert s.status == ("taxable" if kind == "option" or currency == "USD" else "doubtful")
     gone = {t.symbol for t in records["trades"] if t.expired and choices["expired_option"] == "no_loss" or t.delisted and choices["delisted"] == "no_loss"}
-    assert {s.symbol for s in r.sales if s.status == "not counted"} == gone
+    assert {s.symbol for s in r.sales if s.status == "not counted"} == gone | waits
     assert bool(r.if_exempt) == any(s.status == "doubtful" for s in r.sales)
     for totals, counted in ((r.totals, ("taxable", "doubtful")), (r.if_exempt, ("taxable",))):
         if totals:
@@ -274,3 +282,73 @@ def test_the_tax_on_dividends(made):
             else:
                 deducts = min(sum(price for _, price in old), d["gross"])
             assert abs(d["cost"] - deducts) <= D("0.01")
+
+
+@st.composite
+def with_options(draw):
+    """Two years of trades in one share and in options on it, as (trades, splits). Each option is closed, expires or is used, or stays open. Everything is in euro, 10 shares for each option.
+    A second broker can have some of the same share, and one share can become two."""
+    days = sorted(draw(st.lists(st.integers(0, 700), min_size=4, max_size=9)))
+    trades, open_options, held, splits, there = [], [], 0, [], draw(st.sampled_from([0, 10]))
+    split_on = draw(st.sampled_from([None, *days[1:-1]]))
+    if there:
+        trades.append(Trade("Other", "TST", "stock", FIRST, FIRST, "NYSE", D(there), -there * draw(PRICE), "EUR", "o", "US0000TEST01", 0, False, "COMMON"))
+    share = lambda day, seq, q, price, used="": Trade("Interactive Brokers", "TST", "stock", day, day, "NYSE", D(q), -q * price, "EUR", "t", "US0000TEST01", TIMED * seq, False, "COMMON", role=role(held, q), used=used)
+    for n, day in enumerate(FIRST + timedelta(days=x) for x in days):
+        if split_on is not None and days[n - 1] == split_on < days[n] and (held or there):          # after the close of its day, and a statement shows it only if there are shares
+            splits.append(Split(FIRST + timedelta(days=split_on), ("US0000TEST01", "TST"), ("US0000TEST01", "TST"), D(2), D(1), D(abs(held) + there), D(2 * (abs(held) + there)), "t"))
+            held *= 2
+        option = lambda name, q, amount, how, **more: Trade("Interactive Brokers", name, "option", day, day, "CBOE", D(q), amount, "EUR", "t", "", TIMED * n, role=how, **more)
+        what = draw(st.sampled_from(["share", "share", "option", "option", "end", "end", "end"]))
+        if what == "end" and open_options:
+            name, q, call = open_options.pop(draw(st.integers(0, len(open_options) - 1)))
+            how = draw(st.sampled_from(["used", "used", "used", "used", "expired", "closed"]))
+            if how == "used":
+                price, moved = draw(PRICE), 10 * q * (1 if call else -1)            # a call that was bought or a put that was written brings shares
+                text = f"TST at {price}, {'bought' if moved > 0 else 'sold'} {n}"
+                trades += [share(day, n, moved, price, text), option(name, -q, D(0), "close", used=text)]
+                held += moved
+            else:
+                trades.append(option(name, -q, q * draw(PRICE) if how == "closed" else D(0), "close", expired=how == "expired"))
+        elif what == "option":
+            q = draw(st.sampled_from([-2, -1, 1, 2]))
+            open_options.append((f"O{n}", q, draw(st.booleans())))
+            trades.append(option(f"O{n}", q, -q * draw(PRICE), "open"))
+        else:
+            q = draw(st.sampled_from([-20, -10, 10, 20]))
+            trades.append(share(day, n, q, draw(PRICE)))
+            held += q
+    return draw(st.permutations(trades)), splits
+
+
+@given(with_options(), CHOICES, st.sampled_from(["loss", "price"]))
+def test_what_an_option_cost_or_brought_counts_once_over_two_years(made, choices, used):
+    """As a gain or a loss of its own or in the price of the shares, and also if it was open at the end of the first year."""
+    choices = choices | {"used_option": used, "short_sale_year": "closed", "expired_option": "loss"}
+    trades, splits = made
+    first, second = ([t for t in trades if (t.traded.year == 2026) == early] for early in (True, False))
+    engine = lambda year: Engine(RULES | dict(year=year), RATES, None, None, "cautious", choices)
+    one, two = engine(2026)._run(Records(trades=first, splits=[s for s in splits if s.day.year == 2026])), engine(2027)._run(Records(earlier=first, trades=second, splits=splits))
+    was = lambda t, q: q / 2 if any(t.traded <= s.day for s in splits) and t.kind == "stock" else q
+    counted = sum(s.result for r in (one, two) for s in r.sales if s.status != "not counted")
+    waits = sum(s.proceeds for s in two.sales if "still open" in s.reason) + sum(t.amount * was(t, q) / -t.quantity for t, q, _ in two.short_left if t.traded.year == 2026)
+    paid = sum(x["deductible"] for x in two.purchases_left)
+    if used == "price":             # the premium of an option that was used for shares that are still sold short waits with them
+        assume(not waits)
+    assert abs(counted + waits - paid - sum(t.amount for t in trades)) <= D("0.01")
+
+
+@given(with_options(), CHOICES)
+def test_next_year_is_the_same_from_the_statements_and_with_the_saved_list(made, choices):
+    """From statements of an earlier year only what still matters is kept, and what the first return saved comes next to them."""
+    trades, splits = made
+    first, second = ([t for t in trades if (t.traded.year == 2026) == early] for early in (True, False))
+    before, now = ([s for s in splits if (s.day.year == 2026) == early] for early in (True, False))
+    engine = lambda year: Engine(RULES | dict(year=year), RATES, None, None, "cautious", choices)
+    one, two = engine(2026)._run(Records(trades=first, splits=before)), engine(2027)._run(Records(earlier=first, trades=second, splits=splits))
+    with TemporaryDirectory() as folder:
+        listed = saved(one, 2027, Path(folder)) if one.purchases_left else None
+    for found in (None, listed):
+        merged = engine(2027)._run(merge(Records(trades=list(second), splits=list(now)), [Records(trades=list(first), splits=list(before))], [], found, 2027, engine(2027)))
+        for sums in (lambda r: r.totals["gains"], lambda r: r.totals["losses"], lambda r: sum(x["deductible"] for x in r.purchases_left), lambda r: sum(q for _, q, _ in r.short_left)):
+            assert abs(sums(merged) - sums(two)) <= D("0.02"), bool(found)

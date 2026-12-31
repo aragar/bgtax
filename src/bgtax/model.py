@@ -33,6 +33,12 @@ class Trade:
     row: int = 0         # where it is in the file, if that is a table
     ref: str = ""        # the platform's own number of this trade, if it has one
     sold: date | None = None    # of a purchase that a file shows only because all or a part of it was sold later: that day. `quantity` is what was sold, in the shares of that day
+    used: str = ""       # of an option that was exercised or assigned: which shares changed hands at what price. The trade in these shares has the same text. "" for every other trade
+
+    @property
+    def link(self):
+        """The same for an option that was used and for the trade in its shares."""
+        return self.platform, self.traded, self.used
 
 
 @dataclass(frozen=True)
@@ -212,6 +218,7 @@ class Records:
     ends: dict = field(default_factory=dict)       # file -> its last day, if that is before the year ends
     lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
 
+    handed: dict = field(default_factory=dict)     # an option that was used in an earlier year (Trade.link) -> the amount of the trades in its shares, also of those that are gone. A split doesn't change it
     lent: list = field(default_factory=list)       # (platform, file) for each statement of a lending platform
     plans: list = field(default_factory=list)      # (day, file, ((plan, units), ...)) from each yearly statement of an employee plan. A plan that it leaves out has no units left
 

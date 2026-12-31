@@ -24,6 +24,7 @@ FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to t
         "rights": ("Rights to new shares", "Rights to buy new shares, sold on a regulated or growth market in the EU or the EEA", "the confirmation of the sale, with its market", "exempt"),
         "inherited": ("Inherited", "You inherited all of what was sold", "the certificate of heirs or the will", "any")}
 NO_PROOF = "You haven't said what proves it"
+IN_SHARES = "The option was used, and its premium counts in the price of the shares"
 EXEMPT_MARKETS = {"regulated": "exempt_market", "growth": "growth_market"}      # the kinds in mics.csv, and the rule for each
 
 
@@ -218,13 +219,18 @@ class Engine:
             for other in point["options"]:
                 if other != used[name]:
                     self.choices = used | {name: other}
-                    other_run = self._run(records)
+                    try:
+                        other_run = self._run(records)
+                    except MissingRate as err:              # the draft itself doesn't need that rate
+                        out.questions.append(Question("rate", f"{point['title']}: the draft can't show the tax with “{point['options'][other]}”. {err}.", ""))
+                        out.open_points.append(dict(name=name, chosen=used[name], other=other, tax_change=None))
+                        continue
                     # How a sale is matched also changes the list of shares left, but that has a question of its own.
-                    if other_run.totals != out.totals or name != "lots" and other_run.holdings != out.holdings or name == "payment_divided" and self._deduct_otherwise(out, other_run):
-                        point = dict(name=name, chosen=used[name], other=other, tax_change=tax(other_run) - tax(out))
+                    if other_run.totals != out.totals or name != "lots" and other_run.holdings != out.holdings or name in ("payment_divided", "used_option") and self._deduct_otherwise(out, other_run):
+                        found = dict(name=name, chosen=used[name], other=other, tax_change=tax(other_run) - tax(out))         # None if it isn't known
                         if name == "shares_left":
-                            point["lists"] = self._lists({used[name]: out.holdings, other: other_run.holdings})
-                        out.open_points.append(point)
+                            found["lists"] = self._lists({used[name]: out.holdings, other: other_run.holdings})
+                        out.open_points.append(found)
         self.choices = used
         return out
 
@@ -281,21 +287,24 @@ class Engine:
         """(reason, proof) if you marked this sale as tax-free."""
         return next((self.free[k] for k in self._names(trade) if k in self.free), ("", ""))
 
-    def _status(self, t):
-        """What a sale counts as without a mark: (status, reason, rule)."""
+    def _status(self, t, in_shares=False):
+        """What a sale counts as without a mark: (status, reason, rule). `in_shares`: the option was used, and its premium counts in the price of the shares."""
         status, reason = venue_status(t, self.answers, self.register)
+        used = t.kind == "option" and t.used and not t.amount and (in_shares or self.choices["used_option"] != "loss")
+        if used:
+            status, reason = "not counted", IN_SHARES if in_shares else "The option was used. That is neither a sale nor an exchange"
         if t.expired and self.choices["expired_option"] == "no_loss":
             status, reason = "not counted", "The option expired. That is neither a sale nor an exchange"
         if t.delisted:
             status, reason = ("not counted", "The shares were removed without a payment. That is neither a sale nor an exchange") \
                 if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
-        return status, reason, ("delisted" if t.delisted else "fund_payout" if t.bought_back else
+        return status, reason, ("delisted" if t.delisted else "fund_payout" if t.bought_back else "used_option" if used else
                                 {"taxable": "taxable_market", "not counted": "expired_option"}.get(status) or
                                 EXEMPT_MARKETS[markets()[deciding(t, self.answers, self.register)[0]]["status"] if status == "exempt" else "regulated"])
 
-    def _freed(self, t, opened, before, mixed, marks):
+    def _freed(self, t, opened, before, mixed, marks, in_shares=False):
         """The same with your mark, if the sale has one. `before`: it belongs to an earlier year. `mixed`: another sale already counted purchases that can be the inherited ones."""
-        unmarked, (free, proof) = self._status(t), self.marked(t)
+        unmarked, (free, proof) = self._status(t, in_shares), self.marked(t)
         if not free:
             return unmarked
         status, reason, _ = unmarked
@@ -420,7 +429,17 @@ class Engine:
         made, missing = [], defaultdict(lambda: [ZERO, set(), "", "", False])
         marks, heirs = {}, defaultdict(lambda: (set(), set()))          # sale -> what you marked, and for an inherited share where it says that you bought some, and where you entered some
         counted = set()                 # the securities of which a sale of this year already counted purchases that you entered
-        short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade]
+        short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade, that quantity in the shares of its day, premium of an option in its price]
+        labels, by_closing = self.rules["choices"]["short_sale_year"]["options"], self.choices["short_sale_year"] == "closed"
+        # An option that was used and the trade in its shares have the same text on the same day.
+        handed, premium, written = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO), defaultdict(list)         # Trade.link -> the amount of the trades in the shares, what you paid for the options less what you got, and [your sale of the option, its line, its quantity]
+        for t in trades:
+            if t.used and t.kind != "option" and self.choices["used_option"] == "price":
+                handed[t.link] += abs(t.amount)
+        handed |= {k: v for k, v in records.handed.items() if k in handed}
+        optioned = {t.link for t in trades if t.kind == "option"}
+        in_shares = lambda t: t.kind == "option" and bool(t.used) and not t.amount and t.link in handed
+        with_shares = lambda t: premium[t.link] * abs(t.amount) / handed[t.link] if t.kind != "option" and t.link in premium else ZERO
         pool = defaultdict(lambda: [ZERO, ZERO])     # security -> quantity and cost, for the average price
 
         def paid_for(lot, quantity):
@@ -501,12 +520,13 @@ class Engine:
         now_at = open_at(trades, purchases, splits, key, date.max, size=size, turned=(turned := {}))
 
         # What is bought later on the day of a sale: (security, day) -> [quantity, cost]. The law averages what you own "on the date of the sale", which can mean the whole day.
-        coming, uncarried, last_bought = defaultdict(lambda: [ZERO, ZERO]), set(), last_purchases(trades, key, order)
+        coming, with_option, uncarried, last_bought = defaultdict(lambda: [ZERO, ZERO]), defaultdict(list), set(), last_purchases(trades, key, order)
         for t in trades if self.choices["same_day"] == "date" else ():
             if t.quantity > 0 and t.role != "close":
                 bought = turned[id(t)][0] if t.role == "both" else t.quantity
                 coming[key(t), t.traded][0] += bought
                 coming[key(t), t.traded][1] += self.money(-t.amount * bought / t.quantity, t.currency, day_of(t))
+                with_option[key(t), t.traded].append((t, bought / t.quantity))
 
         unplaced = {key(x) for x in purchases if x.deductible is not None and not x.now_at}         # from a list of an older version, which doesn't say how many shares were at each broker
 
@@ -580,28 +600,63 @@ class Engine:
             for x, part in zip(book[k], parts):
                 x[5] = pool[k][1] * (part / sum(parts) if sum(parts) else x[1] / pool[k][0]) / x[1]
 
-        def buy_back(t, day):
-            """A purchase that closes a short position is the purchase price of that sale. Returns what is left of it."""
+        def line(t, quantity, proceeds, status, reason, rule, decisions, sources, cost=ZERO, matches=(), amount=None):
+            """A sale of the draft. `amount`: the proceeds with their currency, if they aren't what the statement prints."""
+            amount, currency = amount or (t.amount if quantity == -t.quantity else t.amount * quantity / -t.quantity, t.currency)
+            sale = Sale(t.symbol, day_of(t), t.venue, quantity, proceeds, cost, status, [*decisions, rule], sorted(sources), reason, amount, currency, t.kind, list(matches), t.isin, key(t), listed.on(self.register, t.isin, segments(t.venue), t.traded), t.sec_type in EXEMPT_TYPES,
+                        rule in FREE and not self.marked(t)[1])
+            made.append(((key(t), t.symbol, t.traded, t.venue, status, reason if rule in FREE or status == "not counted" else ""), sale))         # what you marked says its own proof
+            return sale
+
+        def apart(sale, t, quantity, status, reason, rule, decisions=("sale_date", "currency")):
+            """This part of a short sale counts in another way than the rest. It leaves its line and gets one of its own, so that the draft still shows it."""
+            proceeds, amount = (x * quantity / sale.quantity for x in (sale.proceeds, sale.amount))
+            sale.quantity, sale.proceeds, sale.amount = sale.quantity - quantity, sale.proceeds - proceeds, sale.amount - amount
+            return line(t, quantity, proceeds, status, reason, rule, decisions, sale.sources, amount=(amount, sale.currency))
+
+        def by_itself(t, quantity):
+            """These bought shares aren't in the draft, so the premium of the option that was used for them can't be in their price. What you got counts by itself. Returns what to say."""
+            for sold, its, contracts in written[t.link]:
+                apart(its, sold, contracts * abs(t.amount) / handed[t.link] * quantity / t.quantity, *self._status(sold), ["sale_date", "currency", "cost_rate", "commissions", "used_option"])
+            return " What you got for the option counts by itself." if written[t.link] else " What you paid for the option isn't deducted either." * (with_shares(t) > 0)
+
+        def buy_back(t, day, more):
+            """A purchase that closes a short position is the purchase price of that sale. `more`: the premium of an option in its price. Returns what is left of it."""
             left, sold = t.quantity, short[t.platform, key(t)]
             while left and sold:
-                used, sale = min(left, sold[0][0]), sold[0][1]
+                still, sale, first, then, premium_then = sold[0]
+                used = min(left, still)
+                its = then if used == still else rounded(then * used / still)          # in the shares of the day of the sale
                 amount = -t.amount * used / t.quantity
-                if sale:
-                    paid = self.money(amount, t.currency, day)
+                got = lambda: (self.money(first.amount, first.currency, day_of(first)) - premium_then) * its / -first.quantity
+                if not sale and id(t) not in earlier:
+                    what = f"{plain(used)} {t.symbol}, bought on {t.traded} for {plain(amount)} {t.currency}, closed a position whose sale was on {first.traded}. " if amount else \
+                           f"{plain(used)} {t.symbol}, sold on {first.traded}, ended on {t.traded} without a payment. "
+                    if by_closing:
+                        status, reason, rule = self._status(first)
+                        sale = line(first, its, got(), status, reason, rule, ["sale_date", "currency", "cost_rate", "commissions", "short_sale_year"], {first.source}, amount=(got(), self.rules["currency"]) if premium_then else None)
+                        what += (f"The draft counts {'its premium in the price of the shares' if in_shares(t) else 'that sale'} now, because you chose “{labels['closed']}”. If your earlier return counted it already, it would be taxed twice. Then choose “{labels['sold']}”.")
+                    else:
+                        what += (f"The {'purchase' if amount else 'sale'} is not in the draft, because the sale belongs to an earlier return. If that return left the sale out, choose “{labels['closed']}”."
+                                 + " If it counted the sale with a purchase price of zero, this purchase was never deducted." * bool(amount) + by_itself(t, used))
+                    out.questions.append(Question("short sale", what, t.source))
+                if in_shares(t) and (by_closing or first.traded.year == t.traded.year):           # if not, the premium was counted in the year in which you sold the option
+                    premium[t.link] -= got()
+                    if sale:
+                        written[t.link].append((first, apart(sale, first, its, "not counted", IN_SHARES, "used_option"), its))
+                elif sale:
+                    paid = self.money(amount, t.currency, day) + more * used / t.quantity
                     sale.cost += paid
-                    sale.matches.append(dict(day=day, quantity=used, amount=amount, currency=t.currency, base=paid))
+                    sale.matches.append(dict(day=day, quantity=used, amount=paid if more else amount, currency=self.rules["currency"] if more else t.currency, base=paid))
                     sale.sources = sorted({*sale.sources, t.source})
-                elif id(t) not in earlier:
-                    out.questions.append(Question("short sale", f"{plain(used)} {t.symbol}, bought on {t.traded} for {plain(amount)} {t.currency}, closed a position whose sale was on "
-                                                  f"{sold[0][2].traded}. The purchase is not in the draft, because the sale belongs to an earlier return. If you declared the sale with a "
-                                                  "purchase price of zero, this purchase was never deducted.", t.source))
                 left -= used
                 sold[0][0] -= used
+                sold[0][3] -= its
                 if not sold[0][0]:
                     sold.pop(0)
             return left
 
-        for t in sorted([*sorted(purchases, key=lambda x: x.acquired), *trades], key=lambda t: (t.since, 0, -1) if isinstance(t, Lot) else (t.traded, *order(t))):
+        for t in sorted([*sorted(purchases, key=lambda x: x.acquired), *trades], key=lambda t: (t.since, 0, -1) if isinstance(t, Lot) else (t.traded, t.kind != "option", *order(t))):          # what an option cost is known before its shares
             since = t.since if isinstance(t, Lot) else t.traded
             split(since)
             liquidate(since)
@@ -613,9 +668,17 @@ class Engine:
                 stock[0] += quantity
                 stock[1] += paid_for(lots[-1], quantity)
                 continue
-            day, before = day_of(t), id(t) in earlier
+            day, before, more = day_of(t), id(t) in earlier, with_shares(t)
+            for x, part in with_option.pop((key(t), since), ()):            # by now the options of the day are done
+                later[1] += with_shares(x) * part
+            if t.used and t.kind == "option" and not t.amount and not before and not in_shares(t) and self.choices["used_option"] == "price":
+                out.questions.append(Question("short sale", f"{plain(abs(t.quantity))} {t.symbol} {'was' if abs(t.quantity) == 1 else 'were'} used on {t.traded}, but no document shows the shares that you bought or sold with them. So the draft can't add the premium to "
+                                              "their price. What you paid isn't deducted, and what you got counts as a gain.", t.source))
+            if t.used and t.kind != "option" and t.link not in optioned and self.choices["used_option"] == "price":
+                out.questions.append(Question("short sale", f"{plain(abs(t.quantity))} {t.symbol} were {'bought' if t.quantity > 0 else 'sold'} on {t.traded} with an option that was used, but no document shows that option. "
+                                              "So its premium is not in their price. Add the statement that shows it.", t.source))
             if t.quantity > 0:
-                bought = buy_back(t, day) if t.role in ("close", "both") else t.quantity
+                bought = buy_back(t, day, more) if t.role in ("close", "both") else t.quantity
                 if t.role in ("close", "both") and t.settled.year != t.traded.year and not before:
                     out.questions.append(Question("year end", f"{t.symbol} was bought back on {t.traded} and settled on {t.settled}. Decide in which year the "
                                                   f"short position was closed. The law doesn't say.{on_its_day(t)}", t.source))
@@ -625,17 +688,18 @@ class Engine:
                     out.questions.append(Question("short sale", f"{plain(bought)} {t.symbol}, bought on {t.traded} for {plain(-t.amount * bought / t.quantity)} {t.currency}, closed a position "
                                                   "whose sale is not in these documents, for example from last year. The purchase is not in the draft. Check in which year the sale "
                                                   "was declared, and add its gain or loss by hand if it is missing. If you declared the sale with a purchase price of zero, "
-                                                  "this purchase was never deducted.", t.source))
+                                                  "this purchase was never deducted." + by_itself(t, bought), t.source))
                 elif bought:
                     if t.role == "both" and bought == t.quantity:
                         out.questions.append(Question("short sale", f"The purchase of {plain(bought)} {t.symbol} on {t.traded} closed a short position and bought more. The sale that "
                                                       "it closed is not in these documents, so the app counts all of them as shares you own. That is too many. Enter by hand how many you kept.", t.source))
-                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, None, since, t.platform, t])
+                    lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, (self.money(-t.amount, t.currency, day) + more) / t.quantity if more else None, since, t.platform, t])
                     stock[0] += bought
-                    stock[1] += self.money(-t.amount * bought / t.quantity, t.currency, day)
+                    paid = self.money(-t.amount * bought / t.quantity, t.currency, day) + more * bought / t.quantity
+                    stock[1] += paid
                     if later[0]:
                         later[0] -= bought
-                        later[1] -= self.money(-t.amount * bought / t.quantity, t.currency, day)
+                        later[1] -= paid
                         if key(t) in uncarried and not later[0]:
                             uncarried.remove(key(t))
                             carry(key(t))
@@ -643,7 +707,7 @@ class Engine:
             left, cost, sources, matches = -t.quantity, ZERO, {t.source}, []
             opened, unknown = (left, ZERO) if t.role == "open" else turned.get(id(t), (ZERO, ZERO))         # sold without owning it, so the purchases on file stay as they are
             left -= opened
-            status, reason, rule = self._freed(t, opened, before, key(t) in counted, marks)
+            status, reason, rule = self._freed(t, opened, before, key(t) in counted, marks, in_shares(t))
             inherited = rule == "inherited" and status == "exempt"
             here = [x for x in lots if x[7] in ("", t.platform)]
             typed, bought = [x for x in here if not x[8:]], [x for x in here if x[8:]]
@@ -699,9 +763,11 @@ class Engine:
             if t.settled.year != t.traded.year and (not before or t.settled.year == self.rules["year"]):
                 out.questions.append(Question("year end", f"{t.symbol} was sold on {t.traded} and settled on {t.settled}. Decide which "
                                               f"year it belongs to. The law only says the date of transfer.{' The draft leaves it to the earlier year.' if before else on_its_day(t)}", t.source))
+            if in_shares(t):
+                premium[t.link] += cost
             if before:
                 if opened:
-                    short[t.platform, key(t)].append([opened, None, t])
+                    short[t.platform, key(t)].append([opened, None, t, opened, more])
                 continue
             if t.unseen:            # amundi.finish asks about it
                 continue
@@ -721,17 +787,14 @@ class Engine:
                 lacks[0] += left
                 lacks[1].add(t.source)
                 lacks[2:] = None if t.bought_back else t.platform, t.symbol, lacks[4] or bought_later
-            decisions.append(rule)
+            decisions += ["used_option"] * bool(more)
+            sale = line(t, -t.quantity, self.money(t.amount, t.currency, day) - more, status, reason, rule, decisions, sources, cost, matches, amount=(self.money(t.amount, t.currency, day) - more, self.rules["currency"]) if more else None)
             if t.bought_back and " " in t.symbol:           # the name of the plan is known
-                decisions.append("fund_plan")
-            sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
-                        sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t), listed.on(self.register, t.isin, segments(t.venue), t.traded), t.sec_type in EXEMPT_TYPES,
-                        rule in FREE and not self.marked(t)[1])
-            made.append(((key(t), t.symbol, t.traded, t.venue, status, reason if rule in FREE else ""), sale))            # what you marked says its own proof
+                sale.decisions.append("fund_plan")
             if left and status in ("taxable", "doubtful"):
                 out.no_purchase[t.symbol] = plain(out.no_purchase.get(t.symbol, ZERO) + left)
             if opened:
-                short[t.platform, key(t)].append([opened, sale, t])
+                short[t.platform, key(t)].append([opened, sale, t, opened, more])
         split(None)
         liquidate(None)
         still = {id(x[8]) for held in book.values() for x in held if x[8:]}
@@ -739,14 +802,22 @@ class Engine:
             if t.settled.year > t.traded.year and id(t) in still:
                 out.questions.append(Question("year end", f"{t.symbol} was bought on {t.traded} and settled on {t.settled}, so by the day of settlement you didn't own it yet on 31 December. The law only says the date of transfer."
                                               f"{on_its_day(t)} So it is in the list of what you own.", t.source))
-        for quantity, sale, t in (x for found in short.values() for x in found if x[1]):
-            sale.decisions = list(dict.fromkeys([*sale.decisions, "no_cost"]))
-            what = "written" if t.kind == "option" else "sold short"
-            out.questions.append(Question("short sale", f"{plain(quantity)} {t.symbol}, {what} on {t.traded}, was still open on 31 December. The draft counts the sale this year with a "
-                                          "purchase price of zero, so the gain is probably too high. The law doesn't say if you can declare it in the year you close it.", t.source))
+        for quantity, sale, t, then, _ in (x for found in short.values() for x in found if x[1]):
+            what = f"{plain(quantity)} {t.symbol}, {'written' if t.kind == 'option' else 'sold short'} on {t.traded}, was still open on 31 December. "
+            if by_closing:
+                apart(sale, t, then, "not counted", "It was still open on 31 December, so it counts in the year in which you close it", "short_sale_year")
+                what += (f"The draft leaves the sale out, because you chose “{labels['closed']}”. Keep the statements of {self.rules['year']} for your next return and add them as earlier documents, "
+                         "or the sale will be missing there.")
+            else:
+                sale.decisions = list(dict.fromkeys([*sale.decisions, "no_cost", "short_sale_year"]))
+                what += (f"The draft counts the sale this year with a purchase price of zero, so the gain is probably too high. The law doesn't say if you can declare it in the year you close it. "
+                         f"If you want that, choose “{labels['closed']}”.")
+            out.questions.append(Question("short sale", what, t.source))
         lines = {}
         for k, sale in made:            # sales of one day on one market are one line, but a gain and a loss never are: the form asks for the sum of each
-            if (g := lines.setdefault((*k, sale.result > 0), sale)) is not sale:
+            if not sale.quantity:           # nothing is left of a short sale whose shares all got a line of their own
+                continue
+            if (g := lines.setdefault((*k, sale.currency, sale.result > 0), sale)) is not sale:
                 g.quantity += sale.quantity
                 g.proceeds += sale.proceeds
                 g.cost += sale.cost

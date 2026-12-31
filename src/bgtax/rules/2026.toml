@@ -56,6 +56,18 @@ explain = "Only a sale or an exchange creates a gain or a loss. The law does not
 quote = "Облагаемият доход от продажба или замяна на акции"
 basis = "open"
 
+[decisions.used_option]
+article = "чл. 33, ал. 3"
+explain = "Only a sale or an exchange creates a gain or a loss. The law does not say what becomes of the premium when an option is used."
+quote = "Облагаемият доход от продажба или замяна на акции"
+basis = "open"
+
+[decisions.short_sale_year]
+article = "чл. 33, ал. 3"
+explain = "The tax is on the gains made during the year, worked out for each deal. The law does not say if a short sale is made when you sell or when you buy back."
+quote = "реализираните през годината печалби, определени за всяка конкретна сделка"
+basis = "open"
+
 [decisions.delisted]
 article = "чл. 33, ал. 3"
 explain = "Shares that the broker removed without paying were neither sold nor exchanged, so the loss does not count. The law does not mention this case."
@@ -341,6 +353,34 @@ options = { "no_loss" = "not a loss", "loss" = "a loss" }
 [[choices.expired_option.sources]]
 says = "redtapepayments says that an option that was not sold gives no loss to report"
 url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+
+[choices.used_option]
+title = "Premium of an option that was used (exercised or assigned)"
+cautious = "no_loss"
+alternative = "loss"
+options = { "no_loss" = "what you paid is not a loss, what you got is a gain", "loss" = "a loss or a gain of its own", "price" = "a part of the price of the shares" }
+
+[[choices.used_option.sources]]
+says = "redtapepayments says that adding what you paid for a call to the price of the shares is possible, but that leaving it out is safer. For a put it sees no way to deduct it"
+url = "https://redtapepayments.blogspot.com/2021/04/blog-post_21.html"
+
+[[choices.used_option.sources]]
+says = "finoro counts the premium as a gain or a loss of its own on the day the option is used, and the shares at the strike price"
+url = "https://finoro.bg/help/opcii-danaci"
+
+[choices.short_sale_year]
+title = "Year of a short sale or a written option that is open at the end of the year"
+cautious = "sold"
+alternative = "closed"
+options = { "sold" = "the year in which you sold", "closed" = "the year in which you close it" }
+
+[[choices.short_sale_year.sources]]
+says = "redtapepayments declares a short sale of shares for the year in which you close it. For a written option it sees no problem with the year in which you sold it"
+url = "https://redtapepayments.blogspot.com/2021/04/blog-post_21.html"
+
+[[choices.short_sale_year.sources]]
+says = "finoro counts a written option when you close it, when it expires or when it is used"
+url = "https://finoro.bg/help/opcii-danaci"
 
 [choices.delisted]
 title = "Shares removed from the market without a payment"

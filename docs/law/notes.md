@@ -73,12 +73,20 @@ No NAP ruling, court decision or article on this was found on 2026-12-30. NAP's 
 
 *App:* each sale that the statement prints counts for itself, so an order that was carried out in parts is several sales. No text was found that says if such an order is one. The tax is the same.
 
-**Short sales.** No NAP text about them was found.
+**Short sales and written options.** No NAP text about them was found, last looked for on 2026-12-31.
 
-- The year: чл. 11, ал. 2 counts the income of a sale „към датата на прехвърлянето“. So a sale that is still open on 31 December counts in its own year, and with nothing bought yet its purchase price is zero. But чл. 33, ал. 3 speaks of „реализираните през годината печалби, определени за всяка конкретна сделка“, which can also mean the year in which you buy back. *Open.*
+- The year: чл. 11, ал. 2 counts the income of a sale „към датата на прехвърлянето“. So a sale that is still open on 31 December counts in its own year, and with nothing bought yet its purchase price is zero. But чл. 33, ал. 3 speaks of „реализираните през годината печалби, определени за всяка конкретна сделка“, which can also mean the year in which you buy back. *Open.* [Red Tape Payments](https://redtapepayments.blogspot.com/2021/04/blog-post_21.html) declares a short sale of shares for the year in which it is closed (a comment there). For a written option it finds that year possible too, but sees no problem with the year of the sale. [FinOro](https://finoro.bg/help/opcii-danaci) counts a written option when it is closed, expires or is used.
 - The market: the exemption is for the deal in which you dispose of the shares, „извършени на регулиран пазар и/или на пазар за растеж“ (§ 1, т. 11). That deal is the sale. So its market decides, not that of the purchase that closes it. This follows from the words, and nobody has confirmed it.
 
-*App:* it does both like this, and asks about each short sale that is still open.
+*App:* choice `short_sale_year`. It starts with the year of the sale, because that never leaves income out. With the other one, a sale that is still open doesn't count, and next year's return takes it from this year's statements when it is closed. The draft asks about each such sale in both years, because it can't see what your other return says. The market of the sale decides in both cases.
+
+**Options that were used** (exercised or assigned). The law doesn't say what becomes of the premium. No NAP text was found, and FinOro writes that there is none. Three readings:
+
+- *It doesn't count.* Using an option is neither a sale nor an exchange, so what you paid is no loss under чл. 33, ал. 3. What you got for an option that you wrote is still the price of a sale. Red Tape Payments calls this the safer way for a call, and sees no way to deduct a put.
+- *It counts by itself,* as a loss on the day the option was used. FinOro does this, with the shares at the strike price, and adds that this loss can be disputed if the shares are sold tax-free.
+- *It is a part of the price of the shares:* what you paid makes bought shares dearer and lowers the price of sold ones, and what you got does the opposite. Red Tape Payments finds this possible for a call. Чл. 33, ал. 6, т. 1 takes „документално доказаната цена на придобиване на имуществото“, and the document for the shares shows the strike price.
+
+*App:* choice `used_option`, which starts with the first one. The list of shares in Appendix 8 keeps the strike price in all three. With the third one, a premium that you got counts by itself if the draft leaves out the purchase it belongs to, for example because it closes a short sale of an earlier year. Interactive Brokers has the codes `Ex` for an option that you used and `A` for one that the other side used ([codes](https://www.ibkrguides.com/reportingreference/reportguide/codes_default.htm)). [Its own sample](https://www.interactivebrokers.co.uk/images/common/Statements/sample_default_individual_monthly.html) of an Activity Statement shows an option that was assigned: it ends at a price of zero, and the shares are a trade of their own at the same time and at the strike price. The app takes the same for `Ex` and for the Trade Confirmation Report, where no such trade was seen yet. An option with an amount on that day, such as one that is paid out in cash, counts like any other sale. No text about that was found.
 
 **Purchase price in special cases**, чл. 33, ал. 6: zero for gifts and for shares received as a distribution of profit (т. 3), and the market price for something received in a swap (т. 6). The sale price includes payment in kind (ал. 5).
 

@@ -536,6 +536,11 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     old, records.trades = _entered_whole(trades[:len(old)], entered, listed, splits, key, questions), trades[len(old):]
     questions += unsure + moved
 
+    for t in old:
+        if t.used and t.kind != "option":
+            records.handed[t.link] = records.handed.get(t.link, ZERO) + abs(t.amount)
+    traded, options_for = old, lambda shares, rows: {key(t) for t in rows if t.kind == "option" and t.link in {x.link for x in shares if x.used and x.kind != "option"}}
+
     on_file, shows, explained = [*lots, *old, *records.trades], defaultdict(list), set()
     for x in _bought(on_file):
         shows[key(x)].append(x)
@@ -607,7 +612,8 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
         old = [*(t for security, sales in short.items() if security in listed_lots or security in over or security in explained for t in sales), *(t for t in old if t.traded >= begin or id(t) in others)]
         lots = [x for x in lots if x.acquired >= begin or id(x) in others]
         splits = [s for s in splits if s.day >= begin or id(s) in others]
-        lots += rows
+        used = options_for([t for t in old if t.traded < begin], traded)           # nor what an option cost that was used for them
+        old, lots = [t for t in old if key(t) not in used] + [t for t in traded if key(t) in used], lots + [x for x in rows if key(x) not in used]
 
     # A purchase that you entered and a document shows as well counts once. The document decides.
     known = defaultdict(list)
@@ -657,6 +663,9 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     for _ in splits if sooner else ():
         sooner |= {k for s in splits if sooner & {*key.ends(s)} for k in key.ends(s)}
     keep |= {id(x) for x in [*old, *lots] if key(x) in sooner} | {id(s) for s in splits if key.ends(s)[0] in sooner}
+    # What an option cost can count in the price of the shares that it was used for.
+    used = options_for([t for t in old if id(t) in keep], old)
+    keep |= {id(x) for x in [*old, *lots] if key(x) in used}
     records.earlier = [t for t in old if id(t) in keep]
     records.lots = [x for x in lots if x.acquired >= new_year or id(x) in keep]
     records.splits = [s for s in splits if s.day >= new_year or id(s) in keep]

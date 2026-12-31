@@ -993,6 +993,31 @@ def test_a_sale_that_closes_and_opens_leaves_the_shares_at_another_broker(choice
     assert ["The purchases on file cover 5, so the app takes the other 5 as sold short." in q for q in asked(before, "short sale")] == [True]
 
 
+@pytest.mark.parametrize("back, gain", [(0, 300), (4, 180)])
+def test_what_an_option_brought_for_shares_that_are_still_sold_short(back, gain, tmp_path):
+    """2025: a call is written for 100 and used by the other side, which sells 10 short for 700. In 2026 they are bought back for 50 each: 700 + 100 - 500. If 4 were bought back in 2025, 6 are left: 480 - 300.
+    The saved list says nothing about them, so the statement has to, also if you have the same share at another broker."""
+    call, day = dict(symbol="CALL", isin="", role="open"), date(2025, 5, 6)
+    old = [replace(trade(-1, 100, date(2025, 3, 3), **call), kind="option"), replace(trade(1, 0, day, **call | dict(role="close")), kind="option", used="TST at 70, sold"), trade(-10, 700, day, role="open", used="TST at 70, sold")]
+    old += [trade(back, -50 * back, date(2025, 6, 3), role="close")] * bool(back)
+    now, choices = [trade(10 - back, -50 * (10 - back), date(2026, 2, 3), role="close")], dict(used_option="price", short_sale_year="closed")
+    for other in ([], [replace(trade(5, -100, date(2025, 2, 3)), **REVOLUT)], [trade(5, -100, date(2025, 2, 3), symbol="OTH", isin="US0000TEST02")]):
+        before = run(Records(trades=[*old, *other]), year=2025, **choices)
+        listed = [None] + [saved(before, 2026, tmp_path)] * bool(other)
+        assert [run(Records(trades=list(now)), [Records(trades=[*old, *other])], listed=x, **choices).totals["gains"] for x in listed] == [gain] * len(listed)
+
+
+def test_what_an_option_brought_for_shares_that_split_while_they_are_sold_short(tmp_path):
+    """2025: a call written for 80 is used, which sells 20 short for 120. One becomes two, so 40 are short. In 2026 half of them are bought back for 380: (120 + 80) / 2 - 380."""
+    call, day, split = dict(symbol="CALL", isin="", role="open"), date(2025, 5, 6), Split(date(2025, 6, 2), (ISIN, "TST"), (ISIN, "TST"), D(2), D(1), D(25), D(50), "split")
+    old = [replace(trade(-1, 80, date(2025, 3, 3), **call), kind="option"), replace(trade(1, 0, day, **call | dict(role="close")), kind="option", used="TST at 6, sold"), trade(-20, 120, day, role="open", used="TST at 6, sold"), replace(trade(5, -100, date(2025, 2, 3)), **REVOLUT)]
+    choices = dict(used_option="price", short_sale_year="closed")
+    before = run(Records(trades=list(old), splits=[split]), year=2025, **choices)
+    for listed in (None, saved(before, 2026, tmp_path)):
+        r = run(Records(trades=[trade(20, -380, date(2026, 2, 3), role="close")]), [Records(trades=list(old), splits=[split])], listed=listed, **choices)
+        assert (r.totals["gains"], r.totals["losses"]) == (0, 280)
+
+
 def test_where_shares_were_is_listed_in_the_order_of_purchase(tmp_path):
     """The other broker buys 5 for 50, Revolut 5 for 100, the other broker 5 for 150 and sells 5, its oldest. In 2026 a third one sells 5 that it never bought: those of Revolut are the oldest now.
     So the sale of 8 closes 5 and opens 3. With the average price the 10 sold cost 200."""

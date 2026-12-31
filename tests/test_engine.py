@@ -6,13 +6,16 @@ from decimal import Decimal as D
 from pathlib import Path
 
 import pytest
+import samples
 
 from bgtax import report
+from bgtax.history import merge
 from bgtax.securities import Securities
 from bgtax.engine import Engine, _table, load_rules, segments
-from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade, Split
+from bgtax.model import TIMED, Dividend, Gain, Holding, Income, Lot, Records, Trade, Split
 from bgtax.report import as_html
 from bgtax.rates import MissingRate, Rates
+from bgtax.readers import ibkr_csv
 
 RATES = Rates([dict(date="2026-03-02", base="EUR", quote="USD", units="1", rate="1.25"),
                dict(date="2025-08-09", base="USD", quote="BGN", units="1", rate="1.80")])
@@ -28,7 +31,8 @@ def lot(qty, cost, day=date(2020, 1, 2), cur="EUR"):
 
 
 def run(answers=None, employment=None, year=2026, choices=None, reliefs=None, **records):
-    return Engine(load_rules(year), RATES, answers, employment, "alternative", choices, reliefs=reliefs).run(Records(**records))
+    """With the alternative of each open point, except that a short sale counts in the year in which you sold, as at the start."""
+    return Engine(load_rules(year), RATES, answers, employment, "alternative", {"short_sale_year": "sold", **(choices or {})}, reliefs=reliefs).run(Records(**records))
 
 
 def test_gains_minus_losses_then_ten_percent_costs():
@@ -596,6 +600,188 @@ def test_written_options():
     r = run(trades=[opens(-1, 100, MARCH, **option), opens(1, 0, MAY, "close", expired=True, **option)])      # expired: the premium is the gain
     assert r.totals["gains"] == 100 and not r.questions
     assert "written on" in about(run(trades=[opens(-1, 100, MARCH, **option)]))[0]
+
+
+def both_years(choices, first, second, **more):
+    """The draft of 2026 with these trades, and that of the next year with their statement as an earlier document."""
+    engine = lambda year: Engine(load_rules(2026) | dict(year=year), RATES, choices=choices)
+    return engine(2026).run(Records(trades=first)), engine(2027).run(merge(Records(trades=second, **more), [Records(trades=first)], [], None, 2027, engine(2027)))
+
+
+def test_a_short_sale_over_the_end_of_the_year_counts_once_in_either_reading():
+    # Sold 10 for 1000. 4 were bought back for 320 in the same year, the other 6 for 450 in the next: 400 - 320 = 80 and 600 - 450 = 150.
+    first, later = [opens(-10, 1000, MARCH), opens(4, -320, MAY, "close")], [opens(6, -450, date(2027, 2, 1), "close", source="next.pdf")]
+    one, two = both_years(dict(short_sale_year="closed"), first, later)
+    assert (one.totals["gains"], two.totals["gains"], two.sales[0].day, two.sales[0].quantity, two.sales[0].sources) == (80, 150, MARCH, 6, ["next.pdf", "test.pdf"])
+    assert [(s.quantity, s.proceeds, s.cost, s.status) for s in one.sales] == [(4, 400, 320, "doubtful"), (6, 600, 0, "not counted")]
+    assert "6 TST, sold short on 2026-03-02, was still open on 31 December. The draft leaves the sale out" in about(one)[0] and "Then choose “the year in which you sold”" in about(two)[0]
+    # In its own year: 1000 - 320 = 680, and next year nothing. The other reading would add 150 to the gains there, so 150 x 0.9 x 10% = 13.50 to the tax.
+    one, two = both_years({}, first, later)
+    assert (one.totals["gains"], two.totals["gains"], two.sales) == (680, 0, []) and "If that return left the sale out, choose “the year in which you close it”" in about(two)[0]
+    # This year the other reading takes off 600, so 600 x 0.9 x 10% = 54.
+    assert [[(p["other"], p["tax_change"]) for p in r.open_points if p["name"] == "short_sale_year"] for r in (one, two)] == [[("closed", -54)], [("closed", D("13.50"))]]
+
+
+def test_a_short_sale_closed_next_year_in_parts_after_a_split():
+    # 6 sold for 600 became 12. 8 of them, so 4 old ones, were bought back for 300: 400 - 300. The last 4 are still open.
+    split = Split(date(2027, 1, 11), ("DE000TEST001", "TST"), ("DE000TEST001", "TST"), D(2), D(1), D(0), D(0), "s")
+    _, two = both_years(dict(short_sale_year="closed"), [opens(-6, 600, MARCH)], [opens(8, -300, date(2027, 2, 1), "close")], splits=[split])
+    assert [(s.quantity, s.proceeds, s.cost) for s in two.sales] == [(4, 400, 300)] and [q for _, q, _ in two.short_left] == [4]
+
+
+def test_a_sale_that_closes_and_opens_over_the_end_of_the_year():
+    # 10 sold for 1000. 4 were owned and had cost 40, so 400 - 40 counts this year. The 6 sold short were bought back for 480 in the next: 600 - 480.
+    lots, first, later = [lot(4, 40)], [opens(-10, 1000, MARCH, "both")], [opens(6, -480, date(2027, 2, 1), "close")]
+    engine = lambda year: Engine(load_rules(2026) | dict(year=year), RATES, choices=dict(short_sale_year="closed"))
+    one, two = engine(2026).run(Records(lots=lots, trades=first)), engine(2027).run(Records(lots=lots, earlier=first, trades=later))
+    assert (one.totals["gains"], two.totals["gains"]) == (360, 120)
+
+
+def test_an_option_that_was_used():
+    """A call and a put that were bought, and a put and a call that were written, all for 100 shares each. One dollar is 0.80 euro on every day."""
+    rates = Rates([dict(date=f"2026-{m:02d}-{d:02d}", base="EUR", quote="USD", units="1", rate="1.25") for m in range(1, 13) for d in range(1, 29)])
+    records = lambda: ibkr_csv.statement(samples.text("ibkr-csv/03-options-that-were-used"), 2026, "a.csv")
+    draft = lambda choice: Engine(load_rules(2026), rates, choices=dict(used_option=choice)).run(records())
+    # The shares, in dollars: XYZ cost 5000 + 10500 for 300, so 100 of them cost 5166.67 and were sold for 6000. ABC cost 1230 and was sold for 12000.
+    # The options: 210 and 30 were paid, 120 and 70 were received. So 833.33 + 10770 + 190 = 11793.33, which is 9434.67 euro.
+    r = draft("no_loss")
+    assert (r.totals["gains"], r.totals["losses"], r.purchases_left[0]["deductible"]) == (D("9434.67"), 0, D("8266.6667"))
+    assert [(s.symbol, s.cost, s.reason) for s in r.sales if s.status == "not counted"] == [("XYZ 19JUN26 50 C", 168, "The option was used. That is neither a sale nor an exchange"),
+                                                                                       ("ABC 16OCT26 40 P", 24, "The option was used. That is neither a sale nor an exchange")]
+    # A loss of 240 dollars is 192 euro, and 192 x 0.9 x 10% = 17.28. As a part of the price, the gains are 144 lower (below), and 144 x 0.9 x 10% = 12.96.
+    assert {p["other"]: p["tax_change"] for p in r.open_points if p["name"] == "used_option"} == {"loss": D("-17.28"), "price": D("-12.96")}
+    r = draft("loss")
+    assert (r.totals["gains"], r.totals["losses"], r.purchases_left[0]["deductible"]) == (D("9434.67"), 192, D("8266.6667"))
+    # XYZ cost 5000 + 210 + 10500 - 120 = 15590 for 300, so 5196.67 for 100, sold for 6000 + 70: 873.33. ABC was sold for 12000 - 30: 10740.
+    # Together 11613.33, which is 9290.67 euro. The 200 that are left cost 10393.33, which is 8314.67 euro.
+    r = draft("price")
+    assert (r.totals["gains"], r.totals["losses"], r.purchases_left[0]["deductible"], r.purchases_left[0]["cost"]) == (D("9290.67"), 0, D("8314.6667"), 10500)
+    assert len([s for s in r.sales if s.status == "not counted"]) == 4 and not about(r)
+
+
+STRIKE = "TST at 50, bought"
+
+
+def test_the_premium_of_an_option_that_was_used_in_the_next_year():
+    # A put written for 100 in 2026, assigned in 2027: 10 shares for 500. They are sold for 700 in the same year.
+    put, bought = dict(symbol="PUT", isin="", kind="option"), date(2027, 2, 1)
+    first = [opens(-1, 100, MAY, **put)]
+    later = [opens(1, 0, bought, "close", used=STRIKE, **put), opens(10, -500, bought, used=STRIKE), opens(-10, 700, date(2027, 3, 1), "close")]
+    gains = lambda **choices: tuple(r.totals["gains"] for r in both_years(choices, first, later))
+    assert gains() == gains(used_option="price") == (100, 200)           # the premium counted when the option was sold, so it can't lower the price of the shares too
+    assert gains(short_sale_year="closed") == (0, 300) == gains(short_sale_year="closed", used_option="price")         # 100 + 200 apart, or 700 - (500 - 100)
+    assert "1 PUT, sold on 2026-05-04, ended on 2027-02-01 without a payment. The sale is not in the draft" in about(both_years({}, first, later)[1])[0]
+    # The same shares sold a year later: with the premium in their price it's still open.
+    kept = lambda **choices: both_years(choices, first, later[:2])[1]
+    assert (kept(short_sale_year="closed").totals["gains"], kept(short_sale_year="closed").purchases_left[0]["deductible"]) == (100, 500)
+    r = kept(short_sale_year="closed", used_option="price")
+    assert (r.totals["gains"], r.purchases_left[0]["deductible"]) == (0, 400) and "counts its premium in the price of the shares now" in about(r)[0]
+
+
+@pytest.mark.parametrize("lots", ["average", "fifo"])
+def test_a_call_that_was_used_in_an_earlier_year(lots):
+    # Bought for 60, used for 10 shares at 50, so with the premium they cost 560. Sold a year later for 700.
+    call = dict(symbol="CALL", isin="", kind="option")
+    first = [opens(1, -60, MARCH, **call), opens(-1, 0, MAY, "close", used=STRIKE, **call), opens(10, -500, MAY, used=STRIKE)]
+    for choice, one_loses, two_gains in (("no_loss", 0, 200), ("loss", 60, 200), ("price", 0, 140)):
+        one, two = both_years(dict(used_option=choice, lots=lots), first, [opens(-10, 700, date(2027, 3, 1), "close")])
+        assert (one.totals["losses"], two.totals["gains"]) == (one_loses, two_gains), choice
+    # The shares are still there, so the tax is the same in both readings, but not what they deduct later. That has to be said too.
+    one, _ = both_years(dict(lots=lots), first, [])
+    assert [(p["other"], p["tax_change"]) for p in one.open_points if p["name"] == "used_option"] == [("loss", 0), ("price", 0)]
+
+
+def test_the_premium_counts_by_itself_if_the_purchase_is_not_in_the_draft():
+    # 10 sold short for 700 in 2026, which is all counted then. In 2027 a put written for 100 brings 10 at 50, and they close it: only the 100 are left to count.
+    put, used = dict(symbol="PUT", isin="", kind="option"), date(2027, 4, 1)
+    later = [opens(-1, 100, date(2027, 2, 1), **put), opens(1, 0, used, "close", used=STRIKE, **put), opens(10, -500, used, "close", used=STRIKE)]
+    for choice in ("no_loss", "loss", "price"):
+        gains = lambda **choices: [r.totals["gains"] for r in both_years(dict(used_option=choice) | choices, [opens(-10, 700, MARCH)], later)]
+        assert gains() == [700, 100] and gains(short_sale_year="closed") == [0, 300], choice            # 700 - 500 + 100
+    # What you paid for a call isn't deducted, like the purchase itself, and that is said.
+    call = [replace(t, symbol="CALL", quantity=-t.quantity, amount=t.amount and D(-60), role=role) if t.kind == "option" else t for t, role in zip(later, ("open", "close", ""))]
+    two = both_years(dict(used_option="price"), [opens(-10, 700, MARCH)], call)[1]
+    assert (two.totals["gains"], two.totals["losses"]) == (0, 0) and "this purchase was never deducted. What you paid for the option isn't deducted either." in about(two)[0]
+    # Without the sale on file it's the same. If only 6 of the 10 close a sale, 60 count now and 40 make the other 4 cheaper: 4 x 50 - 40.
+    r = both_years(dict(used_option="price"), [], later)[1]
+    assert r.totals["gains"] == 100 and "this purchase was never deducted. What you got for the option counts by itself" in about(r)[0]
+    r = both_years(dict(used_option="price"), [opens(-6, 420, MARCH)], [*later[:2], replace(later[2], role="both")])[1]
+    assert (r.totals["gains"], [(x["quantity"], x["deductible"]) for x in r.purchases_left]) == (60, [(4, 160)])
+    assert [(s.symbol, s.quantity, s.proceeds, s.status) for s in r.sales] == [("PUT", D("0.4"), 40, "not counted"), ("PUT", D("0.6"), 60, "taxable")]
+
+
+def test_the_premium_counts_in_the_average_of_the_whole_day():
+    # 10 owned for 300. A call for 60 brings 10 more at 50 on the day on which 10 are sold for 700, before that: (300 + 560) / 20 = 43 for each.
+    call = dict(symbol="CALL", isin="", kind="option")
+    trades = [opens(1, -60, MARCH, **call), opens(-10, 700, MAY, "close", seq=TIMED), opens(-1, 0, MAY, "close", used=STRIKE, seq=2 * TIMED, **call), opens(10, -500, MAY, used=STRIKE, seq=2 * TIMED)]
+    for day, cost, left in (("date", 430, 430), ("time", 300, 560)):
+        r = run(lots=[lot(10, 300)], trades=trades, choices=dict(used_option="price", same_day=day, lots="average"))
+        assert (r.totals["cost"], sum(x["deductible"] for x in r.purchases_left)) == (cost, left), day
+    # 5 are sold before it and 5 after it, and then 10 are bought for 640: (300 + 560 + 640) / 30 = 50 for each of the 10.
+    trades = [trades[0], opens(-5, 350, MAY, "close", seq=TIMED), *trades[2:], opens(-5, 350, MAY, "close", seq=3 * TIMED), opens(10, -640, MAY, seq=4 * TIMED)]
+    r = run(lots=[lot(10, 300)], trades=trades, choices=dict(used_option="price", same_day="date", lots="average"))
+    assert r.totals["cost"] == 500 and round(sum(x["deductible"] for x in r.purchases_left), 2) == 1000
+
+
+def test_a_rate_that_only_another_choice_needs_does_not_stop_the_draft():
+    # Sold short in dollars in 2025, for which there is no rate. Only the year in which it's closed needs it.
+    dollars, before = dict(currency="USD"), date(2025, 3, 3)
+    records = lambda: Records(earlier=[opens(-10, 700, before, **dollars)], trades=[opens(10, -500, MARCH, "close", **dollars)])
+    r = Engine(load_rules(2026), RATES).run(records())
+    assert r.totals["gains"] == 0 and [q.text for q in r.questions if q.topic == "rate"] == ["Year of a short sale or a written option that is open at the end of the year: the draft can't show the tax with “the year in which you close it”. No BNB rate for USD on 2025-03-03."]
+    with pytest.raises(MissingRate):
+        Engine(load_rules(2026), RATES, choices=dict(short_sale_year="closed")).run(records())
+
+
+def test_an_option_whose_shares_are_partly_gone():
+    # Two calls for 60 each are used on one day. The first 10 shares are sold right away, so next year only the other 10 matter: they cost 500 + 60.
+    call = dict(symbol="CALL", isin="", kind="option")
+    first = [opens(2, -120, MARCH, **call), *(opens(-1, 0, MAY, "close", used=STRIKE, seq=n * TIMED, **call) for n in (1, 3)), opens(10, -500, MAY, used=STRIKE, seq=TIMED), opens(-10, 600, MAY, "close", seq=2 * TIMED), opens(10, -500, MAY, used=STRIKE, seq=3 * TIMED)]
+    one, two = both_years(dict(used_option="price"), first, [opens(-10, 700, date(2027, 3, 1), "close")])
+    assert (one.totals["gains"], two.totals["gains"]) == (40, 140)
+
+
+def test_a_rate_that_only_one_of_three_readings_needs():
+    # A put in dollars was used in 2025, before the first rate on file. Only its premium in the price of the shares needs that rate. A call for 60 was used in 2026, so its loss would save 60 x 0.9 x 10%.
+    old, call, dollars = date(2025, 6, 2), dict(symbol="CALL", isin="", kind="option"), dict(currency="USD")
+    put = dict(symbol="PUT", isin="", kind="option", **dollars)
+    earlier = [opens(-1, 100, old, **put), opens(1, 0, old, "close", used=STRIKE, **put), opens(10, -500, old, used=STRIKE)]
+    trades = [opens(1, -60, MARCH, **call), opens(-1, 0, MARCH, "close", used="ABC at 9, bought", **call), opens(-10, 700, MARCH, "close")]
+    for choice, others in (("no_loss", {"loss": D("-5.40"), "price": None}), ("loss", {"no_loss": D("5.40"), "price": None})):
+        r = run(earlier=earlier, trades=trades, choices=dict(used_option=choice))
+        assert {p["other"]: p["tax_change"] for p in r.open_points if p["name"] == "used_option"} == others and "No BNB rate for USD on 2025-06-02." in about(r, "rate")[0]
+        assert "not known" in as_html(r, load_rules(2026))
+
+
+def test_shares_from_an_option_that_close_a_short_sale():
+    # 10 sold short for 700. A call for 60 brings 10 at 50: 700 - 500, less 60 if the premium is a part of the price.
+    call = dict(symbol="CALL", isin="", kind="option")
+    trades = [opens(-10, 700, MARCH), opens(1, -60, MARCH, **call), opens(-1, 0, MAY, "close", used=STRIKE, **call), opens(10, -500, MAY, "close", used=STRIKE)]
+    assert [run(trades=trades, choices=dict(used_option=c)).totals["gains"] for c in ("no_loss", "price")] == [200, 140]
+
+
+def test_an_option_that_was_used_without_its_shares():
+    call = dict(symbol="CALL", isin="", kind="option")
+    trades = [opens(1, -60, MARCH, **call), opens(-1, 0, MAY, "close", used=STRIKE, **call)]
+    r = run(trades=trades, choices=dict(used_option="price"))
+    assert "1 CALL was used on 2026-05-04, but no document shows the shares" in about(r)[0] and (r.totals["gains"], r.totals["losses"]) == (0, 0)
+    r = run(trades=[opens(10, -500, MAY, used=STRIKE)], choices=dict(used_option="price"))
+    assert "10 TST were bought on 2026-05-04 with an option that was used, but no document shows that option" in about(r)[0]
+    # The shares on another day or at another price aren't its shares, and a payment in cash is an ordinary sale.
+    assert about(run(trades=[*trades, opens(10, -500, date(2026, 5, 5), used=STRIKE)], choices=dict(used_option="price")))
+    paid = [trades[0], opens(-1, 90, MAY, "close", used=STRIKE, **call)]
+    r = run(trades=paid, choices=dict(used_option="no_loss"))
+    assert r.totals["gains"] == 30 and not about(r)
+    r = run(trades=[*paid, opens(10, -500, MAY, used=STRIKE)], choices=dict(used_option="price"))
+    assert r.totals["gains"] == 30 and r.purchases_left[0]["deductible"] == 500
+
+
+def test_a_sale_through_an_option_next_to_an_ordinary_one():
+    """Both on one day in dollars. With the premium in its price, the first is counted in euro, so they stay two lines."""
+    call, dollars = dict(symbol="CALL", isin="", kind="option"), dict(currency="USD")
+    trades = [opens(-1, 50, MARCH, **call, **dollars), opens(1, 0, MARCH, "close", used="TST at 70, sold", **call, **dollars), opens(-10, 700, MARCH, "close", used="TST at 70, sold", **dollars), opens(-10, 600, MARCH, "close", **dollars)]
+    r = run(lots=[lot(20, 100)], trades=trades, choices=dict(used_option="price"))
+    assert [(s.quantity, s.amount, s.currency, s.proceeds) for s in r.sales if s.symbol == "TST"] == [(10, 600, "EUR", 600), (10, 600, "USD", 480)]         # (700 + 50) / 1.25 and 600 / 1.25
 
 
 def test_a_short_sale_leaves_shares_owned_elsewhere_alone():

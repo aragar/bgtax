@@ -110,7 +110,7 @@ def risks(result, rules):
         about = rules["choices"][p["name"]]
         if said := about.get("warnings", {}).get(p["chosen"]):
             out[p["name"]] = (f"{escape(said['says'])} <a href='{escape(said['url'])}'>{escape(said['link'])}</a> "
-                              f"<b>With the other choice you pay {abs(p['tax_change'])} {escape(result.currency)} {'more' if p['tax_change'] > 0 else 'less'}.</b>")
+                              + ("" if p["tax_change"] is None else f"<b>With the other choice you pay {abs(p['tax_change'])} {escape(result.currency)} {'more' if p['tax_change'] > 0 else 'less'}.</b>"))
     return out
 
 
@@ -152,7 +152,7 @@ def as_html(result, rules, mark="", held=YEAR_END, page=False):
         out += ["<h2>Points the law leaves open</h2><p>You can change these on " + ("the page that made this draft." if page else "the review screen, or under [choices] in your profile.") + "</p>",
                 _table(["Point", "Used here", "Alternative", f"#Tax with the alternative, {cur}", "What others say"],
                        [[e(rules["choices"][p["name"]]["title"]) + (f"<br><small>{e(why)}</small>" if (why := rules["choices"][p["name"]].get("recommended")) and not p.get("lists") else ""), e(rules["choices"][p["name"]]["options"][p["chosen"]]),
-                         e(rules["choices"][p["name"]]["options"][p["other"]]), f"{p['tax_change']:+}",
+                         e(rules["choices"][p["name"]]["options"][p["other"]]), "not known" if p["tax_change"] is None else f"{p['tax_change']:+}",
                          "<br>".join(others(rules["choices"][p["name"]]))] for p in result.open_points])]
         out += [f"<h3>{e(rules['choices'][p['name']]['title'])}</h3>{more}" for p in result.open_points
                 if (more := lists(p, rules["choices"][p["name"]], cur))]

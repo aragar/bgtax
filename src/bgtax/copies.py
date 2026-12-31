@@ -104,6 +104,18 @@ def markets(parts):
         one, other, names = paid(reports), paid(files), {isin: symbol for symbol, isin in isins.items()}
         if wrong := [f"{names.get(k[0], k[0])} {'bought' if k[2] else 'sold'} on {k[1]}: {abs(one[k])} or {abs(other[k])} {k[3]}" for k in sorted({*one, *other}) if abs(one[k] - other[k]) > max(abs(one[k]) / 1000, CENTS)]:
             files[0][2].questions.append(Question("copy", f"{', '.join(x[1] for x in reports)} and {', '.join(x[1] for x in files)} show another amount for the same trades. {'. '.join(wrong)}. The draft uses the first one. Check which is right.", files[0][1]))
+    # The CSV marks the options that were used, and the trades in their shares. Nobody has seen yet if the report does that too.
+    row = lambda t: (isins.get(t.symbol, t.symbol), t.kind, t.traded, t.quantity > 0, round(abs(t.amount / t.quantity), 4))
+    marks = {row(t): t for x in files for t in x[2].trades if t.used}
+    one, other = (Counter(), Counter())
+    for found, those in ((one, reports), (other, files)):
+        for t in (t for x in those for t in x[2].trades if t.used or those is reports and row(t) in marks):
+            found[row(t)] += t.quantity
+    if differ := {k: f"{names.get(k[0], k[0])} on {k[2]}" for k in {*one, *other} if files and one[k] != other[k]}:
+        files[0][2].questions.append(Question("copy", f"{', '.join(x[1] for x in reports)} and {', '.join(x[1] for x in files)} don't mark the same trades as an option that was used (exercised or assigned): "
+                                              f"{', '.join(sorted(differ.values()))}. The draft uses the first one. Check these trades.", files[0][1]))
+    for _, _, p, _ in reports:
+        p.trades = [replace(t, used=x.used, role=t.role or x.role) if (x := marks.get(row(t))) and row(t) not in differ else t for t in p.trades]
     for _, _, p, _ in files:
         p.trades = [t for t in p.trades if t.delisted]
         p.notes = [q for q in p.notes if q.topic != "currency_conversion"]

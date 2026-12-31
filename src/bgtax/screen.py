@@ -8,6 +8,7 @@ import webbrowser
 from decimal import Decimal
 from html import escape as e
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from itertools import groupby
 from urllib.parse import parse_qs
 
 from . import example, guide, listed, report, withheld, workbooks
@@ -48,7 +49,7 @@ GROUPS = {   # question topic: (title, what to do)
     "missing file": ("Files still missing", "Nothing from them is in the draft."),
 }
 OTHER = ("Other things to check", "")
-SOLD = {"taxable": "", "doubtful": ", taxed until confirmed", "exempt": ", tax-free", "unproven": ", tax-free, no proof yet", "not counted": ", not a sale"}         # what is said about a sale, by its status
+SOLD = {"taxable": "", "doubtful": ", taxed until confirmed", "exempt": ", tax-free", "unproven": ", tax-free, no proof yet", "not counted": ", not counted"}         # what is said about a sale, by its status
 
 CSS = """:root{color-scheme:light dark;--bg:light-dark(#f3f4f1,#11161b);--card:light-dark(#fff,#1a2128);--ink:light-dark(#152019,#e8ecef);--soft:light-dark(#56635b,#9ba8b3);
 --line:light-dark(#d5dbd3,#303a44);--go:light-dark(#1f6b3a,#a9dfb4);--on:light-dark(#fff,#0f2a17);--wait:light-dark(#8a5a00,#f0b44c)}
@@ -173,12 +174,14 @@ def _owned(point, option):
 
 def _choices(case, result):
     out, risks = [], report.risks(result, case.rules)
-    for p in result.open_points:
+    for _, points in groupby(result.open_points, lambda p: p["name"]):          # a choice between three has a point for each of the other two
+        points = {p["other"]: p for p in points}
+        p = next(iter(points.values()))
         about = case.rules["choices"][p["name"]]
         buttons = ""
         for key, says in about["options"].items():
-            used = key == p["chosen"]
-            effect = "Used now" if used else "Same tax" if not p["tax_change"] else f"{p['tax_change']:+} {result.currency} tax"
+            used, change = key == p["chosen"], points[key]["tax_change"] if key in points else 0
+            effect = "Used now" if used else "Tax not known" if change is None else f"{change:+} {result.currency} tax" if change else "Same tax"
             buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says[:1].upper() + says[1:])}<b>{'Recommended. ' if 'recommended' in about and key == about['cautious'] else ''}{effect}</b>" + (_owned(p, key) if p.get("lists") else ""),
                              f"aria-pressed={str(used).lower()}")
         sources = "".join(f"<li>{x}</li>" for x in report.others(about))

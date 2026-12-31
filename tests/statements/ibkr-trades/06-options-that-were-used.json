@@ -1,0 +1,11 @@
+{
+ "layout": "a put that was exercised (Ex) and one that was assigned (A), and the shares. Such codes without a C close the option. Made after the CSV: nobody has seen such a trade in this report yet",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "ABC", "kind": "stock", "traded": "2026-10-16", "settled": "2026-10-19", "venue": "", "quantity": "-100", "amount": "4000", "currency": "USD", "isin": "US0000TEST02", "sec_type": "COMMON", "role": "open", "used": "ABC at 40, sold"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ", "kind": "stock", "traded": "2026-08-21", "settled": "2026-08-24", "venue": "", "quantity": "200", "amount": "-10500", "currency": "USD", "isin": "US0000TEST05", "sec_type": "COMMON", "role": "open", "used": "XYZ at 52.5, bought"},
+  {"platform": "Interactive Brokers", "symbol": "ABC 16OCT26 40 P", "kind": "option", "traded": "2026-10-16", "settled": "2026-10-16", "venue": "", "quantity": "-1", "amount": "0", "currency": "USD", "role": "close", "used": "ABC at 40, sold"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 21AUG26 52.5 P", "kind": "option", "traded": "2026-08-21", "settled": "2026-08-21", "venue": "", "quantity": "2", "amount": "0", "currency": "USD", "role": "close", "used": "XYZ at 52.5, bought"}
+ ],
+ "names": {"ABC": "TEST COMPANY", "XYZ": "EXAMPLE COMPANY"}
+}

@@ -1,0 +1,28 @@
+{
+ "layout": "options that were used: a call and a put that were bought (Ex), a put and a call that were written (A). The shares are trades of their own, on the same day at the price of the option",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "XYZ", "kind": "stock", "traded": "2026-06-19", "settled": "2026-06-19", "venue": "", "quantity": "100", "amount": "-5000", "currency": "USD", "isin": "US0000TEST05", "sec_type": "COMMON", "role": "open", "used": "XYZ at 50, bought"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ", "kind": "stock", "traded": "2026-08-21", "settled": "2026-08-21", "venue": "", "quantity": "200", "amount": "-10500", "currency": "USD", "isin": "US0000TEST05", "sec_type": "COMMON", "role": "open", "used": "XYZ at 52.5, bought"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ", "kind": "stock", "traded": "2026-09-18", "settled": "2026-09-18", "venue": "", "quantity": "-100", "amount": "6000", "currency": "USD", "isin": "US0000TEST05", "sec_type": "COMMON", "role": "close", "used": "XYZ at 60, sold"},
+  {"platform": "Interactive Brokers", "symbol": "ABC", "kind": "stock", "traded": "2026-03-10", "settled": "2026-03-10", "venue": "", "quantity": "300", "amount": "-1230", "currency": "USD", "isin": "US0000TEST02", "sec_type": "COMMON", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "ABC", "kind": "stock", "traded": "2026-10-16", "settled": "2026-10-16", "venue": "", "quantity": "-300", "amount": "12000", "currency": "USD", "isin": "US0000TEST02", "sec_type": "COMMON", "role": "close", "used": "ABC at 40, sold"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 19JUN26 50 C", "kind": "option", "traded": "2026-03-12", "settled": "2026-03-12", "venue": "", "quantity": "1", "amount": "-210", "currency": "USD", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 19JUN26 50 C", "kind": "option", "traded": "2026-06-19", "settled": "2026-06-19", "venue": "", "quantity": "-1", "amount": "0", "currency": "USD", "role": "close", "used": "XYZ at 50, bought"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 21AUG26 52.5 P", "kind": "option", "traded": "2026-05-14", "settled": "2026-05-14", "venue": "", "quantity": "-2", "amount": "120", "currency": "USD", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 21AUG26 52.5 P", "kind": "option", "traded": "2026-08-21", "settled": "2026-08-21", "venue": "", "quantity": "2", "amount": "0", "currency": "USD", "role": "close", "used": "XYZ at 52.5, bought"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 18SEP26 60 C", "kind": "option", "traded": "2026-07-14", "settled": "2026-07-14", "venue": "", "quantity": "-1", "amount": "70", "currency": "USD", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "XYZ 18SEP26 60 C", "kind": "option", "traded": "2026-09-18", "settled": "2026-09-18", "venue": "", "quantity": "1", "amount": "0", "currency": "USD", "role": "close", "used": "XYZ at 60, sold"},
+  {"platform": "Interactive Brokers", "symbol": "ABC 16OCT26 40 P", "kind": "option", "traded": "2026-04-14", "settled": "2026-04-14", "venue": "", "quantity": "3", "amount": "-30", "currency": "USD", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "ABC 16OCT26 40 P", "kind": "option", "traded": "2026-10-16", "settled": "2026-10-16", "venue": "", "quantity": "-3", "amount": "0", "currency": "USD", "role": "close", "used": "ABC at 40, sold"}
+ ],
+ "holdings": [
+  {"symbol": "XYZ", "isin": "US0000TEST05", "name": "EXAMPLE COMPANY", "quantity": "200", "currency": "USD"}
+ ],
+ "names": {"XYZ": "EXAMPLE COMPANY", "ABC": "TEST COMPANY"},
+ "questions": [
+  {"topic": "settlement date", "says": ["The day of the trade is used"]},
+  {"topic": "market report", "says": ["doesn't show on which market a share was sold"]}
+ ],
+ "lists_owned": ["Interactive Brokers"]
+}

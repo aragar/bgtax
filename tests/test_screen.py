@@ -13,9 +13,11 @@ import pytest
 from hypothesis import given
 
 from bgtax import cli, report, screen, web
+from bgtax.engine import Engine, load_rules
 from test_random_returns import RULES, draft, returns
 from bgtax.securities import Securities
 from bgtax.model import Dividend, Holding, Lot, Question, Records, Trade
+from bgtax.rates import Rates
 from bgtax.readers.ibkr import place
 
 
@@ -153,6 +155,24 @@ def test_a_purchase_later_on_the_day_of_a_sale_says_what_is_recommended_and_why(
     card = screen._choices(case, result)
     assert why in card and "you didn&#x27;t own them yet when you sold<b>Recommended. Used now</b>" in card and "the law names the date, not the time<b>-4.50 EUR tax</b>" in card
     assert why in report.as_html(result, case.rules) and "You bought more of these shares later that day." in report.as_html(result, case.rules)
+
+
+def test_a_choice_between_three_is_one_card_with_the_tax_of_each():
+    # Paid 60 for a call that was used. Its loss of its own saves 60 x 0.9 x 10%, and in the price of shares that are still there it saves nothing yet.
+    call, day = dict(kind="option", venue="", currency="EUR", source="s"), date(2026, 5, 4)
+    trades = [Trade("P", "CALL", traded=day, settled=day, quantity=D(q), amount=D(amount), role=role, used=used, seq=n, **call) for n, (q, amount, role, used) in enumerate(((1, -60, "open", ""), (-1, 0, "close", "TST at 50, bought")))]
+    trades.append(Trade("P", "TST", "stock", day, day, "NYSE", D(10), D(-500), "EUR", "s", role="open", used="TST at 50, bought"))
+    rules = load_rules(2026)
+    result = Engine(rules, Rates()).run(Records(trades=[Trade("P", "TST", "stock", day, day, "NYSE", D(-1), D(600), "EUR", "s", role="open"), *trades]))
+    card = screen._choices(SimpleNamespace(rules=rules), result)
+    assert card.count("id=used_option") == 1 and card.count("value='used_option'") == 3
+    assert "Tax not known" not in card and "what you got is a gain<b>Used now</b>" in card and "a gain of its own<b>-5.40 EUR tax</b>" in card and "A part of the price of the shares<b>Same tax</b>" in card
+
+
+def test_a_choice_whose_tax_needs_a_missing_rate_says_so():
+    points = [dict(name="used_option", chosen="no_loss", other=other, tax_change=change) for other, change in (("loss", D(-5)), ("price", None))]
+    card = screen._choices(SimpleNamespace(rules=load_rules(2026)), SimpleNamespace(open_points=points, currency="EUR", credits=[]))
+    assert "own<b>-5 EUR tax</b>" in card and "shares<b>Tax not known</b>" in card
 
 
 def shares_left(purchases, others=0):
