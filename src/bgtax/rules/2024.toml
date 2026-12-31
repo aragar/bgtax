@@ -336,7 +336,7 @@ url = "https://finoro.bg/help/ibkr-danachna-deklaracia"
 title = "Foreign tax on dividends from one country"
 cautious = "company"
 alternative = "country"
-options = { "company" = "covers only the tax on the same company, like the rows of the form", "country" = "also covers other companies from that country, by the words of the law" }
+options = { "company" = "covers only the tax on the same company, like the rows of the form", "country" = "also covers other companies from that country, by the words of the law. Not for American ones, because an American ISIN can also be a foreign company's" }
 
 [[choices.dividend_limit.sources]]
 says = "Innovires gives each company its own row and its own credit"

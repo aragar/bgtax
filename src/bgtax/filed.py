@@ -99,11 +99,12 @@ def on_file(records, year):
     return {k: held for k, (held, *_) in left.items()}
 
 
-def countries(records):
-    """{security: the country of its registration, as the form writes it}"""
-    key, out = records.key, {}
+def countries(records, lines):
+    """{security: the country of its registration, as the form writes it}. How it writes most countries isn't known, so another name than these counts only if a line has it."""
+    key, out, known = records.key, {}, {"AT", "BG", "CA", "CH", "DE", "ES", "FR", "GB", "ID", "IE", "IT", "JP", "LU", "MT", "NL", "PL", "QA", "SE", "US"}
     for x in [*records.trades, *records.dividends, *records.holdings]:
-        if name := COUNTRY.get(x.isin[:2] or getattr(x, "country", "")):
+        code = x.isin[:2] or getattr(x, "country", "")
+        if (name := COUNTRY.get(code)) and (code in known or any(line.country == name for line in lines)):
             out[key(x)] = name
     return out
 
@@ -205,7 +206,7 @@ class Return:
 
     def __init__(self, records, parts, lines, typed, review, engine, year):
         self.lines, self.year, self.key, self.rows, self.questions, self.asks = lines, year, records.key, [], [], None
-        self.had, self.there, self.country = owned(records, year), on_file(records, year), countries(records)
+        self.had, self.there, self.country = owned(records, year), on_file(records, year), countries(records, lines)
         self.names = {self.key(h): h.symbol for h in records.holdings} | self.key.symbol
         plans = [k for k, symbol in self.names.items() if amundi.ours(symbol)]
         nameless = {k for k in plans if self.names[k] == amundi.SYMBOL and len(plans) > 1}             # a payout without the name of its plan is no share of its own

@@ -29,7 +29,7 @@ def packages():
     """The app and its libraries as {path: text}. Tables for Asian fonts are left out, because no statement needs them."""
     out, notices = {}, []
     for path in sorted((ROOT / "src").rglob("*")):
-        if path.suffix in (".py", ".toml", ".csv"):
+        if path.suffix in (".py", ".toml", ".csv", ".txt"):
             out[path.relative_to(ROOT / "src").as_posix()] = path.read_text("utf-8")
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run([sys.executable, "-m", "pip", "download", "-q", "--no-deps", "--only-binary", ":all:", "-d", folder,

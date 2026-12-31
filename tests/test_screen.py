@@ -47,6 +47,8 @@ def test_settling_choosing_and_saving(site):
     q = re.search(r"name='id' value='(\w+)'", page).group(1)
     assert ask({"action": "settle", "id": q, "note": "checked <i>"})[0] == 303
     assert ask({"action": "choice", "name": "fund_income", "value": "8141"})[0] == 303
+    q = re.search(r"name='id' value='(\w+)'", asked := ask()[1]).group(1)          # as a dividend it needs a country, and nothing says it
+    assert "are registered: F. Appendix 8 asks for it" in asked and ask({"action": "settle", "id": q, "note": "Ireland"})[0] == 303
     page = ask()[1]
     assert "Everything is settled" in page and "checked &lt;i&gt;" in page
     ask({"action": "write"})

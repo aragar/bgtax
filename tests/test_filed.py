@@ -188,6 +188,14 @@ def test_the_country_of_the_line(tmp_path):
     assert not confirm(c).holdings and used(confirm(c, line1="IE0000FFFF05"))[0][:3] == ("FFF0", 10, 90)
 
 
+@pytest.mark.parametrize("written, says", [
+    ("Чехия", "Акции 1 (4, Чехия) fits AAA0 together with Акции 2. Акции 2 (6, Чехия) fits AAA0 together with Акции 1."),
+    ("Чешка република", "Акции 1 (4, Чешка република) can be AAA0 together with Акции 2, but no statement says its country.")])        # the form can write it in another way
+def test_a_country_that_the_form_can_write_in_another_way_still_gets_a_suggestion(tmp_path, written, says):
+    c = case(tmp_path, filed((written, 4, "31.12.2025", "1.00", "90.00"), (written, 6, "31.12.2025", "1.00", "90.00")), {"CZ0000AAAA01": 10})
+    assert says in asked(c.draft())[0]
+
+
 def test_a_line_that_would_count_shares_twice_is_not_used(tmp_path):
     c = case(tmp_path, filed(("САЩ", 10, "31.12.2025", "1.00", "90.00"), ("САЩ", 4, "31.12.2025", "1.00", "30.00")), {AAA: 10})
     r = confirm(c, line1=AAA, line2=AAA)

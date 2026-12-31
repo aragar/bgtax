@@ -17,10 +17,6 @@ from .securities import Securities
 
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
-COUNTRY = {"US": "САЩ", "IE": "Ирландия", "LU": "Люксембург", "DE": "Германия", "FR": "Франция", "PL": "Полша",
-           "NL": "Нидерландия", "SE": "Швеция", "JP": "Япония", "GB": "Великобритания", "CA": "Канада",
-           "CH": "Швейцария", "AT": "Австрия", "ES": "Испания", "IT": "Италия", "BG": "България",
-           "ID": "Индонезия", "MT": "Малта", "QA": "Катар"}
 EXEMPT_TYPES = {"COMMON", "ETF"}
 # Sales that are tax-free for a reason that no statement shows, so you mark them. Each has a rule in the file of the year: (its name, what you say, what can prove it, where it has to be sold: on an exempt market, on none, or anywhere)
 FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to the public in the EU or the EEA took its units back", "the confirmation of the fund, and its prospectus", "none"),
@@ -28,6 +24,13 @@ FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to t
         "rights": ("Rights to new shares", "Rights to buy new shares, sold on a regulated or growth market in the EU or the EEA", "the confirmation of the sale, with its market", "exempt"),
         "inherited": ("Inherited", "You inherited all of what was sold", "the certificate of heirs or the will", "any")}
 EXEMPT_MARKETS = {"regulated": "exempt_market", "growth": "growth_market"}      # the kinds in mics.csv, and the rule for each
+
+
+def _table(name):
+    return list(csv.DictReader((files("bgtax") / "data" / name).read_text("utf-8").splitlines()))
+
+
+COUNTRY = {t["code"]: t["name"] for t in _table("countries.csv")}         # in Bulgarian, by the first two letters of an ISIN
 
 
 def country_of(isin):
@@ -59,10 +62,6 @@ def load_rules(year):
     if not path.is_file():
         raise ValueError(f"There are no rules for {year} yet")
     return tomllib.loads(path.read_text("utf-8"))
-
-
-def _table(name):
-    return list(csv.DictReader((files("bgtax") / "data" / name).read_text("utf-8").splitlines()))
 
 
 @dataclass
@@ -102,6 +101,7 @@ class Return:
     liquidation_cost: dict = field(default_factory=dict)   # security -> purchase price set against liquidation shares
     fund_dividends: list = field(default_factory=list)
     holdings: list = field(default_factory=list)
+    no_country: dict = field(default_factory=dict)         # symbol -> (name, its sources), where no document says the country
     questions: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     settled: list = field(default_factory=list)      # (question, your note)
@@ -338,6 +338,11 @@ class Engine:
         self._other(records, out)
         self._interest_credit(records, out)
         self._dividends(records, out)
+        if out.no_country:
+            names = [name if name == symbol else f"{name} ({symbol})" for symbol, (name, _) in out.no_country.items()]
+            out.questions.append(Question("country", f"The documents don't say in which country these are registered: {', '.join(names)}. Appendix 8 asks for it, so write it there yourself. For a dividend it can also change how much "
+                                          "foreign tax counts. If a statement leaves out the ISIN of a share, enter it under [isins] in profile.toml, by its symbol, and the app takes the country from it.",
+                                          ", ".join(dict.fromkeys(source for _, sources in out.no_country.values() for source in sources))))
         out.totals = self._totals(out, {"taxable", "doubtful"})
         if any(s.status == "doubtful" for s in out.sales):
             out.if_exempt = self._totals(out, {"taxable"})
@@ -739,7 +744,7 @@ class Engine:
                                               "A sale may be missing, or a purchase may be on file twice.", h.source))
             country = COUNTRY.get(h.isin[:2] or h.country)
             if not country:
-                out.questions.append(Question("country", f"The country of registration of {h.symbol} is not clear.", h.source))
+                out.no_country.setdefault(h.symbol, (h.name, {}))[1][h.source] = None
             merged = {}
             for day, quantity, unit, currency, *_ in lots:
                 m = merged.setdefault((day, currency), [ZERO, ZERO])
@@ -863,6 +868,8 @@ class Engine:
             out.unknown_tax[q.id] = x
         for d in [*records.dividends, *out.fund_dividends]:
             share, treaty = d.liquidating and self.choices["liquidating_payment"] == "liquidation", treaties.get(d.isin[:2])
+            if country_of(d.isin) == "?":
+                out.no_country.setdefault(d.symbol, (d.payer, {}))[1][d.source] = None
             key = d.isin or d.symbol, share or bool(treaty and d.liquidating)
             row = rows.setdefault(key, dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
                                   code="8142" if share else "8141", cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True,

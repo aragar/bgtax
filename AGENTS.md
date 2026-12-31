@@ -73,7 +73,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_tax_free.py`, `test_people.py`, `test_whole_return.py` |
 | `withheld.py` | foreign tax on dividends whose statement shows only what was left: from another file, or as you enter it | `test_withheld.py`, `test_profit_loss.py` |
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_rates.py`, `test_engine.py` |
-| `data/` | trading venues with their market segments, and exchange rates | `test_engine.py` |
+| `data/` | trading venues with their market segments, exchange rates, names of countries, and limits of the tax treaties | `test_engine.py` |
 | `report.py` | writes the draft | `test_engine.py`, `test_whole_return.py` |
 | `workbooks.py` | the year folder and its Excel workbooks | `test_workbooks.py` |
 | `screen.py` | the review screen in the browser | `test_screen.py`, `test_browser.py` |

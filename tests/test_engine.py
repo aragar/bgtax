@@ -670,6 +670,19 @@ def pay_of(country, n, gross, tax, year=2026, **more):
     return Dividend(f"T{n}", f"{country}000000000{n}", f"Company {n}", date(year, 3, 2), D(gross), D(tax), load_rules(year)["currency"], "d.pdf", **more)
 
 
+def test_every_country_has_its_name_and_the_draft_asks_where_the_isin_names_none():
+    names = {t["code"]: t["name"] for t in _table("countries.csv")}
+    assert len(names) == 249 and all(re.fullmatch("[A-Z]{2}", c) and re.match("[А-Яо]", n) for c, n in names.items())
+    assert {t["country"]: t["name"] for t in _table("interest_treaties.csv")}.items() <= names.items()
+    assert (names["US"], names["GB"], names["NO"], names["BR"]) == ("САЩ", "Великобритания", "Норвегия", "Бразилия")          # the first two as people write them in the form
+    held = [Holding("T2", "XS0000000002", "Company 2", D(1), "EUR", "h.pdf"), Holding("T4", "DK0000000004", "Company 4", D(1), "EUR", "h.pdf"), Holding("T5", "", "Company 5", D(1), "EUR", "h.pdf")]
+    r = run(dividends=[pay_of("NO", 1, 100, 15), pay_of("XS", 2, 100, 0), pay_of("XS", 2, 50, 0), replace(pay_of("", 3, 100, 0), isin="", source="e.pdf")], holdings=held,
+            income=[Income("F", "fund", D(100), "EUR", "f.pdf", DAY)], lots=[replace(lot(1, 10), symbol=h.symbol, isin=h.isin) for h in held], choices={"fund_income": "8141"})
+    asked = [q for q in r.questions if q.topic == "country"]
+    assert [d["country"] for d in r.dividends] == ["Норвегия", "?", "?", "?"] and [h["country"] for h in r.holdings] == ["?", "Дания", "?"]
+    assert [q.source for q in asked] == ["h.pdf, d.pdf, e.pdf, f.pdf"] and "registered: Company 2 (T2), Company 5 (T5), Company 3 (T3), F. Appendix 8" in asked[0].text
+
+
 def paid_by(*companies, chosen="company", year=2026):
     """Dividends of several companies, each as (start of the ISIN, dividend, foreign tax, and anything else that the statement says)."""
     return run(year=year, choices={"dividend_limit": chosen}, dividends=[
@@ -734,7 +747,7 @@ def test_what_a_country_took_is_added_up_from_the_rounded_rows():
     """5.63 USD at 1.25 are 4.504 euro, so 4.50 in each of three rows. 80 euro each have 4.00 of Bulgarian tax, so 3 x 0.50 are left for the 40.00 on the last one."""
     r = run(dividends=[replace(pay_of("AU", n, gross, tax), currency="USD") for n, (gross, tax) in enumerate([(100, "5.63")] * 3 + [(1000, 0)])], choices={"dividend_limit": "country"})
     assert [d["due"] for d in r.dividends] == [0, 0, 0, D("38.50")]
-    assert "AU: 13.50 was paid abroad, and 13.50 of it counts. 12.00 covers the companies that paid it, and 1.50 covers the others." in as_html(r, load_rules(2026))
+    assert "Австралия: 13.50 was paid abroad, and 13.50 of it counts. 12.00 covers the companies that paid it, and 1.50 covers the others." in as_html(r, load_rules(2026))
 
 
 def test_the_draft_says_which_row_uses_the_tax_of_another_company():
@@ -748,7 +761,7 @@ def test_the_draft_says_which_row_uses_the_tax_of_another_company():
     said = "Ирландия: 25.00 was paid abroad, and 10.00 of it counts by the limit of the tax treaty. 5.00 covers the companies that paid it, and 5.00 covers the others."
     assert said in as_html(together, load_rules(2026)) and "covers the others" not in as_html(alone, load_rules(2026))
     assert "covers the others" not in as_html(paid_by(("GB", 100, 15), ("GB", 200, 0), chosen="country"), load_rules(2026))
-    assert "AU: 30.00 was paid abroad, and 30.00 of it counts. 5.00 covers" in as_html(paid_by(("AU", 100, 30), ("AU", 200, 0), chosen="country"), load_rules(2026))
+    assert "Австралия: 30.00 was paid abroad, and 30.00 of it counts. 5.00 covers" in as_html(paid_by(("AU", 100, 30), ("AU", 200, 0), chosen="country"), load_rules(2026))
 
 
 def test_the_limits_for_dividends_are_those_in_the_notes():
