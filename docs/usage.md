@@ -54,7 +54,7 @@ plan = "PLAN A 2021"                 # only if you had several plans and the app
 sale = "TST"                         # the symbol or the ISIN. The mark covers all sales of this share on that day
 day = 2026-06-10
 why = "fund_buyback"                 # fund_buyback, tender_offer, rights or inherited
-proof = "letter of the fund"         # what proves it. Without it the sale stays taxed
+proof = "letter of the fund"         # what proves it. Without it the draft keeps saying that a proof is missing
 
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
@@ -178,7 +178,7 @@ A few sales are tax-free by law, but no statement says so. Mark them on the revi
 | `rights` | Rights to buy new shares, sold on a regulated or growth market in the EU or the EEA | The confirmation of the sale, with its market |
 | `inherited` | You inherited all of what was sold | The certificate of heirs or the will |
 
-- Write down what proves it. Until you do, the sale stays taxed and the draft shows the tax both ways.
+- Write down what proves it. The app can't check that, so the mark is your decision. It also counts without a proof, but then the review screen, the draft, NAP's form with your figures and the workbook of your sales all say that one is missing. The first three also show the tax without the mark.
 - A tax-free sale with a loss doesn't lower the tax on your other sales.
 - If the statement contradicts a mark, for example because the fund units were sold on a market, the mark changes nothing and the draft says so.
 - If you both inherited and bought a share, the draft leaves the purchases in your statements to your other sales and asks you to check that. You can prove which ones you sold if, for example, they were at different brokers. If another sale in the year already used purchases that you entered yourself, the app can't tell which of them are the inherited ones. Then the mark changes nothing, and you work out the sale by hand. In `profile.toml` you can also mark a sale of inherited shares from the statements of an earlier year. It doesn't change that year, only which purchases are left.

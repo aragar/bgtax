@@ -6,7 +6,7 @@ Your broker and lending platform statements in, a draft of your Bulgarian yearly
 
 - **It stays with you.** The app runs on your own computer, uploads nothing and doesn't use AI.
 - **It shows why.** Every figure comes with its document, a short reason and a quote from the law.
-- **It doesn't guess.** What it can't prove becomes a question for you. A tax exemption it can't prove counts as taxable, and the draft shows the total both ways.
+- **It doesn't guess.** What it can't prove becomes a question for you. A tax exemption it can't prove counts as taxable until you say otherwise, and the draft shows the total both ways.
 
 > **This is not tax advice.** It's an early version. Compare the draft with the official form before you file. You are responsible for what you send.
 

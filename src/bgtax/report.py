@@ -29,7 +29,7 @@ YEAR_END = "31 December"
 CSS = """body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:2rem auto;padding:0 1rem;color:#1c2430;background:#fff}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 2rem}th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #d9dee5;vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.q{background:#fff6dd;padding:.6rem 1rem;margin:.5rem 0;border-radius:6px}
-details summary{cursor:pointer;color:#1f5fa8}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:3px solid #b9c4d0}.scroll{overflow-x:auto}small{color:#566273}"""
+details summary{cursor:pointer;color:#1f5fa8}blockquote{margin:.3rem 0;padding-left:.8rem;border-left:3px solid #b9c4d0}.scroll{overflow-x:auto}small{color:#566273}mark{background:#ffd97a;border-radius:4px;padding:0 .3rem}"""
 
 
 def as_json(result, rules, mark="", held=YEAR_END, page=False):
@@ -60,9 +60,21 @@ def _table(head, rows):
     return f"<div class=scroll><table><tr>{cells}</tr>{body}</table></div>"
 
 
+def both(found):
+    return escape(" and ".join([", ".join(found[:-1]), found[-1]]) if found[1:] else found[0])
+
+
+def no_proof(result):
+    """Said wherever the figures are shown, as long as a sale is tax-free only because you marked it."""
+    if not result.unproven:
+        return ""
+    one, more = len(result.unproven) == 1, result.unproven_tax
+    return (f"<b>No proof yet.</b> You marked {both([sold for *_, sold in result.unproven.values()])} as tax-free. That is your decision, and the app can't check it. "
+            f"Without {'this mark' if one else 'these marks'} the tax would be {f'{abs(more)} {result.currency} ' + ('higher' if more > 0 else 'lower') if more else 'the same'}.")
+
+
 def warning(result):
     """Said next to the tax, also after the question about it is settled: a note doesn't bring the purchase back."""
-    both = lambda found: escape(" and ".join([", ".join(found[:-1]), found[-1]]) if found[1:] else found[0])
     out = []
     if result.no_purchase:
         out.append(f"<b>The tax is probably too high.</b> {both([f'{q} {symbol}' for symbol, q in sorted(result.no_purchase.items())])} were sold without a purchase on file. Their cost counts as zero.")
@@ -72,7 +84,7 @@ def warning(result):
         own = any(d["treaty"] and not d["tax_known"] for d in result.dividends)          # there the treaty may give no credit, so the tax can also be too low
         out.append(f"<b>The tax on dividends can be {'wrong' if own else 'too high'}.</b> The foreign tax on {both(sorted(x.symbol for x in result.unknown_tax.values()))} is not known, "
                    f"so the full dividend and {'any' if own else 'the'} credit are missing in Appendix 8, part III.")
-    return "<br>".join(out)
+    return "<br>".join(filter(None, [*out, no_proof(result)]))
 
 
 def risks(result, rules):
@@ -166,7 +178,7 @@ def sections(result, rules, held=YEAR_END):
                  [e(c["employer"]), c["income"], c["paid"], c["base"], c["tax"], e(c["source"])] for c in result.certificates])]
     parts["sales"] = ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
             [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
-              f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales] +
+              f"<b>{s.status}{', <mark>no proof yet</mark>' * s.unproven}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales] +
             [[f"{e(g['platform'])}, sold loans", "whole year", "", f"{g['gains']:.2f}", f"{g['losses']:.2f}", f"{g['gains'] - g['losses']:.2f}",
               f"<b>taxable</b><br><small>gains and losses, not prices</small>{_why(rules, [g['decision']])}", e(g["source"])] for g in result.platform_gains if g["gains"] or g["losses"]])]
     parts["income"] = ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],

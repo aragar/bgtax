@@ -29,18 +29,20 @@ def tax(r):
 
 
 @pytest.mark.parametrize("why", FREE)
-def test_a_marked_sale_is_tax_free_only_with_a_proof(why):
+def test_a_marked_sale_is_tax_free_and_says_that_a_proof_is_missing(why):
     # Bought for 100, sold for 160: 60 - 10% = 54, and 5.40 of tax.
     records = dict(lots=[lot(10, 100)], trades=[replace(SOLD, sec_type="RIGHT" if why == "rights" else "COMMON")])
     assert tax(run({}, **records)) == (D("54.00"), D("5.40"))
     asked = run({sale_id(SOLD): (why, "")}, **records)
-    (sale,), (question,) = asked.sales, texts(asked, "tax-free")
-    assert sale.status == "doubtful" and tax(asked) == (D("54.00"), D("5.40")) and asked.if_exempt["tax"] == 0
-    assert FREE[why][2] in question and [*asked.unproven.values()] == [(sale_id(SOLD), why)]
+    (sale,), question = asked.sales, texts(asked, "tax-free")[-1]
+    assert sale.status == "exempt" and sale.unproven and why in sale.decisions and tax(asked) == (0, 0) and not asked.if_exempt
+    assert FREE[why][2] in question and [*asked.unproven.values()] == [(sale_id(SOLD), why, f"10 TST sold on {MARCH}")] and asked.unproven_tax == D("5.40")
+    assert f"<b>No proof yet.</b> You marked 10 TST sold on {MARCH} as tax-free." in report.warning(asked) and "Without this mark the tax would be 5.40 EUR higher." in report.warning(asked)
     free = run({sale_id(SOLD): (why, PROOF)}, **records)
     (sale,) = free.sales
-    assert sale.status == "exempt" and PROOF in sale.reason and why in sale.decisions and tax(free) == (0, 0)
-    assert not free.unproven and not free.if_exempt and bool(texts(free, "tax-free")) == (why == "inherited")
+    assert sale.status == "exempt" and PROOF in sale.reason and not sale.unproven and why in sale.decisions and tax(free) == (0, 0)
+    assert not free.unproven and not free.unproven_tax and not free.if_exempt and not report.warning(free) and texts(free, "tax-free") == texts(asked, "tax-free")[:-1]
+    assert len(texts(free, "tax-free")) == (why == "inherited")
 
 
 def test_the_loss_of_a_tax_free_sale_is_not_deducted():
@@ -48,6 +50,9 @@ def test_the_loss_of_a_tax_free_sale_is_not_deducted():
     other = trade(-10, 50, MAY, **ELSEWHERE)
     r = run({sale_id(other): ("tender_offer", PROOF)}, lots=[lot(20, 200)], trades=[SOLD, other])
     assert (r.totals["gains"], r.totals["losses"], *tax(r)) == (60, 0, D("54.00"), D("5.40"))
+    # The same without a proof. If it is taxed, the loss counts: 60 - 50 = 10, less 1, and 0.90 of tax. That is 4.50 less.
+    r = run({sale_id(other): ("tender_offer", "")}, lots=[lot(20, 200)], trades=[SOLD, other])
+    assert tax(r) == (D("54.00"), D("5.40")) and r.unproven_tax == D("-4.50") and "Without this mark the tax would be 4.50 EUR lower." in report.warning(r)
 
 
 @pytest.mark.parametrize("why, sold, says", [
@@ -65,19 +70,18 @@ def test_a_mark_that_the_statement_contradicts_changes_nothing(why, sold, says):
         assert says in question and "changes nothing" in question and "What proves it" not in question and not marked.unproven
 
 
-def test_a_market_that_is_not_confirmed_is_still_asked_about():
+@pytest.mark.parametrize("proof", [PROOF, ""])
+def test_the_market_of_a_marked_sale_is_asked_about_only_without_the_mark(proof):
     sale = trade(-10, 160, venue="IBIS", sec_type="RIGHT")
-    r = run({sale_id(sale): ("rights", "")}, lots=[lot(10, 100)], trades=[sale])
-    assert len(texts(r, "market")) == len(texts(r, "tax-free")) == 1 and r.if_exempt["tax"] == 0
-    sale = trade(-10, 160, currency="USD", venue="NYSE")                    # no market makes this one tax-free
-    r = run({sale_id(sale): ("inherited", "")}, lots=[lot(10, 100)], trades=[sale])
-    assert not texts(r, "market") and len(texts(r, "tax-free")) == 1 and r.if_exempt["tax"] == 0
+    asked = lambda marks: len(texts(run(marks, lots=[lot(10, 100)], trades=[sale]), "market"))
+    assert (asked({}), asked({sale_id(sale): ("rights", proof)})) == (1, 0)
 
 
+@pytest.mark.parametrize("proof", [PROOF, ""])
 @pytest.mark.parametrize("sold", [dict(kind="option", platform="Fund house", venue=""), dict(currency="USD", venue="NYSE")])
-def test_what_you_inherited_is_tax_free_wherever_it_was_sold(sold):
+def test_what_you_inherited_is_tax_free_wherever_it_was_sold(sold, proof):
     sale = trade(-10, 160, **sold)
-    assert [s.status for s in run({sale_id(sale): ("inherited", PROOF)}, trades=[sale]).sales] == ["exempt"]
+    assert [(s.status, s.unproven) for s in run({sale_id(sale): ("inherited", proof)}, trades=[sale]).sales] == [("exempt", not proof)]
 
 
 @pytest.mark.parametrize("lots", ["average", "fifo"])
@@ -102,10 +106,13 @@ def test_inherited_shares_that_you_entered_leave_the_list():
         assert [s.status for s in r.sales] == status and [x["quantity"] for x in r.purchases_left] == left
 
 
-def test_inherited_shares_without_a_proof_stay_as_they_are():
+def test_a_proof_changes_no_figure():
+    # 4 entered for 40, 4 bought for 80, and 10 sold for 160. Without the mark: 160 - 120 = 40, less 4, and 3.60 of tax. With it nothing is taxed, and the 4 that were bought are still there.
     records = dict(lots=[lot(4, 40)], trades=[trade(4, -80, JAN), trade(-10, 160, venue="EUIBSILP")])
-    without, marked = run({}, **records), run({sale_id(records["trades"][1]): ("inherited", "")}, **records)
-    assert marked.totals == without.totals and marked.no_purchase == without.no_purchase and texts(marked, "missing purchase") == texts(without, "missing purchase") != []
+    without, proven, marked = (run({sale_id(records["trades"][1]): mark}, **records) for mark in (("", ""), ("inherited", PROOF), ("inherited", "")))
+    assert tax(without) == (36, D("3.60")) and without.no_purchase and texts(without, "missing purchase")
+    assert marked.totals == proven.totals and marked.purchases_left == proven.purchases_left and [x["quantity"] for x in marked.purchases_left] == [4]
+    assert tax(marked) == (0, 0) and marked.unproven_tax == D("3.60") and not marked.no_purchase and not texts(marked, "missing purchase")
 
 
 def test_money_that_was_paid_back_lowers_the_price_of_the_others():
@@ -118,11 +125,11 @@ def test_money_that_was_paid_back_lowers_the_price_of_the_others():
     # Entered for 200, they lose 20 of the 30, and the bought ones 10. With 15 for each, the sale of these costs 85: 5 more are taxed, less 10%.
     r = run({sale_id(trades[1]): ("inherited", PROOF)}, {"liquidating_payment": "liquidation"}, lots=[lot(10, 200)], trades=trades, dividends=[paid(30, liquidating=True)])
     assert [s.cost for s in r.sales] == [180, 90] and changes(r) == [D("0.45")]
-    # Without a proof both sales are taxed, together with the same cost. But the draft also shows the tax if the mark is right, and there it matters. The last sale is one in dollars, for 160 euro.
+    # The same without a proof: 160 - 90 = 70, less 7, and 6.30 of tax. Without the mark both sales are taxed, with 300 - 30 paid for them: 320 - 270 = 50, less 5, and 4.50 of tax. The last sale is one in dollars, for 160 euro.
     for choices in ({}, {"lots": "fifo"}):
         r = run({sale_id(trades[1]): ("inherited", "")}, {"liquidating_payment": "liquidation"} | choices, lots=[lot(10, 200)], trades=[*trades[:2], trade(-10, 256, MAY, currency="USD")],
                 dividends=[paid(30, liquidating=True)])
-        assert changes(r) == [0] and r.if_exempt["taxable_sales"] == 63
+        assert changes(r) == [D("0.45")] and r.totals["taxable_sales"] == 63 and r.unproven_tax == D("-1.80")
     # A split in between changes only the number.
     new = ("DE000TEST009", "NEW")
     late = [trade(10, -100, JAN), *(trade(-20, 160, day, isin=new[0], symbol=new[1]) for day in (date(2026, 5, 6), date(2026, 5, 7)))]
@@ -143,9 +150,11 @@ def test_a_sale_of_an_earlier_year_only_decides_what_is_left():
     assert run({}, **records).totals["taxable_sales"] == 315
     r = run({sale_id(old): ("inherited", PROOF)}, **records)
     assert r.totals["taxable_sales"] == 540 and "from the purchases in old.pdf. Check that these are the inherited ones" in texts(r, "tax-free")[0]
-    for mark, says in ((("inherited", ""), "You didn't say what proves it"), *((("fund_buyback", proof), "belongs to the return of an earlier year") for proof in (PROOF, ""))):
-        r = run({sale_id(old): mark}, **records)
-        assert r.totals["taxable_sales"] == 315 and says in texts(r, "tax-free")[0] and not r.unproven
+    r = run({sale_id(old): ("inherited", "")}, **records)           # without a proof too. Without the mark the tax is 31.50 and not 54
+    assert r.totals["taxable_sales"] == 540 and "What proves it?" in texts(r, "tax-free")[1] and r.unproven_tax == D("-22.50") and f"10 TST sold on {old.traded}" in report.warning(r)
+    for proof in (PROOF, ""):
+        r = run({sale_id(old): ("fund_buyback", proof)}, **records)
+        assert r.totals["taxable_sales"] == 315 and "belongs to the return of an earlier year" in texts(r, "tax-free")[0] and not r.unproven and not report.warning(r)
 
 
 def test_the_sale_after_an_inherited_one_takes_the_same_purchase_as_without_the_mark():
@@ -165,9 +174,14 @@ def test_a_purchase_later_on_the_day_of_an_inherited_sale(choice):
 
 
 def test_two_inherited_sales_without_a_proof_both_ask_for_it():
+    # Without the marks: 2 x 60, less 10% = 108, and 10.80 of tax.
     trades = [trade(-10, 160, venue="EUIBSILP"), trade(-10, 160, MAY, venue="EUIBSILP")]
     r = run({sale_id(t): ("inherited", "") for t in trades}, lots=[lot(20, 200)], trades=trades)
-    assert len(r.unproven) == 2 and all("What proves it?" in q for q in texts(r, "tax-free")) and (tax(r), r.if_exempt["tax"]) == ((108, D("10.80")), 0)
+    assert len(r.unproven) == 2 and sum("What proves it?" in q for q in texts(r, "tax-free")) == 2 and tax(r) == (0, 0) and r.unproven_tax == D("10.80")
+    assert f"You marked 10 TST sold on {MARCH} and 10 TST sold on {MAY} as tax-free." in report.warning(r) and "Without these marks" in report.warning(r)
+    # Only one has no proof yet, so the other stays tax-free: 54, and 5.40 of tax.
+    r = run({sale_id(trades[0]): ("inherited", PROOF), sale_id(trades[1]): ("inherited", "")}, lots=[lot(20, 200)], trades=trades)
+    assert [s.unproven for s in r.sales] == [False, True] and r.unproven_tax == D("5.40") and str(MARCH) not in report.warning(r)
 
 
 def test_a_mark_on_an_earlier_sale_at_another_broker_is_said_too():
@@ -177,14 +191,14 @@ def test_a_mark_on_an_earlier_sale_at_another_broker_is_said_too():
     assert r.totals["taxable_sales"] == 540 and "only decides which purchases are left for this year" in texts(r, "tax-free")[0] and "2025-03-03" in texts(r, "tax-free")[0]
 
 
-def test_the_other_total_is_the_one_with_a_proof():
-    # The inherited ones, entered as worth 1500, are sold first, then the 10 bought for 1000. Taxed: 100 + 100 + 500 - 10%. With a proof only the bought ones are taxed: 600 - 10% = 540.
+def test_the_tax_without_a_mark_that_has_no_proof():
+    # The inherited ones, entered as worth 1500, are sold first, then the 10 bought for 1000. Only the bought ones are taxed: 600 - 10% = 540. Without the mark: 100 + 100 + 500 - 10% = 630, so 63 of tax and not 54.
     trades = [trade(10, -1000, JAN), trade(-10, 1600, venue="EUIBSILP"), trade(-10, 1600, MAY, venue="EUIBSILP")]
-    r, proven = (run({sale_id(trades[1]): ("inherited", proof)}, lots=[lot(10, 1500)], trades=trades) for proof in ("", PROOF))
-    assert (r.totals["taxable_sales"], r.if_exempt["taxable_sales"], r.if_exempt["tax"]) == (630, 540, 54) and proven.totals == r.if_exempt
-    other = trade(-10, 160, MAY, symbol="OTH", isin="", seq=1, **ELSEWHERE)          # its market isn't known, so it isn't in the other total either
+    r = run({sale_id(trades[1]): ("inherited", "")}, lots=[lot(10, 1500)], trades=trades)
+    assert tax(r) == (540, 54) and r.unproven_tax == 9 and not r.if_exempt
+    other = trade(-10, 160, MAY, symbol="OTH", isin="", seq=1, **ELSEWHERE)          # its market isn't known: 60 - 10% = 54 more, and in the other total nothing
     r = run({sale_id(trades[1]): ("inherited", "")}, lots=[lot(10, 1500), lot(10, 100, symbol="OTH")], trades=[*trades, other])
-    assert (r.totals["taxable_sales"], r.if_exempt["taxable_sales"]) == (684, 540)
+    assert (r.totals["taxable_sales"], r.if_exempt["taxable_sales"], r.unproven_tax) == (594, 540, 9)
 
 
 def test_an_inherited_share_that_its_market_makes_free_too():
@@ -193,9 +207,11 @@ def test_an_inherited_share_that_its_market_makes_free_too():
     go = lambda *mark: Engine(load_rules(2026), RATES, {(trades[1].isin, "IBIS"): "XETA"}, None, "cautious", None, {sale_id(trades[1]): mark}).run(Records(lots=[lot(10, 1000)], trades=trades))
     r = go("inherited", PROOF)
     assert [s.status for s in r.sales] == ["exempt", "taxable"] and r.totals["taxable_sales"] == 90 and "Check that these are the inherited ones" in texts(r, "tax-free")[0]
-    for mark, says in ((("inherited", ""), "You didn't say what proves it"), (("tender_offer", PROOF), "tax-free already, because of its market")):
-        r = go(*mark)
-        assert r.totals["taxable_sales"] == 315 and says in texts(r, "tax-free")[0]
+    r = go("inherited", "")                 # without a proof too. Without the mark the tax is 31.50 and not 9
+    assert r.totals["taxable_sales"] == 90 and r.unproven_tax == D("22.50")
+    for proof in (PROOF, ""):
+        r = go("tender_offer", proof)
+        assert r.totals["taxable_sales"] == 315 and "tax-free already, because of its market" in texts(r, "tax-free")[0] and not r.unproven
 
 
 def test_only_the_part_that_was_sold_short_stays_as_it_is():
@@ -271,6 +287,18 @@ def test_parts_of_one_sale_are_one_question():
     assert "You marked the 10 TST" in question
 
 
+def test_two_marked_sales_of_one_day_stay_apart():
+    # 20 entered for 200. 10 are sold for 160 with a proof, and 10 for 170 without one: 170 - 100 = 70, less 7, and 6.30 of tax without the mark.
+    other = trade(-10, 170, venue="", platform="Other house")
+    for order in ([SOLD, other], [other, SOLD]):
+        r = run({sale_id(SOLD): ("tender_offer", PROOF), sale_id(other): ("tender_offer", "")}, lots=[lot(20, 200)], trades=order)
+        assert {(s.proceeds, s.unproven, PROOF in s.reason) for s in r.sales} == {(160, False, True), (170, True, False)} and r.unproven_tax == D("6.30")
+    # Both without a proof, the same number on the same day: 60 + 70 = 130, less 13, and 11.70.
+    r = run({("TST", str(MARCH)): ("tender_offer", "")}, lots=[lot(20, 200)], trades=[SOLD, other])
+    assert [x[0] for x in r.unproven.values()] == [sale_id(SOLD), sale_id(other)] and r.unproven_tax == D("11.70") and len(texts(r, "tax-free")) == 2
+    assert f"You marked 10 TST sold on {MARCH} (Fund house) and 10 TST sold on {MARCH} (Other house) as tax-free." in report.warning(r) and "Without these marks" in report.warning(r)
+
+
 def test_a_payout_of_a_plan_whose_fund_is_public():
     payout = trade(-10, 160, bought_back=True, in_payslip=False, **ELSEWHERE)
     r = run({sale_id(payout): ("fund_buyback", PROOF)}, lots=[lot(10, 100)], trades=[payout])
@@ -303,10 +331,16 @@ def test_marking_a_sale_on_the_review_screen(tmp_path):
     page = lambda: screen.page(case, case.draft(), tmp_path)
     assert f"<option value='{sale}'>TST, 10 sold on {MARCH} (Fund house)</option>" in page()
     press(case, tmp_path, action="free", sale=sale, value="fund_buyback", proof=" ")
-    assert case.draft().totals["taxable_sales"] == 108 and "What proves it?" in page() and f"<option value='{sale}'>" not in page()
+    assert case.draft().totals["taxable_sales"] == 54 and "What proves it?" in page() and f"<option value='{sale}'>" not in page()
     assert page().count("placeholder='What proves it'") == 2                # at the question, and where another sale can be marked
+    missing = "Without this mark the tax would be 5.40 EUR higher."         # said at the top, and again next to every figure
+    assert page().count(missing) == 2 and "<mark>No proof yet</mark>" in page() and "tax-free, no proof yet" in page()
+    (asked,) = case.draft().unproven
+    press(case, tmp_path, action="settle", id=asked, note="No proof")       # you have none, and still want it
+    assert "What proves it? It" not in page().partition("<h2>Details</h2>")[0] and page().count(missing) == 2 and report.as_html(case.draft(), case.rules).count(missing) == 2
+    press(case, tmp_path, action="reopen", id=asked)
     press(case, tmp_path, action="free", sale=sale, value="fund_buyback", proof="the fund's <letter>")
-    assert case.draft().totals["taxable_sales"] == 54 and "the fund&#x27;s &lt;letter&gt;" in page() and "<letter>" not in page()
+    assert case.draft().totals["taxable_sales"] == 54 and "the fund&#x27;s &lt;letter&gt;" in page() and "<letter>" not in page() and "o proof yet" not in page()
     assert "the fund&#x27;s &lt;letter&gt;" in report.as_html(case.draft(), case.rules)
     assert json.loads(case.saved.read_text("utf-8"))["free"] == {sale: ["fund_buyback", "the fund's <letter>"]}
     press(case, tmp_path, action="free", sale=sale, value="", proof="")

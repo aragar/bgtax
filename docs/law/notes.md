@@ -46,7 +46,7 @@ If you have both inherited and bought shares of one kind, чл. 33, ал. 4 take
 
 **Marked sales.** No statement shows that a fund took back its own units, that a sale was a tender offer, or that shares were inherited. NAP has said that a [tender offer](https://kik-info.com/stanovishta-na-nap/7a501fa028cb15af6581f9a322a9d90b) is tax-free only if it is on the list in § 1, т. 11, and taxed with code 508 otherwise. For the units of a foreign fund that were bought back, a [summary](https://kik-info.com/stanovishta-na-nap/721a13a9a9772fbeacc84c16ce287635) speaks only of a sale on a regulated market, although letter „б“ needs none. The full texts are for subscribers.
 
-*App:* you mark such a sale and write down what proves it. Without that it stays taxed, and the draft shows the tax both ways. The app can't check the proof. It refuses a mark that doesn't fit the statement or your other answers, and says why. For example, a sale on a market that the app knows can't be a buy-back by the fund, and a security that the statement calls a share can't be a right.
+*App:* you mark such a sale and write down what proves it. The app can't check the proof. Without one the sale is tax-free too, because you decided so, and the draft keeps saying that a proof is missing and what the tax would be without the mark. It refuses a mark that doesn't fit the statement or your other answers, and says why. For example, a sale on a market that the app knows can't be a buy-back by the fund, and a security that the statement calls a share can't be a right.
 
 **Government bonds.** „Държавни ценни книжа“ in § 1, т. 11 doesn't say of which country. We found no NAP text about those of another one. *Open.* The app doesn't read sales of bonds yet.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from bgtax import guide
-from bgtax.engine import Engine, load_rules
+from bgtax.engine import Engine, load_rules, sale_id
 from bgtax.guide import OPEN, SUM, TICK, TYPE, YOURS, Fill
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Question, Records, Trade
 from test_engine import RATES
@@ -309,3 +309,18 @@ def test_the_file_in_a_browser(tab):
     tab.file.write_text(guide.as_html(draft(more=dict(income=[Income("iuvo", "606", D(1), "EUR", "iuvo.pdf")])), load_rules(2026)), "utf-8")
     tab.reload()
     assert done.count() == 0 and not tab.errors                 # another figure, so it's to be done again
+
+
+def test_a_mark_without_a_proof_counts_and_is_said_on_the_pages():
+    # EXMO, with a gain of 800, is marked as inherited. EXFO stays, with a loss of 150. Without the mark 585 more are taxed: 58.50.
+    rules, sale = load_rules(2026), records().trades[0]
+    result = Engine(rules, RATES, employment={"taxable": "21000"}, free={sale_id(sale): ("inherited", "")}).run(records())
+    result.questions = [q for q in result.questions if q.id in result.unproven]
+    assert len(result.questions) == 1 and shown(result)["5"][0, 0] == [("450.00", TYPE), ("600.00", TYPE), ("0.00", TYPE), ("150.00", TYPE)]           # it isn't one that a figure waits for
+    said, html = "You marked 10 EXMO sold on 2026-05-04 as tax-free.", guide.body(result, rules)
+    parts = {x.partition(" ")[0].partition(">")[0]: x.partition("<details")[0] for x in html.split("<section data-page=")[1:]}
+    assert [k for k, x in parts.items() if said in x and "Without this mark the tax would be 58.50 EUR higher." in x] == ["list", "5", "total"] and "still open" not in html
+    result.questions, result.sales = [], [s for s in result.sales if s.unproven]             # also if you settled it, and nothing is left for Appendix 5
+    assert "5" not in shown(result) and said in guide.body(result, rules).partition("</section>")[0]
+    proven = Engine(rules, RATES, free={sale_id(sale): ("inherited", "the will")}).run(records())
+    assert "No proof yet" not in guide.body(proven, rules)

@@ -212,7 +212,8 @@ def test_a_sale_that_you_marked_stays_marked(session):
     sale = next(iter(screen.markable(session.case)))
     before = session.case.draft().totals["taxable_sales"]
     shown = session.act(json.dumps({"action": "free", "sale": sale, "value": "inherited", "proof": ""}))
-    assert "Sales you marked as tax-free" in shown["html"] and "/api/" not in shown["html"] and session.case.draft().totals["taxable_sales"] == before
+    assert "Sales you marked as tax-free" in shown["html"] and "/api/" not in shown["html"] and session.case.draft().totals["taxable_sales"] < before
+    assert "No proof yet." in shown["html"].partition("<h2>")[0]
     session.act(json.dumps({"action": "free", "sale": sale, "value": "inherited", "proof": "the will"}))
     kept = session.case.review["free"]
     assert kept == {sale: ["inherited", "the will"]} and session.case.draft().totals["taxable_sales"] < before

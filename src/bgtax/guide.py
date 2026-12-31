@@ -86,7 +86,7 @@ def waits_for(result):
     """{part of the return: how many open questions can change it}."""
     out = {}
     for q in result.questions:
-        for part in TOPICS.get(q.topic, TAXED | SHARES):
+        for part in () if q.id in result.unproven else TOPICS.get(q.topic, TAXED | SHARES):
             out[part] = out.get(part, 0) + 1
     return out
 
@@ -334,9 +334,10 @@ def body(result, rules, mark="", held=report.YEAR_END):
     for n, p in enumerate(sheets, 1):
         more = f"<small>From the form for {result.year - 1}</small>" * (p.key in older) + "<span class=wait>Not ready</span>" * p.open
         rows += f"<div class=sheet data-of={p.key} data-n={n}><i>{n}</i><div><b>{e(p.title)}</b><small>{e(p.lead)}</small>{more}</div><button type=button data-open={p.key} aria-label='Open {e(p.title)}'>Open</button></div>"
-    left = len(result.questions)
+    left = sum(q.id not in result.unproven for q in result.questions)            # a mark without a proof counts, so no figure waits for that one
+    unproven = f"<p class='msg warn'>{said}</p>" if (said := report.no_proof(result)) else ""
     out = [f"<section data-page=list><h2>Type it into NAP's form</h2><p class=soft>You need these pages.</p>{rows}"
-           + (f"<p class='msg warn'>{left} question{'s are' if left > 1 else ' is'} still open. Figures that can change because of {'them' if left > 1 else 'it'} say “not ready”.</p>" if left else "")
+           + (f"<p class='msg warn'>{left} question{'s are' if left > 1 else ' is'} still open. Figures that can change because of {'them' if left > 1 else 'it'} say “not ready”.</p>" if left else "") + unproven
            + "<p class=soft>Nobody has tried this on NAP's site yet. If it shows another figure than the one here, stop and compare.</p></section>"]
     for n, p in enumerate(sheets):
         after = sheets[n + 1] if n + 1 < len(sheets) else None
@@ -345,7 +346,7 @@ def body(result, rules, mark="", held=report.YEAR_END):
         turn = "" if p.open and not after else f"<button type=button class=go {'' if p.open else f'data-done={p.key} '}{turn}</button>"     # what isn't ready can't be done
         fills = [c for t in p.tables for row in t.rows for c, _ in map(_cell, row) if isinstance(c, Fill)]
         out.append(f"<section data-page={p.key} hidden><h2>{e(p.title)}</h2>" + f"<p class=soft lang=bg>{e(p.words)}</p>" * bool(p.words)
-                   + f"<p class='msg warn'>This is the form for {result.year - 1}. {e(p.title)} for {result.year} wasn't out yet when this was written, so compare the rows and columns.</p>" * (p.key in older)
+                   + f"<p class='msg warn'>This is the form for {result.year - 1}. {e(p.title)} for {result.year} wasn't out yet when this was written, so compare the rows and columns.</p>" * (p.key in older) + unproven * (p.key in ("5", "total"))
                    + "".join(map(_table, p.tables))
                    + ("<p class=soft>Type the green ones. The others are sums that NAP's page may work out itself.</p>" if {c.how for c in fills} >= {TYPE, SUM} else "")
                    + (f"<h3>Still yours</h3><ul>{''.join(f'<li>{e(y)}</li>' for y in p.yours)}</ul>" if p.yours else "")

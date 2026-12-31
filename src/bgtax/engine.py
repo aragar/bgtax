@@ -1,7 +1,7 @@
 """Applies the rules of one tax year. Every line carries its decision and its source document."""
 import csv
 import tomllib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -23,6 +23,7 @@ FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to t
         "tender_offer": ("Tender offer", "Sold in a tender offer in the EU or the EEA", "the offer, and the confirmation of your broker", "none"),
         "rights": ("Rights to new shares", "Rights to buy new shares, sold on a regulated or growth market in the EU or the EEA", "the confirmation of the sale, with its market", "exempt"),
         "inherited": ("Inherited", "You inherited all of what was sold", "the certificate of heirs or the will", "any")}
+NO_PROOF = "You haven't said what proves it"
 EXEMPT_MARKETS = {"regulated": "exempt_market", "growth": "growth_market"}      # the kinds in mics.csv, and the rule for each
 
 
@@ -84,6 +85,7 @@ class Sale:
     security: str = ""          # see securities.py
     listed: object = None       # the segments on which ESMA's register listed it that day. None: not looked up yet
     type_fits: bool = True      # if a market can make this type of security tax-free
+    unproven: bool = False      # tax-free only because you marked it, without saying what proves it
 
     @property
     def result(self):
@@ -114,7 +116,8 @@ class Return:
     short_left: list = field(default_factory=list)          # (sale, shares still to buy back, security)
     no_purchase: dict = field(default_factory=dict)         # symbol -> shares whose sale is taxed in full, because no purchase is on file
     unknown_tax: dict = field(default_factory=dict)         # id of the question -> withheld.Asked
-    unproven: dict = field(default_factory=dict)            # id of the question -> (sale, reason) that you marked as tax-free without saying what proves it
+    unproven: dict = field(default_factory=dict)            # id of the question -> (sale, reason, what was sold) that you marked as tax-free without saying what proves it
+    unproven_tax: Decimal = ZERO                            # how much higher the tax is without these marks
     certificates: list = field(default_factory=list)        # the rows of the certificates that the salary comes from
     unsure_price: list = field(default_factory=list)        # symbols sold this year whose older purchases are missing, so that the price is not certain
 
@@ -207,6 +210,10 @@ class Engine:
         """The draft, and for each point the law leaves open, what the other choice would cost."""
         out = self._run(records)
         used, tax = dict(self.choices), lambda r: r.totals["tax"] - r.totals["without_cash"] - r.totals["foreign_credit"] + r.totals["dividend_tax_due"]
+        if out.unproven:
+            proven = copy(self)
+            proven.free = {k: (why, proof) if proof else ("", "") for k, (why, proof) in self.free.items()}
+            out.unproven_tax = tax(proven._run(records)) - tax(out)
         for name, point in self.rules["choices"].items():
             for other in point["options"]:
                 if other != used[name]:
@@ -224,7 +231,7 @@ class Engine:
     def _deduct_otherwise(self, one, other):
         """If the tax is the same, but not what each sale deducts, or a later one. With the average price only the sum of what is left counts for that."""
         left = lambda r: [x["deductible"] for x in r.purchases_left] if self.choices["lots"] == "fifo" else [sum((x["deductible"] for x in r.purchases_left), ZERO)]
-        return one.if_exempt != other.if_exempt or any(abs(a - b) > Decimal("0.01") for a, b in zip(left(one) + [s.cost for s in one.sales], left(other) + [s.cost for s in other.sales]))
+        return any(abs(a - b) > Decimal("0.01") for a, b in zip(left(one) + [s.cost for s in one.sales], left(other) + [s.cost for s in other.sales]))
 
     @staticmethod
     def _lists(options):
@@ -286,14 +293,13 @@ class Engine:
             return unmarked
         status, reason, _ = unmarked
         _, says, _, where = FREE[free]
-        heir, market = free == "inherited" and proof, venue_status(replace(t, sec_type="COMMON"), self.answers, self.register)
+        heir, market = free == "inherited", venue_status(replace(t, sec_type="COMMON"), self.answers, self.register)
         against = next((why for wrong, why in (
             (opened, "You sold them short, so they weren't yours"),
             (t.unseen, "No document shows this payout itself"),
             (t.in_payslip, "Your employer taxed it with your salary"),
             (before and free != "inherited", "The sale belongs to the return of an earlier year"),
             (status == "not counted", reason),
-            (free == "inherited" and not proof and (before or status == "exempt"), "You didn't say what proves it"),
             (status == "exempt" and not heir, "The sale is tax-free already, because of its market"),
             (heir and mixed, f"The purchase price of an earlier sale already counts some of the {t.symbol} that you entered, and the app can't tell which of them you inherited"),
             (where == "none" and t.venue and (status == "taxable" or segments(t.venue)), f"The statement shows that you sold them on the market {t.venue}"),
@@ -301,20 +307,19 @@ class Engine:
             (where == "exempt" and t.sec_type not in ("", "RIGHT"), f"The statement shows another type of security: {t.sec_type}"),
             (where == "exempt" and (market[0] != "exempt" if (t.isin, t.venue) in self.answers else market[0] == "taxable" and deciding(t, self.answers, self.register)), market[1])) if wrong), "")
         marks.setdefault((sale_id(t), against), [ZERO, t, free, proof, before])[0] -= t.quantity
-        if against or not proof and status != "taxable":
-            return unmarked
-        return ("exempt", f"You marked it: {says}. Proof: {proof}", free) if proof else ("doubtful", f"You marked it, but didn't say what proves it: {says}", free)
+        return unmarked if against else ("exempt", f"You marked it: {says}. {f'Proof: {proof}' if proof else NO_PROOF}", free)
 
     def _marks(self, records, marks, heirs, out):
         """What to check about the sales that you marked as tax-free."""
+        called = lambda quantity, t: f"{plain(quantity)} {t.symbol} sold on {t.traded}"
+        alike = Counter(called(*m[:2]) for m in marks.values())
         for (name, against), (quantity, t, free, proof, before) in marks.items():
             _, says, shows, _ = FREE[free]
-            about, ask = f"You marked the {plain(quantity)} {t.symbol} sold on {t.traded}: {says[0].lower()}{says[1:]}.", ""
+            sold = called(quantity, t) + f" ({', '.join(filter(None, (t.venue, t.platform)))})" * (alike[called(quantity, t)] > 1)
+            about, ask = f"You marked the {sold}: {says[0].lower()}{says[1:]}.", ""
             bought, typed = heirs.get(name, ((), ()))
             if against:
                 ask = f"But the mark changes nothing. {against}. Take it back, correct it, or work out the sale by hand."
-            elif not proof:
-                ask = f"What proves it? It can be {shows}, for example. Until you say it, the sale stays taxed, and the draft shows the tax both ways."
             elif t.bought_back and free == "fund_buyback":
                 ask = "But this is a payout of an employee plan. A fund that only employees can join isn't offered to the public. Check its prospectus. If it is such a fund, take the mark back."
             elif bought or typed or before:
@@ -322,9 +327,10 @@ class Engine:
                        + f"The draft takes them from the purchases in {' and '.join(sorted(typed))}. Check that these are the inherited ones. " * bool(typed)
                        + "This only decides which purchases are left for this year. " * before + "If that's wrong, take the mark back.")
             if ask:
-                out.questions.append(asked := Question("tax-free", f"{about} {ask}", t.source))
-                if not proof and not against:
-                    out.unproven[asked.id] = name, free
+                out.questions.append(Question("tax-free", f"{about} {ask}", t.source))
+            if not proof and not against:
+                out.questions.append(asked := Question("tax-free", f"{about} What proves it? It can be {shows}, for example. The mark counts without a proof too, but the draft keeps saying that one is missing.", t.source))
+                out.unproven[asked.id] = name, free, sold
         sold = {name for t in [*records.earlier, *records.trades] if t.quantity < 0 for name in self._names(t)}
         for name, (free, _) in self.free.items():
             if free and name not in sold:
@@ -381,11 +387,6 @@ class Engine:
                                                      "The law doesn't say clearly if you can get it, so ask NAP if it matters to you."))
         if any(s.status == "doubtful" for s in out.sales):
             out.if_exempt = self._totals(out, {"taxable"})
-            if any(why == "inherited" for _, why in out.unproven.values()):         # with a proof, what you bought gets its own price back
-                proven = copy(self)
-                proven.free = {k: (why, proof or "?") for k, (why, proof) in self.free.items()}
-                sure = proven._run(records)
-                out.if_exempt = sure.if_exempt or sure.totals
         return out
 
     def _sales(self, records, out):
@@ -717,8 +718,9 @@ class Engine:
             if t.bought_back and " " in t.symbol:           # the name of the plan is known
                 decisions.append("fund_plan")
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
-                        sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t), listed.on(self.register, t.isin, segments(t.venue), t.traded), t.sec_type in EXEMPT_TYPES)
-            made.append(((key(t), t.symbol, t.traded, t.venue, status), sale))
+                        sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t), listed.on(self.register, t.isin, segments(t.venue), t.traded), t.sec_type in EXEMPT_TYPES,
+                        rule in FREE and not self.marked(t)[1])
+            made.append(((key(t), t.symbol, t.traded, t.venue, status, reason if rule in FREE else ""), sale))            # what you marked says its own proof
             if left and status in ("taxable", "doubtful"):
                 out.no_purchase[t.symbol] = plain(out.no_purchase.get(t.symbol, ZERO) + left)
             if opened:
@@ -768,7 +770,7 @@ class Engine:
             sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open" and not t.in_payslip), ZERO)
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "
                                           + "What you bought later on the day of a sale doesn't count for it. " * bought_later + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
-        for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and not {*s.decisions} & {"fund_payout", *FREE}}):
+        for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and "fund_payout" not in s.decisions}):
             its = [s for s in out.sales if (s.venue, s.reason) == venue]
             shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in its}))
             fits, how = all(s.type_fits for s in its), ""

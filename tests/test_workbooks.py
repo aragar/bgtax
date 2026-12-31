@@ -5,7 +5,7 @@ from decimal import Decimal as D
 import pytest
 from openpyxl import load_workbook
 
-from bgtax.engine import Engine, country_of, load_rules
+from bgtax.engine import Engine, country_of, load_rules, sale_id
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade
 from bgtax.rates import Rates
 from bgtax.workbooks import dividends, p2p, sales, write_year
@@ -59,6 +59,14 @@ def test_tax_free_sales_are_listed_for_both_kinds_of_market():
     trades = [Trade("Interactive Brokers", "TST", "stock", DAY, DAY, "IBIS", D(-1), D(100), "EUR", "t", "DE000TEST001", 0, False, "COMMON")]
     result = Engine(load_rules(2026), RATES, {("DE000TEST001", "IBIS"): "XETS"}).run(Records(trades=trades, lots=[Lot("TST", DAY, D(1), D(40), "EUR", "o")]))
     assert "Акции EUR (необлагаеми, регулиран пазар или пазар за растеж)" in [x.value for x in sales(result, RATES, {}).active["B"]]
+
+
+def test_sales_that_you_marked_have_a_table_of_their_own():
+    trades = [Trade("Fund house", name, "stock", DAY, DAY, "", D(-1), D(100), "EUR", "t", "", 0, False, "COMMON") for name in ("ONE", "TWO", "SIX")]
+    marks = {sale_id(trades[0]): ("inherited", "the will"), sale_id(trades[1]): ("inherited", "")}
+    column = [x.value for x in sales(Engine(load_rules(2026), RATES, free=marks).run(Records(trades=trades)), RATES, {}).active["B"] if x.value]
+    heads = "Акции EUR (непотвърдени)", "Акции EUR (необлагаеми, отбелязани от вас)", "Акции EUR (необлагаеми, отбелязани от вас БЕЗ ДОКАЗАТЕЛСТВО)"
+    assert [column[column.index(h) + 2] for h in heads] == ["SIX", "ONE", "TWO"]
 
 
 def test_sold_loans_in_another_currency_reach_the_total():

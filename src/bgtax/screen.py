@@ -30,7 +30,7 @@ GROUPS = {   # question topic: (title, what to do)
     "broker": ("Where you bought your shares", "With the oldest first, a sale takes the shares of its own broker."),
     "short sale": ("Short sales and written options", "Check these. The figures can be wrong."),
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market or a growth market."),
-    "tax-free": ("Sales you marked as tax-free", "Without a proof they stay taxed."),
+    "tax-free": ("Sales you marked as tax-free", "Write down what proves it."),
     "market report": ("Trade Confirmation Report", "It can lower the tax."),
     "transfer": ("Shares moved between accounts", "Moving them is not a sale."),
     "copy": ("Files that show the same", "They count once."),
@@ -47,7 +47,7 @@ GROUPS = {   # question topic: (title, what to do)
     "missing file": ("Files still missing", "Nothing from them is in the draft."),
 }
 OTHER = ("Other things to check", "")
-SOLD = {"taxable": "", "doubtful": ", taxed until confirmed", "exempt": ", tax-free", "not counted": ", not a sale"}         # what is said about a sale, by its status
+SOLD = {"taxable": "", "doubtful": ", taxed until confirmed", "exempt": ", tax-free", "unproven": ", tax-free, no proof yet", "not counted": ", not a sale"}         # what is said about a sale, by its status
 
 CSS = """:root{color-scheme:light dark;--bg:light-dark(#f3f4f1,#11161b);--card:light-dark(#fff,#1a2128);--ink:light-dark(#152019,#e8ecef);--soft:light-dark(#56635b,#9ba8b3);
 --line:light-dark(#d5dbd3,#303a44);--go:light-dark(#1f6b3a,#a9dfb4);--on:light-dark(#fff,#0f2a17);--wait:light-dark(#8a5a00,#f0b44c)}
@@ -55,7 +55,7 @@ CSS = """:root{color-scheme:light dark;--bg:light-dark(#f3f4f1,#11161b);--card:l
 main{max-width:880px;margin:auto;padding:0 16px 64px}h1,h2,h3,p{margin:0}h2{font-size:20px;margin:36px 0 12px}h3{font-size:17px}
 .top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 0;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
 .top h1{font-size:30px;line-height:1.1}.top form{margin-left:auto}.left{flex:1 1 90px;color:var(--soft);font-size:14px}
-.mark{display:block;width:fit-content;background:var(--wait);color:var(--bg);border-radius:6px;padding:1px 10px;font-size:14px}.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
+.mark{display:block;width:fit-content;background:var(--wait);color:var(--bg);border-radius:6px;padding:1px 10px;font-size:14px}mark{background:var(--wait);color:var(--bg);border-radius:4px;padding:0 5px}.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
 button,input,select,textarea{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;max-width:100%}
 button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(--on);border-color:transparent}:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
 .msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--go)}.warn{border-color:var(--wait)}small,.soft{color:var(--soft);font-size:14px}
@@ -125,7 +125,7 @@ def _questions(result, add=None, same={}, filed=None, look_up=""):
             if filed and q == filed.asks:
                 out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{e(q.source)}</small>{_filed(filed)}</div>")
                 continue
-            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id], "", "Use") if q.id in result.unproven else
+            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
                        _share(*pair, "same", "Same share") + _share(*pair, "different", "Different shares") if (pair := same.get(q)) else _form("settle", {"id": q.id},
                        "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled")) + "</div>")
         out.append("</details>")
@@ -172,7 +172,7 @@ def _choices(case, result):
 def _unread(case, result):
     """{isin: segments} of the shares whose sales wait for ESMA's register, and can be looked up already."""
     on_markets = [s for s in result.sales if s.isin and segments(s.venue) and s.kind == "stock"]
-    waiting = {s.isin for s in on_markets if s.status == "doubtful" and s.listed is None and s.type_fits and s.day + listed.WAIT <= case.today and not {*s.decisions} & {"fund_payout", *FREE}}
+    waiting = {s.isin for s in on_markets if s.status == "doubtful" and s.listed is None and s.type_fits and s.day + listed.WAIT <= case.today and "fund_payout" not in s.decisions}
     return {isin: {m for s in on_markets if s.isin == isin for m in segments(s.venue)} for isin in waiting}
 
 
@@ -226,7 +226,7 @@ def _free(case):
         if t.quantity < 0 and (said := case.engine.marked(t))[0]:
             marks[sale_id(t)] = said
     marks |= {k: v for k, v in case.review["free"].items() if v[0] and k not in marks}            # its statement is gone
-    rows = [f"<div class=q><b>{e(sales.get(k) or ', '.join(k.split('|')[:2]))}</b><br>{e(FREE[why][1])}.{f' Proof: {e(proof)}' if proof else ' No proof yet.'}" + _mark(k, "", None, "Undo") + "</div>" for k, (why, proof) in marks.items()]
+    rows = [f"<div class=q><b>{e(sales.get(k) or ', '.join(k.split('|')[:2]))}</b><br>{e(FREE[why][1])}.{f' Proof: {e(proof)}' if proof else ' <mark>No proof yet</mark>'}" + _mark(k, "", None, "Undo") + "</div>" for k, (why, proof) in marks.items()]
     if left := {k: v for k, v in sales.items() if k not in marks}:
         pick = lambda field, label, of: f"<select name={field} required aria-label='{label}'><option value=''>{label}</option>" + "".join(f"<option value='{e(k)}'>{e(v)}</option>" for k, v in of.items()) + "</select>"
         rows.append("<div class=q>Mark a sale:" + _mark("", None, "", "Mark", pick("sale", "Which sale", left) + pick("value", "Why it is tax-free", {k: x[0] for k, x in FREE.items()})) + "</div>")
@@ -273,7 +273,7 @@ def _came_from(case, result):
         kinds.append(("Salary", t["employment"], "taxed", cents(t["employment"] * rate), ""))
     sold = {}
     for s in result.sales:
-        sold.setdefault((s.security or s.isin or s.symbol, s.status), []).append(s)
+        sold.setdefault((s.security or s.isin or s.symbol, "unproven" if s.unproven else s.status), []).append(s)
     loans = [g for g in result.platform_gains if g["gains"] or g["losses"]]
     if sold or loans:
         cost_rate = Decimal(case.rules["sale_cost_rate"])
