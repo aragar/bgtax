@@ -22,7 +22,7 @@ footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px;display
 .read>summary{display:flex;gap:10px;align-items:start;color:inherit;padding:0;list-style:none}.read>summary::-webkit-details-marker{display:none}.read>summary div{flex:1;min-width:0}.read>summary b,.read>summary small{display:block}.read>summary b{font-weight:600;overflow-wrap:anywhere}.read>summary::after{content:"";width:8px;height:8px;margin:8px 3px 0 2px;flex:none;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}.read[open]>summary::after{margin-top:12px;transform:rotate(-135deg)}
 .way{flex-basis:100%;font-size:15px}.way summary{color:var(--go);font-weight:600;padding:6px 0}.way ol{margin:2px 0 8px;padding-left:22px}.way li{margin:4px 0}
 .read header{display:flex;gap:10px;align-items:start}.read header div{flex:1;min-width:0}.read header b{display:block;font-weight:600;overflow-wrap:anywhere}
-.read dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:10px 0 6px;font-variant-numeric:tabular-nums}.read dt{color:var(--soft)}.read dd{margin:0;text-align:right;font-weight:600;white-space:pre-line}
+.read dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;margin:10px 0 6px;font-variant-numeric:tabular-nums}.read dt{color:var(--soft)}.read dd{margin:0;text-align:right;font-weight:600;white-space:pre-line}
 .read p{margin:6px 0}.read .ok{color:var(--soft)}.read pre{white-space:pre-wrap;background:var(--bg);border-left:4px solid var(--line);padding:8px 10px;margin:6px 0;font-size:13px;overflow-wrap:anywhere}.read.bad>pre{border-color:var(--wait)}
 .read details summary{color:var(--soft);cursor:pointer;padding:6px 0}.read h4{font-size:14px;margin:10px 0 0}.read>button{margin-top:6px}
 dialog{width:min(760px,calc(100vw - 24px));max-width:none;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:18px}dialog::backdrop{background:#0008}dialog h2{margin-top:0}dialog p{margin:8px 0}
@@ -31,3 +31,4 @@ a.go{display:inline-flex;align-items:center;min-height:44px;border-radius:8px;ba
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 fieldset{border:0;margin:0;padding:0;min-width:0}:is(input:not([type=file]),select):disabled,fieldset:disabled :is(.drop,.file,.none){opacity:.5;cursor:default}fieldset:disabled .none input{opacity:1}
 fieldset :is(button,input,select,.drop,.file,.none){transition:opacity .2s}fieldset:disabled :is(button,input,select,.drop,.file,.none){transition-delay:.2s}
+.side{flex:none;display:grid;gap:8px;justify-items:end}#language{min-height:32px;padding:2px 10px;font-size:14px;background:none;color:#fff;border-color:#fff8}

@@ -110,7 +110,7 @@ def _filed(filed):
         options = pick("", "Choose") + "".join(pick(k, filed.name(k) + " fits" * (k in m.fits)) for k in [*m.fits, *(k for k in names if k not in m.fits)]) + pick(NONE, "Don't use this line")
         shown, compared = filed.only_compare or x in filed.on_file and x not in filed.said, alone.get(x, "")
         says = [f"It {filed.says(x)}."] * (not (compared and (m.together or shown))) + [compared] + ([] if filed.only_compare else ["The draft takes these purchases." if compared else "Your documents show the purchases, and the draft takes those."] if shown else [hint] * bool(m.together and compared))
-        rows.append(f"<label><span><b>{x.quantity.normalize():f} {'units' if x.name.startswith('Дялове') else 'shares'}</b>, {e(x.country)}, {x.leva:,.2f} лв.{' ✓' * (x in filed.on_file)}<br><small>{e(x.name)}, {x.acquired}. {e(' '.join(filter(None, says)))}</small></span>"
+        rows.append(f"<label><span><b>{x.quantity.normalize():f} {'units' if x.name.startswith('Дялове') else 'shares'}</b>, {e(x.country)}, {x.leva:,.2f} лв.{' ✓' * (x in filed.on_file)}<br><small><span translate=no>{e(x.name)}</span>, {x.acquired}. {e(' '.join(filter(None, says)))}</small></span>"
                     + f"<select name='{e(x.id)}'>{options}</select>" * (not shown) + "</label>")
     compared = "".join(f"<p><b>{e(c.place)}{' ✓' * c.same}</b><br><small>{e(f'{c.head}. ' * bool(c.head) + c.says)}</small></p>" for c in places if len(c.lines) != 1)
     button = "<button class=go>Use these</button>" * any("<select" in row for row in rows)
@@ -143,12 +143,12 @@ def _questions(result, add=None, same={}, filed=None, look_up=""):
             out.append(look_up)
         for q in found:
             if filed and q == filed.asks:
-                out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{e(q.source)}</small>{_filed(filed)}</div>")
+                out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{report.noted(q.source)}</small>{_filed(filed)}</div>")
                 continue
             if q.answers:
-                out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>{_answers(q, words, button)}{report.explained(q, words)}</div>")
+                out.append(f"<div class=q>{e(words(q.text))} <small>{report.noted(q.source)}</small>{_answers(q, words, button)}{report.explained(q, words)}</div>")
                 continue
-            out.append(f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>{report.explained(q, words)}" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
+            out.append(f"<div class=q>{e(words(q.text))} <small>{report.noted(q.source)}</small>{report.explained(q, words)}" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
                        _share(*pair, "same", "Same share") + _share(*pair, "different", "Different shares") if (pair := same.get(q)) else _form("settle", {"id": q.id},
                        "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled")) + "</div>")
         out.append("</details>")
@@ -226,7 +226,7 @@ def _markets(case, result):
             f"<option value={mic}{' selected' if chosen.get((isin, venue)) == mic else ''}>{mic}: {e(names[mic])}</option>" for mic in segments(venue))
         treated = {"exempt": "tax-free", "taxable": "taxed"}.get(its[0].status, "taxed until confirmed") if len({s.status for s in its}) == 1 else "not all tax-free"
         seen = sorted({", ".join(s.listed) or "not listed" for s in its if s.listed is not None})
-        rows.append(f"<div class=q><b>{e(its[-1].symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}{'. ESMA: ' * bool(seen)}{' or '.join(seen)}</small>" +
+        rows.append(f"<div class=q><b translate=no>{e(its[-1].symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}{'. ESMA: ' * bool(seen)}{' or '.join(seen)}</small>" +
                     _form("segment", {"isin": isin, "venue": venue}, f"<select name=value aria-label='Segment'>{options}</select>", "Use") + "</div>")
     return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows)}</small></summary><p class=soft>Pick a segment only if you know where the share was sold, or looked it up in ESMA's register (FIRDS) yourself: "
             "if all of these segments that it lists for the day of the sale are tax-free, or all are taxed, pick one of them. It counts for every sale of the share on that market, so pick none if that changed between two sales.</p>" + "".join(rows) + "</details>") if rows else ""
@@ -249,7 +249,7 @@ def _free(case):
         if t.quantity < 0 and (said := case.engine.marked(t))[0]:
             marks[sale_id(t)] = said
     marks |= {k: v for k, v in case.review["free"].items() if v[0] and k not in marks}            # its statement is gone
-    rows = [f"<div class=q><b>{e(sales.get(k) or ', '.join(k.split('|')[:2]))}</b><br>{e(FREE[why][1])}.{f' Proof: {e(proof)}' if proof else ' <mark>No proof yet</mark>'}" + _mark(k, "", None, "Undo") + "</div>" for k, (why, proof) in marks.items()]
+    rows = [f"<div class=q><b>{e(sales.get(k) or ', '.join(k.split('|')[:2]))}</b><br>{e(FREE[why][1])}.{f' Proof: {report.name(proof)}' if proof else ' <mark>No proof yet</mark>'}" + _mark(k, "", None, "Undo") + "</div>" for k, (why, proof) in marks.items()]
     if left := {k: v for k, v in sales.items() if k not in marks}:
         pick = lambda field, label, of: f"<select name={field} required aria-label='{label}'><option value=''>{label}</option>" + "".join(f"<option value='{e(k)}'>{e(v)}</option>" for k, v in of.items()) + "</select>"
         rows.append("<div class=q>Mark a sale:" + _mark("", None, "", "Mark", pick("sale", "Which sale", left) + pick("value", "Why it is tax-free", {k: x[0] for k, x in FREE.items()})) + "</div>")
@@ -263,7 +263,7 @@ def _taxed_abroad(case, result):
     for x, found in zip(withheld.asked(case.records.dividends), withheld.left(case.records.dividends).values()):
         if x not in result.unknown_tax.values():
             says = str(case.review["foreign_tax"].get(f"{x.symbol}|{x.paid}", typed.get(x.symbol)))
-            rows.append(f"<div class=q><b>{e(x.symbol)}</b> {e(withheld.told(x.symbol, found, says))}" + _tax(x, says) + "</div>")
+            rows.append(f"<div class=q><b translate=no>{e(x.symbol)}</b> {e(withheld.told(x.symbol, found, says))}" + _tax(x, says) + "</div>")
     return f"<details class=group><summary><h3>Foreign tax on dividends</h3><small>{len(rows)}</small></summary>{''.join(rows)}</details>" if rows else ""
 
 
@@ -291,7 +291,7 @@ def _came_from(case, result):
     """What each kind of income brings in tax, down to what is to be paid. A line opens to show what it is made of."""
     t, rate, cur = result.totals, Decimal(case.rules["income_tax_rate"]), result.currency
     signed = lambda x: f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(cents(x)):,}"
-    item = lambda name, says, value: f"<div class=item><span>{e(name)}<br><small>{e(says)}</small></span><b>{value}</b></div>"
+    item = lambda name, says, value: f"<div class=item><span><span translate=no>{e(name)}</span><br><small>{e(says)}</small></span><b>{value}</b></div>"
     added = lambda pairs: "".join(f"<div class=item><span>{name}</span><span>{value}</span></div>" for name, value in pairs)
     kinds = []              # (name, amount, what the amount is, tax, what it is made of)
     if t["employment"]:
@@ -315,7 +315,7 @@ def _came_from(case, result):
             if i["code"] == code:
                 paid[i["platform"]] = paid.get(i["platform"], ZERO) + i["amount"]
         if paid:
-            kinds.append((name, t[code], "taxed", cents(t[code] * rate), added((e(k), f"{cents(v):,}") for k, v in sorted(paid.items(), key=lambda x: -x[1]))))
+            kinds.append((name, t[code], "taxed", cents(t[code] * rate), added((report.name(k), f"{cents(v):,}") for k, v in sorted(paid.items(), key=lambda x: -x[1]))))
     if result.dividends:
         abroad = lambda d: "foreign tax not known" if not d["tax_known"] else f"{d['foreign_tax']:,} paid abroad" if d["foreign_tax"] else "no foreign tax"
         kinds.append(("Dividends", sum(d["gross"] for d in result.dividends), "received", t["dividend_tax_due"],
@@ -339,7 +339,7 @@ def body(case, result, message, save, where, add=None):
     """The inside of the page. `add` maps a question topic to a button that leads to where it can be answered."""
     t, cur, left, done = result.totals, result.currency, len(result.questions), len(result.settled)
     words = report.on_the_page if add is not None else str
-    settled = "".join(f"<div class=q>{e(words(q.text))} <small>{e(note)}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
+    settled = "".join(f"<div class=q>{e(words(q.text))} <small>{report.noted(note, dict(q.answers))}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
     return (f"<div class=top><div>{f'<b class=mark>{e(report.MARKS[case.mark][0])}</b>' if case.mark else ''}<small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
             f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
             + (f"<p class='msg warn'>{e(report.MARKS[case.mark][1])}</p>" if case.mark == "preliminary" else "")

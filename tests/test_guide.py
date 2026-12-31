@@ -15,6 +15,7 @@ from bgtax.engine import Engine, country_of, load_rules, sale_id
 from bgtax.guide import OPEN, SUM, TICK, TYPE, YOURS, Fill
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Question, Records, Trade
 from test_engine import RATES
+from test_words import missing
 
 DAY = date(2026, 5, 4)
 SOURCE = Path(guide.__file__).parent
@@ -336,6 +337,7 @@ def rows_of(path):
 
 def notes(result, year=2026, mark=""):
     page = next(p for p in guide.pages(result, load_rules(year), mark) if p.key == "8")
+    assert not missing(page.tables[0].notes)                                  # each has its Bulgarian pair
     return " ".join(page.tables[0].notes)
 
 

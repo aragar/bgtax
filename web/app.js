@@ -7,6 +7,39 @@ const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {},
 const EMPTY = JSON.stringify(S);
 let view = "files", stale = true, busy = "", changed = false, own = null, folder = "", before = [];       // busy: "files" while files are read, "copy" for a safe copy, "tax" for all that uses everything entered. own: what the person had entered, while the example is open. before: what they used in an earlier draft
 
+// ---- the language. Everything is written in English, and each text is looked up when it is put on the page
+const told = new WeakMap();                // {what: [the English, what is shown]} of a text, or of an element with a label
+const LABELS = ["aria-label", "placeholder"];
+let bulgarian = navigator.language.toLowerCase().startsWith("bg");
+const fixed = (n) => { const near = n.closest("[lang], [translate=no]"); return n.closest("[translate=no], script, style, textarea") || near !== document.documentElement && near.lang === "bg" && !("turned" in near.dataset); };       // names from files, and the words of the law and the form
+const turn = (node, what, now, put) => {
+  const kept = told.get(node) ?? {}, english = kept[what]?.[1] === now ? kept[what][0] : now;
+  const shown = bulgarian ? english.replace(/\S[\s\S]*\S|\S/, (text) => inBulgarian(text.replace(/\s+/g, " "))?.replace(/ /, /^\d+\u00a0/.test(text) ? "\u00a0" : " ") ?? text) : english;
+  told.set(node, {...kept, [what]: [english, shown]});
+  if (shown !== now) put(shown);
+  return shown !== english;
+};
+const turnText = (node) => {
+  const on = node.parentElement;
+  if (!node.data.trim() || !on || fixed(on)) return;
+  turn(node, "text", node.data, (x) => { node.data = x; });
+  const texts = [...on.childNodes].map(n => told.get(n)?.text).filter(Boolean), speaks = texts.some(x => x[0] !== x[1]) ? "bg" : "turned" in on.dataset || texts.some(x => /[a-z]{2} [a-z]{2}/.test(x[0])) ? "en" : "";
+  if (speaks && on.closest("[lang]").lang !== speaks) { on.lang = speaks; on.dataset.turned = ""; }      // for a screen reader
+};
+const turnLabel = (n, what) => { if (n.hasAttribute(what) && !fixed(n)) turn(n, what, n.getAttribute(what), (x) => n.setAttribute(what, x)); };
+const turnAll = (top) => {
+  if (top.nodeType === 3) return turnText(top);
+  if (top.nodeType !== 1) return;
+  const texts = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) turnText(texts.currentNode);
+  for (const what of LABELS) for (const n of [top, ...all(`[${what}]`, top)]) turnLabel(n, what);
+};
+const english = (n) => { const texts = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let out = ""; while (texts.nextNode()) { const x = texts.currentNode, kept = told.get(x)?.text; out += kept?.[1] === x.data ? kept[0] : x.data; } return out; };
+const speak = () => { document.documentElement.lang = bulgarian ? "bg" : "en"; $("language").textContent = bulgarian ? "English" : "Български"; $("language").lang = bulgarian ? "en" : "bg"; turnAll(document.body); document.title = english(document.querySelector("h1")) && document.querySelector("h1").textContent; };
+$("language").onclick = () => { bulgarian = !bulgarian; speak(); };
+new MutationObserver((seen) => { for (const m of seen) if (m.type === "childList") m.addedNodes.forEach(turnAll); else if (m.type === "characterData") turnText(m.target); else turnLabel(m.target, m.attributeName); })
+  .observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: LABELS});
+
 // ---- the Python side
 let worker, waiting = {}, count = 0, ready;
 const ask = (fn, args = [], move = []) => new Promise(done => { waiting[++count] = done; worker.postMessage({id: count, fn, args}, move); });
@@ -38,7 +71,7 @@ const run = async (what, work) => {        // one thing at a time, with its prob
 };
 const follow = () => {                     // works out the tax if the person went to it meanwhile
   if (busy || !ready || !stale || $("copy").open || view !== "result" && view !== "form") return;
-  const said = $("error").textContent; work(); if (said) problem(said);
+  const said = english($("error")); work(); if (said) problem(said);
 };
 const progress = (text, part) => { $("wait").hidden = false; $("doing").textContent = text; $("bar").style.width = Math.round(100 * part) + "%"; };
 const problem = (text) => { $("error").textContent = text; $("error").hidden = !text; if (text) $("error").scrollIntoView({block: "center"}); };
@@ -128,18 +161,18 @@ const way = (type) => {                   // only where the platform itself desc
 const guide = (type) => GUIDES[type] ? [make("details", {className: "way", open: !!ways[type], ontoggle: (ev) => { ways[type] = ev.target.open; }}, make("summary", {textContent: "Where to find it"}), ...way(type))] : [];
 const drawCard = (name) => {
   const {card: c, notes = [], partial} = S.files[name], agreed = partial && notes.length === 1, bad = c?.unread.length || c?.differs.length || notes.length && !agreed, wrong = JSON.stringify([c?.unread, c?.differs, notes]);
-  if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name})), make("span", {className: "tag no", textContent: S.files[name].early ? "Not counted" : "Not used"})), make("p", {textContent: S.files[name].why}), ...countButton(name), ...copyButton(name), removeButton(name));
+  if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name, translate: false})), make("span", {className: "tag no", textContent: S.files[name].early ? "Not counted" : "Not used"})), make("p", {textContent: S.files[name].why}), ...countButton(name), ...copyButton(name), removeButton(name));
   const left = c.left.reduce((n, [, rows]) => n + rows.length, 0), line = (text) => make("p", {textContent: text});
-  const counts = c.read.filter(([what]) => /^\d/.test(what)), brief = counts.length ? counts.map(([what]) => what.replace(" ", "\u00a0")).join(", ") : c.read.slice(0, 1).map(([what, sums]) => `${what} ${sums[0] ?? ""}`)[0];
+  const counts = c.read.filter(([what]) => /^\d/.test(what)), brief = counts.length ? counts.flatMap(([what], i) => [i ? ", " : "", what.replace(" ", "\u00a0")]) : c.read.slice(0, 1).flatMap(([what, sums]) => [what, " ", sums[0] ?? ""]);          // each text by itself, so that it can be looked up
   const card = make("details", {className: "read" + (bad ? " bad" : ""), open: shown[name]?.wrong === wrong ? shown[name].open : !!bad},
-    make("summary", {}, make("div", {}, make("b", {textContent: name}), make("small", {textContent: [c.first && days(c.first, c.last), c.account && `account …${c.account}`].filter(Boolean).join(", ")}), make("small", {textContent: brief})),
+    make("summary", {}, make("div", {}, make("b", {textContent: name, translate: false}), make("small", {}, c.first ? days(c.first, c.last) : "", c.account ? `${c.first ? ", " : ""}account …${c.account}` : ""), make("small", {}, ...brief)),
       make("span", {className: "tag" + (bad ? " no" : ""), textContent: c.unread.length ? plural(c.unread.length, "row") + " not read" : c.differs.length ? "Total differs" : agreed ? "Ends early" : notes.length ? "Check" : c.rows ? "All read" : "Read"})),
     c.read.length ? make("dl", {}, ...c.read.flatMap(([what, sums]) => [make("dt", {textContent: what}), make("dd", {textContent: sums.join("\n")})])) : line("Nothing to declare was found in it."),
-    ...(c.unread.length ? [line(c.unread.length === 1 ? "This is not in your draft:" : "These are not in your draft:"), make("pre", {textContent: c.unread.join("\n")})] : []),
+    ...(c.unread.length ? [line(c.unread.length === 1 ? "This is not in your draft:" : "These are not in your draft:"), make("pre", {}, ...c.unread.map(row => make("div", {textContent: row, translate: /^(Page \d+ is a picture$|\d+ more trades? in the )/.test(row)})))] : []),
     ...c.differs.map(([what, read, printed]) => line(`${what}: the app read ${read}, the statement says ${printed}.`)),
     ...(c.matches && !c.differs.length ? [make("p", {className: "ok", textContent: "✓ Matches the total" + (c.matches > 1 ? "s" : "") + " in the statement"})] : []),
     ...notes.map(line),
-    ...(left ? [make("details", {}, make("summary", {textContent: plural(left, "row") + " left out"}), ...c.left.flatMap(([why, rows]) => [make("h4", {textContent: why[0].toUpperCase() + why.slice(1)}), make("pre", {textContent: rows.join("\n")})]))] : []),
+    ...(left ? [make("details", {}, make("summary", {textContent: plural(left, "row") + " left out"}), ...c.left.flatMap(([why, rows]) => [make("h4", {textContent: why[0].toUpperCase() + why.slice(1)}), make("pre", {textContent: rows.join("\n"), translate: false})]))] : []),
     removeButton(name));
   card.firstChild.onclick = () => { shown[name] = {open: !card.open, wrong}; };      // stays as the person left it when the list is drawn again
   return card;
@@ -222,7 +255,7 @@ const drawFiles = () => {
   if (rest.length) out.push(make("h3", {textContent: "Not used", style: "margin-top:24px"}), ...rest.map(([name, f]) => {
     const pick = make("select", {ariaLabel: "What is " + name}, make("option", {value: "", textContent: "Leave it out"}), ...(f.why.includes("picture") ? [make("option", {value: "amundi", textContent: "It is from Amundi"})] : []));
     pick.dataset.kind = name;
-    return make("div", {className: "need"}, make("div", {}, name, make("br"), make("small", {textContent: f.why + (f.text && !f.kind ? ". Enter its income in the next step, so that it counts." : "")})), ...(f.why.includes("picture") ? [pick] : []), ...copyButton(name), removeButton(name));
+    return make("div", {className: "need"}, make("div", {}, make("span", {textContent: name, translate: false}), make("br"), make("small", {textContent: f.why + (f.text && !f.kind ? ". Enter its income in the next step, so that it counts." : "")})), ...(f.why.includes("picture") ? [pick] : []), ...copyButton(name), removeButton(name));
   }));
   $("needed").replaceChildren(...out);
 };
@@ -274,12 +307,12 @@ $("relief").oninput = (ev) => { S.reliefs.amount = ev.target.value; touched(); }
 for (const [id, key] of [["norelief", "none"], ["withoutcash", "without_cash"]]) $(id).onchange = (ev) => { S.reliefs[key] = ev.target.checked; touched(); draw(); };
 
 // ---- steps 3 and 4: the tax, and the form with the figures in it
-const sheets = formGuide($("form"));
+const sheets = formGuide($("form"), "", english);
 const show = (r) => {
   if (r.error) return problem(r.error);
-  const open = new Set(all("#result details[open] > summary h3").map(h => h.textContent));
+  const open = new Set(all("#result details[open] > summary h3").map(english));
   S.review = r.ok.review; S.without = r.ok.without; folder = r.ok.folder; $("result").innerHTML = r.ok.html; $("form").innerHTML = r.ok.form; sheets();        // made by the app, with every value from a file escaped
-  all("#result summary h3").forEach(h => { if (open.has(h.textContent)) h.closest("details").open = true; });
+  all("#result summary h3").forEach(h => { if (open.has(english(h))) h.closest("details").open = true; });
 };
 const work = () => { $("result").replaceChildren(); $("form").replaceChildren(); if (busy) return; return run("tax", async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };
 $("result").addEventListener("submit", (ev) => { ev.preventDefault(); const form = Object.fromEntries(new FormData(ev.target)); run("tax", async () => { changed = true; show(await ask("act", [JSON.stringify(form)])); }); });
@@ -308,5 +341,5 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.example) b.dataset.example === "open" ? example() : leave();
 });
 addEventListener("beforeunload", (ev) => { if (own ? own.changed : changed) ev.preventDefault(); });
-draw();
+draw(); speak();
 }

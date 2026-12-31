@@ -303,10 +303,10 @@ CSS = """
 
 # One page at a time, copying with one tap, and what is done. The file remembers that in the browser that opened it, as a number
 # made from the figures and not the figures themselves, so a changed figure opens the page again.
-SCRIPT = """const formGuide = (root, name) => {
+SCRIPT = """const formGuide = (root, name, read = x => x.textContent) => {
   let done = {}, now = {}; try { done = name && JSON.parse(localStorage.getItem(name)) || {}; } catch {}
   const keep = () => { try { if (name) localStorage.setItem(name, JSON.stringify(done)); } catch {} };
-  const all = (q) => [...root.querySelectorAll(q)], number = (page) => [...page.children].filter(x => !x.matches("details, .turn")).map(x => x.textContent).join("|").split("").reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 7);
+  const all = (q) => [...root.querySelectorAll(q)], number = (page) => [...page.children].filter(x => !x.matches("details, .turn")).map(read).join("|").split("").reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 7);
   const open = (key) => { all("[data-page]").forEach(p => p.hidden = p.dataset.page !== key); all(".sheet").forEach(s => { const ok = done[s.dataset.of] === now[s.dataset.of]; s.classList.toggle("ok", ok); s.querySelector("i").textContent = ok ? "✓" : s.dataset.n; }); };
   root.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
@@ -322,11 +322,16 @@ SCRIPT = """const formGuide = (root, name) => {
 };"""
 
 
+def _own(text):
+    """What the app itself says inside a table of the form is in English, like the rest of the page."""
+    return " lang=en" * text.startswith(("Not in the form", "See “"))
+
+
 def _html(cell):
     cell, across = _cell(cell)
     wide = f" colspan={across}" * (across > 1)
     if not isinstance(cell, Fill):
-        return f"<td{wide}{' class=l' if len(cell) > 8 else ''}>{e(cell)}</td>"
+        return f"<td{wide}{' class=l' if len(cell) > 8 else ''}{_own(cell)}>{e(cell)}</td>"
     if cell.how == OPEN:
         return f"<td{wide}><span class=wait lang=en>not ready</span></td>"
     if cell.how in (YOURS, TICK):
@@ -336,7 +341,7 @@ def _html(cell):
 
 
 def _table(t):
-    head = "".join(f"<th>{e(h)}</th>" for h in t.heads)
+    head = "".join(f"<th{_own(h)}>{e(h)}</th>" for h in t.heads)
     rows = "".join("<tr>" + "".join(map(_html, row)) + "</tr>" for row in t.rows)
     numbers = f"<tr class=no>{''.join(f'<td>{n}</td>' for n in t.numbers)}</tr>" if t.numbers else ""
     return (f"<h3 lang={t.lang}>{e(t.title)}</h3><div class=scroll><table class=nap lang={t.lang}><tr>{head}</tr>{numbers}{rows}</table></div>"

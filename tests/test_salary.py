@@ -214,8 +214,8 @@ def test_a_whole_return(tmp_path):
     assert (t["employment"], t["reliefs"], t["tax"], t["withheld"], t["left_to_pay"]) == (D("46213.49"), 6000, D("4021.35"), D("4111.31"), D("-89.96"))
     assert {"main.pdf", "other.pdf"} <= {p.name for p in made.parent.iterdir()}
     html = made.with_suffix(".html").read_text("utf-8")
-    assert "Salary (Appendix 1)" in html and "<td>777888999</td><td class=n>18735.20</td><td class=n>2414.96</td><td class=n>16320.24</td><td class=n>1487.99</td><td>other.pdf</td>" in html
-    assert "<td class=n>-366.00</td><td>main.pdf</td>" in html
+    assert "Salary (Appendix 1)" in html and "<td><span translate=no>777888999</span></td><td class=n>18735.20</td><td class=n>2414.96</td><td class=n>16320.24</td><td class=n>1487.99</td><td><span translate=no>other.pdf</span></td>" in html
+    assert "<td class=n>-366.00</td><td><span translate=no>main.pdf</span></td>" in html
 
 
 def test_a_safe_copy_keeps_the_form_and_nothing_else():

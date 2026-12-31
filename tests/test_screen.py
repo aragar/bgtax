@@ -118,9 +118,10 @@ def test_the_lines_say_where_the_tax_comes_from(tmp_path):
     result = case.draft()
     kinds, inside, sums = lines(screen.page(case, result, tmp_path / "out"))
     assert kinds == {"Salary": ("1,000 taxed", "100.00"), "Sales": ("117.00 taxed", "11.70"), "Interest": ("200.00 taxed", "20.00"), "Dividends": ("40.00 received", "1.00")}
-    assert inside == {"Salary": [], "Interest": [("A &amp; B", "", "200.00")], "Dividends": [("One &lt;Inc&gt;", "40.00 received, 1.00 paid abroad", "1.00")],
+    name = lambda x: f"<span translate=no>{x}</span>"
+    assert inside == {"Salary": [], "Interest": [(name("A &amp; B"), "", "200.00")], "Dividends": [(name("One &lt;Inc&gt;"), "40.00 received, 1.00 paid abroad", "1.00")],
                       "Sales": [("Gains", "", "+160.00"), ("Losses", "", "−30.00"), ("10% off for costs", "", "−13.00"), ("Taxed", "", "117.00"),
-                                ("FREE", "3 in 1 sale, tax-free", "+500.00"), ("ONE", "6 in 2 sales", "+100.00"), ("TWO", "3 in 1 sale", "+60.00"), ("BAD", "3 in 1 sale, taxed until confirmed", "−30.00")]}
+                                (name("FREE"), "3 in 1 sale, tax-free", "+500.00"), (name("ONE"), "6 in 2 sales", "+100.00"), (name("TWO"), "3 in 1 sale", "+60.00"), (name("BAD"), "3 in 1 sale, taxed until confirmed", "−30.00")]}
     assert sums == [("Tax on interest paid abroad", "", "−8.00"), ("Withheld by your employer", "", "−90.00"), ("5% off", "if you file online and pay by 31 March, and owe nothing else. Otherwise you pay 34.00 EUR", "−1.69"), ("Rounding", "", "−0.01"), ("To pay", "", "33.00 EUR")]
 
 
@@ -189,7 +190,7 @@ def test_the_row_of_a_market_speaks_for_all_its_sales(tmp_path):
     (tmp_path / "profile.toml").write_text('year = 2024\nemployment = {}\n[[market_segments]]\nisin = "DE000TEST001"\nvenue = "IBIS"\nsegment = "XEMI"\n')
     case = cli.load(tmp_path, tmp_path / "profile.toml")
     case.records.lots.append(Lot("TST", date(2020, 1, 2), D(2), D(20), "EUR", "s"))
-    row = lambda: re.search(r"<b>TST</b> IBIS, ([^<]+?) <small>", screen.page(case, case.draft(), tmp_path / "out"))[1]
+    row = lambda: re.search(r"<b translate=no>TST</b> IBIS, ([^<]+?) <small>", screen.page(case, case.draft(), tmp_path / "out"))[1]
     for n, (day, says) in enumerate(((date(2024, 12, 2), "tax-free"), (date(2024, 11, 22), "not all tax-free"))):
         case.records.trades.insert(0, Trade("Interactive Brokers", "TST", "stock", day, day, "IBIS", D(-1), D(50), "EUR", "s", "DE000TEST001", n, sec_type="COMMON"))
         case.records.key = Securities(case.records)
@@ -204,7 +205,7 @@ def test_a_sale_offers_only_the_segments_of_its_own_market(tmp_path):
     case.records.trades += [Trade("Interactive Brokers", "TST", "stock", day, day, venue, D(-1), D(50), "EUR", "s", "DE000TEST001", n, sec_type="COMMON")
                             for n, venue in enumerate(("AEB", "GETTEX", "SBF", "EUDARK"))]
     case.records.key = Securities(case.records)
-    offered = lambda: re.findall(r"<b>TST</b> (\w+), ([^<]+?) <small>.*?<option value=''>Not confirmed</option>(.*?)</select>", screen.page(case, case.draft(), tmp_path / "out"))
+    offered = lambda: re.findall(r"<b translate=no>TST</b> (\w+), ([^<]+?) <small>.*?<option value=''>Not confirmed</option>(.*?)</select>", screen.page(case, case.draft(), tmp_path / "out"))
     rows = {venue: (treated, re.findall(r"value=(\w+)( selected)?>", options)) for venue, treated, options in offered()}
     assert rows == {"AEB": ("taxed until confirmed", [("XAMS", ""), ("XAMC", "")]), "GETTEX": ("taxed until confirmed", [("MUNC", ""), ("MUND", "")]),
                     "SBF": ("taxed until confirmed", [("XPAR", ""), ("XPMC", ""), ("ALXP", ""), ("XMLI", "")])}

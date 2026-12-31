@@ -129,9 +129,9 @@ def test_entering_it_on_the_review_screen(case):
     assert send(AAA, " 15% ") == "Saved. AAA: 100.00 USD before tax, with 15.00 USD withheld."
     after = page()
     assert row(c.draft())["credit"] == 2 and "The foreign tax on BBB is not known" in after
-    assert re.search(r"<b>AAA</b> 100.00 USD before tax, with 15.00 USD withheld<form.*?value='15%'", after)
+    assert re.search(r"<b translate=no>AAA</b> 100.00 USD before tax, with 15.00 USD withheld<form.*?value='15%'", after)
     assert send("BBB|20 USD on 2026-06-02", "0") == "Saved. BBB: 20 USD, without foreign tax."
-    assert row(c.draft())["credit"] == 2 and "<b>BBB</b> 20 USD, without foreign tax" in page() and not asked(c.draft())
+    assert row(c.draft())["credit"] == 2 and "<b translate=no>BBB</b> 20 USD, without foreign tax" in page() and not asked(c.draft())
     with pytest.raises(ValueError, match="not understood"):
         send("CCC|1 USD", "0")
     assert row(case().draft())["credit"] == 2 == row(case(more='[foreign_tax]\nAAA = "0"\n').draft())["credit"]       # kept for the next run, and newer than the profile

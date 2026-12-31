@@ -422,8 +422,8 @@ def test_the_draft_lists_sold_loans_under_sales():
     gains = [Gain("P2P", D(100), D(40), "EUR", "p.pdf"), Gain("Other", D(0), D(7), "EUR", "o.pdf")]
     r = Engine(rules, RATES).run(Records(gains=gains))
     sales = as_html(r, rules).split("<h2>Sales</h2>")[1].split("<h2>")[0]
-    assert "P2P, sold loans</td><td>whole year</td><td></td><td class=n>100.00</td><td class=n>40.00</td><td class=n>60.00</td>" in sales
-    assert "Other, sold loans" in sales and "<td class=n>-7.00</td>" in sales and "o.pdf" in sales
+    assert "<span translate=no>P2P</span>, sold loans</td><td>whole year</td><td></td><td class=n>100.00</td><td class=n>40.00</td><td class=n>60.00</td>" in sales
+    assert "<span translate=no>Other</span>, sold loans" in sales and "<td class=n>-7.00</td>" in sales and "o.pdf" in sales
     assert "In that table, 508 is the code for other financial assets" in sales and "gains and losses, not prices" in sales
     assert len([q for q in r.questions if q.topic == "loan prices"]) == 2
     other = as_html(Engine(rules, RATES, choices={"p2p_gains": "606"}).run(Records(gains=gains)), rules)

@@ -83,6 +83,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `workbooks.py` | the year folder, its Excel workbooks and the list of shares for NAP's site | `test_workbooks.py`, `test_guide.py` |
 | `screen.py` | the review screen in the browser | `test_screen.py`, `test_browser.py` |
 | `web.py` | the same app inside a web page, whose own files are in `web/` | `test_page.py` |
+| `words.py` | the page's texts in Bulgarian, from the pairs in `data/bg.json` | `test_words.py` |
 | `recognise.py` | says what type of statement a file is, for the page | `test_page.py` |
 | `example.py` | the invented return that people can try on the page | `test_example.py` |
 | `readback.py` | what was read from each file, compared with the text again. It never changes a figure | `test_readback.py` |
@@ -144,6 +145,7 @@ If your user wants something that has no issue, let them open one first and wait
 
 What the law, the treaties and NAP say on each subject, with quotes and sources, is in [docs/law](docs/law/README.md). Read it first, and add what you find.
 
+- **A text on the web page.** Write it in English. Then add its pair to `src/bgtax/data/bg.json`, with the words that NAP's form uses. `words.py` says how to write a place for a value. Names from a statement go through `report.name`, so they stay as they are. `test_words.py` fails when a pair is missing or a figure would change.
 - **A quote from the law.** Each rule is a `[decisions.<name>]` in the file of every year it applies to: the article, one plain sentence, the exact words in Bulgarian, and `basis` (`law`, `ruling`, `form` or `open`). A blog or a forum is never the basis, and neither is your memory.
 - **Check the quotes:** save [the law](https://lex.bg/laws/ldoc/2135538631) as text from a normal browser, then run `python3 tools/check_quotes.py law.txt`. For past years, add a file with the older wording after it.
 - **Where the law is open, show both readings.** Set `basis = "open"` and add a `[choices.<name>]` with the cautious reading as the default, the alternative, and who uses which. Only the maintainer decides on another default. It goes in `start`. If that option isn't the advisable way, it also needs an entry in `warnings` that says why, with a link. The engine takes the answer from `self.choices`, and the draft then shows the difference in tax by itself.

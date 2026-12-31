@@ -363,7 +363,7 @@ def test_the_yearly_statement_shows_which_units_are_gone(tmp_path):
     assert len(asks) < 1500 and "<details><summary>No</summary><p>If it was in 2026, enter the payout" in asks and "<details class=more><summary>More</summary><p><small>2026.pdf no longer" in asks and "<summary>Yes" not in asks
     assert re.search(f"name='id' value='{q.id}'><input type=hidden name='note' value='Yes'>", asks)
     html = report.as_html(r, c.rules)               # the saved draft has no buttons, so it says what a No means
-    assert "missing here. <small>2026.pdf</small><br><small><b>No:</b> If it was in 2026, enter the payout" in html and "is missing.</small><details class=more><summary>More</summary>" in html
+    assert "missing here. <small><span translate=no>2026.pdf</span></small><br><small><b>No:</b> If it was in 2026, enter the payout" in html and "is missing.</small><details class=more><summary>More</summary>" in html
     screen.apply(c, tmp_path / "out", {"action": ["settle"], "id": [q.id], "note": ["Yes"]})
     assert not c.draft().questions and c.draft().totals == r.totals and "<small>Yes</small>" in page()
     screen.apply(c, tmp_path / "out", {"action": ["reopen"], "id": [q.id]})

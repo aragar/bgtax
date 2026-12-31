@@ -11,7 +11,7 @@
 <body>
 <header class="band"><div class="in">
   <div><h1>Your Bulgarian tax return</h1><p>Add your statements and get a draft with every figure explained.</p></div>
-  <label class="year">Income year <select id="year"></select></label>
+  <div class="side"><button type="button" id="language" translate="no"></button><label class="year">Income year <select id="year"></select></label></div>
 </div></header>
 <main>
   <nav id="steps" aria-label="Steps"></nav>
@@ -64,7 +64,7 @@
     <h2 id="copyhead">Read this copy before you share it</h2>
     <p>Every name, number and date in it is invented, and words the app doesn't know are random letters. Only their length is real. <b>Reports are public</b>, so look for anything that is still yours and change it here.</p>
     <p class="soft" id="same"></p>
-    <label class="none" id="heads" hidden><input type="checkbox" id="keep"><span>Keep the headings, they say nothing about me: <q id="headings"></q></span></label>
+    <label class="none" id="heads" hidden><input type="checkbox" id="keep"><span>Keep the headings, they say nothing about me: <q id="headings" translate="no"></q></span></label>
     <textarea id="copytext" aria-label="The safe copy" spellcheck="false"></textarea>
     <div class="next"><button type="button" id="copyclose">Close</button><button type="button" id="copysave">Save</button><a class="go" id="copyopen" href="https://github.com/aragar/bgtax/issues/new?template=problem.yml" target="_blank" rel="noopener">Copy and report</a></div>
     <p class="soft" id="copied" role="status"></p>
