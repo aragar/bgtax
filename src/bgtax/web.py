@@ -231,7 +231,7 @@ class Session:
         try:
             found, text, pictures = cli.read({"type": kind}, self._path(name), its, name, self._text, self.mark)
         except (cli.UnreadableStatement, ValueError) as err:
-            return {"older": its, "why": f"It is from {its}. {_why(name, err)}."}
+            return {"older": its, "why": f"It is from {its}. {_why(name, err).rstrip('.')}."}
         if short := readback.missing(kind, text, its):          # what was owned when it ended says nothing about the next year
             return {"older": its, "why": f"It is from {its}. {short} Download one that covers the whole year."}
         return {"older": its, "card": readback.card(kind, text, found, its, pictures, before=True)}
@@ -246,7 +246,7 @@ class Session:
                 why = _why(name, err)
                 short = self._short(name, kind, year)
                 early = bool(short and re.search(r"the whole of|is not for", why))          # nothing else is known to be wrong
-                seen = not early and kind != recognise.LIST and self._older(name, kind, year) or {"why": short if early else " ".join(filter(None, [why + ("." if short else ""), short])), "early": early}
+                seen = not early and kind != recognise.LIST and self._older(name, kind, year) or {"why": short if early else " ".join(filter(None, [why.rstrip(".") + "." if short else why, short])), "early": early}
             except Exception as err:                                  # a file may hold something no reader expects
                 seen = {"why": f"The app could not read this file ({type(err).__name__})"}
             self.cards[name, kind, year, partial] = seen
@@ -331,7 +331,7 @@ class Session:
             ask("other", "You used something the app can't read. Add its income by hand.")
         for name, f in s["files"].items():
             if not f["type"] and (f.get("why") or not f.get("older")):
-                ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name, lacks=(f.get("kind") in owns and not f.get("older")) * f"What you own by {name}. The app didn't use this file, so add it to Part I by hand.")
+                ask("not_recognised", f"{name}: {(f['why'] or 'not used').rstrip('.')}.", name, lacks=(f.get("kind") in owns and not f.get("older")) * f"What you own by {name}. The app didn't use this file, so add it to Part I by hand.")
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in ((k, renamed(case.rules, k, v)) for k, v in saved.get("choices", {}).items()) if v in known.get(k, {}).get("options", {})},
                        "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "free": {k: v for k, v in saved.get("free", {}).items() if v[0] in ("", *FREE)}, "register": dict(saved.get("register", {})), "settled": dict(saved.get("settled", {}))}

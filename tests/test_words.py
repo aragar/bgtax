@@ -1,15 +1,19 @@
 """The page in Bulgarian: every text of the page has a pair, and a figure or a name is the same in both languages. Invented data only.
 
 No test can see that a pair says the opposite, such as "more" for "less". Somebody who knows Bulgarian has to read each new one."""
+import ast
+import csv
+import itertools
 import json
 import re
+import tomllib
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 
-from bgtax import screen, web, words
-from bgtax.engine import load_rules, markets
+from bgtax import recognise, report, screen, web, words
+from bgtax.engine import markets
 from test_page import FILES, fits, pdf, state, tab  # noqa: F401
 
 ROOT = Path(__file__).parent.parent
@@ -109,23 +113,138 @@ def test_what_the_script_puts_together_has_a_pair():
     assert [x for x in JOINED if not words.bulgarian(x)] == []
 
 
-# Still in English: the questions of the calculation, the reasons from the law and the names of the market segments. A new text of the page doesn't belong here, it needs a pair.
-LATER = re.compile("|".join(["interest that Bondora added", "Interest added but not withdrawn", "have no purchase on file", "Commissions are not added to", "until the market segment is confirmed",
-                             "No tax reliefs are entered", "^TST .* at Interactive Brokers$", "The cash report shows interest", "The method code is 1"]))
-
-
 def test_every_text_of_the_draft_has_a_pair(drafts):
-    for name, (case, html) in drafts.items():
-        draft, texts = case.draft(), Texts(html).found
-        later = " ".join([*(d["explain"] for d in case.rules["decisions"].values()), *(q.text for q in draft.questions), *(s.reason for s in draft.sales), *(f"{m['mic']}: {m['name']}" for m in markets().values())])
-        assert len(texts) > 200 and [x for x in missing(texts) if x not in later and not LATER.search(x)] == [], name
+    for name, (_, html) in drafts.items():
+        texts = Texts(html).found
+        assert len(texts) > 200 and missing(texts) == [], name
 
 
-def test_every_choice_has_a_pair():
-    big = lambda x: x[0].upper() + x[1:]
-    for year in (2023, 2024, 2025, 2026):
-        for about in load_rules(year)["choices"].values():
-            assert not missing([big(about["title"]), *map(big, about["options"].values()), *(x["says"] + "." for x in about.get("sources", []))]), (year, about["title"])
+# Files whose texts are never on the page: other programs of the installed app, and what is looked for in a statement.
+ELSEWHERE = {"compare", "mask", "ocr", "example", "workbooks", "__main__"}
+# The same in the other files: about the settings file, the command line and the review screen of the installed app, the words of a statement, and the downloaded files, which stay in English.
+# A few are never said that way, because two choices in one sentence always go together, or are cut in another place than their pair.
+NOT_SHOWN = {
+    "A sale under tax_free needs …", "Add it, or purchases and sales of those years are missing.", "Add them, or purchases and sales of that year are missing.",
+    "Also saves “…”, NAP's form with these figures in it", "Also saves “…”, NAP's form with these figures in it, and “…”, your list of shares for NAP's site", "Applies to the Secondary Market transactions.",
+    "Business capital loss", "Campaign rewards and bonuses", "Counted as taxable until the market segment is confirmed.…", "Counted as taxable.…", "Currency conversion fee", "Currency conversion from amount",
+    "Currency conversion to amount", "Currency: … is not the code of a currency", "Custom stock distribution", "Delete it from the profile", "Dividends paid by foreign corporations",
+    "Dividends paid by us corporations", "Download one that covers the whole year.…", "Draft a Bulgarian personal tax return from statements.", "Draft written to ….", "FX rate at close (USD)",
+    "FX rate at open (USD)", "For … it can be …", "French transaction tax", "ISIN: … is not an ISIN", "If it counted the sale with a purchase price of zero, this purchase was never deducted.…",
+    "If it is what was left after foreign tax, enter that tax, and if there was none, enter 0", "If some was withheld, enter it, and if there was none, enter 0",
+    "If you declared the sale with a purchase price of zero, this purchase was never deducted.…", "If you still owned older … after that, the purchase price in the draft are wrong.",
+    "If you still owned older … after that, the units and their purchase price in the draft is wrong.", "Income statement for period (?:[-–] )?… ?[-–] ?…", "Interest for shares that you lent", "Interest on cash",
+    "It can be ….", "It each say what you owned when … began.", "It is a filed return.", "It is for …", "It is listed as an earlier document, but its year … is not before …",
+    "It is listed as an earlier year, but its year … is not before …", "It is …", "It uses a filed return of an even earlier year.", "Its lines are …", "Loss(?: from secondary market)?", "NAP's form for …",
+    "NAP's form with its figures,", "NAP's form with its figures, your list of shares as an Excel file for NAP's site,", "Name last year's under earlier_documents",
+    "Name the folder that the app saved for … instead, with the file Покупки за …….csv", "New card cost", "No. of shares", "Not in the form", "Payouts in …/profile.toml", "Price per share",
+    "Profit(?: from secondary market)?", "Reference number of this transaction", "Reference number of this transaction : : O-", "Replaces the draft and workbooks in …", "Rows {} are more than {}.", "Saved to ….",
+    "Saves to …", "Secondary market gains", "Secondary market losses", "Stamp duty reserve tax", "Stock split close", "Stock split open", "Take profit rate", "The app saves one", "The interest, received",
+    "The law doesn't say.…", "The law only says the date of transfer.…", "The law only says the date of transfer.… So it is in the list of what you own.", "They don't show the same: …; and … more.",
+    "Total earned income", "US dollar trade outside the EU venues the app knows", "Under [own_health], write sales_advance, sales_final, income_advance and income_final as sums of 0 or more",
+    "Under [reliefs], write amount as a sum of 0 or more, and paid_without_cash as true or false", "Unknown choice … = …", "Unknown choice … = ….", "Unknown document type ….", "Unknown policy ….",
+    "Unsupported rate row: …", "Use cautious or alternative", "Write [[tax_free]] in two pairs of brackets, once for each sale", "Write the symbol as the statement does",
+    "a dividend or the foreign tax on it was corrected later, so the app can't tell how much of the tax on each payment the tax treaty allows.", "enter an amount, such as 1234.56",
+    "on the day of the sale, ESMA's register listed it on none of the segments that the app knows", "partial has to be true or false", "partial is not for the type ….", "payslip of … must be true or false",
+    "sold on ….", "the column now_at of … should look like Revolut 5; Interactive Brokers 3", "the … units of …", "your documents show only what was left after foreign tax.",
+    "… Download one that covers the whole year.", "… added in …", "… are gone.", "… at …", "… at …, sold", "… before …", "… for …", "… for … split on ….", "… for … …", "… in … sales…", "… in … sale…",
+    "… is listed as an earlier document, but its year … is not before …", "… is listed as an earlier year, but its year … is not before …", "… is …", "… of them at …", "… paid abroad",
+    "… payment in the sheet … that are not a dividend from a share: ….", "… payments in the sheet … that is not a dividend from a share: ….", "… questions to settle.", "… received, …", "… units for … … on …",
+    "… units of … for … … on …", "… units on …", "… uses a filed return of an even earlier year.", "… … on …, … or … …", "…, not ….", "…, number …", "…, sales of loans", "…, sheet …", "…, split … for … on …:",
+    "…, “…”, with … row.", "…, “…”, with … rows.", "…can be from ….", "…… by hand.",
+}
+GAP = "\0"                                                         # what a text has in place of a value
+
+
+def _all(x):
+    """Every text that an expression can give, with a gap for each value."""
+    if isinstance(x, ast.Constant):
+        return [x.value if isinstance(x.value, str) else GAP]
+    if isinstance(x, ast.FormattedValue):
+        return _all(x.value)
+    if isinstance(x, ast.JoinedStr):
+        return _joined(x.values)
+    if isinstance(x, ast.IfExp):
+        return _all(x.body) + _all(x.orelse)
+    if isinstance(x, ast.BinOp) and isinstance(x.op, ast.Add):
+        return _joined([x.left, x.right])
+    if isinstance(x, ast.BinOp) and isinstance(x.op, ast.Mult) and (said := [y for y in (x.left, x.right) if isinstance(y, ast.JoinedStr) or isinstance(getattr(y, "value", None), str)]):
+        return ["", *_all(said[0])]
+    return [GAP]
+
+
+def _joined(parts):
+    out = [""]
+    for part in parts:
+        out = [a + b for a in out for b in _all(part)][:300]
+    return out
+
+
+def _outer(node, inside=False):
+    """The expressions that give a text and aren't a part of a longer one."""
+    gives = isinstance(node, (ast.JoinedStr, ast.IfExp, ast.BinOp)) or isinstance(getattr(node, "value", None), str)
+    if gives and not inside:
+        yield node
+    for child in ast.iter_child_nodes(node):
+        yield from _outer(child, gives or inside and isinstance(node, ast.FormattedValue))
+
+
+def said_by_the_app():
+    """The sentences of all texts, without the name of a file before them. A reader's `wrong` puts the file and the row there."""
+    found = {}
+    for path in sorted((ROOT / "src/bgtax").rglob("*.py")):
+        if path.stem not in ELSEWHERE:
+            tree = ast.parse(path.read_text("utf-8"))
+            notes = {id(x.body[0].value) for x in ast.walk(tree) if isinstance(x, (ast.Module, ast.FunctionDef, ast.ClassDef)) and x.body and isinstance(x.body[0], ast.Expr)}
+            wrong = {id(x.args[0]) for x in ast.walk(tree) if isinstance(x, ast.Call) and getattr(x.func, "attr", "") == "wrong" and x.args}
+            raised = {id(y) for x in ast.walk(tree) if isinstance(x, ast.Raise) and getattr(getattr(x.exc, "func", None), "id", "") in ("UnreadableStatement", "ValueError") for y in x.exc.args}
+            for x, text in ((x, t) for x in _outer(tree) if id(x) not in notes for t in _all(x)):
+                if not re.search(r"[<\\\n^|]", text):
+                    for s in words.SENTENCES.split(report.on_the_page(text)):
+                        s = re.sub(f"^{GAP}+ (?=[A-Z])", "", s.strip(" "))
+                        own = re.sub(f"^{GAP}(, (row|sheet) {GAP})*: ", "", s)
+                        if id(x) in raised and s.startswith(f"{GAP} "):          # on the card of the file its name is "It"
+                            found["It" + s[1:]] = path.stem
+                        if own != s or id(x) in wrong or re.match(rf"[A-Z{GAP}'\"]", s):
+                            found[own] = path.stem
+    return {s for s in found if re.search(r"\b[a-z]{2,}[ ,]+([a-z']{2,}\b|\0)|\0 [a-z]{2,} [a-z]{2,}", s)}
+
+
+def unpaired(sentences):
+    """The sentences without a pair. One with values can also be cut in another place than its pair, but its own words have to stand in one pair, in this order."""
+    keys = [k for part in words.pairs().values() for k in part]
+    keys = list(dict.fromkeys(x.rstrip(".") for k in keys for x in (k, *words.SENTENCES.split(k))))
+    letters = lambda text: len(re.sub("[^A-Za-z]", "", text))
+    whole = [(letters("".join(words.HOLE.split(k)[::2])), re.compile("".join(".+?" if i % 2 else re.escape(x) for i, x in enumerate(re.split(r"['\"“]?\{(\w+)\}['\"”]?", k))), re.S | re.I)) for k in keys]
+    lines = "\n".join(words.HOLE.sub("~", k) for k in keys)
+    lost = []
+    for s in sentences:
+        plain = s.rstrip(".")
+        if any(own >= .75 * letters(plain) and key.fullmatch(plain) for own, key in whole):
+            continue
+        parts = [p for p in re.split(f"[{GAP}]", plain) if letters(p)]
+        if GAP not in plain or letters(plain) < 12 or not re.search("(?i)" + "[^\n]*?".join((r"\b" if p[0].isalpha() else "") + re.escape(p) for p in parts), lines):
+            lost.append(s)
+    return lost
+
+
+def test_every_question_reason_and_message_has_a_pair():
+    """What the calculation and the readers put together. Drafts from tests don't reach all of it."""
+    said = said_by_the_app()
+    lost = {s.replace(GAP, "…") for s in unpaired(said)}
+    assert len(said) > 900 and lost - NOT_SHOWN == set(), sorted(lost - NOT_SHOWN)
+
+
+def test_every_reason_from_the_law_and_every_market_has_a_pair():
+    for path in sorted((ROOT / "src/bgtax/rules").glob("*.toml")):
+        rules = tomllib.loads(path.read_text("utf-8"))
+        said = [d["explain"] for d in rules["decisions"].values()]
+        for choice in rules["choices"].values():
+            said += [x for k, v in choice.items() if k not in ("cautious", "alternative", "start", "renamed", "in_use", "sources") for x in _strings(v)] + [x["says"] + "." for x in choice.get("sources", [])] + [f"the choice in use is {choice.get('in_use', 'not the advisable one')}."]
+        assert len(said) > 40 and not missing(report.on_the_page(x) for x in said), path.name
+    named = [f"{m['mic']}: {m['name']}" for m in markets().values() if re.search(r"\b[a-z]{2,}", m["name"])]
+    with (ROOT / "src/bgtax/data/venues.csv").open(encoding="utf-8") as file:
+        named += [text for row in csv.DictReader(file) if row["note"] for text in (row["note"], f"{row['name']}: {row['note']}")]
+    assert len(named) > 40 and not [x for x in named if not words.bulgarian(x)]
 
 
 def test_no_text_is_half_in_english_and_no_figure_changes(drafts):
@@ -137,7 +256,7 @@ def test_no_text_is_half_in_english_and_no_figure_changes(drafts):
                     assert not re.search(r"\b[a-z]{2,}[ \d]+[a-z]{2,}\b", re.sub("„[^“]*“", "", other)), (text, other)
 
 
-VALUES = {"n": ["7", "1,234.50", "−3.10", "10%"], "cur": ["EUR", "USD"], "d": ["2026-05-04", "31.12.2026"], "day": ["4 May 2026", "31 Dec"], "t": ["Example Motors", "4.20 EUR"], "who": ["TST", "TST, ABC and Open"], "": ["Example Inc. Class B", "my-file 3.pdf"]}
+VALUES = {"s": ["Cash Report not found"], "file": ["my-file 3.pdf", "b.csv, c.xlsx"], "n": ["7", "1,234.50", "−3.10", "10%"], "cur": ["EUR", "USD"], "d": ["2026-05-04", "31.12.2026"], "day": ["4 May 2026", "31 Dec"], "t": ["Example Motors", "4.20 EUR"], "who": ["TST", "TST, ABC and Open"], "": ["Example Inc. Class B", "TST"], "q": ["my-file 3.pdf", "Fund for all"]}
 
 
 def test_a_name_that_reads_like_the_page_stays_as_it_is(tmp_path):
@@ -166,7 +285,7 @@ def test_invented_values_come_out_as_they_went_in():
             said = words.bulgarian(words.HOLE.sub(lambda m: put[m[1]], text))
             assert said, (text, put)
             assert NUMBER.findall(said) == NUMBER.findall(words.HOLE.sub(lambda m: put[m[1]], text)), (text, said)
-            assert all(value in said for name, value in put.items() if not name.startswith(("day", "who"))), (text, said)
+            assert all(value in said for name, value in put.items() if not name.startswith(("day", "who", "s"))), (text, said)
 
 
 def _filled():
@@ -176,6 +295,55 @@ def _filled():
             yield words.HOLE.sub(lambda m: (its := VALUES.get(m[1].rstrip("0123456789"), VALUES[""]))[n % len(its)], text)
 
 
+def test_the_full_stop_at_the_end_makes_no_difference():
+    for text in ("There are no rules for 2031 yet", "It covers 2026-02-01 to 2026-12-31. It must start on 2026-01-01 and end in 2026", "Settled", "The tax is the same", "It covers more than 2026", "a.pdf: It is not for 2026"):
+        said = words.bulgarian(text + ".")
+        assert said.endswith(".") and ".." not in said and words.bulgarian(text) == (said if said.endswith("г.") else said[:-1])
+
+
+def _about_a_file():
+    """What a reader says about a file, the way its card and the draft show it: "It …", and with the name of the file before it."""
+    for text in words.pairs()["texts"]:
+        if text.startswith(("It ", "Its ")):
+            alone = words.HOLE.sub(lambda m: VALUES.get(m[1].rstrip("0123456789"), VALUES[""])[0], text)
+            yield from (alone, *(f"{file}: {alone.rstrip('.')}." for file in ("a.pdf", "my statement 2026.csv", "a.xlsx, row 7")))
+
+
+def test_a_message_about_a_file_is_never_half_in_english():
+    said = {text: words.bulgarian(text) for text in _about_a_file()}
+    assert len(said) > 300 and {text: other for text, other in said.items() if not other or re.search(r"\bIts? ", other) or ".." in other} == {}
+    for text in ("a.pdf: It is something that nobody has translated for 2026.", "It is something for 2026"):
+        assert words.bulgarian(text) is None
+
+
+def test_a_list_is_translated_item_by_item():
+    traded = ["5 TST bought on 2025-03-04 for 100.00 EUR", "a dividend of 5.00 EUR from TST on 2025-05-04", "3 ABC sold on 2025-03-05 for 90.00 EUR"]
+    differ = ["TST bought on 2025-03-04, 5 or 6 EUR", "TST sold on 2025-03-04, 5 or 6 EUR", "TST bought on 2025-03-05, 5 or 6 EUR"]
+    paid = ["4.25 USD from TST on 2025-03-04", "1.00 USD from ABC on 2025-04-04", "2.00 USD from XYZ on 2025-05-04"]
+    for start, items in (("Both files show", traded), ("They don't show the same", differ), ("No account statement of Revolut has a dividend for", paid)):
+        for these in itertools.chain.from_iterable(itertools.permutations(items, n) for n in (1, 2, 3)):
+            for more in ("", "; and 2 more"):
+                said = words.bulgarian(start + (" " if start.endswith("for") else ": ") + "; ".join(these) + more + ".")
+                assert said and not re.search(r"\b(from|on|for|or|bought|sold|and|more|dividend)\b", said), said
+    assert words.bulgarian("Both files show: 5 TST bought on 2025-03-04 for 100.00 EUR; something that nobody has translated.") is None
+
+
+def test_a_source_can_be_a_line_of_a_file_or_what_you_typed_in():
+    for source in ("my return.pdf, Акции 1", "amundi.pdf, Amundi Funds Global Equity", "a.pdf, page 3", "entered by you", "a.pdf, entered by you"):
+        for text in (f"5 TST of 2024-03-04 in {source} count as owned when you sold on 2025-03-04.", *(f"The app doesn't know at which broker you bought these TST: 2024-03-04 in {source}{more}." for more in ("", ", 2024-05-04 in b.csv", f", 2024-05-04 in {source}, 2024-06-04 in b.csv", ", 2024-05-04 in b.csv and 3 more"))):
+            assert (said := words.bulgarian(text)) and not re.search(r"\b(in|and|more|entered)\b", said), (text, said)
+
+
+def test_what_another_csv_is_has_a_pair():
+    said = [recognise.other(text) for text in ("Statement\tHeader\n", "Statement,Header,Field\n", 'Statement,Header,Field\nStatement,Data,Title,"Realized Summary"\n')]
+    assert len(set(said)) == 3 and all(said) and not [x for x in said if not words.bulgarian(f"This is {x}")]
+
+
+def test_a_name_never_takes_words_of_the_app():
+    for text in ("The draft uses my-file 3.pdf and leaves that thing out of it.", "The order can be wrong.", "It can be TST.", "It fits"):
+        assert words.bulgarian(text) is None, text
+
+
 def test_a_text_that_is_only_partly_known_stays_in_english():
     known = next(t for t in words.pairs()["texts"] if t.endswith(".") and not words.HOLE.search(t) and " " in t)
     assert words.bulgarian(known) and words.bulgarian(f"{known} Something that nobody has translated.") is None
@@ -183,7 +351,8 @@ def test_a_text_that_is_only_partly_known_stays_in_english():
 
 
 def test_the_browser_looks_up_the_same_words(tab, drafts):  # noqa: F811
-    texts = sorted({t for _, html in drafts.values() for t in Texts(html).found} | set(JOINED) | {*_filled(), "Reading a..", "Open this is not known", "Next: Tax Report", "Older purchases of something that nobody named are missing."})
+    texts = sorted({t for _, html in drafts.values() for t in Texts(html).found} | set(JOINED) | {*_filled(), *_about_a_file(), "Reading a..", "Open this is not known", "Next: Tax Report", "There are no rules for 2031 yet", "There are no rules for 2031 yet.", "The tax is the same", "a.csv: Cash Report not found", "Older purchases of something that nobody named are missing.",
+                    f"The app doesn't know at which broker you bought these TST: {', '.join(f'2024-0{n}-04 in {x}' for n, x in enumerate(['entered by you', 'my return.pdf, Акции 1', 'a.pdf, page 3', 'b.csv', 'entered by you'], 1))} and 3 more."})
     script = (ROOT / "web/words.js").read_text("utf-8").replace("/*pairs*/{texts: {}, values: {}, names: {}}", json.dumps(words.pairs()))
     there = tab.evaluate("([script, texts]) => new Function(script + ';return inBulgarian')() && texts.map(new Function(script + ';return inBulgarian')())", [script, texts])
     assert [(t, js) for t, js in zip(texts, there) if js != words.bulgarian(t)] == []
