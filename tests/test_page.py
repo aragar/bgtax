@@ -13,6 +13,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 
+import pdfs
 import samples
 from bgtax import cli, recognise, screen, web
 from tools import build_page
@@ -51,6 +52,7 @@ def session(tmp_path):
     return s
 
 
+CERTIFICATE = samples.text("certificate/02-another-employer").splitlines()
 BOUGHT = [{"symbol": "TST", "acquired": "2022-06-15", "quantity": "3", "cost": "12", "currency": "EUR"}]
 
 
@@ -334,6 +336,23 @@ def test_the_salary_is_asked_until_the_person_says_there_was_none(tab):
     tab.get_by_role("button", name="Tax", exact=True).click()
     tab.locator("#result h1", has_text="95 EUR").wait_for(timeout=60000)
     assert not tab.errors
+
+
+def test_a_certificate_on_the_page(tab, tmp_path):
+    """The certificate of another than the main employer: 16320.24 less 1440.50 is a tax of 1487.97, and 1487.99 was withheld."""
+    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.get_by_label("I had no salary in").check()
+    tab.get_by_role("button", name="Files", exact=True).click()
+    tab.set_input_files("#statements", str(pdfs.pdf(tmp_path / "c.pdf", *(pdfs.lines("\n".join(CERTIFICATE[n:n + 45])) for n in range(0, len(CERTIFICATE), 45)))))
+    card = tab.locator("#needed .need", has_text="Your employer")
+    card.get_by_text("Matches the totals in the statement").wait_for(timeout=90000, state="attached")
+    assert "16,320.24" in card.text_content() and fits(tab)
+    tab.get_by_role("button", name="Other", exact=True).click()
+    assert tab.get_by_text("Taken from the certificate in your files").is_visible() and not tab.get_by_label("I had no salary in").is_visible() and tab.get_by_label("Taxable income").is_visible()
+    tab.get_by_role("button", name="Tax", exact=True).click()
+    tab.locator("#result h1", has_text="0 EUR").wait_for(timeout=60000)
+    assert "16,320.24 taxed" in tab.locator("#result").text_content() and "Donations of 85.00 EUR" in tab.locator("#result").text_content()
+    assert "No salary is entered" not in tab.locator("#result").text_content() and not tab.errors
 
 
 def test_reliefs_on_the_page(tab):

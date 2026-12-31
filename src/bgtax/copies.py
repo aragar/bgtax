@@ -161,7 +161,8 @@ def once(files, year):
     for kind, name, text, found in sorted(files, key=lambda f: not f[3].accounts[f[1]]):          # one without a number can be a copy of any other
         mine, rows = found.accounts[name], _money(found)
         ask = lambda topic, says: out.questions.append(Question(topic, says, name))
-        others = [x for x in kept if x[0] == kind and (kind != "amundi" or text and text == x[2])]      # one Amundi file for each purchase
+        others = [x for x in kept if x[0] == kind and (kind != "amundi" or text and text == x[2])      # one Amundi file for each purchase
+                  and [replace(s, source="") for s in x[3].salaries] == [replace(s, source="") for s in found.salaries]]
         for other in sorted(others, key=lambda x: _owned(x[3]) != _owned(found)):          # not every statement lists what was owned
             _, its_name, _, its, number = other
             if not apart(mine, number) and _same(found, its, year) and (_owned(found) == _owned(its) or not (found.holdings and its.holdings)):

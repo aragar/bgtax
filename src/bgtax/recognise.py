@@ -23,6 +23,7 @@ SIGNS = {
     "revolut-profit-loss": rf"^{PROFIT_LOSS},",
     "trading212": rf"^{HISTORY}",
     "return": r"ГОДИШНА ДАНЪЧНА ДЕКЛАРАЦИЯ[\s\S]*Данъчна година >> \d \d \d \d",
+    "certificate": r"(?i)служебна\s+бележка\s[\s\S]{0,40}?за\s+облагаеми\s+доходи\s+от\s+трудови\s+правоотношения",
     "amundi": r"SUBSCRIPTION[\s\S]*Reference number of this transaction|Detailed account situation as ?of \d\d/\d\d/\d{4}\s[\s\S]*Investment ?instrument Quantity Price",
 }
 

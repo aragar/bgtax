@@ -113,6 +113,7 @@ class Return:
     no_purchase: dict = field(default_factory=dict)         # symbol -> shares whose sale is taxed in full, because no purchase is on file
     unknown_tax: dict = field(default_factory=dict)         # id of the question -> withheld.Asked
     unproven: dict = field(default_factory=dict)            # id of the question -> (sale, reason) that you marked as tax-free without saying what proves it
+    certificates: list = field(default_factory=list)        # the rows of the certificates that the salary comes from
     unsure_price: list = field(default_factory=list)        # symbols sold this year whose older purchases are missing, so that the price is not certain
 
 
@@ -339,7 +340,7 @@ class Engine:
         return found
 
     def _run(self, records):
-        out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=list(records.notes))
+        out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=list(records.notes), certificates=self.employment.get("certificates", []))
         self._holdings(records, *self._sales(records, out), out)
         self._other(records, out)
         self._interest_credit(records, out)

@@ -47,6 +47,7 @@ const draw = () => {
   $("early").hidden = !!own || view === "result" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
   all(".y").forEach(n => n.textContent = S.year);
   $("year").value = S.year; $("nosalary").checked = $("salary").hidden = !S.used.includes("salary");
+  $("readsalary").hidden = !($("typesalary").hidden = $("nosalary").parentElement.hidden = has("certificate"));
   if (S.used.includes("amundi") || S.payouts.length || S.purchases.some(r => /^AMUNDI( |$)/.test(r.symbol?.trim()))) $("plan").open = true;
   $("more").hidden = !!own || !Object.keys(S.files).length;
   $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? "";
@@ -167,7 +168,7 @@ $("copyopen").onclick = (ev) => {         // at once, because a browser lets a p
 $("copyclose").onclick = () => $("copy").close();
 $("copysave").onclick = () => run(() => give(new Blob([$("copytext").value], {type: "text/plain"}), "bgtax report.txt"));
 $("copy").addEventListener("close", () => { $("copytext").value = ""; });
-const uses = (type) => { const k = owner(type); if (k && !S.used.includes(k)) S.used.push(k); };
+const uses = (type) => { for (const k of [owner(type), type === "certificate" && "salary"]) if (k && !S.used.includes(k)) S.used.push(k); };
 const filesOf = (k) => Object.values(S.files).filter(f => owner(f.kind ?? f.type) === k).length;
 const drop = (name) => {                   // a platform goes with its last file, unless an earlier draft had it: then its file is missing
   const k = owner(S.files[name].kind ?? S.files[name].type);

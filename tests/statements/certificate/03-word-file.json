@@ -1,0 +1,33 @@
+{
+  "layout": "from a Word file, with commas in thousands, tax taken in January and three reliefs, one of them for a donation that is shown twice",
+  "year": 2026,
+  "salaries": [
+    {
+      "employers": [
+        [
+          "222333444",
+          "52310.44",
+          "7208.38",
+          "4301.2"
+        ]
+      ],
+      "withheld": "4323.2",
+      "reliefs": [
+        [
+          "9",
+          "720"
+        ],
+        [
+          "10",
+          "1000"
+        ],
+        [
+          "12",
+          "150"
+        ]
+      ],
+      "main": true,
+      "donations": "0"
+    }
+  ]
+}

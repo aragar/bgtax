@@ -25,7 +25,7 @@ same_share = [["TST at Revolut", "DE000TEST001"]]       # optional, two names of
 compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. Only a cross-check: no figure comes from it
 
 [[documents]]
-type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-excel, revolut-profit-loss, trading212, amundi
+type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-excel, revolut-profit-loss, trading212, amundi, certificate
 file = "trades.pdf"
 
 [[market_segments]]                  # a segment for which ESMA's register lists this ISIN on the day of the sale. The question in the draft says how to pick it
@@ -69,7 +69,7 @@ shares_left = "oldest"               # oldest or spread: the list of shares afte
 interest_credit = "full"             # full or treaty: how much foreign tax on interest is subtracted
 dividend_limit = "company"           # company or country: if foreign tax above the 5% of one company covers others from its country
 
-[employment]                         # from your employer's certificate, see "Salary"
+[employment]                         # only if the app can't read your employer's certificate, see "Salary"
 taxable = "0"                        # the yearly base before reliefs
 tax_withheld = "0"
 
@@ -176,18 +176,25 @@ A few sales are tax-free by law, but no statement says so. Mark them on the revi
 
 ## Salary
 
-The certificate under чл. 45, ал. 1 (служебна бележка) has two yearly bases, one before and one after reliefs. Take the one **before** reliefs, because the draft takes off the reliefs that you enter. In NAP's form for 2026 these are:
+Ask your employer for the certificate under чл. 45, ал. 1 (служебна бележка за облагаеми доходи), and add it as a document with `type = "certificate"`. The app reads a PDF or a Word file in NAP's form. The form asks for many sums, such as row 2 from the columns above it. If one of them isn't what the app works out from what it read, it doesn't use the file and says which.
+
+- Several employers: add each certificate. If your main employer already lists another one in rows 1.2 or 1.3, that one counts once: by the number of the employer (ЕИК), or by the same sums if the app can't see the number. Then it also asks.
+- Reliefs that your employers already counted come off too. A relief for a disability or for children is one amount for the year, so it counts once if your main employer has it. If you use others as well, enter the sum of all under "Tax reliefs".
+- If the reliefs are above the salary, the form's sums can't show whether the app read them right. It then shows each one and asks.
+- It doesn't read pictures, or income with the codes 102 and 103.
+
+**By hand.** If the app can't read the certificate, enter the sum of all your employers. The certificate has two yearly bases, one before and one after reliefs. Take the one **before** reliefs, because the draft takes off the reliefs. In NAP's form for 2026 these are:
 
 - `taxable`: row 6, "Годишна данъчна основа по чл. 49, ал. 1". It's empty if this wasn't your main employer on 31 December. Then take the income in column 5 less the contributions in columns 6 and 8.
 - `tax_withheld`: row 20, "Общ размер на удържания данък", the last one.
-- Several employers: add them up. The certificate of your main employer can already have the others in rows 1.2 and 1.3. Don't count those twice.
+- The certificate of your main employer can already have the others in rows 1.2 and 1.3. Don't count those twice.
 
 ## Tax reliefs
 
 Children, a disability, voluntary insurance or donations, for example, make the sum that is taxed smaller. Enter the sum of all your reliefs as `amount` under `[reliefs]`, or on the web page under "Tax reliefs". If you enter nothing, the draft counts none and asks.
 
 - [NAP's list](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya) says what each relief is, how much it takes off, and which papers you need. The app takes the sum as you enter it and doesn't check who may use it. In the form it comes from Appendix 10.
-- Also enter a relief that your employer already counted. Less tax was withheld then, so without it the draft would ask for the difference. The employer's certificate shows these reliefs, in the form for 2026 in rows 7 to 14.
+- Also count a relief that your employer already counted, if the app didn't read it from the certificate. Less tax was withheld then, so without it the draft would ask for the difference. The employer's certificate shows these reliefs, in the form for 2026 in rows 7 to 14.
 - For the relief for paying without cash, all your income taxed with 10% must have come by bank, and what you paid without cash must be at least 80% of it. Set `paid_without_cash = true`, and the app takes 1% off the tax, up to 500 leva (255.65 euro). It isn't part of `amount`.
 - You can use reliefs only if you have no overdue public debts on the day you file.
 
@@ -230,7 +237,7 @@ Some points, such as whether a sale is converted at the trade date or the settle
 
 ## What it reads
 
-Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Trading 212, Mintos, and Amundi employee plans (the subscription reports and the yearly account statement, in English). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. The return that you filed last year is read for its list of shares, as the PDF from NAP's site. Other income can be entered by hand.
+Interactive Brokers (Trade Confirmation Report and Activity Statement for the whole year, in English), iuvo, Robocash (PDF or Word), Lendermarket, PeerBerry, Crowdestor, Bondora Go & Grow, Revolut Flexible Cash, Revolut Securities (own trades and the robo-advisor), Trading 212, Mintos, and Amundi employee plans (the subscription reports and the yearly account statement, in English). Amundi pages saved as pictures are read on your computer with text recognition, if you install it with `pip install ".[pictures]"`. A picture that fails the checks on its amounts and quantities is refused. The return that you filed last year is read for its list of shares, as the PDF from NAP's site. An employer's certificate (служебна бележка) is read for your salary, as a PDF or a Word file. Other income can be entered by hand.
 
 The Activity Statement of Interactive Brokers can be a CSV instead of a PDF (`ibkr-csv`), also one for several accounts together. It has the trades too, but not the market of each sale. If you sold shares on a market in the EU, add the Trade Confirmation Report for the same accounts and days. The app checks that both show the same trades, and counts them once. A CSV that you opened and saved in Excel can't be read. Download it again.
 

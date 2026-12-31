@@ -1,0 +1,35 @@
+{
+  "layout": "from the main employer, who lists a second one, gives tax back in January and counts reliefs in rows 8 and 13. Each number stands in the middle of its label",
+  "year": 2026,
+  "salaries": [
+    {
+      "employers": [
+        [
+          "111222333",
+          "28460.5",
+          "3921.86",
+          "2453.86"
+        ],
+        [
+          "444555666",
+          "6210.4",
+          "855.79",
+          "535.46"
+        ]
+      ],
+      "withheld": "2623.32",
+      "reliefs": [
+        [
+          "8",
+          "600"
+        ],
+        [
+          "13",
+          "3067.75"
+        ]
+      ],
+      "main": true,
+      "donations": "0"
+    }
+  ]
+}

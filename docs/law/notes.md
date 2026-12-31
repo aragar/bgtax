@@ -141,8 +141,14 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 ## Salary (Appendix 1) and the employer's certificate
 
 - The base in Appendix 1 is the income less the contributions, without reliefs: row 6 of Part II is „ред 1 – ред 2 – ред 5“ for code 101 (form for 2025).
-- In the certificate under чл. 45, ал. 1 ([NAP's form for 2026](https://nra.bg/wps/portal/nra/documents/taxes/zddfl/2026/2d9c4aa1-c78a-47a3-8920-7854e2d17a2b)) that is row 6, „Годишна данъчна основа по чл. 49, ал. 1 от ЗДДФЛ (ред 2 + ред 5)“. Row 15 is the base after the reliefs of rows 7 to 14. If it isn't from the main employer on 31 December, rows 2, 5, 6, 10, 12 and 15 to 19 are empty.
+- In the certificate under чл. 45, ал. 1 ([NAP's form for 2026](https://nra.bg/wps/portal/nra/documents/taxes/zddfl/2026/2d9c4aa1-c78a-47a3-8920-7854e2d17a2b)) that is row 6, „Годишна данъчна основа по чл. 49, ал. 1 от ЗДДФЛ (ред 2 + ред 5)“. Row 15 is the base after the reliefs of rows 7 to 14. If it isn't from the main employer on 31 December, rows 2, 5, 6, 10, 12 and 15 to 19 are empty. The form for 2024 ([State Gazette 100/2024](https://dv.parliament.bg/DVPics/2024/100_24/7605.pdf)) has the same rows in leva. The one for 2025 wasn't found.
 - The tax withheld is the last row, 20: „сбора от сумите, посочени в колона 9 + ред 18 – ред 19“. The notes of Appendix 1 ask for „сумата, вписана на последния ред от служебната бележка“.
+- The main employer can already have the others: чл. 49, ал. 2, „включва придобития при другия работодател доход при изчисляване на годишната данъчна основа“, if you gave it their certificate. The form then has a row for each, with the number of the employer.
+- It doesn't take over everything: insurance and donations count there only „когато сумите са удържани от работодателя“ (чл. 49, ал. 3, т. 1). *App:* it adds those of the other certificate.
+- Rows 7, 13 and 14 (a disability, children) of the main employer hold „само годишният размер на съответното данъчно облекчение“, and those of another one what was „ползвани авансово през течение на годината“ (note 5 of the form). *App:* both together would count months twice, so only the main employer's amount counts.
+- Rows 18 and 19 repeat row 17, which „се закръглява към всяко пълно евро“, always down: „1000,95 евро, също се вписва 1000 евро“ (note 7). So the tax withheld can differ from the yearly tax by some cents.
+- Tax of each month: чл. 42, ал. 2 to 4, 10% of the income less the contributions, a disability and voluntary insurance. *App:* a certificate from another than the main employer has no yearly sums, so this is how the app checks its base.
+- Only 10% of the income of seafarers is taxed (чл. 25, ал. 3, code 103 in row 5), and income with code 102 isn't in row 6 at all. *App:* it doesn't read a certificate with either.
 
 ## Tax reliefs
 

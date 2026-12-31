@@ -12,20 +12,20 @@ import tomllib
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 
-from . import compare, copies, example, filed, history, phone, readback, report, screen, withheld, workbooks
+from . import compare, copies, example, filed, history, phone, readback, report, salary, screen, withheld, workbooks
 from .engine import FREE, Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
-from .readers import amundi, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
+from .readers import amundi, certificate, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement, text_of
 
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
-           "revolut-securities": revolut.statement, "revolut-excel": revolut_excel.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "amundi": amundi.transactions, filed.TYPE: filed.read}
+           "revolut-securities": revolut.statement, "revolut-excel": revolut_excel.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "amundi": amundi.transactions, "certificate": certificate.certificate, filed.TYPE: filed.read}
 
 
 def rows(path):
@@ -194,16 +194,6 @@ def before(base, folder, profile, seen=()):
     return parts, entered, lists, rates
 
 
-def reliefs(given):
-    """The reliefs of the profile. A wrong name or value is refused, because a relief that is left out makes the tax too high."""
-    try:
-        if isinstance(given, dict) and set(given) <= {"amount", "paid_without_cash"} and type(given.get("paid_without_cash", False)) is bool and 0 <= Decimal(str(given.get("amount", 0))) < Decimal("Infinity"):
-            return given
-    except InvalidOperation:
-        pass
-    raise ValueError("Under [reliefs], write amount as a sum of 0 or more, and paid_without_cash as true or false")
-
-
 def load(folder, profile_path):
     return open_case(folder, tomllib.loads(profile_path.read_text("utf-8")), profile_path.parent)
 
@@ -231,12 +221,9 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     parts, entered, lists, rate_files = before(base, folder, profile)
     asks = copies.pdf_first([*((kind, name, found) for kind, name, _, found in files), *((kind, name, p) for p in parts for name, kind in p.types.items())])
     records = copies.once(files, profile["year"]).add(Records(questions=asks)).add(amundi.payouts(profile.get("payouts", []), profile["year"], "Payouts that you entered"))
-    if "employment" not in profile:
-        records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate: the yearly base before reliefs, and the tax withheld."))
-    if "amount" not in (given := reliefs(profile.get("reliefs", {}))):
-        has = "Only the relief for paying without cash is entered, so the draft has no other" if given.get("paid_without_cash") else "No tax reliefs are entered, so the draft has none"
-        records.questions.append(Question("reliefs", f"{has}. Reliefs lower the tax (чл. 17), for example for children, a disability, voluntary insurance or donations. If you use any, enter their sum from Appendix 10 "
-                                                     "under [reliefs] in profile.toml, also if your employer already counted them: then less tax was withheld from your salary. If you use none, enter 0."))
+    employment, less, asks = salary.together(records.salaries, profile, rules["currency"])
+    records.questions += asks
+    profile = profile | {"employment": employment, "reliefs": less}
     saved, other = base / "review.json", base / "review preliminary.json"
     if mark == "preliminary":
         saved, other = other, saved

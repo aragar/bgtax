@@ -20,7 +20,7 @@ NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_8141", 
          "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603_508_606",
          "amundi": "Amundi_EN_8{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_603",
          "revolut-securities": "Revolut_Securities_{year}_508_8141", "revolut-excel": "Revolut_Securities_{year}_508_8141", "revolut-profit-loss": "Revolut_Securities_PnL_{year}_8141",
-         "trading212": "Trading212_{year}_508_8141"}
+         "trading212": "Trading212_{year}_508_8141", "certificate": ""}
 TABLES = "ibkr-csv", "revolut-excel", "revolut-profit-loss", "trading212"
 BOLD, FILL = Font(bold=True), PatternFill("solid", fgColor="D9E6F2")
 MONEY, DATE = "#,##0.00", 'dd.mm.yyyy "г."'
@@ -295,7 +295,7 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
     folder.mkdir(parents=True, exist_ok=True)
     for kind, path, label in documents:
         name = NAMES[kind].format(cur=label or "EUR", label=label, year=year) + (path.suffix.lower() if kind not in TABLES else ".xlsx" if is_sheet(path) else ".csv")         # a phone can give them another ending
-        target = folder / named(path.name if kind == "amundi" and label is None else name, mark if mark == "example" else "")      # a real statement keeps its name
+        target = folder / named(path.name if kind == "certificate" or kind == "amundi" and label is None else name, mark if mark == "example" else "")      # a real statement keeps its name
         if not target.exists():          # an original document is never overwritten
             shutil.copy2(path, target)
     for name, book in books.items():

@@ -156,6 +156,21 @@ class Filed:
 
 
 @dataclass(frozen=True)
+class Salary:
+    """An employer's certificate of income."""
+    employers: tuple        # ((number of the employer, income, contributions, tax withheld during the year), ...)
+    withheld: Decimal       # with what was taken or given back in January
+    reliefs: tuple          # ((row, amount), ...) of what the employer took off as reliefs
+    main: bool              # from the main employer on 31 December, who can also list the others
+    donations: Decimal      # that another employer took from the salary, without a relief for them
+    source: str
+
+    @property
+    def base(self):
+        return sum((income - paid for _, income, paid, _ in self.employers), Decimal(0))
+
+
+@dataclass(frozen=True)
 class Question:
     """Something the app will not decide by itself."""
     topic: str
@@ -192,6 +207,7 @@ class Records:
     plans: list = field(default_factory=list)      # (day, file, ((plan, units), ...)) from each yearly statement of an employee plan. A plan that it leaves out has no units left
 
     filed: list = field(default_factory=list)      # the lines of last year's filed return
+    salaries: list = field(default_factory=list)
 
     key: object = None         # which symbols and ISINs are one security, once all years are together
 

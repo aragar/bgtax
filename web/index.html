@@ -22,7 +22,7 @@
   <section data-view="files">
     <h2 data-own>Add your files</h2>
     <label class="drop" id="drop" data-own><input type="file" id="statements" multiple><b>Choose files</b><span>or drop them here, all at once</span></label>
-    <p class="soft" data-own>The app sees by itself what each one is. It needs statements in English for the whole of <span class="y"></span>.</p>
+    <p class="soft" data-own>The app sees by itself what each one is. It needs statements in English for the whole of <span class="y"></span>. The certificate from your employer is in Bulgarian.</p>
     <p class="try" data-own>New here? <button type="button" data-example="open">Try it with an example</button></p>
     <div id="needed"></div>
     <p class="msg" id="more" hidden><b>Did you use another platform too?</b> Its income isn't in the tax until you add its file.</p>
@@ -37,7 +37,7 @@
   <section data-view="extra" hidden>
     <h2>Not in your statements</h2>
     <div class="card"><h3>Salary</h3><label class="none"><input type="checkbox" id="nosalary"> <span>I had no salary in <span class="y"></span></span></label>
-      <div id="salary"><p class="soft">From your employer's certificate. In the one for 2026, take row 6, the yearly base before reliefs, and row 20, all the tax withheld. If row 6 is empty, take the income less the contributions.</p><div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
+      <div id="salary"><p class="soft" id="readsalary" hidden>Taken from the certificate in your files. If another employer's certificate can't be read, enter the sum of all your employers here.</p><p class="soft" id="typesalary">Add your employer's certificate (служебна бележка) to your files, and the app reads it. Or copy it from there. In the one for 2026, take row 6, the yearly base before reliefs, and row 20, all the tax withheld. If row 6 is empty, take the income less the contributions.</p><div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
       <label>Tax withheld<input id="withheld" type="number" inputmode="decimal" min="0" step="any"></label></div></div></div>
     <div class="card"><h3>Tax reliefs</h3><label class="none"><input type="checkbox" id="norelief"> <span>I use none for <span class="y"></span></span></label>
       <div id="reliefs"><p class="soft">For example for children, a disability, voluntary insurance or donations, also if your employer already counted them. <a href="https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya" target="_blank" rel="noopener">NAP's list</a> says how much each one is.</p>

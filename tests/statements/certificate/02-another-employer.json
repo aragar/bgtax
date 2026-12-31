@@ -1,0 +1,29 @@
+{
+  "layout": "from another than the main employer, so the yearly sums are empty: contributions in Bulgaria and abroad, reliefs used each month and donations",
+  "year": 2026,
+  "salaries": [
+    {
+      "employers": [
+        [
+          "777888999",
+          "18735.2",
+          "2414.96",
+          "1487.99"
+        ]
+      ],
+      "withheld": "1487.99",
+      "reliefs": [
+        [
+          "7",
+          "1200"
+        ],
+        [
+          "8",
+          "240.5"
+        ]
+      ],
+      "main": false,
+      "donations": "85"
+    }
+  ]
+}

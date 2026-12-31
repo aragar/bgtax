@@ -63,6 +63,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/revolut.py` | Revolut Securities, and the foreign tax in its profit and loss statement | `test_revolut.py`, `test_profit_loss.py`, `test_statements.py` |
 | `readers/revolut_excel.py` | the account statement of Revolut Securities as an Excel file or a CSV | `test_revolut_excel.py`, `test_statements.py` |
 | `readers/trading212.py` | the history of Trading 212 | `test_trading212.py`, `test_statements.py` |
+| `readers/certificate.py` | an employer's certificate of income (служебна бележка). It counts only if the form's own sums are right | `test_salary.py`, `test_statements.py` |
 | `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_pictures.py`, `test_statements.py` |
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
@@ -72,6 +73,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `copies.py` | counts what two statements show once, and tells two accounts apart | `test_copies.py`, `test_splits.py` |
 | `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_tax_free.py`, `test_people.py`, `test_whole_return.py` |
 | `withheld.py` | foreign tax on dividends whose statement shows only what was left: from another file, or as you enter it | `test_withheld.py`, `test_profit_loss.py` |
+| `salary.py` | the salary and reliefs from certificates and from what you enter, without counting an employer twice | `test_salary.py` |
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_rates.py`, `test_engine.py` |
 | `data/` | trading venues with their market segments, exchange rates, names of countries, and limits of the tax treaties | `test_engine.py` |
 | `report.py` | writes the draft | `test_engine.py`, `test_whole_return.py` |

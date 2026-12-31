@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import copies
-from .readers import ibkr, ibkr_csv, p2p, revolut, revolut_excel, trading212
+from .readers import certificate, ibkr, ibkr_csv, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import number
 
 ZERO = Decimal(0)
@@ -62,8 +62,8 @@ def _day(text):
 
 def period(kind, text):
     """The first and last day that the statement says it covers, or None."""
-    if kind in ("return", "trading212"):
-        return None             # one is about the year before, and the other doesn't say it
+    if kind in ("return", "trading212", "certificate"):
+        return None             # one is about the year before, one doesn't say it, and the last is always for a whole year
     if kind == "bondora":
         return found.pop() if len(found := p2p.bondora_periods(text)) == 1 else None
     if kind == "crowdestor":
@@ -296,12 +296,16 @@ def _read(kind, found, year):
         out.append((f"{many(len(held), 'plan' if found.plans else 'security', 'plans' if found.plans else 'securities')} owned at the end", []))
     if found.splits:
         out.append((many(len(found.splits), "split"), []))
+    for x in found.salaries:
+        out += [(what, [f"{a:,.2f}"]) for what, a in (("Salary after contributions", x.base), ("Tax withheld", x.withheld), ("Tax reliefs, already counted", sum(a for _, a in x.reliefs))) if a or not what.endswith("counted")]
     return out
 
 
-def _printed(kind, text, found):
+def _printed(kind, text, found, year):
     """[(what, read, printed, currency)]: the totals that the statement prints, found here without the reader."""
     out, NUM = [], ibkr.NUM
+    if kind == "certificate":           # the reader takes it only if all of them are right
+        return [(what, mine, its, "") for what, mine, its in certificate.read(text, year, "")[1]]
     if kind == "ibkr-trades":
         currency, section, options, part = "", "", {}, text.split("Financial Instrument Information", 1)[0]
         for line in map(str.strip, part.splitlines()):
@@ -382,7 +386,7 @@ def card(kind, text, found, year, pictures=()):
     for row, what in rows:
         if what not in (READ, UNKNOWN):
             left.setdefault(what, []).append(row)
-    days, printed = period(kind, text), _printed(kind, text, found)
+    days, printed = period(kind, text), _printed(kind, text, found, year)
     unread = [row for row, what in rows if what == UNKNOWN]
     if kind == "ibkr-trades" and (missing := sum(what == READ for _, what in rows) - len(found.trades)):
         unread.append(f"{abs(missing)} more trades in the {'statement than in what was read' if missing > 0 else 'app than in the statement'}")

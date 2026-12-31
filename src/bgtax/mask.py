@@ -56,10 +56,19 @@ is are this that been has have not or all each issuer late loan loans loss losse
 proceeds profit purchase purchased purchases quantity realized received reference report reporting result rewards securities security sell settled share shares side sold statement statements
 stocks subscription sum summary symbol tax taxable taxes the to total totals trade trades transaction transactions transferred transfers type unrealized value values warrants was were withdrawal withdrawals withheld withholding
 year""".split())
+# The words of NAP's certificate from an employer (form № 1), for the same use.
+WORDS |= set("""а авансов авансово ако ал бележка в внесени вноски всяко възстановена г година годината годишен годишна годишния годишното данни данните данък данъка данъчна данъчната данъчно дарения дата декември
+деца до доброволно доход дохода доходи доходите дружеството дължим е евро живот за задължителни закръглява застраховки здравно и издава изплатени изплатил изплащане или име както код който колона към
+лица лице лицето лични между на намалена намаленията настоящата не облагаем облагаеми облекчение облекчението общ определен осигурителен осигурителни осигуряване основа основният основно от
+пенсиониране по подпис полза ползвало попълва попълване посочват посочени правоотношение правоотношения предоставяне представляващия през презиме преизчисляване при придобил пълно работодател
+работодателя работоспособност разлика размер регис регистъра ред реда ряващото с само самоосигу сбора сборът се сл след следва следващата служебен служебна служебната сметка собствено стаж сума сумата
+суми сумите т такова това трудови трудово търа уверение увреждания удържана удържани удържания указания фамилно физическото х ч че чл чрез чужбина януари""".split())
 
 DAY = rf"(?<![\d./-])(?:\d{{4}}-\d\d-\d\d|(?<!\d,)(?:\d\d?(?P<sep>[./])\d\d?(?P=sep)\d{{4}}|(?:{'|'.join(MONTHS)}) \d\d?,? \d{{4}}|\d\d? (?:Sept|{'|'.join(MONTHS)}|{'|'.join(m[:3] for m in MONTHS)}) \d{{4}}))(?![\d/-])"
 _PHRASES = "|".join(re.escape(p).replace("\\ ", r"\s+") for p in sorted(PHRASES, key=len, reverse=True))
-KEPT = re.compile("|".join([rf"(?<!\w)(?:{_PHRASES})(?!\w)",
+FORM = (r"(?<!\w)(?:СЛУЖЕБНА БЕЛЕЖКА|ДАННИ ЗА РАБОТОДАТЕЛЯ|НАИМЕНОВАНИЕ|ЗДДФЛ|ЕГН|ЕИК|ЛНЧ|НАП|КСО|ЗЗО|(?:чл|ал)\. \d\d?|(?:код|ред|колона|и/или) \d{1,3}|\d\d?(?= х|(?: ?%| декември| януари)(?!\w)))(?![\w])"
+        r"|^\d\.\d (?:\| )?10[13](?!\S)|^3 (?:\| )?102(?!\S)")            # the numbers of its articles, rows and codes
+KEPT = re.compile("|".join([rf"(?<!\w)(?:{_PHRASES})(?!\w)", FORM,
                             r"(?<=Annex No\.)\s?\d(?!\d)|(?<=Annex )No(?=\.)", rf"(?<!\w){UNIT}(?=\s?-?\d)|(?<=\d)\s?{UNIT}|(?<=\d )(?:Buy|Sell)(?= [€$£U]\S*\d)|(?<=:\d\d )GMT(?= )"]))
 # Words that stay only at their place in a row that has a date and a time.
 AT = re.compile(r"^.*\d{4}-\d\d-\d\d, \d\d:\d\d:\d\d (?:\d{4}-\d\d-\d\d )?\S+ (BUY|SELL) -?\d|^\d\d \w+ \d{4} \d\d:\d\d:\d\d GMT \S+ (Dividend) \S*\d|^(Dividends|Interest)\t[A-Z]{3}\t\d{4}-\d\d-\d\d\t")
@@ -150,12 +159,12 @@ class Mask:
         if re.fullmatch(r"(?:(\S)\1|\s)+", line) and line.strip():           # bold letters that are printed twice
             return re.sub(r"(\S)", r"\1\1", self.line(re.sub(r"(\S)\1", r"\1", line)))
         out, spans = [], [m.span() for m in KEPT.finditer(line)]
-        if at := AT.match(line) or re.search(rf"\b[Yy]ear:? ({self.year})(?![\w.,-])", line):
+        if at := AT.match(line) or re.search(rf"\b(?:[Yy]ear:?|през) ({self.year})(?![\w.,-])", line):
             spans = sorted([*spans, at.span(at.lastindex)])
         rest = [line[a:b] for a, b in zip([0, *(b for _, b in spans)], [*(a for a, _ in spans), len(line)])]
         words = [w for part in rest for w in re.findall(r"[^\W\d_]+", re.sub(DAY, " ", part))]
         known = all(map(_listed, words))
-        if known and (words or spans) and (m := re.match(r"\s*(?:\d{1,2}\. (?=[A-Z])|\d\.\d\. (?=(?:Profit|Loss|Capital|Unreceived|Deposits|Withdrawals|Wallet)\b))", line)):        # the number of a row
+        if known and (words or spans) and (m := re.match(r"\s*(?:\d{1,2}\. (?=[A-Z])|\d\d?(?:\.\d)? (?=[А-Яа-я(])|\d\.\d\. (?=(?:Profit|Loss|Capital|Unreceived|Deposits|Withdrawals|Wallet)\b))", line)):        # the number of a row
             return m[0] + self.line(line[m.end():])
         for (a, b), part in zip([*spans, (len(line), len(line))], rest):
             out += [self._plain(part, known), line[a:b]]

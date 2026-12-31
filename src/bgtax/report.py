@@ -154,6 +154,10 @@ def figures(result, rules, held=YEAR_END):
     rate = f"{float(rules['sale_cost_rate']):.0%}"
     out += ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label.format(rate=rate)), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
                                              [_why(rules, [d] if d else [])] for k, label, d in LABELS if (k != "sale_costs" or rate != "0%") and (k not in RELIEFS or result.totals[RELIEFS[k]]) and (k != "due_late" or result.totals["due_late"] != result.totals["due"])])]
+    if result.certificates:
+        out += ["<h2>Salary (Appendix 1)</h2>", _table(["Employer", "#Income", "#Contributions", "#Income after contributions", "#Tax withheld", "Source"],
+                [["Taken or given back in January", "", "", "", f"{c['january']:+}", e(c["source"])] if "january" in c else [f"Already in {e(c['inside'])}", "", "", "", "", e(c["source"])] if c["inside"] else
+                 [e(c["employer"]), c["income"], c["paid"], c["base"], c["tax"], e(c["source"])] for c in result.certificates])]
     out += ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
             [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
               f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales] +
