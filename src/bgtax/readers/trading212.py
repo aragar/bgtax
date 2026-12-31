@@ -193,14 +193,16 @@ def _splits(rows, found, ask, source):
         trades = [(t, x.n) for t, x in found if t.date() == time.date() and what(x["Action"]) in (BUY, SELL) and (same(x, old) or same(x, new))]
         says = f"{new['Ticker']}: {before.normalize():f} shares became {after.normalize():f} in a split on {time.date()}. "
         early = {n for t, n in trades if t < min(time, pair[0])}
+        at_once = [n for t, n in trades if min(time, pair[0]) <= t <= max(time, pair[0])]
         if early and any(t > max(time, pair[0]) for t, _ in trades):
             ask("corporate action", says + "You also bought or sold some on that day before and after it. The draft leaves the split out, so the purchase price of later sales is wrong. Work it out by hand.")
             continue
-        sooner |= early
+        sooner |= {*early, *at_once} if early else early
         day = time.date() - timedelta(not early)            # the last one with old shares
         ratio = _ratio(before, after - before, 1, 1000) or (after, before)
         out.append(Split(day, _share(old), _share(new), *ratio, before, after, source, (PLATFORM,)))
-        ask("split", f"{says}The price you paid carries over. Check the number of shares.")
+        ask("split", f"{says}The price you paid carries over. Check the number of shares."
+            + (f" The trade in row {' and '.join(map(str, at_once))} has the same time as the split. The draft takes it as {'old' if early else 'new'} shares. Check that by its price." if at_once else ""))
     for _, new in opened:
         ask("corporate action", f"Row {new.n}: {_says(new)}. The row with the old number of shares is missing, so the draft leaves the split out, and the purchase price of later sales is wrong. Work it out by hand.")
     return out, sooner

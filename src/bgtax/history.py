@@ -250,8 +250,30 @@ def in_new_shares(trades, splits, key):
         trades[n] = replace(t, quantity=Decimal(f"{round(t.quantity * s.new_for / s.old_for, 8).normalize():f}"), isin=isin, symbol=symbol)
         splits[found] = replace(s, before=s.before - t.quantity, after=s.after - trades[n].quantity)
         questions.append(Question("split", f"{t.source} shows {abs(t.quantity).normalize():f} {t.symbol} {'bought' if t.quantity > 0 else 'sold'} on {t.traded}, before the split of that day. Another file has the split "
-                                  f"at the start of the day, so the draft counts that as {abs(trades[n].quantity)} new shares. The price stays the same. Check the number of shares.", t.source))
+                                  f"after the close of {s.day}, so the draft counts that as {abs(trades[n].quantity)} new shares. The price stays the same. Check the number of shares.", t.source))
     return trades, splits, questions
+
+
+def on_the_day(trades, splits, key, shown, numbers, counts):
+    """What to ask about trades on the day of a split that their own file doesn't show. Nothing says if they were made before it or after it.
+
+    shown: the splits as each file has them. numbers: file -> number of its account, because one file of an account can have the trades and another one the split. counts: the ids of the trades that matter.
+    """
+    found = defaultdict(list)
+    for n, s in enumerate(splits):
+        early = any(t.old_shares and t.traded == s.day and key(t) == key.ends(s)[0] for t in trades)            # then the split came on that day, after these trades
+        day = s.day if early else s.day + timedelta({4: 3, 5: 2}.get(s.day.weekday(), 1))
+        files = {x.source for x in shown if {*key.ends(x)} & {*key.ends(s)} and abs((x.day - s.day).days) <= copies.BOOKED}
+        for t in trades:
+            mine = numbers.get(file := _file(t.source))
+            if id(t) in counts and t.traded == day and key(t) in key.ends(s) and not t.old_shares and file not in files \
+                    and not any(mine and numbers.get(x) and not copies.apart(mine, numbers[x]) for x in files):
+                found[n, file, "old" if early else "new"].append(t)
+    say = lambda x: f"{round(x, 4).normalize():f}"
+    for (n, file, kind), own in found.items():
+        s, rows = splits[n], ", ".join(f"{say(abs(t.quantity))} {t.symbol} {'bought' if t.quantity > 0 else 'sold'} for {say(abs(t.amount / t.quantity))} {t.currency} each" for t in own)
+        yield Question("split", f"{file} shows {rows} on {own[0].traded}. That is the day of a split, {say(s.new_for)} for {say(s.old_for)}, which only {s.source} shows. The draft takes them as {kind} shares. "
+                                f"That is right if the price is the one from {'before' if kind == 'old' else 'after'} the split. If it isn't, the number of shares is wrong, and the tax can be too. Then work them out by hand.", file)
 
 
 def owned_sooner(trades, lots, splits, key):
@@ -421,7 +443,8 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     old = [t for found in trades.values() for t in _once(list(found.values()), row, lambda t: t.traded, questions, [account(*k) for k in found])]
     row = lambda x: (key(x), x.acquired, x.quantity, x.cost, x.currency, x.source[len(_file(x.source)):])
     lots = _once(list(lots.values()), row, lambda x: x.acquired, questions)
-    splits, unsure = copies.split([(account(n, s.source), s) for n, p in enumerate([records, *parts]) for s in p.splits if not n or s.day < new_year], key)
+    printed = [(account(n, s.source), s) for n, p in enumerate([records, *parts]) for s in p.splits if not n or s.day < new_year]
+    splits, unsure = copies.split(printed, key)
     trades, splits, moved = in_new_shares([*old, *records.trades], splits, key)
     old, records.trades = trades[:len(old)], trades[len(old):]
     questions += unsure + moved
@@ -549,6 +572,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     records.earlier = [t for t in old if id(t) in keep]
     records.lots = [x for x in lots if x.acquired >= new_year or id(x) in keep]
     records.splits = [s for s in splits if s.day >= new_year or id(s) in keep]
+    questions += on_the_day(trades, records.splits, key, [s for _, s in printed], {k: v for p in [records, *parts] for k, v in p.accounts.items()}, {id(t) for t in [*records.earlier, *records.trades]})
     owned = {isin for isin in key.isins if needed.get(key.of("", isin), (0, []))[1]}
     for p in parts:
         for q in p.questions:

@@ -103,6 +103,33 @@ def test_a_third_account_with_only_new_shares(draft):  # noqa: F811
     assert sum(x["quantity"] for x in r.purchases_left) == 35
 
 
+def test_a_trade_on_the_day_of_a_split_in_a_file_that_doesnt_show_it(draft):  # noqa: F811
+    """The first account has 6 old shares, which are 12 new ones. In the third one are 3 new ones, so 15 are right.
+    Then: 5 old shares for 200 were all sold in the morning, for 50 each. The 10 of the second account become 20, for 400. So 20 are right, and the sale has a cost of 200.
+    The files don't say so, and the draft is wrong both times. So it asks."""
+    left = lambda r: (sum(x["quantity"] for x in r.purchases_left), r.totals["cost"])
+    asked = lambda r: [q.text for q in r.questions if "which only" in q.text]
+    r = draft({"a.csv": (KIND, FIRST), "c.csv": (KIND, HEAD + NEW.format("buy", "EOH1", 3, 60))})
+    assert left(r) == (18, 0) and len(asked(r)) == 1
+    assert "c.csv shows 3 AAA bought for 20 EUR each on 2026-04-01. That is the day of a split, 2 for 1, which only a.csv shows. The draft takes them as old shares. " \
+           "That is right if the price is the one from before the split." in asked(r)[0]
+    gone = HEAD + OLD.format("2026-01-12 15:00:00", "EOF1", 5, 200) + OLD.format("2026-04-01 05:00:00", "EOF2", 5, 250).replace("buy", "sell").replace("40.00", "50.00")
+    r = draft({"a.csv": (KIND, gone), "b.csv": (KIND, SECOND)})
+    assert left(r) == (25, 100) and len(asked(r)) == 1
+    assert "a.csv shows 5 AAA sold for 50 EUR each on 2026-04-01. That is the day of a split, 2 for 1, which only b.csv shows. The draft takes them as new shares." in asked(r)[0]
+
+
+@pytest.mark.parametrize("time, days, kind", [("06:00:00", [date(2026, 3, 31)], "new"), ("06:00:00 and 05:00:00", [date(2026, 4, 1)], "old")])
+def test_a_trade_in_the_same_second_as_a_split_is_asked_about(time, days, kind):
+    """Its row can't say which came first."""
+    at, *sooner = time.split(" and ")
+    rows = [OLD.format("2026-01-12 15:00:00", "EOF1", 5, 200), *(OLD.format(f"2026-04-01 {x}", "EOF5", 1, 40) for x in sooner), OLD.format(f"2026-04-01 {at}", "EOF2", 1, 40)]
+    r = read(*rows, TURNED.format("close", "EOF3", 6), TURNED.format("open", "EOF4", 12))
+    assert [s.day for s in r.splits] == days and {t.old_shares for t in r.trades if t.traded == date(2026, 4, 1)} == {kind == "old"}
+    assert f"The trade in row {len(rows) + 1} has the same time as the split. The draft takes it as {kind} shares. Check that by its price." in said(r, "split")[0]
+    assert "has the same time" not in said(read(*rows[:-1], TURNED.format("close", "EOF3", 6), TURNED.format("open", "EOF4", 12)), "split")[0]
+
+
 def test_a_split_between_two_trades_of_one_day_is_asked_about():
     text = SPLITS.replace("Market buy,2026-01-12 15", "Market buy,2026-04-01 05")
     r = trading212.history(text, 2026, "t.csv")

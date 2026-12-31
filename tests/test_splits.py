@@ -284,8 +284,8 @@ def test_splits_of_two_accounts_on_another_day_or_of_another_share_stay_two():
         assert len(copies.split([("", at("A", 10, 20)), ("", replace(at("A", 10, 30, new_for=3, **other), source="b.pdf"))], KEY)[0]) == 2
 
 
-def merged(trades, splits):
-    found = history.merge(Records(trades=trades, splits=splits), [], [], None, 2026, None)
+def merged(trades, splits, **other):
+    found = history.merge(Records(trades=trades, splits=splits, **other), [], [], None, 2026, None)
     return found, run(trades=found.trades, lots=found.lots, splits=found.splits)
 
 
@@ -300,15 +300,38 @@ def test_a_trade_on_the_morning_of_a_split_that_another_file_shows_a_day_earlier
     day = replace(trade(1, -100, APRIL, **A), source="A.pdf", symbol="TST1", old_shares=True)
     found, r = merged([replace(trade(7, -70, APRIL, **A), old_shares=True, **other)], apart)
     assert sold(r) == (0, 7) and not texts(found, "split")
-    held = [trade(4, -400, **A), trade(1, -100, BEFORE, **A), day, trade(10, -1000, platform=where), trade(4, -200, APRIL, platform=where)]
+    held = [trade(4, -400, **A), trade(1, -100, BEFORE, **A), day, trade(10, -1000, platform=where), trade(4, -200, APRIL, platform=where, source="b.pdf")]
     found, r = merged([*held, trade(-6, 900, MAY, **A)], apart)
     assert [(s.day, s.before, s.after) for s in found.splits] == [(BEFORE, 15, 30)] and [(str(t.quantity), t.symbol) for t in found.trades if t.traded == APRIL] == [("2", "TST1"), ("4", "TST")]
     assert sold(r) == (300, 30) and sum(x["cost"] for x in r.purchases_left) == 1500
-    assert texts(found, "split") == ["A.pdf shows 1 TST1 bought on 2026-04-01, before the split of that day. Another file has the split at the start of the day, so the draft counts that as 2 new shares. "
+    assert texts(found, "split") == ["A.pdf shows 1 TST1 bought on 2026-04-01, before the split of that day. Another file has the split after the close of 2026-03-31, so the draft counts that as 2 new shares. "
                                      "The price stays the same. Check the number of shares."]
     # A sale on that morning is in old shares too: 1 of 5 costs 100, as 2 of 10 do.
     found, r = merged([*held[:2], replace(day, quantity=D(-1), amount=D(150)), held[3]], [at("A", 4, 8), apart[1]])
     assert [(s.before, s.after) for s in found.splits] == [(15, 30)] and [(s.quantity, s.cost) for s in r.sales] == [(2, 100)] and sold(r)[1] == 28 and "1 TST1 sold on" in texts(found, "split")[0]
+
+
+FRIDAY, MONDAY = date(2026, 4, 10), date(2026, 4, 13)
+
+
+@pytest.mark.parametrize("booked, traded, source, asks", [
+    (BEFORE, APRIL, "b.pdf", 1),
+    (BEFORE, APRIL, "A.pdf", 0),                    # its own file has the split, so the trade is in new shares
+    (BEFORE, BEFORE, "b.pdf", 0),                   # the split came after the close
+    (BEFORE, date(2026, 4, 2), "b.pdf", 0),
+    (FRIDAY, MONDAY, "b.pdf", 1),                   # the first day with new shares
+    (FRIDAY, date(2026, 4, 14), "b.pdf", 0)])
+def test_a_trade_on_the_day_of_a_split_that_its_file_does_not_show(booked, traded, source, asks):
+    """10 for 1,000 become 20. 4 more for 200 are new shares for 50 each, or old ones, which would be 8."""
+    held, own = [trade(10, -1000, **A), trade(4, -200, traded, platform="C", source=source), trade(3, -30, traded, symbol="OTH", isin="DE000TEST002", source="b.pdf")], [at("A", 10, 20, day=booked)]
+    found, r = merged(held, own)
+    assert texts(found, "split") == asks * [
+        f"b.pdf shows 4 TST bought for 50 EUR each on {traded}. That is the day of a split, 2 for 1, which only A.pdf shows. The draft takes them as new shares. "
+        "That is right if the price is the one from after the split. If it isn't, the number of shares is wrong, and the tax can be too. Then work them out by hand."]
+    assert sum(x["quantity"] for x in r.purchases_left if x["symbol"] == "TST") == (28 if traded == booked else 24)
+    # The trades and the split of one account can be in two files.
+    for number, its in (("U1", asks), ("U1, U3", asks), ("U2", 0), ("U2, U1", 0), ("", asks)):
+        assert len(texts(merged(held, own, accounts={"A.pdf": "U2", "b.pdf": number})[0], "split")) == its
 
 
 def test_a_trade_in_old_shares_gets_the_new_isin_and_the_fraction_stays_known():
