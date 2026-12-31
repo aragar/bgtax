@@ -817,7 +817,11 @@ class Engine:
                                           "Add a statement that shows what you owned, or the missing sale."))
 
     def _other(self, records, out):
-        end = date(self.rules["year"], 12, 31)
+        end, when_added = date(self.rules["year"], 12, 31), self.choices["accrued_interest"] == "include"
+        if not when_added:              # a report that doesn't show the interest added lacks nothing that counts
+            out.notes += [Question(q.topic, f"Interest that was added in {end.year}: this report doesn't show it. Only what was paid out counts. Interest that is still there is taxed in the year when it's paid out", q.source)
+                          for q in out.questions if q.topic == "accrued_interest"]
+            out.questions = [q for q in out.questions if q.topic != "accrued_interest"]
         for i in records.income:
             if not i.amount:
                 continue
@@ -825,16 +829,18 @@ class Engine:
             if code == "late_fee":
                 code, decision = self.choices["late_fees"], "late_fees"
             elif code in ("accrued", "paid_out"):       # what was paid out was added before, in this year or an earlier one, so only one of the two counts
-                when_added = self.choices["accrued_interest"] == "include"
-                if code == "paid_out":
-                    added, unit = sum((x.amount for x in records.income if x.code == "accrued" and x.source == i.source), ZERO), f"{i.currency} added in {end.year}"
+                added, paid = (sum((x.amount for x in records.income if (x.code, x.source, x.platform, x.currency) == (kind, i.source, i.platform, i.currency)), ZERO) for kind in ("accrued", "paid_out"))
+                if code == "accrued" and not when_added:
+                    out.notes.append(Question("accrued_interest", f"{plain(i.amount)} {i.currency} of interest that {i.platform} added in {end.year}. Only what was paid out counts, {plain(paid)} {i.currency} by this document. "
+                                              "Interest that is still there is taxed in the year when it's paid out", i.source))
+                elif code == "paid_out" and (when_added or added != paid):          # else both ways give the same and nothing is left out
+                    unit = f"{i.currency} added in {end.year}"
                     text = f"{i.platform} paid out {plain(i.amount)} {i.currency} of interest in {end.year}. It was added in {end.year} or before"
-                    other = added != i.amount           # otherwise both ways give the same, and the draft offers no choice
                     if when_added:
-                        text += f", so the draft counts only the {plain(added)} {unit}." + " If your earlier returns counted interest only when it was withdrawn, choose “counted when withdrawn”." * other
+                        text += f", so the draft counts only the {plain(added)} {unit}." + " If your earlier returns counted interest only when it was withdrawn, choose “counted when withdrawn”." * (added != paid)
                         text += f" Compare the {plain(added)} {i.currency} with the platform's list of daily interest, because the tax report doesn't say if it still includes interest that was also paid out in {end.year}. If the list shows more, enter the difference yourself, with code 603."
                     else:
-                        text += f", and the draft counts all of it, but not the {plain(added)} {unit}." + " If your earlier returns counted interest when it was added, a part is taxed twice. Then choose “counted now”." * other
+                        text += f", and the draft counts all of it, but not the {plain(added)} {unit}." + " If your earlier returns counted interest when it was added, a part is taxed twice. Then choose “counted now”."
                     out.questions.append(Question("accrued_interest", text, i.source))
                 if when_added == (code == "paid_out"):
                     continue

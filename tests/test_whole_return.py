@@ -42,13 +42,13 @@ def test_every_line_of_the_return(draft):
     assert t["losses"] == D("0.50")             # iuvo
     assert (t["net_sales"], t["sale_costs"]) == (D("16.50"), D("1.65"))      # 17 - 0.50, and 10% costs
     assert t["taxable_sales"] == D("14.85")     # 16.50 - 1.65
-    assert t["603"] == D("222.60")              # iuvo 103 + 1 late fees, Robocash 10, Bondora 7 (the 5 paid out were added before), Flexible Cash 100, broker 2 USD = 1.60
+    assert t["603"] == D("220.60")              # iuvo 103 + 1 late fees, Robocash 10, Bondora 5 that were paid out (7 were only added), Flexible Cash 100, broker 2 USD = 1.60
     assert t["606"] == 3                        # iuvo rewards 2, Robocash bonus 1
-    assert t["base"] == D("1240.45")            # salary 1000 + 14.85 + 222.60 + 3
-    assert t["tax"] == D("124.05")
-    assert t["left_to_pay"] == D("24.05")       # 100 already withheld
-    assert t["discount"] == D("1.20")           # 5%
-    assert t["due"] == 22                       # 24.05 - 1.20, in whole euro
+    assert t["base"] == D("1238.45")            # salary 1000 + 14.85 + 220.60 + 3
+    assert t["tax"] == D("123.85")
+    assert t["left_to_pay"] == D("23.85")       # 100 already withheld
+    assert t["discount"] == D("1.19")           # 5%
+    assert t["due"] == 22                       # 23.85 - 1.19, in whole euro
     assert t["dividend_tax_due"] == 0
 
 

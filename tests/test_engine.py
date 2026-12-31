@@ -369,7 +369,7 @@ def test_expired_option_and_other_open_points():
     records = dict(trades=[t], lots=[Lot("OPT", DAY, D(1), D(200), "EUR", "o")], gains=[Gain("P2P", D(100), D(40), "EUR", "p")],
                    income=[Income("P2P", "accrued", D(30), "EUR", "p"), Income("F", "fund", D(1000), "EUR", "f", isin="IE000TEST001")])
     r = Engine(load_rules(2026), RATES).run(Records(**records))
-    assert (r.totals["gains"], r.totals["losses"], r.totals["606"], r.totals["603"]) == (100, 40, 0, 1030)       # 508 is the start for sold loans
+    assert (r.totals["gains"], r.totals["losses"], r.totals["606"], r.totals["603"]) == (100, 40, 0, 1000)       # 508 is the start for sold loans, and interest that was only added doesn't count
     r = Engine(load_rules(2026), RATES, policy="cautious").run(Records(**records))
     assert (r.totals["gains"], r.totals["losses"], r.totals["606"]) == (0, 0, 100)
     r = Engine(load_rules(2026), RATES, policy="alternative", choices={"fund_income": "8141"}).run(Records(**records))
@@ -617,8 +617,8 @@ def test_foreign_tax_on_interest(income, treaty, full):
 @pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
 def test_only_the_owner_picks_another_default(year):
     points = load_rules(year)["choices"]
-    assert {n: (p["cautious"], p["start"]) for n, p in points.items() if "start" in p} == {"interest_credit": ("treaty", "full"), "p2p_gains": ("606", "508")}
-    assert [n for n, p in points.items() if "warnings" in p] == ["interest_credit"]
+    assert {n: (p["cautious"], p["start"]) for n, p in points.items() if "start" in p} == {"interest_credit": ("treaty", "full"), "p2p_gains": ("606", "508"), "accrued_interest": ("include", "exclude")}
+    assert [n for n, p in points.items() if "warnings" in p] == ["interest_credit", "accrued_interest"]
 
 
 @pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])

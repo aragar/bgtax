@@ -275,3 +275,12 @@ def test_the_full_credit_for_foreign_tax_is_said_next_to_the_tax_and_can_be_swit
     after = show()
     # 100 of tax less 50, and 5% of that off for filing early: 47.50, and the form takes whole euros
     assert "<h1>47 EUR</h1>" in after and "advisable" not in after and "-50.00 EUR tax" in after
+
+
+def test_the_start_for_interest_that_was_only_added_is_said_next_to_the_tax(tmp_path):
+    (tmp_path / "profile.toml").write_text('year = 2026\nemployment = {}\n[[manual_income]]\nplatform = "Loans"\ncode = "accrued"\namount = "1000"\ncurrency = "EUR"\nsource = "s"\n')
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    before = screen.page(case, case.draft(), tmp_path / "out")
+    assert "<h1>0 EUR</h1>" in before and "<a href='#accrued_interest'>" in before and "the choice in use is not confirmed by NAP." in before and "not the advisable one" not in before
+    screen.apply(case, tmp_path / "out", {"action": ["choice"], "name": ["accrued_interest"], "value": ["include"]})
+    assert "<h1>95 EUR</h1>" in screen.page(case, case.draft(), tmp_path / "out")        # 100 of tax, and 5% off for filing early

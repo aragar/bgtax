@@ -431,15 +431,22 @@ url = "https://finoro.bg/help/p2p-danaci"
 title = "Interest added but not withdrawn"
 cautious = "include"
 alternative = "exclude"
+start = "exclude"
+in_use = "not confirmed by NAP"
 options = { "include" = "counted now", "exclude" = "counted when withdrawn" }
+
+[choices.accrued_interest.warnings.exclude]
+says = "Interest that was added but not paid out isn't counted. It's taxed in the year when it's paid out. NAP said so about bank accounts, but not about a platform where you can withdraw it any day. If NAP sees that differently, the interest belongs in the year when it was added. If your earlier returns counted interest when it was added, switch."
+link = "NAP's answer on bank accounts, as a public summary."
+url = "https://kik-info.com/stanovishta-na-nap/1ea156762588fbb28ec1877090546a15"
 
 [[choices.accrued_interest.sources]]
 says = "NAP, in the public summary of a ruling on bank accounts: „начислени, но неизплатени лихви не се облагат“"
 url = "https://kik-info.com/stanovishta-na-nap/1ea156762588fbb28ec1877090546a15"
 
 [[choices.accrued_interest.sources]]
-says = "Bondora writes that you only pay tax on what you withdraw above all that you paid in. It doesn't mean Bulgaria in particular"
-url = "https://goandgrow.eu/en/blog/your-top-5-questions-in-april-2022-answered/"
+says = "Bondora writes that what you withdraw above your total invested amount is considered returns. It doesn't mean Bulgaria in particular"
+url = "https://help.goandgrow.eu/hc/en-us/articles/14721217113745-How-will-I-be-taxed"
 
 [[choices.accrued_interest.sources]]
 says = "redtapepayments ignores accruals at a broker, because they have not reached the account"

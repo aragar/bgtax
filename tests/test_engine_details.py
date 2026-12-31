@@ -11,7 +11,7 @@ from random import Random
 import pytest
 
 from bgtax.engine import Engine, country_of, load_rules
-from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Split, Trade
+from bgtax.model import Dividend, Gain, Holding, Income, Lot, Question, Records, Split, Trade
 from bgtax.report import as_html
 from bgtax.rates import Rates
 from bgtax.readers.ibkr import place
@@ -1124,10 +1124,31 @@ def test_interest_that_was_paid_out_is_not_taxed_twice(added, paid, now, later):
     income = [Income("Loans", code, D(x), "EUR", "l.pdf") for code, x in (("accrued", added), ("paid_out", paid))] + [Income("Loans", "accrued", D(100), "EUR", "other.pdf")]
     r, late = run(income=income), run({"accrued_interest": "exclude"}, income=income)
     assert (r.totals["603"], late.totals["603"]) == (now + 100, later)
-    (asked,), (asked_late,) = texts(r, "accrued_interest"), texts(late, "accrued_interest")
+    (asked,), asked_late = texts(r, "accrued_interest"), texts(late, "accrued_interest")
     assert f"paid out {paid} EUR" in asked and f"counts only the {added} EUR added in 2026" in asked and ("choose “counted when withdrawn”" in asked) == (added != paid)
-    assert f"counts all of it, but not the {added} EUR added in 2026" in asked_late and ("choose “counted now”" in asked_late) == (added != paid)
-    assert not texts(run(income=income[::2]), "accrued_interest")            # nothing was paid out
+    assert [f"counts all of it, but not the {added} EUR added in 2026" in q and "choose “counted now”" in q for q in asked_late] == [True] * (added != paid)        # else both ways give the same
+    assert [n.text.split(". Interest")[0] for n in late.notes] == [f"{x} EUR of interest that Loans added in 2026. Only what was paid out counts, {y} EUR by this document" for x, y in ((added, paid), (100, 0))] and not r.notes
+    assert not texts(run(income=income[::2]), "accrued_interest") + texts(run({"accrued_interest": "exclude"}, income=income[::2]), "accrued_interest")            # nothing was paid out
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
+def test_interest_that_was_only_added_is_left_out_and_named(year):
+    """7 were added and nothing was paid out. If they counted, the tax would be 0.70 more."""
+    rules = load_rules(year)
+    r = Engine(rules, RATES).run(records := Records(income=[Income("Loans", "accrued", D(7), rules["currency"], "l.pdf")], questions=[Question("accrued_interest", "lacks a column", "old.pdf")]))
+    html = as_html(r, rules)
+    top, rest = html.split("Questions to settle")
+    assert r.totals["603"] == 0 and not texts(r, "accrued_interest") and "It&#x27;s taxed in the year when it&#x27;s paid out" in top and f"you pay 0.70 {rules['currency']} more" in top and "accrued_interest = &quot;include&quot;" in top
+    left_out = rest[rest.index("Left out of the draft"):]
+    assert f"7 {rules['currency']} of interest that Loans added in {year}" in left_out and f"Interest that was added in {year}: this report doesn&#x27;t show it" in left_out and "old.pdf" in left_out
+    r = Engine(rules, RATES, policy="cautious").run(records)
+    assert r.totals["603"] == 7 and not r.notes and texts(r, "accrued_interest") == ["lacks a column"] and "taxed in the year when" not in as_html(r, rules)
+
+
+def test_paid_out_interest_is_compared_with_what_the_same_platform_added():
+    """Both are typed from the same notes. Without the names, 10 added at Alfa would look like the 10 that Beta paid out, and nobody would be asked."""
+    r = run({"accrued_interest": "exclude"}, income=[Income("Alfa", "accrued", D(10), "EUR", "my notes"), Income("Alfa", "paid_out", D(3), "USD", "my notes"), Income("Beta", "paid_out", D(10), "EUR", "my notes")])
+    assert [q.split(" of interest")[0] for q in texts(r, "accrued_interest")] == ["Alfa paid out 3 USD", "Beta paid out 10 EUR"] and "counts, 0 EUR by this document" in r.notes[0].text
 
 
 @pytest.mark.parametrize("year, in_year, in_all", [(2026, "5,112.92 EUR in 2026", "20,451.68 EUR of what you lent since 2021"), (2025, "10,000 BGN in 2025", "40,000 BGN of what you lent since 2020")])
