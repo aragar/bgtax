@@ -29,7 +29,10 @@ def test_it_shows_the_usual_cases_and_two_questions(session):
     assert [q.topic for q in d.questions] == ["market", "loans_given"]
     assert d.dividends[0]["foreign_tax"] > 0 and d.totals["603"] == 84 and [(h["symbol"], h["quantity"]) for h in d.holdings] == [("EXMO", 10)]
     session.act(json.dumps({"action": "segment", "isin": "DE000EXAMP03", "venue": "IBIS", "value": "XETA"}))
-    html = session.act(json.dumps({"action": "settle", "id": d.questions[1].id, "note": "Less than that"}))["html"]
+    assert "data-value='84.00'" in session.shown["form"] and "2 questions are still open" in session.shown["form"]
+    end = session.act(json.dumps({"action": "settle", "id": d.questions[1].id, "note": "Less than that"}))
+    html = end["html"]
+    assert "not ready" not in end["form"] and f"data-value='{session.case.draft().totals['due']}'" in end["form"]
     after = session.case.draft()
     assert not after.questions and after.totals["due"] < d.totals["due"] and "Everything is settled" in html
 
@@ -39,7 +42,7 @@ def test_everything_it_makes_says_what_it_is(session, tmp_path):
     with zipfile.ZipFile(io.BytesIO(session.zip(json.dumps(session.state)))) as z:
         files = {n: z.read(n) for n in z.namelist()}
     files.pop("2027 example/Чернова 2026 example.pdf", None)      # made where there is a Chrome
-    assert len(files) == 11 and all(n.startswith("2027 example/") for n in files)
+    assert len(files) == 12 and all(n.startswith("2027 example/") for n in files)
     for name, data in files.items():
         if name.endswith(".xlsx"):
             book = load_workbook(io.BytesIO(data))
@@ -47,7 +50,7 @@ def test_everything_it_makes_says_what_it_is(session, tmp_path):
         elif name.endswith(".pdf"):
             (tmp_path / "s.pdf").write_bytes(data)
             assert text_of(tmp_path / "s.pdf").startswith("EXAMPLE")
-        elif name.endswith((".html", ".json")) and "Чернова" in name:
+        elif name.endswith((".html", ".json")) and ("Чернова" in name or "Формуляр" in name):
             assert TITLE in data.decode()
         assert name.rpartition(".")[0].endswith(" example")
     assert json.loads(files["2027 example/Отговори 2026 example.json"])["example"]

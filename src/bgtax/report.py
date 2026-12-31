@@ -145,28 +145,28 @@ def lists(point, about, cur):
     return "".join(out) + f"<p><small>{escape(effect(point, about))} {escape(about['note'])}</small></p>"
 
 
-def figures(result, rules, held=YEAR_END):
-    """Every figure with its source and reason."""
-    e, cur, two, out = escape, result.currency, bool(result.if_exempt), []
+def sections(result, rules, held=YEAR_END):
+    """Every figure with its source and reason, as {part of the return: what the draft says about it}."""
+    e, cur, two, parts = escape, result.currency, bool(result.if_exempt), {}
     if result.notes:
-        out += ["<h2>Left out of the draft</h2>", _table(["What", "Reason", "Source"], [[e(n.text), _why(rules, [n.topic]), e(n.source)] for n in result.notes])]
+        parts["left out"] = ["<h2>Left out of the draft</h2>", _table(["What", "Reason", "Source"], [[e(n.text), _why(rules, [n.topic]), e(n.source)] for n in result.notes])]
     head = ["Line", "#Amount"] + (["#If the unconfirmed sales are not taxed"] if two else []) + ["Reason"]
     rate = f"{float(rules['sale_cost_rate']):.0%}"
-    out += ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label.format(rate=rate)), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
+    parts["totals"] = ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label.format(rate=rate)), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
                                              [_why(rules, [d] if d else [])] for k, label, d in LABELS if (k != "sale_costs" or rate != "0%") and (k not in RELIEFS or result.totals[RELIEFS[k]]) and (k != "due_late" or result.totals["due_late"] != result.totals["due"])])]
     if result.certificates:
-        out += ["<h2>Salary (Appendix 1)</h2>", _table(["Employer", "#Income", "#Contributions", "#Income after contributions", "#Tax withheld", "Source"],
+        parts["salary"] = ["<h2>Salary (Appendix 1)</h2>", _table(["Employer", "#Income", "#Contributions", "#Income after contributions", "#Tax withheld", "Source"],
                 [["Taken or given back in January", "", "", "", f"{c['january']:+}", e(c["source"])] if "january" in c else [f"Already in {e(c['inside'])}", "", "", "", "", e(c["source"])] if c["inside"] else
                  [e(c["employer"]), c["income"], c["paid"], c["base"], c["tax"], e(c["source"])] for c in result.certificates])]
-    out += ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
+    parts["sales"] = ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
             [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
               f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales] +
             [[f"{e(g['platform'])}, sold loans", "whole year", "", f"{g['gains']:.2f}", f"{g['losses']:.2f}", f"{g['gains'] - g['losses']:.2f}",
               f"<b>taxable</b><br><small>gains and losses, not prices</small>{_why(rules, [g['decision']])}", e(g["source"])] for g in result.platform_gains if g["gains"] or g["losses"]])]
-    out += ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],
+    parts["income"] = ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],
             [[e(i["platform"]), i["code"], f"{i['original']} {i['currency']}", f"{i['amount']:.2f}", _why(rules, [i["decision"]]), e(i["source"])] for i in result.income])]
     if result.credits:
-        out += ["<h2>Tax on interest already paid abroad (Appendix 9, part II)</h2>", _table(["Country (column 2)", "Code (3)", "#Interest (4 and 7)", "#Withheld abroad", "#Treaty limit", "#Tax paid abroad (8)", "#Bulgarian tax (9)", "#Credit used (10)", "Reason"],
+        parts["credits"] = out = ["<h2>Tax on interest already paid abroad (Appendix 9, part II)</h2>", _table(["Country (column 2)", "Code (3)", "#Interest (4 and 7)", "#Withheld abroad", "#Treaty limit", "#Tax paid abroad (8)", "#Bulgarian tax (9)", "#Credit used (10)", "Reason"],
                 [[e(c["name"]), "603", c["income"], c["foreign_tax"], f"{c['within_treaty']}<br><small>{e(c['treaty_rate'])}%</small>", c["counted"], c["bulgarian_tax"], f"<b>{c['credit']}</b>",
                   _why(rules, ["interest_credit"]) + _treaty(c["treaty"])] for c in result.credits]),
                 "<p><small>The interest itself still goes in Appendix 6. The columns are those of the 2025 form, where column 10 is the smaller of columns 8 and 9.</small></p>"]
@@ -176,7 +176,7 @@ def figures(result, rules, held=YEAR_END):
                        "This is the app's reading, not an instruction from NAP. You can choose to count all of it.</small></p>")
     def abroad(d):                  # by the instructions of the form, column 9 is only for a credit
         return "not known" if not d["tax_known"] else d["foreign_tax"] if d["method"] == "1" or not d["foreign_tax"] else f"{d['foreign_tax']}<br><small>leave column 9 empty</small>"
-    out += ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Code", "Method", "#Gross", "#Purchase price", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
+    parts["dividends"] = out = ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Code", "Method", "#Gross", "#Purchase price", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
             [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "",
               *(["", "", "", ""] if d["method"] == "2" else [abroad(d), d["allowed_credit"], d["credit"], d["due"]]),     # by the notes of the form
               _why(rules, d["decision"]) + (_treaty(d["treaty"]) if d["treaty"] else "")] for d in result.dividends])]
@@ -185,6 +185,10 @@ def figures(result, rules, held=YEAR_END):
                    f"{c['own']} covers the companies that paid it, and {c['moved']} covers the others.</p>")
     if result.shared_credit:
         out.append("<p><small>So a row can use more credit than was paid abroad for it. The form doesn't say how to show this, and nobody has checked if NAP's site accepts it.</small></p>")
-    out += [f"<h2>Foreign holdings on {held} (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
+    parts["holdings"] = [f"<h2>Foreign holdings on {held} (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
             [[e(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"]])] for h in result.holdings])]
-    return "".join(out)
+    return {name: "".join(x) for name, x in parts.items()}
+
+
+def figures(result, rules, held=YEAR_END):
+    return "".join(sections(result, rules, held).values())

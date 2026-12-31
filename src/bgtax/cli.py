@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from . import compare, copies, example, filed, history, phone, readback, report, salary, screen, withheld, workbooks
+from . import compare, copies, example, filed, guide, history, phone, readback, report, salary, screen, withheld, workbooks
 from .engine import FREE, Engine, country_of, load_rules
 from .model import Income, Lot, Question, Records
 from .rates import MissingRate, Rates
@@ -377,6 +377,8 @@ class Case:
         folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, country_of, replace, self.mark, self._says(), self.until)
         page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
         page.write_text(report.as_html(result, self.rules, self.mark, self.held, self.page), "utf-8")
+        if guide.there(self.rules, self.mark):
+            (folder / workbooks.named(f"Формуляр {result.year}.html", self.mark)).write_text(guide.as_html(result, self.rules, self.mark, self.held), "utf-8")
         page.with_suffix(".json").write_text(report.as_json(result, self.rules, self.mark, self.held, self.page), "utf-8")
         phone.save_pdf(page)
         return folder, result

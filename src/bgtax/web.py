@@ -71,7 +71,7 @@ def stand_ins():
 if sys.platform == "emscripten":
     stand_ins()
 
-from . import __version__, cli, example, filed, mask, readback, recognise, report, screen, workbooks  # noqa: E402
+from . import __version__, cli, example, filed, guide, mask, readback, recognise, report, screen, workbooks  # noqa: E402
 from .engine import FREE, load_rules, renamed  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import is_sheet, office_text  # noqa: E402
@@ -82,7 +82,7 @@ CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-tr
 
 EXTRA = {"revolut-profit-loss": "It shows the foreign tax on your dividends, so you don't have to type it in. The app knows this file only from public examples, so compare one tax with the Revolut app"}      # files that nobody has to add, and what each is good for
 
-
+NEXT = "<div class=next><button type=button class=go data-step=form>Next: fill in NAP's form</button></div>"
 ON_THE_WEB = "https://www.interactivebrokers.ie/support/faq/content/"
 IN_REVOLUT = "https://help.revolut.com/en-BG/help/wealth/stocks/getting-started-with-trading/managing-your-trading-account/trading-statements/accessing-my-trading-statements-and-reports/"
 GUIDES = {   # the way to each file: (steps, the help page that they are from). Only what the platform itself describes, read on 30 December 2026. {year} is the income year
@@ -301,8 +301,9 @@ class Session:
         result = self.case.draft()
         save = "<button type=button class=go data-save>Download</button>"
         folder = workbooks.folder_name(result.year, self.case.mark)
-        where = f"The download is one zip with the folder {folder}: the draft, four workbooks and your statements."
-        return {"html": screen.body(self.case, result, message, save, where, ADD), "review": self.case.review, "left": len(result.questions), "folder": folder, "without": [t for t, q in self.missing.items() if q in self.case.review["settled"]]}
+        form = "NAP's form with its figures, " * guide.there(self.case.rules, self.case.mark)
+        where = f"The download is one zip with the folder {folder}: the draft, {form}four workbooks and your statements."
+        return {"html": screen.body(self.case, result, message, save, where, ADD) + NEXT * guide.there(self.case.rules, self.case.mark), "form": guide.body(result, self.case.rules, self.case.mark, self.case.held), "review": self.case.review, "left": len(result.questions), "folder": folder, "without": [t for t, q in self.missing.items() if q in self.case.review["settled"]]}
 
     def act(self, form):
         """One change on the result page, the same ones the review screen of the installed app takes."""

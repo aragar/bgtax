@@ -57,6 +57,7 @@ def python_from(page, pyodide):
 def build(out, pyodide=None):
     from bgtax import cli, web                       # noqa: F401
     web_files = {p.name: p.read_text("utf-8") for p in (ROOT / "web").iterdir()}
+    from bgtax import guide
     from bgtax.screen import CSS
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -77,13 +78,13 @@ def build(out, pyodide=None):
     (out / "notices.txt").write_text("\n\n----\n\n".join(notices), "utf-8")
     years = sorted((int(p.stem) for p in (ROOT / "src/bgtax/rules").glob("*.toml")), reverse=True)
     inside = lambda value: json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
-    js = web_files["app.js"]
+    js = f"{guide.SCRIPT}\n{web_files['app.js']}"
     for mark, value in (("/*years*/[2026]", years), ("/*uses*/{}", web.about(years[0])["uses"]), ("/*csv*/{}", web.about(years[0])["csv"]), ("/*extra*/{}", web.about(years[0])["extra"]), ("/*guides*/{}", web.about(years[0])["guides"]), ('/*pyodide*/"pyodide/"', pyodide or "pyodide/"), ('/*runtime*/""', "runtime.json" if pyodide else ""), ('/*worker*/""', web_files["worker.js"])):
         assert js.count(mark) == 1, mark
         js = js.replace(mark, inside(value))
     page = python_from(web_files["index.html"], pyodide) if pyodide else web_files["index.html"]
     policy = "" if pyodide else f'<meta http-equiv="Content-Security-Policy" content="{POLICY}">'
-    for mark, value in (("<!--policy-->", policy), ("/*css*/", CSS + web_files["style.css"]), ("/*js*/", js)):
+    for mark, value in (("<!--policy-->", policy), ("/*css*/", CSS + guide.CSS + web_files["style.css"]), ("/*js*/", js)):
         assert page.count(mark) == 1, mark
         page = page.replace(mark, value)
     (out / "index.html").write_text(page, "utf-8")

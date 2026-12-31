@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, GUIDES = /*guides*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
-const STEPS = {files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
+const STEPS = {files: "Files", extra: "Other", result: "Tax", form: "Form"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {}, purchases: [], payouts: [], income: [], isins: [], without: [], review: {}};        // without: the files that the person goes on without
 const EMPTY = JSON.stringify(S);
 let view = "files", stale = true, busy = false, changed = false, own = null, folder = "", before = [];       // own: what the person had entered, while the example is open. before: what they used in an earlier draft
@@ -38,13 +38,13 @@ const go = (to) => {
   view = to; problem("");
   all("[data-view]").forEach(s => s.hidden = s.dataset.view !== to);
   draw(); scrollTo(0, 0);
-  if (to === "result" && stale) work();
+  if (to === "result" || to === "form") { if (stale) work(); else if (to === "form") sheets(); }
 };
 const draw = () => {
   const names = Object.keys(STEPS), at = names.indexOf(view);
   $("steps").replaceChildren(...names.map((k, i) => { const b = make("button", {type: "button", textContent: STEPS[k], className: i < at ? "done" : ""}); b.dataset.step = k; if (k === view) b.ariaCurrent = "step"; return b; }));
   $("example").hidden = !own; $("year").disabled = busy || !!own; all("[data-own]").forEach(n => n.hidden = !!own);
-  $("early").hidden = !!own || view === "result" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
+  $("early").hidden = !!own || view === "result" || view === "form" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
   all(".y").forEach(n => n.textContent = S.year);
   $("year").value = S.year; $("nosalary").checked = $("salary").hidden = !S.used.includes("salary");
   $("readsalary").hidden = !($("typesalary").hidden = $("nosalary").parentElement.hidden = has("certificate"));
@@ -70,13 +70,13 @@ const leave = async () => {
   const mine = own;
   own = null; shown = {}; ask("leave");             // the worker takes one call after the other
   Object.assign(S, JSON.parse(mine.entered)); changed = mine.changed; before = mine.before; stale = true;
-  $("result").replaceChildren(); go("files");
+  $("result").replaceChildren(); $("form").replaceChildren(); go("files");
 };
 const touched = () => { stale = changed = true; };
 
 // ---- step 1: the files
 $("year").append(...YEARS.map(y => make("option", {textContent: y, value: y})));
-$("year").onchange = async (ev) => { S.year = Number(ev.target.value); S.review = {}; S.without = []; for (const f of Object.values(S.files)) f.partial = false; touched(); draw(); await recheck(); if (view === "result") work(); };
+$("year").onchange = async (ev) => { S.year = Number(ev.target.value); S.review = {}; S.without = []; for (const f of Object.values(S.files)) f.partial = false; touched(); draw(); await recheck(); if (view === "result" || view === "form") work(); };
 $("answers").onchange = async (ev) => {
   try {
     const got = JSON.parse(await ev.target.files[0].text()), rows = (k) => (Array.isArray(got[k]) ? got[k] : []).map(r => Object.fromEntries(ROWS[k].map(f => [f.key, String(r[f.key] ?? "")])));
@@ -252,14 +252,15 @@ for (const [id, key] of [["taxable", "taxable"], ["withheld", "tax_withheld"]]) 
 $("relief").oninput = (ev) => { S.reliefs.amount = ev.target.value; touched(); };
 for (const [id, key] of [["norelief", "none"], ["withoutcash", "without_cash"]]) $(id).onchange = (ev) => { S.reliefs[key] = ev.target.checked; touched(); draw(); };
 
-// ---- step 3: the tax
+// ---- steps 3 and 4: the tax, and the form with the figures in it
+const sheets = formGuide($("form"));
 const show = (r) => {
   if (r.error) return problem(r.error);
   const open = new Set(all("#result details[open] > summary h3").map(h => h.textContent));
-  S.review = r.ok.review; S.without = r.ok.without; folder = r.ok.folder; $("result").innerHTML = r.ok.html;        // made by the app, with every value from a file escaped
+  S.review = r.ok.review; S.without = r.ok.without; folder = r.ok.folder; $("result").innerHTML = r.ok.html; $("form").innerHTML = r.ok.form; sheets();        // made by the app, with every value from a file escaped
   all("#result summary h3").forEach(h => { if (open.has(h.textContent)) h.closest("details").open = true; });
 };
-const work = () => { $("result").replaceChildren(); return run(async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };
+const work = () => { $("result").replaceChildren(); $("form").replaceChildren(); return run(async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };
 $("result").addEventListener("submit", (ev) => { ev.preventDefault(); const form = Object.fromEntries(new FormData(ev.target)); run(async () => { changed = true; show(await ask("act", [JSON.stringify(form)])); }); });
 const give = async (file, name) => {      // false: the person chose not to save it
   if (window.claude?.use) {

@@ -213,14 +213,17 @@ def test_the_page_never_names_what_only_the_installed_app_has(session, tmp_path)
     asked = json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "mintos", "salary"], income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2025-02-08"}], isins=[{"symbol": "AAA", "isin": ""}]))
     session.draft(asked)
     isin = next(q for q in session.case.draft().questions if q.topic in ("isin", "employment"))
-    shown = session.act(json.dumps({"action": "settle", "id": isin.id, "note": "done"}))["html"]
+    after = session.act(json.dumps({"action": "settle", "id": isin.id, "note": "done"}))
+    shown = after["html"]
     (tmp_path / "y.zip").write_bytes(session.zip(asked))
     with zipfile.ZipFile(tmp_path / "y.zip") as z:
-        draft, figures = (z.read(f"2026/Чернова 2025.{end}").decode() for end in ("html", "json"))
+        draft, figures, form = (z.read(f"2026/{name}").decode() for name in ("Чернова 2025.html", "Чернова 2025.json", "Формуляр 2025.html"))
     installed = session.case.draft()
     assert "earlier documents" in " ".join(q.text for q in installed.questions) and "To switch, open your answers on the page" in draft
     for html in (shown, draft, figures):
         assert "by hand" in html and not re.search(r"profile|toml|review screen|\[choices\]|earlier documents|market_segments", html)
+    for html in (after["form"], form):
+        assert "Appendix 5" in html and not re.search(r"profile|toml|review screen|\[choices\]|earlier documents|market_segments", html)
     assert build_page.python_from("in your browser and sends them nowhere. Bye", "https://example.com/py/").endswith("nowhere. Python itself is loaded from example.com. Bye")
     with pytest.raises(SystemExit):
         build_page.python_from("sends them nowhere.", "./py/")
@@ -418,8 +421,17 @@ def test_from_files_to_download(tab, session, tmp_path):
     with tab.expect_download() as got:
         tab.get_by_role("button", name="Download").click()
     with zipfile.ZipFile(got.value.path()) as z:
-        assert "2026/Чернова 2025.html" in z.namelist()
+        assert {"2026/Чернова 2025.html", "2026/Формуляр 2025.html"} <= {*z.namelist()}
         answers = z.read("2026/Отговори 2025.json")
+    # the last step: the pages of NAP's form, with the same figures
+    tab.get_by_role("button", name="Next: fill in NAP's form").click()
+    assert tab.locator(".sheet").count() == 6 and fits(tab) and not tab.locator("#result").is_visible()
+    tab.get_by_role("button", name="Open Appendix 1").click()
+    assert tab.locator("#form section:visible .wait").count() == 3 and fits(tab)        # a file that the app doesn't know can change every figure
+    tab.get_by_role("button", name="Next: Appendix 5").click()
+    assert tab.locator("#form section:visible > h2").inner_text() == "Appendix 5" and fits(tab)
+    tab.get_by_role("button", name="All pages").click()
+    assert tab.locator(".sheet:visible").count() == 6 and tab.locator(".sheet.ok").count() == 0         # nothing is ready, so nothing is done
     tab.get_by_role("button", name="Files", exact=True).click()
     tab.reload()
     tab.get_by_text("Continue from an earlier draft").click()

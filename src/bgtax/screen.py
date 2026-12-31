@@ -10,7 +10,7 @@ from html import escape as e
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
-from . import report, withheld, workbooks
+from . import guide, report, withheld, workbooks
 from .engine import FREE, ZERO, cents, markets, sale_id, segments, venue_status
 from .filed import NONE
 
@@ -310,6 +310,8 @@ def page(case, result, out, message=""):
     saved = (folder / workbooks.named(f"Чернова {result.year}.html", case.mark)).exists()
     save = _form("write", {"replace": "on"} if saved else {}, "", "Save again" if saved else "Save", "class=go")
     where = f"{'Replaces the draft and workbooks in' if saved else 'Saves to'} {e(str(folder))}"
+    if guide.there(case.rules, case.mark):
+        where += f". Also saves “{workbooks.named(f'Формуляр {result.year}.html', case.mark)}”, NAP's form with these figures in it"
     return (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Tax return {result.year}</title><style>{CSS}</style><main>"
             + body(case, result, message, save, where) + "</main></html>")
 

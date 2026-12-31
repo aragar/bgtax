@@ -9,7 +9,7 @@ pip install .
 bgtax "path/to/statements" --out "path/to/results"
 ```
 
-This creates `<filing year>/` in the results folder with renamed copies of the statements, the draft, and four workbooks: dividends, sales, holdings and platform income. Their formulas show how each figure was calculated. If the computer has Chrome or Edge, the draft is also saved as a PDF to read on a phone. `--replace` writes the draft and the workbooks again, but never the statements. Without it, existing files are never overwritten.
+This creates `<filing year>/` in the results folder with renamed copies of the statements, the draft, and four workbooks: dividends, sales, holdings and platform income. Their formulas show how each figure was calculated. If the computer has Chrome or Edge, the draft is also saved as a PDF to read on a phone. For 2025 and 2026 there is also [NAP's form with your figures in it](#fill-in-naps-form). `--replace` writes the draft and the workbooks again, but never the statements. Without it, existing files are never overwritten.
 
 Until the year is over in Bulgaria, the draft is preliminary: the folder, the files and the draft itself say so. Make it again in January, with statements up to 31 December.
 
@@ -214,6 +214,17 @@ bgtax "path/to/statements" --out "path/to/results" --review
 ```
 
 This opens the draft in your browser. You can settle each question with a note, confirm market segments and change the open points, and the tax is worked out again right away. Settling a question only records your note. It doesn't change any figure. Your answers are kept in `review.json` next to `profile.toml`. If a figure in a settled question changes, the question opens again. Only your own computer can open the page.
+
+## Fill in NAP's form
+
+`Формуляр <year>.html` in the year folder shows the pages of the form that you need, one at a time, with NAP's own tables. Open it in a browser, on the computer where you fill in the return. It works without the app.
+
+- Green figures are for you to type, and one click copies them. The others are sums, so you can compare them with what NAP's site shows.
+- "Not ready" means that an open question can still change the figure. Answer it first, then save the draft again.
+- "Still yours" is what the app doesn't know, such as the documents you attach.
+- "Done" ticks a page off. The browser remembers that, but not the figures. If a figure on the page changes, it has to be done again. A page that isn't ready can't be ticked off.
+
+Nobody has tried it on NAP's site yet. If the site shows another figure, stop and compare. The web page has the same as its last step, and forgets what is done when you close it.
 
 ## As a web page
 

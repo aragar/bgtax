@@ -78,6 +78,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_rates.py`, `test_engine.py` |
 | `data/` | trading venues with their market segments, exchange rates, names of countries, and limits of the tax treaties | `test_engine.py` |
 | `report.py` | writes the draft | `test_engine.py`, `test_whole_return.py` |
+| `guide.py` | NAP's form with the figures in it, page by page | `test_guide.py` |
 | `workbooks.py` | the year folder and its Excel workbooks | `test_workbooks.py` |
 | `screen.py` | the review screen in the browser | `test_screen.py`, `test_browser.py` |
 | `web.py` | the same app inside a web page, whose own files are in `web/` | `test_page.py` |
@@ -133,7 +134,8 @@ If your user wants something that has no issue, let them open one first and wait
 **Add an income year**
 1. Copy the last `rules/<year>.toml`. Check every figure and quote against the law and the official form of that year, not only the ones you expect to change.
 2. Set `law_checked` and `form`. If the form isn't out yet, say so there.
-3. Add the year to the test that loops over all years in `tests/test_engine.py`, and test what changed.
+3. Compare the tables in `guide.py` with the form: every row, column and code. Then set `guide = true`. Put appendices that aren't out yet in `guide_older`.
+4. Add the year to the test that loops over all years in `tests/test_engine.py`, and test what changed.
 
 **Change a tax rule.** See the next section.
 
