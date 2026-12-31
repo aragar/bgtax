@@ -70,8 +70,8 @@ def test_ordinary_words_and_odd_places(line, gone):
                                         ("2026-03-05, 10:00:00 AUD BUY 5 4.50", "AUD"), ("05 Mar 2026 10:00:00 GMT USD Dividend €5 €0 €0", "USD"), ("USD(TEST) Cash Dividend 0.10 per Share", "USD"),
                                         ("U" + "0" * 7 + " USD 2026-03-02, 10:00:00 2026-03-04 IBIS BUY 5 4.50", "USD"), ("U" + "0" * 7 + " USD 16JAN26 200 C 2026-03-02, 10:00:00 2026-03-04 CBOE BUY 1 4.50", "USD")])
 def test_a_currency_that_stands_for_a_share_is_hidden(line, code):
-    m = mask.Mask(2026)
-    assert code not in m.text(line).split("Bought")[0] and m.text(f"{line}\n{code} TESTCO") and code not in m.text(f"{code} TESTCO")
+    m = mask.Mask(2026)            # whole words: the random letters of a longer one can have the code in them
+    assert code not in re.findall(r"\w+", m.text(line).split("Bought")[0]) and m.text(f"{line}\n{code} TESTCO") and code not in re.findall(r"\w+", m.text(f"{code} TESTCO"))
     assert " EUR 2026" in mask.Mask(2026).text("Base Currency EUR 2026-01-01, 10:00:00") and ".USD 2" in mask.Mask(2026).text("EUR.USD 2026-03-02, 10:00:00 BUY 5 4.50")
     assert mask.Mask(2026).text("Interest income 0.00 USD") == "Interest income 0.00 USD" and re.fullmatch(r"Total EUR \d\d\.\d\d", mask.Mask(2026).text("Total EUR 12.00"))
 
@@ -183,7 +183,10 @@ def test_a_table_the_app_does_not_know(tmp_path):
         for keep in (False, True):
             r = s.report(name, None, 2025, keep)
             assert r["headings"].replace(";", ",").rstrip(",") == "Operation,Settled on,Loyalty prize,Currency" and not r["known"]
-            assert ("Loyalty" in r["text"]) == keep and not re.search("Testova|Ivana|Тестова|1234.56|03-14|77.10", r["text"]) and len(r["text"].splitlines()) == 5 + keep + 4
+            assert ("Loyalty" in r["text"]) == keep and not re.search("Testova|Ivana|Тестова", r["text"]) and len(r["text"].splitlines()) == 5 + keep + 4
+            # Cell by cell, because a day or a number can become one that stood in another row.
+            for was, now in zip(UNKNOWN.splitlines()[2:], r["text"].splitlines()[-2:]):
+                assert [a == b for a, b in zip(was.split(","), re.split("[,;]", now))] == [True, False, False, True] and was.split(",")[1][4:] not in now, now
     for data in (b"\x89PNG\r\n\x1a\n" + bytes(range(256)), b"\xd0\xcf\x11\xe0,,\x00\n,,\x00", b"a letter, to someone\nwith nothing in it", b""):
         assert not s.add("x", data)["text"]
 
