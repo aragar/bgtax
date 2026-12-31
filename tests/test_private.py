@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -277,6 +278,34 @@ def test_an_invented_statement_that_shares_only_a_date_with_a_real_one_passes(re
         done = git("commit", "-qm", "next")
         assert ("BLOCKED" in done.stderr) == stopped == bool(done.returncode)
         git("reset", "-q", "--hard", "clean")
+
+
+def test_only_the_named_match_passes(repo, tmp_path):
+    """7391.25, 682.35 and an ISIN are in a real document. The first one is named for one version of one file, so it stops the push in another version, and so does another one in the same version."""
+    git, commit = repo
+    (tmp_path / "real").mkdir()
+    (tmp_path / "real" / "a.txt").write_text("7391.25\n682.35\nXX00TEST0027")
+    git("config", "bgtax.records", str(tmp_path / "real"))
+    for name, text in (("one", "5 * 1478.25 = 7391.25"), ("two", "1 + 7390.25 = 7391.25"), ("both", "7391.25 and 682.35"), ("isin", "XX00TEST0027")):
+        commit(name, "a.txt", text)
+    push = lambda name: git("push", "origin", name).stderr
+    ids = {name: re.search(r"a\.txt: has \d values .* \(file version (\w{40})\)", push(name))[1] for name in ("one", "two", "both", "isin")}
+    assert ids == {name: git("rev-parse", f"{name}:a.txt").stdout.strip() for name in ids}
+    named = tmp_path / "chance"
+    git("config", "bgtax.chance", str(named))
+    assert "chance is missing" in push("one")
+    named.write_text(f"{ids['one']} 7391.25\n{ids['both']} 7391.25\n{ids['isin']} XX00TEST0027\n 7391.25\n7391.25\n")
+    assert "BLOCKED" in push("two") and "has 1 values from your real documents, such as 682.35 " in push("both") and "BLOCKED" in push("isin")
+    assert git("push", "origin", "one").returncode == 0
+    # The name of a branch, the text of an issue and a file that isn't committed yet can still be changed, so nothing lets them pass.
+    assert "BLOCKED the name of the branch" in push("one:b-7391.25")
+    check = subprocess.run([sys.executable, "tools/check_private.py", "--text"], cwd=tmp_path / "work", input="5 * 1478.25 = 7391.25", capture_output=True, text=True)
+    assert check.returncode and "BLOCKED text" in check.stderr
+    (tmp_path / "work" / "b.txt").write_text("5 * 1478.25 = 7391.25")
+    git("add", "b.txt")
+    assert "BLOCKED b.txt" in git("commit", "-qm", "more").stderr
+    git("config", "bgtax.terms", str(tmp_path / "real" / "a.txt"))
+    assert "contains a term from your private list" in push("one:new")          # only the comparison with the documents knows the file
 
 
 def test_a_branch_can_be_deleted(repo):

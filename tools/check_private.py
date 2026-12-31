@@ -12,6 +12,10 @@ With `git config bgtax.records <folder>` the amounts and ISINs in your real docu
 there are blocked too, so that an example can't be a real one in disguise. A date is blocked
 if a figure or ticker near it stands next to the same date in a real statement. A date
 alone says nothing, because enough statements hold almost every working day.
+An invented amount can equal a real one by chance. With `git config bgtax.chance <file>` each line
+of that file names one such match in the history: the file version and the amount, as the message shows
+them, with a space between. Only that amount in that version passes. The file says which amounts are
+real, so it never goes into git.
 """
 import re
 import shlex
@@ -163,7 +167,7 @@ def real_values(folder):
     return out - {"1.95583", "255.65"}
 
 
-def problems(name, data, terms=(), real=()):
+def problems(name, data, terms=(), real=(), version="", chance=()):
     found = []
     suffix = Path(name).suffix.lower()
     if suffix in BLOCKED and not (suffix == ".csv" and name.startswith(ALLOWED_CSV_DIR)):
@@ -181,8 +185,8 @@ def problems(name, data, terms=(), real=()):
     if name == RATES and only_rates(text):
         real = ()                       # every working day and its public rates: a match says nothing about one of them
     values = {v for t in readings(text, suffix == ".csv") for v in distinctive(t) | dated(t, 2, str.upper)} if real else set()          # one record can take a few lines, and a ticker small letters
-    if hits := sorted(values & set(real)):
-        found.append(f"has {len(hits)} values from your real documents, such as {hits[0]}")
+    if hits := sorted(v for v in values & set(real) if not (version and re.fullmatch(r"[\d.]+", v) and f"{version} {v}" in chance)):          # an ISIN never matches by chance
+        found.append(f"has {len(hits)} values from your real documents, such as {hits[0]}" + f" (file version {version})" * bool(version))
     return [f"{name}: {f}" for f in found]
 
 
@@ -193,11 +197,11 @@ def git(*args):
 def staged():
     for name in git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").decode().split("\0"):
         if name:
-            yield name, git("show", f":{name}")
+            yield name, git("show", f":{name}"), ""
 
 
 def history(*commits):
-    """Every file version, file name, commit message and tag message that the commits lead to."""
+    """Every file version with its id in git, file name, commit message and tag message that the commits lead to."""
     lines = git("rev-list", "--objects", *commits, "--").decode("utf-8", "replace").split("\n")[:-1]
     names = dict(line.partition(" ")[::2] for line in lines)
     out = subprocess.run(["git", "cat-file", "--batch"], input="\n".join(names).encode(), check=True, capture_output=True).stdout
@@ -206,14 +210,14 @@ def history(*commits):
         sha, kind, size = head.decode().split()
         data, out = rest[:int(size)], rest[int(size) + 1:]
         if kind == "blob":
-            yield names[sha], data
+            yield names[sha], data, sha
         elif kind == "tree":
             while data:         # "mode name", a zero byte and the 20 bytes of the object's id
                 entry, _, data = data.partition(b"\0")
                 data, entry = data[20:], entry.partition(b" ")[2]
-                yield f"{names[sha]}/{entry.decode('utf-8', 'replace')}".lstrip("/"), entry
+                yield f"{names[sha]}/{entry.decode('utf-8', 'replace')}".lstrip("/"), entry, ""
         else:
-            yield f"{kind} {sha[:8]}", data
+            yield f"{kind} {sha[:8]}", data, ""
 
 
 def pushed(lines):
@@ -221,7 +225,7 @@ def pushed(lines):
     for line in lines:
         _, sha, remote, _ = line.rsplit(" ", 3)
         if sha.strip("0"):              # all zeros: a branch is deleted
-            yield "the name of the branch or tag", remote.encode()
+            yield "the name of the branch or tag", remote.encode(), ""
             yield from history(sha)
 
 
@@ -263,8 +267,11 @@ def main():
     if setting("records") and not real:
         sys.exit("No values were found in the real documents, so the comparison can't work. Nothing is pushed.")
     terms = [t.strip() for t in path.read_text("utf-8-sig").splitlines() if t.strip()] if path.exists() else []
-    source = [("text", sys.stdin.buffer.read())] if "--text" in sys.argv else pushed(lines) if "--pushed" in sys.argv else history("HEAD") if "--history" in sys.argv else staged()
-    found = list(dict.fromkeys(p for name, data in source for p in problems(name, data, terms, real)))
+    if setting("chance") and not Path(setting("chance")).is_file():
+        sys.exit(f"{setting('chance')} is missing. It names the amounts that match a real one by chance. Nothing is pushed.")
+    chance = {line.strip() for line in Path(setting("chance")).read_text("utf-8-sig").splitlines()} if setting("chance") else ()
+    source = [("text", sys.stdin.buffer.read(), "")] if "--text" in sys.argv else pushed(lines) if "--pushed" in sys.argv else history("HEAD") if "--history" in sys.argv else staged()
+    found = list(dict.fromkeys(p for name, data, version in source for p in problems(name, data, terms, real, version, chance)))
     for p in found:
         print("BLOCKED", p, file=sys.stderr)
     return 1 if found else 0

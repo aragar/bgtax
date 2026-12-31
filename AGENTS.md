@@ -31,6 +31,8 @@ git config bgtax.records "path/to/the/statements"
 python3 tools/check_private.py --text < issue.md       # the same check for a text before you post it
 ```
 
+If the check stops an amount in your own commit, invent another one and amend the commit, also if it matched by chance. Only a match that is already in `main` on GitHub can't be taken away any more. If you can show that it's chance, for example because it follows from the invented figures next to it, show your user why and ask them to name it in a file outside the repository, set with `git config bgtax.chance "path/to/file"`. Each line has the file version and then the amount, both as the message shows them, such as `3b18e512dba79e4c8300dd08aeb37f8e728b8dad 1234.56`. The message shows one amount at a time. If your hooks are older than this setting, run `--install` again.
+
 **Run the app on an invented statement.** Save this as `output/try.py` and run `python3 output/try.py` from the top folder. Git ignores `output/`.
 
 ```python

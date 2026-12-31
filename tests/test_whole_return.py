@@ -48,7 +48,7 @@ def test_every_line_of_the_return(draft):
     assert t["tax"] == D("124.55")
     assert t["left_to_pay"] == D("24.55")       # 100 already withheld
     assert t["discount"] == D("1.23")           # 5%
-    assert t["due"] == 23                       # 23.32 in whole euro
+    assert t["due"] == 23                       # 24.55 - 1.23, in whole euro
     assert t["dividend_tax_due"] == 0
 
 
