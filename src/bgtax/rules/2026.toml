@@ -4,16 +4,17 @@ currency = "EUR"
 income_tax_rate = "0.10"
 sale_cost_rate = "0.10"
 dividend_tax_rate = "0.05"
+dividend_code = "8143"  # Appendix 8, part III, column 4
 discount_rate = "0.05"
 discount_cap = "255.65"  # 500 leva
 without_cash_rate = "0.01"
 without_cash_cap = "255.65"  # 500 leva
 lent_in_year = "5112.92"  # 10 000 leva
 lent_in_all = "20451.68"  # 40 000 leva, for this year and the five before it
-rounding = "down"  # compare with the official form
+rounding = "down"  # as in the example of the official form
 law = "https://lex.bg/laws/ldoc/2135538631"
 law_checked = "2026-12-29"
-form = "2025, until the 2026 form is published"
+form = "2026. On 31 December NAP had no Appendix 1, 6, 9 or 10 for 2026 yet, and 11 is still to be compared"
 
 [decisions.currency]
 article = "чл. 10, ал. 3"
@@ -455,8 +456,9 @@ url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
 [choices.fund_income]
 title = "Income from Revolut Flexible Cash"
 cautious = "603"
-alternative = "8141"
-options = { "603" = "interest (603), 10%", "8141" = "dividend (8141), 5%" }
+alternative = "8143"
+options = { "603" = "interest (603), 10%", "8143" = "dividend (8143), 5%" }
+renamed = { "8141" = "8143" }        # the code in the form for 2025, for answers from before the form for 2026 was out
 
 [[choices.fund_income.sources]]
 says = "NAP, in the public summary of a ruling on contractual funds: what is paid out to holders of units is a dividend"
@@ -471,7 +473,7 @@ says = "Revolut: the money is in “Class R Flex Distributing shares” of Fidel
 url = "https://www.revolut.com/en-BG/flexible-cash-funds/"
 
 [[choices.fund_income.sources]]
-says = "FinOro reports it as a dividend, 8141, and says that NAP has not confirmed this"
+says = "FinOro reports it as a dividend, with the code of the form for 2025, and says that NAP has not confirmed this"
 url = "https://finoro.bg/help/revolut-danaci"
 
 [[choices.fund_income.sources]]

@@ -20,7 +20,7 @@ What the law says on the points this app needs, with exact quotes. Checked on 20
 | [ЗВЕРБ](https://fsc.bg/wp-content/uploads/2024/08/zverb.pdf), Euro Adoption Act | converting and rounding leva | чл. 11 to 13, § 5 |
 | [Наредба № 27 на БНБ](https://kik-info.com/normativna-baza/naredbi/0X2136149379/) | the yearly report to the central bank | чл. 13 |
 | [Tax treaties](https://kik-info.com/normativna-baza/siddo/) | the limit on foreign tax | dividends, interest and double tax articles of all of them |
-| [NAP form for 2025](https://nra.bg/wps/portal/nra/documents/documents_priority/0db5e77f-4b35-419e-85ce-99927af497fb) | codes, columns, instructions | Appendices 5, 6, 8, 9 |
+| [NAP form](https://nra.bg/wps/portal/nra/documents/documents_priority/0db5e77f-4b35-419e-85ce-99927af497fb) | codes, columns, instructions | main form, Appendices 1, 5, 6, 8, 9 |
 | [NAP on dividends](https://nra.bg/wps/portal/nra/taxes/okonchatelen-danak-varhu-dohodi/dividenti), [interest](https://nra.bg/wps/portal/nra/taxes/okonchatelen-danak-varhu-dohodi/dohodi-ot-lihvi), [loans](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/zaemi), [crypto](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/virtualni-valuti) | how NAP reads the law | whole pages |
 | [ЗДДФЛ manual for 2026](https://kik-info.com/danatsi/naruchnik-zddfl/) | examples and changes for 2026 | sheets I.8, II.III.10, III.I.2, VI.2 |
 
@@ -28,7 +28,7 @@ EU acts that these laws point to, not read in full: Directive 2014/65/EU (market
 
 ## Not found or not settled
 
-- The form for 2026 is not published yet. NAP's page for 2026 still holds the 2025 form. Check again in January 2027.
+- NAP has published the form for 2026. Compared with the app on 31 December 2026: Part IV of the main form with its limits and the example for rounding, table 2 of Appendix 5, the columns of Parts I and III of Appendix 8 with their codes, and the words that the rules quote. On that day NAP still showed Appendices 1, 6 and 9 for 2025, had no file for Appendix 10, and Appendix 11 wasn't read. Compare these when they are there.
 - The full texts of newer NAP rulings on kik-info.com are for subscribers. Only their public summaries were read, and the notes say so.
 - NAP's position on the treaty with Russia (see the treaties page) was not found.
 

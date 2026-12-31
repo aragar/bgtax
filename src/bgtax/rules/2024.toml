@@ -4,6 +4,7 @@ currency = "BGN"
 income_tax_rate = "0.10"
 sale_cost_rate = "0.10"
 dividend_tax_rate = "0.05"
+dividend_code = "8141"  # Appendix 8, part III, column 4
 discount_rate = "0.05"
 discount_cap = "500"  # 500 leva
 without_cash_rate = "0.01"

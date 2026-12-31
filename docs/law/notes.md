@@ -88,6 +88,7 @@ No NAP ruling, court decision or article on this was found on 2026-12-30. NAP's 
 
 ## Dividends (Appendix 8)
 
+- Code in column 4: „8143 Доходи от дивиденти от източник в чужбина“ in the form for 2026, 8141 in the one for 2025. A liquidation share stays 8142.
 - Method code: 1 for any tax credit, 2 for exemption with progression, 3 when no method applies.
 - The credit columns (9 to 12) are filled in with a credit method. The form has a row for each payer, and each row has its own limit.
 - With code 3 the instructions keep columns 9 to 12 for a credit too, but the tax still has to go in column 12, because the total adds it up. So the draft shows it there and says to leave column 9 empty.
@@ -126,7 +127,7 @@ When does such interest count? The law says „заверяването на с�
 - *A dividend.* [Revolut](https://www.revolut.com/en-BG/flexible-cash-funds/) puts the money in “Class R Flex Distributing shares” of Fidelity Institutional Liquidity Fund plc, a fund authorised in Ireland. So what you own are shares, and a dividend is „доход от акции“ or „доход от дялови участия“ (§ 1, т. 5). Interest is „доход от всякакъв вид вземания за дълг“ (§ 1, т. 7), and a share isn't a debt. About a contractual fund, NAP's [ruling of 27 October 2020](https://kik-info.com/stanovishta-na-nap/9a369bb72596d24073b299baea953436) says „разпределената доходност представлява "дивидент"“ by the same § 1, т. 5.
 - *Interest.* Revolut's statement calls it interest. The summary of [another NAP ruling](https://kik-info.com/stanovishta-na-nap/b838a599350d36fc72f88c547cda7d09) lists „лихви от "Flexible account" в Revolut“, the [earlier name](https://finportal.si/en/articles/revolut-flexible-account-furs) of Flexible Cash Funds. It gives no reason, and it doesn't show if the word is NAP's own or that of the person who asked. In Lithuania, Revolut [reports it](https://help.revolut.com/en-LT/help/app-features/flexible-accounts/question-tax-reporting-for-flexible-cash-funds/) as “Returns on non-equity securities”.
 
-*Open.* *App:* choice `fund_income`: interest, 10% under 603, or a dividend, 5% under 8141. It starts with interest, because that is taxed more. Either way the units that you own on 31 December belong in Appendix 8, part I.
+*Open.* *App:* choice `fund_income`: interest, 10% under 603, or a dividend, 5% under the code of dividends (8143 for 2026, 8141 before). It starts with interest, because that is taxed more. Either way the units that you own on 31 December belong in Appendix 8, part I.
 
 ## Loans given (Appendix 11)
 
@@ -166,7 +167,7 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 
 ## Tax reliefs
 
-- They come off the sum of the yearly tax bases: чл. 17, „намалена с предвидените в този закон данъчни облекчения“. In the form for 2025 that is row 2 of Part IV of the main form (code 4002), filled in from Appendix 10. If the result is below zero, the form asks for zero (row 3).
+- They come off the sum of the yearly tax bases: чл. 17, „намалена с предвидените в този закон данъчни облекчения“. In the form that is row 2 of Part IV of the main form (code 4002), filled in from Appendix 10. If the result is below zero, the form asks for zero (row 3).
 - Paying without cash is a separate relief: чл. 22д, ал. 2, „в размер 1 на сто от дължимия за годината данък върху общата годишна данъчна основа, но не повече от 500 лв.“ It is row 5 of the same part (code 4005) and comes off the tax. Its conditions are in ал. 1: „сто на сто от паричните доходи по т. 1 са получени по банков път“, and what was paid without cash is „80 или над 80 на сто от доходите по т. 1“.
 - What the employer already counted goes in the return again: for the return that it fills in by itself, NAP names „ползваните данъчни облекчение при основния работодател към края на годината (Приложение № 10)“ ([NAP's page](https://nra.bg/wps/portal/nra/uslugi/predvaritelno-populnena-godishna-deklaracia-za-oblagane-na-dohodite-na-fl)).
 - NAP's [list of reliefs](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya) has the amounts, for example for children in 2026: 3067.75 euro for one, 6135.50 for two, 9203.25 for three or more. It also says that you can use reliefs only without overdue public debts on the day of filing.
@@ -177,7 +178,7 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 - ЗДДФЛ чл. 10, ал. 3, since 2026: „по референтния валутен курс на еврото към съответната друга валута, публикуван от Българската народна банка“.
 - A price paid in leva before 2026 is divided by 1,95583, and the rate itself is not rounded (ЗВЕРБ чл. 12). The result is rounded to cents, half up (чл. 13).
 - The return for 2025 is in leva, the return for 2026 in euro.
-- The tax is rounded „към всяко пълно евро“ (чл. 48, ал. 8). The law does not say how, but the 2025 form's example rounds down: „Ако тази сума е 1000.95 лв., също се вписва 1000 лв.“
+- The tax is rounded „към всяко пълно евро“ (чл. 48, ал. 8). The law does not say how, but the example in the form for 2026 rounds down: „Ако тази сума е 1000.95 евро, също се вписва 1000 евро.“ The one for 2025 does the same in leva.
 - Trading currencies for their own sake is taxed together with sales, under code 509.
 
 *App:* it rounds down, as the form does.

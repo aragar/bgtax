@@ -157,6 +157,11 @@ def venue_status(trade, answers):
     return "doubtful", f"{venue['name']}: {'. '.join(x for x in (' and '.join(kinds), venue['note']) if x)}"
 
 
+def renamed(rules, name, value):
+    """An answer that was saved before its option got another name, such as the code of dividends in the form for 2026."""
+    return rules["choices"].get(name, {}).get("renamed", {}).get(value, value)
+
+
 def sale_id(trade):
     """The sale of one share on one day, on one market and at one broker, for a mark on the review screen."""
     return "|".join((trade.isin or trade.symbol, str(trade.traded), trade.venue, trade.platform))
@@ -170,8 +175,10 @@ class Engine:
             raise ValueError(f"Unknown policy {policy}. Use cautious or alternative")
         self.choices = {k: c[policy] if policy else c.get("start", c["cautious"]) for k, c in rules["choices"].items()}
         for k, v in (choices or {}).items():
-            if v not in rules["choices"].get(k, {}).get("options", {}):
-                raise ValueError(f"Unknown choice {k} = {v}")
+            options = rules["choices"].get(k, {}).get("options", {})
+            v = renamed(rules, k, v)
+            if v not in options:
+                raise ValueError(f"Unknown choice {k} = {v}" + (f". For {rules['year']} it can be {' or '.join(options)}" if options else ""))
             self.choices[k] = v
         self.answers, self.free = venue_answers or {}, free or {}
         self.employment, self.reliefs = employment or {}, reliefs or {}
@@ -846,7 +853,7 @@ class Engine:
                     continue
                 code, decision = "603", "accrued_interest"
             elif code == "fund":
-                if self.choices["fund_income"] == "8141":
+                if self.choices["fund_income"] == self.rules["dividend_code"]:
                     out.fund_dividends.append(Dividend(i.platform, i.isin, i.platform, i.on or end, i.amount, ZERO, i.currency, i.source))
                     continue
                 code, decision = "603", "fund_income"
@@ -945,7 +952,7 @@ class Engine:
                 out.no_country.setdefault(d.symbol, (d.payer, {}))[1][d.source] = None
             key = d.isin or d.symbol, share or bool(treaty and d.liquidating)
             row = rows.setdefault(key, dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
-                                  code="8142" if share else "8141", cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True,
+                                  code="8142" if share else self.rules["dividend_code"], cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True,
                                   treaty=treaty))
             gross, tax = self.money(d.gross, d.currency, d.paid), self.money(d.tax, d.currency, d.paid)
             row["gross"], row["foreign_tax"] = row["gross"] + gross, row["foreign_tax"] + tax

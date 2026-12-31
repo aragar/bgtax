@@ -186,6 +186,13 @@ def test_the_download_and_the_answers_in_it(session, tmp_path):
     assert kept["purchases"] == BOUGHT and kept["review"]["choices"] == {"lots": "fifo"} and "files" not in kept
 
 
+def test_an_answer_from_before_the_form_for_2026_was_out_still_counts(session):
+    """8141 was the code of dividends until then. An answer that the app doesn't know is left out."""
+    choices = lambda year, code: session.draft(json.dumps(state(year=year, used=["other"], review={"choices": {"fund_income": code, "lots": "fifo"}})))["review"]["choices"]
+    assert choices(2026, "8141") == choices(2026, "8143") == {"fund_income": "8143", "lots": "fifo"}
+    assert choices(2025, "8141") == {"fund_income": "8141", "lots": "fifo"} and choices(2025, "8143") == {"lots": "fifo"}
+
+
 def test_a_sale_that_you_marked_stays_marked(session):
     asked = state(session.files, purchases=BOUGHT)
     session.draft(json.dumps(asked))

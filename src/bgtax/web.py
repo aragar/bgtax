@@ -72,7 +72,7 @@ if sys.platform == "emscripten":
     stand_ins()
 
 from . import __version__, cli, example, filed, mask, readback, recognise, report, screen, workbooks  # noqa: E402
-from .engine import FREE, load_rules  # noqa: E402
+from .engine import FREE, load_rules, renamed  # noqa: E402
 from .model import Question  # noqa: E402
 from .readers.pdf import is_sheet, office_text  # noqa: E402
 
@@ -286,7 +286,7 @@ class Session:
             if not f["type"]:
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
         known, saved = case.rules["choices"], s.get("review") or {}
-        case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
+        case.review = {"choices": {k: v for k, v in ((k, renamed(case.rules, k, v)) for k, v in saved.get("choices", {}).items()) if v in known.get(k, {}).get("options", {})},
                        "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "free": {k: v for k, v in saved.get("free", {}).items() if v[0] in ("", *FREE)}, "settled": dict(saved.get("settled", {}))}
         case.review["settled"] = {q: note for q, note in case.review["settled"].items() if note != WITHOUT}          # only `without` says it now
         for t in s.get("without") or []:

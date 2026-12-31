@@ -871,7 +871,7 @@ def test_a_dividend_without_foreign_tax_has_no_credit_to_show():
 
 def test_fund_income_as_a_dividend_uses_the_rate_of_its_day():
     # 100 USD on 4 May are 62.50 EUR. The interest after it is still counted.
-    r = run({"fund_income": "8141"}, income=[Income("Fund", "fund", D(100), "USD", "f.pdf", MAY, "IE000TEST001"), Income("P2P", "603", D(20), "EUR", "p.pdf")])
+    r = run({"fund_income": "8143"}, income=[Income("Fund", "fund", D(100), "USD", "f.pdf", MAY, "IE000TEST001"), Income("P2P", "603", D(20), "EUR", "p.pdf")])
     assert r.dividends[0]["gross"] == D("62.50") and r.totals["603"] == 20
 
 
@@ -881,7 +881,7 @@ def test_half_a_cent_is_rounded_up():
 
 
 def test_two_funds_without_an_isin_stay_apart():
-    r = run({"fund_income": "8141"}, income=[Income(name, "fund", D(100), "EUR", "f.pdf") for name in ("Fund A", "Fund B")])
+    r = run({"fund_income": "8143"}, income=[Income(name, "fund", D(100), "EUR", "f.pdf") for name in ("Fund A", "Fund B")])
     assert [(d["payer"], d["due"]) for d in r.dividends] == [("Fund A", 5), ("Fund B", 5)]
 
 
@@ -939,7 +939,7 @@ def test_every_question_names_its_document_and_what_it_is_about(topic, records):
 def test_every_line_names_its_document_and_its_reason():
     fund = Income("Fund", "fund", D(100), "EUR", "fund.pdf", isin="IE000TEST001")
     held = Holding("TST", ISIN, "Test", D(5), "EUR", "held.pdf")
-    r = run({"p2p_gains": "508", "fund_income": "8141"}, notes=["left out"], lots=[lot(5, 50)], holdings=[held], dividends=[paid(60)], income=[fund], gains=[Gain("P2P", D(5), D(1), "EUR", "p.pdf")])
+    r = run({"p2p_gains": "508", "fund_income": "8143"}, notes=["left out"], lots=[lot(5, 50)], holdings=[held], dividends=[paid(60)], income=[fund], gains=[Gain("P2P", D(5), D(1), "EUR", "p.pdf")])
     assert [(d["payer"], d["source"]) for d in r.dividends] == [("Test", "dividends.pdf"), ("Fund", "fund.pdf")]
     assert (r.holdings[0]["source"], r.holdings[0]["decision"]) == ("held.pdf", "holdings")
     assert (r.platform_gains[0]["source"], r.platform_gains[0]["decision"], r.notes) == ("p.pdf", "p2p_gains", ["left out"])

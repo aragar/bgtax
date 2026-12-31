@@ -47,7 +47,7 @@ def test_settling_choosing_and_saving(site):
     assert ">190 EUR<" in page.replace(".00", "") and "1 left to settle" in page and "<b>P2P" not in page
     q = re.search(r"name='id' value='(\w+)'", page).group(1)
     assert ask({"action": "settle", "id": q, "note": "checked <i>"})[0] == 303
-    assert ask({"action": "choice", "name": "fund_income", "value": "8141"})[0] == 303
+    assert ask({"action": "choice", "name": "fund_income", "value": "8143"})[0] == 303
     q = re.search(r"name='id' value='(\w+)'", asked := ask()[1]).group(1)          # as a dividend it needs a country, and nothing says it
     assert "are registered: F. Appendix 8 asks for it" in asked and ask({"action": "settle", "id": q, "note": "Ireland"})[0] == 303
     page = ask()[1]
@@ -252,7 +252,7 @@ def test_nothing_is_overwritten_unless_asked(site):
 
 def test_others_cannot_reach_it(site):
     ask, _ = site
-    form = {"action": "choice", "name": "fund_income", "value": "8141"}
+    form = {"action": "choice", "name": "fund_income", "value": "8143"}
     assert ask(path="/")[0] == 404 and ask(Host="evil.example")[0] == 404
     assert ask(form, Origin="https://evil.example")[0] == 404
 

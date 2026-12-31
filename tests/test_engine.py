@@ -372,9 +372,29 @@ def test_expired_option_and_other_open_points():
     assert (r.totals["gains"], r.totals["losses"], r.totals["606"], r.totals["603"]) == (100, 40, 0, 1000)       # 508 is the start for sold loans, and interest that was only added doesn't count
     r = Engine(load_rules(2026), RATES, policy="cautious").run(Records(**records))
     assert (r.totals["gains"], r.totals["losses"], r.totals["606"]) == (0, 0, 100)
-    r = Engine(load_rules(2026), RATES, policy="alternative", choices={"fund_income": "8141"}).run(Records(**records))
+    r = Engine(load_rules(2026), RATES, policy="alternative", choices={"fund_income": "8143"}).run(Records(**records))
     assert (r.totals["losses"], r.totals["606"], r.totals["603"], r.totals["dividend_tax_due"]) == (240, 0, 0, 50)
     assert [d["decision"][-1] for d in r.dividends] == ["fund_income"]       # the draft says why it can be a dividend
+
+
+@pytest.mark.parametrize("year, code", [(2023, "8141"), (2024, "8141"), (2025, "8141"), (2026, "8143")])
+def test_the_code_of_dividends_is_the_one_in_the_form_of_that_year(year, code):
+    """Appendix 8, part III. The form for 2026 gave dividends a new code, and kept 8142 for liquidation shares. Cash of a fund counts as a dividend only if you choose that."""
+    rules = load_rules(year)
+    day, currency = date(year, 5, 4), rules["currency"]
+    pay = [Dividend("TST", "DE000TEST001", "T", day, D(100), D(0), currency, "d"), Dividend("OLD", "DE000TEST002", "O", day, D(60), D(0), currency, "d", True)]
+    records = Records(dividends=pay, income=[Income("F", "fund", D(40), currency, "f.pdf", day)], lots=[Lot("OLD", day, D(10), D(20), currency, "o", isin="DE000TEST002")])
+    r = Engine(rules, RATES, choices={"liquidating_payment": "liquidation", "fund_income": code}).run(records)
+    assert {d["payer"]: d["code"] for d in r.dividends} == {"T": code, "O": "8142", "F": code} and r.totals["603"] == 0
+    assert set(rules["choices"]["fund_income"]["options"]) == {"603", code}
+    with pytest.raises(ValueError, match=f"Unknown choice fund_income = 508. For {year} it can be 603 or {code}"):
+        Engine(rules, RATES, choices={"fund_income": "508"})
+    # An answer from before the form for 2026 was out has the code for 2025. It still counts. The other way round there is no such answer.
+    if year == 2026:
+        assert Engine(rules, RATES, choices={"fund_income": "8141"}).choices["fund_income"] == "8143"
+    else:
+        with pytest.raises(ValueError, match="Unknown choice fund_income = 8143"):
+            Engine(rules, RATES, choices={"fund_income": "8143"})
 
 
 @pytest.mark.parametrize("year, sales, tax", [(2023, 60, 6), (2024, 54, D("5.40")), (2025, 54, D("5.40")), (2026, 54, D("5.40"))])
@@ -444,7 +464,7 @@ def test_liquidating_payment_and_the_delisting_that_follows():
     pay = [Dividend("TST", "DE000TEST001", "T", DAY, D(60), D(0), "EUR", "d", True), Dividend("TST", "DE000TEST001", "T", DAY, D(60), D(0), "EUR", "d", True)]
     records = dict(trades=[gone], lots=[lot(10, 100)], dividends=pay)
     r = Engine(load_rules(2026), RATES).run(Records(**records))
-    assert (r.totals["losses"], r.totals["dividend_tax_due"], r.dividends[0]["code"]) == (0, 6, "8141")        # 5% of 120
+    assert (r.totals["losses"], r.totals["dividend_tax_due"], r.dividends[0]["code"]) == (0, 6, "8143")        # 5% of 120
     assert {(p["name"], p["other"]) for p in r.open_points} >= {("liquidating_payment", "liquidation"), ("delisted", "loss")}
     r = Engine(load_rules(2026), RATES, choices={"liquidating_payment": "liquidation", "delisted": "loss"}).run(Records(**records))
     assert (r.dividends[0]["code"], r.dividends[0]["cost"], r.totals["dividend_tax_due"]) == ("8142", 100, 1)   # 5% of 120 - 100
@@ -677,7 +697,7 @@ def test_the_tax_of_malta_is_a_point_that_the_law_leaves_open():
 
 
 @pytest.mark.parametrize("country", ["JP", "QA", "MT"])
-@pytest.mark.parametrize("choice, code", [("dividend", "8141"), ("liquidation", "8142")])
+@pytest.mark.parametrize("choice, code", [("dividend", "8143"), ("liquidation", "8142")])
 def test_a_liquidating_payment_is_taxed_and_asked_about_where_the_treaty_has_its_own_rule(country, choice, code):
     r = from_treaty(country, 15, choices={"liquidating_payment": choice}, liquidating=True)
     assert (r.dividends[0]["code"], r.dividends[0]["method"], r.dividends[0]["due"]) == (code, "3", 5) and any("a liquidating payment is one for the treaty" in q.text for q in r.questions)
@@ -696,7 +716,7 @@ def test_a_liquidating_payment_does_not_change_the_other_dividends(country, tax,
     pay = lambda gross, tax, **more: Dividend("TST", f"{country}0000000001", "Test", DAY, D(gross), D(tax), "EUR", "d.pdf", **more)
     r = run(dividends=[pay(100, tax), pay(50, 0, liquidating=True)], choices={"liquidating_payment": "dividend", "malta_dividends": choice})
     # The USA has no rule of its own, so there both are one line: 5% of 150 less the 10 withheld.
-    assert [d["due"] for d in r.dividends] == ([0] if country == "US" else [due, D("2.50")]) and all(d["code"] == "8141" for d in r.dividends)
+    assert [d["due"] for d in r.dividends] == ([0] if country == "US" else [due, D("2.50")]) and all(d["code"] == "8143" for d in r.dividends)
     assert len([q for q in r.questions if "a liquidating payment is one" in q.text]) == (country != "US")
 
 
@@ -717,7 +737,7 @@ def test_every_country_has_its_name_and_the_draft_asks_where_the_isin_names_none
     assert (names["US"], names["GB"], names["NO"], names["BR"]) == ("САЩ", "Великобритания", "Норвегия", "Бразилия")          # the first two as people write them in the form
     held = [Holding("T2", "XS0000000002", "Company 2", D(1), "EUR", "h.pdf"), Holding("T4", "DK0000000004", "Company 4", D(1), "EUR", "h.pdf"), Holding("T5", "", "Company 5", D(1), "EUR", "h.pdf")]
     r = run(dividends=[pay_of("NO", 1, 100, 15), pay_of("XS", 2, 100, 0), pay_of("XS", 2, 50, 0), replace(pay_of("", 3, 100, 0), isin="", source="e.pdf")], holdings=held,
-            income=[Income("F", "fund", D(100), "EUR", "f.pdf", DAY)], lots=[replace(lot(1, 10), symbol=h.symbol, isin=h.isin) for h in held], choices={"fund_income": "8141"})
+            income=[Income("F", "fund", D(100), "EUR", "f.pdf", DAY)], lots=[replace(lot(1, 10), symbol=h.symbol, isin=h.isin) for h in held], choices={"fund_income": "8143"})
     asked = [q for q in r.questions if q.topic == "country"]
     assert [d["country"] for d in r.dividends] == ["Норвегия", "?", "?", "?"] and [h["country"] for h in r.holdings] == ["?", "Дания", "?"]
     assert [q.source for q in asked] == ["h.pdf, d.pdf, e.pdf, f.pdf"] and "registered: Company 2 (T2), Company 5 (T5), Company 3 (T3), F. Appendix 8" in asked[0].text

@@ -59,7 +59,7 @@ def test_the_tax_of_a_dividend(case):
     assert (row["gross"], row["foreign_tax"], row["credit"], row["due"]) == (50, D("7.5"), D("2.5"), 0)
     assert case(MARCH).draft().totals["dividend_tax_due"] == D("2.13") and "Or add Revolut's profit and loss statement as a CSV" in asked(case(MARCH))[0]
     folder, _ = c.write(c.saved.parent / "out")
-    assert (folder / "Revolut_Securities_PnL_2026_8141.csv").read_bytes() == (HEAD + TAXED).encode()
+    assert (folder / "Revolut_Securities_PnL_2026_8143.csv").read_bytes() == (HEAD + TAXED).encode()
     sheet = openpyxl.load_workbook(folder / "Дивиденти 2026.xlsx").active
     assert [sheet.cell(9, k).value for k in (5, 6)] == [100, 15]
 

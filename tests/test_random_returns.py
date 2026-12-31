@@ -174,7 +174,7 @@ def test_everything_received_is_counted_once(made):
     assert abs(sum(s.proceeds for s in r.sales) - sold) <= D("0.01")
     # Where each kind of income goes. "" is left out, as chosen.
     place = {"603": "603", "606": "606", "late_fee": choices["late_fees"], "accrued": "603" if choices["accrued_interest"] == "include" else "", "paid_out": "" if choices["accrued_interest"] == "include" else "603", "fund": choices["fund_income"], "notes": choices["note_interest"].replace("exempt", "")}
-    want = {"603": D(0), "606": D(0), "8141": D(0), "": D(0)}
+    want = {"603": D(0), "606": D(0), "8143": D(0), "": D(0)}
     for i in records["income"]:
         want[place[i.code]] += euro(i.amount, i.currency, i.on)
     year_end = lambda name: sum(euro(getattr(g, name), g.currency, date(2026, 12, 31)) for g in records["gains"])
@@ -183,7 +183,7 @@ def test_everything_received_is_counted_once(made):
     else:
         assert abs(sum(g["gains"] for g in r.platform_gains) - year_end("gains")) + abs(sum(g["losses"] for g in r.platform_gains) - year_end("losses")) <= D("0.01")
     assert abs(r.totals["603"] - want["603"]) <= D("0.005") and abs(r.totals["606"] - want["606"]) <= D("0.005")
-    for name, other in (("gross", want["8141"]), ("tax", D(0))):
+    for name, other in (("gross", want["8143"]), ("tax", D(0))):
         total = other + sum(euro(getattr(d, name), d.currency, d.paid) for d in records["dividends"])
         assert abs(sum(d["gross" if name == "gross" else "foreign_tax"] for d in r.dividends) - total) <= D("0.005") * len(r.dividends)
 
@@ -226,7 +226,7 @@ def test_a_choice_changes_the_tax_in_the_right_direction(made):
     total = lambda **other: sum(taxes(draft(records, answers, choices | other))[:2])
     assert total(shares_left="spread") == total(shares_left="oldest")          # only the list of shares differs
     assert abs(total(late_fees="603") - total(late_fees="606")) <= D("0.01")   # only the line of the form differs
-    for name, less, more in (("expired_option", "loss", "no_loss"), ("delisted", "loss", "no_loss"), ("fund_income", "8141", "603"), ("note_interest", "exempt", "603")):
+    for name, less, more in (("expired_option", "loss", "no_loss"), ("delisted", "loss", "no_loss"), ("fund_income", "8143", "603"), ("note_interest", "exempt", "603")):
         assert total(**{name: less}) <= total(**{name: more}) + D("0.01"), name
 
 
@@ -257,8 +257,8 @@ def test_the_tax_on_dividends(made):
     records, answers, choices, _ = made
     r, euro = draft(records, answers, choices), money(choices)
     assert all(t >= 0 for t in taxes(r))
-    code = lambda d: "8142" if d.liquidating and choices["liquidating_payment"] == "liquidation" else "8141"
-    funds = 1 if choices["fund_income"] == "8141" and any(i.code == "fund" for i in records["income"]) else 0
+    code = lambda d: "8142" if d.liquidating and choices["liquidating_payment"] == "liquidation" else "8143"
+    funds = 1 if choices["fund_income"] == "8143" and any(i.code == "fund" for i in records["income"]) else 0
     assert sorted((d["payer"], d["code"]) for d in r.dividends if d["payer"][0] == "T") == sorted({(d.payer, code(d)) for d in records["dividends"]})
     assert len([d for d in r.dividends if d["payer"][0] == "P"]) == funds
     for d in r.dividends:
