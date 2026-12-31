@@ -174,7 +174,7 @@ def test_a_share_that_the_file_names_in_one_place_only():
 def test_two_files_of_one_account(draft):  # noqa: F811
     r = draft({"a.xlsx": (KIND, file()), "b.xlsx": (KIND, file())})
     assert len(r.sales) == 1 and "show the same trades and income for 2026" in said(r, "copy")[0]
-    with pytest.raises(UnreadableStatement, match="b.xlsx and a.xlsx are for the same account and year"):
+    with pytest.raises(UnreadableStatement, match="b.xlsx and a.xlsx seem to be for the same account and year"):
         draft({"a.xlsx": (KIND, file()), "b.xlsx": (KIND, file(paid=DIVIDEND.format("0.85", "15 %", "0.15")))})
 
 

@@ -78,7 +78,7 @@ def history(text, year, source):
     ask("new file", "The app knows this file only from public descriptions, and nobody has compared a real one with it yet. By them, a dividend in it is what was left after foreign tax. Compare one purchase, one sale and one dividend in the draft with the Trading 212 app.")
     ask("period", f"The file doesn't say which days it covers. Its first row is of {found[0][0].date()} and its last of {found[-1][0].date()}, in UTC. Check that you downloaded it for 1 January to 31 December {year}, "
         "with all kinds of data, such as orders, transactions and dividends.")
-    fees, interest, splits = defaultdict(Decimal), defaultdict(Decimal), []
+    fees, interest, splits = defaultdict(Decimal), defaultdict(list), []
     for time, row in found:
         kind, day = what(row["Action"]), time.date()
         if not kind:
@@ -108,14 +108,14 @@ def history(text, year, source):
             if filled(row, "Withholding tax") and money(row, "Withholding tax")[0]:
                 raise row.wrong("the app doesn't know a tax on interest in this file")
             amount, currency = money(row, "Total")
-            interest[row["Action"], currency, None if currency in ("EUR", "BGN") else day] += amount            # the others need the exchange rate of the day
+            interest[row["Action"], currency, None if currency in ("EUR", "BGN") else day].append((time, amount))            # the others need the exchange rate of the day
         else:
             r.dividends.append(_dividend(row, day, source))
             r.names[row["Ticker"]] = row["Name"]
             if row["Action"][10:-1] not in PLAIN:
                 ask("dividend kind", f"Row {row.n}: {_says(row)}. The draft counts it as a dividend. Check what it was, because the tax can be another, for example on interest, on your own money that you got back or on shares of another company.")
-    r.income = [Income(PLATFORM, "603", amount, currency, source, day) for (_, currency, day), amount in interest.items()]
-    if lent := [f"{amount} {currency}" for (name, currency, _), amount in interest.items() if name == "Lending interest"]:
+    r.income = [Income(PLATFORM, "603", sum(x for _, x in paid), currency, source, day, rows=tuple(sorted(paid))) for (_, currency, day), paid in interest.items()]
+    if lent := [f"{sum(x for _, x in paid)} {currency}" for (name, currency, _), paid in interest.items() if name == "Lending interest"]:
         ask("lent shares", LENT.format(" + ".join(lent)))
     r.splits, sooner = _splits(splits, found, ask, source)
     r.trades, r.earlier = ([replace(t, old_shares=t.row in sooner) for t in those] for those in (r.trades, r.earlier))

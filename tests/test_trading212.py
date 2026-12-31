@@ -231,6 +231,32 @@ def test_revoluts_file_says_nothing_about_a_dividend_of_trading_212(draft):  # n
     assert both.dividends == alone.dividends and said(both, "dividend tax") == said(alone, "dividend tax") and "0.50 GBP from BBB on 2026-06-22" in said(both, "dividend missing")[0]
 
 
+def test_interest_of_the_same_total_counts_twice_if_its_rows_differ(draft):  # noqa: F811
+    """0.40 in March in one file and 0.40 in September in the other are 0.80. The same rows are one payment, also if the time has another shape."""
+    paid = "Interest on cash,2026-0{},,,,,,,,,,{},EUR,,,,\n"
+    march, september, dollars = paid.format("3-31 22:00:00", "0.40"), paid.format("9-30 22:00:00", "0.40"), paid.format("3-31 22:00:00", "0.40").replace("EUR", "USD")
+    counted = lambda one, other: draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + other)})
+    r = counted(march, september)
+    assert [i["amount"] for i in r.income] == [D("0.40"), D("0.40")] and r.totals["603"] == D("0.80") and not said(r, "copy")
+    for one, other in ((march, march), (march, march.replace("22:00:00", "22:00:00.000").replace("0.40", "0.4"))):
+        r = counted(one, other)
+        assert r.totals["603"] == D("0.40") and "count" in said(r, "copy")[0]
+    assert not said(counted(march, september), "two accounts")
+    # The day and the total are the same, but the second isn't: 0.40 + 0.40, or 0.20 + 0.20 in dollars. Then the app also asks.
+    for one, total in ((march, "0.80"), (dollars, "0.40")):
+        r = counted(one, one.replace("22:00:00", "22:00:07"))
+        assert r.totals["603"] == D(total) and "Both files show: income of 0.40" in said(r, "two accounts")[0]
+    # Two payments of one second can be in any order: 0.40 + 0.10.
+    small = paid.format("3-31 22:00:00", "0.10")
+    r = counted(march + small, small + march)
+    assert r.totals["603"] == D("0.50") and "count" in said(r, "copy")[0]
+    # Two rows with the total of one.
+    assert counted(march, paid.format("1-31 22:00:00", "0.10") + paid.format("2-28 22:00:00", "0.30")).totals["603"] == D("0.80")
+    # A row in common says that it's one account, so nobody can tell which file has all of the interest.
+    with pytest.raises(UnreadableStatement, match="seem to be for the same account"):
+        counted(BUY + march, BUY + september)
+
+
 def test_rights_are_asked_about():
     """Their label goes on after these words."""
     r = read("Equity rights,2026-06-30 06:00:00,US0000TEST01,AAA,Test Alpha,,T1,4,,,,,,,,,\n", "Equity rights exercise,2026-07-30 06:00:00,US0000TEST01,AAA,Test Alpha,,T2,4,,,,,,,,,\n")
@@ -242,9 +268,9 @@ def test_two_files_of_different_days_both_count(draft):  # noqa: F811
     one, other = (KIND, HEAD + BUY), (KIND, HEAD + sale)
     r = draft({"a.csv": one, "b.csv": other})
     assert [(s.quantity, s.cost) for s in r.sales] == [(10, 100)] and not said(r, "two accounts") + said(r, "missing purchase")
-    with pytest.raises(UnreadableStatement, match="b.csv and a.csv are for the same account and year"):          # the number of a trade is in both
+    with pytest.raises(UnreadableStatement, match="b.csv and a.csv seem to be for the same account and year, because they have a row in common"):          # the number of a trade is in both
         draft({"a.csv": one, "b.csv": (KIND, HEAD + BUY + sale)})
-    with pytest.raises(UnreadableStatement, match="b.csv and a.csv are for the same account and year"):          # another number, but the same second, shares and total
+    with pytest.raises(UnreadableStatement, match="b.csv and a.csv seem to be for the same account and year, because they have a row in common"):          # another number, but the same second, shares and total
         draft({"a.csv": one, "b.csv": (KIND, HEAD + BUY.replace("T1", "T9").replace(",10,", ",10.0000,") + sale)})
     r = draft({"a.csv": one, "b.csv": (KIND, HEAD + BUY.replace("T1", "T9").replace("15:00:00", "15:00:01") + sale)})
     assert "Both files show: 10 AAA bought on 2026-03-02 for 200.00 USD." in said(r, "two accounts")[0]
@@ -255,13 +281,13 @@ def test_interest_in_two_files_never_counts_twice(draft, number, its):  # noqa: 
     """1 euro in both files, and 2 more in one of them. The columns can have another order, and the time another shape."""
     paid = "Interest on cash,2026-0{}-31 22:00:00,,,,,{},,,,,{}.00,EUR,,,,\n"
     one, other = BUY + paid.format(5, number, 1), paid.format(5, its, 1) + paid.format(7, number and "i2", 2)
-    with pytest.raises(UnreadableStatement, match="are for the same account and year"):
+    with pytest.raises(UnreadableStatement, match="seem to be for the same account and year"):
         draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + other)})
     moved = "\n".join(",".join([*(cells := line.split(","))[:2], *cells[5:], *cells[2:5]]) for line in (HEAD + other).replace("22:00:00", "22:00:00.000").splitlines())
-    with pytest.raises(UnreadableStatement, match="are for the same account and year"):
+    with pytest.raises(UnreadableStatement, match="seem to be for the same account and year"):
         draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, moved)})
     older = "Action,Time,ISIN,Ticker,Name,Notes,ID,Total (EUR)\n" + f"Interest on cash,2026-05-31 22:00:00,,,,,{number},1.00\n"
-    with pytest.raises(UnreadableStatement, match="are for the same account and year"):
+    with pytest.raises(UnreadableStatement, match="seem to be for the same account and year"):
         draft({"a.csv": (KIND, HEAD + other), "b.csv": (KIND, older)})
     for one in (BUY, BUY + paid.format(8, number and "i3", 1), BUY + paid.format(7, number and "i3", 1)):               # the same amount on another day, or another account that was paid in the same second
         r = draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + other)})

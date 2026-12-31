@@ -12,7 +12,7 @@
     {"symbol": "BBB", "isin": "GB0000TEST02", "payer": "Test Beta PLC", "paid": "2026-06-22", "gross": "0.5", "tax": "0", "currency": "GBP", "after_tax": true, "says_none": true}
   ],
   "income": [
-    {"platform": "Trading 212", "code": "603", "amount": "0.75", "currency": "EUR"}
+    {"platform": "Trading 212", "code": "603", "amount": "0.75", "currency": "EUR", "rows": [["2026-06-30T22:10:00", "0.4"], ["2026-07-31T22:10:00", "0.35"]]}
   ],
   "names": {"AAA": "Test Alpha, Inc", "BBB": "Test Beta PLC", "CCC": "Test World UCITS ETF (Acc)"},
   "questions": [

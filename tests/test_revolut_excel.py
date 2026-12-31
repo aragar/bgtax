@@ -317,9 +317,9 @@ def test_two_excel_files_with_a_split_at_the_same_moment(draft):  # noqa: F811
     one, two = PAID_IN + BUY + SPLIT.format(4), PAID_IN.replace("T09", "T10") + BUY.replace("T14", "T15").replace(",4,$25.00,$100", ",10,$20.00,$200") + SPLIT.format(10)
     r = draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + two)})
     assert sorted(x["quantity"] for x in r.purchases_left) == [8, 20] and not said(r, "split")
-    with pytest.raises(UnreadableStatement, match="b.csv and a.csv are for the same account"):
+    with pytest.raises(UnreadableStatement, match="b.csv and a.csv seem to be for the same account"):
         draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + PAID_IN.replace("T09", "T10") + SPLIT.format(4))})
-    with pytest.raises(UnreadableStatement, match="b.csv and a.csv are for the same account"):              # the same number, written in another way
+    with pytest.raises(UnreadableStatement, match="b.csv and a.csv seem to be for the same account"):              # the same number, written in another way
         draft({"a.csv": (KIND, HEAD + one), "b.csv": (KIND, HEAD + PAID_IN.replace("T09", "T10") + SPLIT.format("4.0"))})
 
 
@@ -389,7 +389,7 @@ def test_both_files_of_an_earlier_year(draft, both_earlier):  # noqa: F811
 
 def test_two_files_of_one_account(draft):  # noqa: F811
     """They have no numbers of trades, so one with a part of the rows of another is refused. Two halves of a year both count."""
-    with pytest.raises(UnreadableStatement, match="b.csv and a.csv are for the same account and year"):
+    with pytest.raises(UnreadableStatement, match="b.csv and a.csv seem to be for the same account and year"):
         draft({"a.csv": (KIND, HEAD + PAID_IN + BUY), "b.csv": (KIND, HEAD + BUY.replace(",4,", ",4.0,") + SELL)})
     r = draft({"a.csv": (KIND, HEAD + PAID_IN + BUY), "b.csv": (KIND, HEAD + SELL)})
     assert [(s.proceeds, s.cost) for s in r.sales] == [(60, 50)] and not said(r, "two accounts")

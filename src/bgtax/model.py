@@ -83,6 +83,7 @@ class Income:
     taxed: Decimal = Decimal(0)     # the part of the amount from which it was withheld
     country: str = ""               # code of the country that withheld it
     symbol: str = ""                # the bond that paid it
+    rows: tuple = ()                # (time, amount) of each row that it adds up, if the statement has them. Two files with the same sum and other rows don't show the same
 
 
 @dataclass(frozen=True)

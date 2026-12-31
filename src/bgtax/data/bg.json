@@ -1815,6 +1815,7 @@
   "It shows more than one period, so it isn't clear what the amounts cover": "Показва повече от един период, затова не е ясно за кога са сумите",
   "The period that it covers could not be read": "Периодът, който покрива, не можа да се прочете",
   "{file} and {file1} are for the same account and year, but they don't show the same.": "{file} и {file1} са за една и съща сметка и година, но не показват едно и също.",
+  "{file} and {file1} seem to be for the same account and year, because they have a row in common, but they don't show the same.": "{file} и {file1} изглежда са за една и съща сметка и година, защото имат общ ред, но не показват едно и също.",
   "{file} and {file1} both list your plans on {d}, but not the same units.": "{file} и {file1} изброяват плановете ви на {d}, но с различен брой дялове.",
   "{file} and {file1} end on different days, and one can be a part of the other.": "{file} и {file1} свършват на различни дни и единият може да е част от другия.",
   "{file} and {file1} are both an Activity Statement of the same account.": "{file} и {file1} са Activity Statement за една и съща сметка.",

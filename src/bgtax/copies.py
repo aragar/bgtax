@@ -9,7 +9,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-from .model import Gain, Question, Records, Trade
+from .model import Gain, Income, Question, Records, Trade
 from .readers import etoro, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement
 
@@ -45,6 +45,11 @@ def _money(found):
     """The rows that change the tax."""
     amounts = lambda x: (x.gains, x.losses) if isinstance(x, Gain) else (getattr(x, "amount", 0), getattr(x, "gross", 0), getattr(x, "quantity", 0))
     return {_row(x): x for x in [*found.trades, *found.dividends, *found.withheld, *found.income, *found.gains] if any(amounts(x))}
+
+
+def _by_day(x):
+    """A row that can be the same as another one of that day."""
+    return _row(replace(x, rows=tuple((time.date(), amount) for time, amount in x.rows)) if isinstance(x, Income) else x)
 
 
 def _says(x):
@@ -194,11 +199,13 @@ def once(files, year):
                 its_rows = _money(its)
                 other_currency = not {x.currency for x in rows.values()} & {x.currency for x in its_rows.values()}
                 if (mine and number or kind in MARKS and MARKS[kind](text) & MARKS[kind](its_text)) and not (other_currency and not kind.startswith(DATED)):
-                    raise UnreadableStatement(f"{name} and {its_name} are for the same account and year, but they don't show the same. Keep only the one that covers the whole year, or the newer one")
+                    raise UnreadableStatement(f"{name} and {its_name} " + ("are for the same account and year" if mine and number else "seem to be for the same account and year, because they have a row in common")
+                                              + ", but they don't show the same. Keep only the one that covers the whole year, or the newer one")
                 apart_days = {*found.ends.values()} != {*its.ends.values()}
                 if apart_days and (not kind.startswith(DATED) or rows and its_rows and (rows.keys() <= its_rows.keys() or its_rows.keys() <= rows.keys())):
                     raise UnreadableStatement(f"{name} and {its_name} end on different days, and one can be a part of the other. Keep only the one that covers the whole year, or the newer one. If they are of two accounts, download both up to the same day")
-                both = [x for row, x in rows.items() if row in its_rows]
+                near = {*map(_by_day, its_rows.values())}
+                both = [x for x in rows.values() if _by_day(x) in near]
                 if both or apart_days or not other_currency and not kind.startswith(DATED):
                     shown = "; ".join(map(_says, both[:3])) + (f"; and {len(both) - 3} more" if len(both) > 3 else "")
                     ask("two accounts", f"{name} and {its_name} are both for {year} and don't show the same, so the draft counts both. That is right only if they are two accounts. "
