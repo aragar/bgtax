@@ -278,7 +278,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             found.questions += case.filed.questions
         case.records = found
         found.questions = [q for q in found.questions if q.topic != "isin" or any(not x.isin for x in [*found.trades, *found.dividends] if x.source == q.source)]
-        found.questions += copies.entered(typed, found)
+        found.questions += copies.entered(typed, found, case.engine.choices)
         found.income += typed
         for name in profile.get("compare", []):
             found.questions += compare.differences(base / name, found, profile["year"])

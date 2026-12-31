@@ -911,6 +911,18 @@ def test_interest_on_notes_is_taxed_until_you_choose_otherwise():
     assert not any(p["name"] == "note_interest" for p in run(income=income[:1]).open_points)
 
 
+@pytest.mark.parametrize("added, paid, now, later", [(5, 5, 5, 5), (7, 5, 7, 5), (3, 40, 3, 40)])
+def test_interest_that_was_paid_out_is_not_taxed_twice(added, paid, now, later):
+    """100 put in, 5 of interest, 105 withdrawn: the report shows 5 as added and 5 as paid out, but it's the same 5."""
+    income = [Income("Loans", code, D(x), "EUR", "l.pdf") for code, x in (("accrued", added), ("paid_out", paid))] + [Income("Loans", "accrued", D(100), "EUR", "other.pdf")]
+    r, late = run(income=income), run({"accrued_interest": "exclude"}, income=income)
+    assert (r.totals["603"], late.totals["603"]) == (now + 100, later)
+    (asked,), (asked_late,) = texts(r, "accrued_interest"), texts(late, "accrued_interest")
+    assert f"paid out {paid} EUR" in asked and f"counts only the {added} EUR added in 2026" in asked and ("choose “counted when withdrawn”" in asked) == (added != paid)
+    assert f"counts all of it, but not the {added} EUR added in 2026" in asked_late and ("choose “counted now”" in asked_late) == (added != paid)
+    assert not texts(run(income=income[::2]), "accrued_interest")            # nothing was paid out
+
+
 @pytest.mark.parametrize("year, in_year, in_all", [(2026, "5,112.92 EUR in 2026", "20,451.68 EUR of what you lent since 2021"), (2025, "10,000 BGN in 2025", "40,000 BGN of what you lent since 2020")])
 def test_loans_that_can_belong_in_the_return(year, in_year, in_all):
     rules = load_rules(year)

@@ -199,6 +199,8 @@ Some points, such as whether a sale is converted at the trade date or the settle
 
 **Foreign tax on dividends.** It is subtracted up to the Bulgarian 5%. If one company's country took more and another company from there took less than 5%, such as an Irish company and an Irish fund, the law can be read in two ways. The app starts with a limit for each company, like the rows of the form. The words of the law and of the tax treaties point to one limit for the country, so the draft also shows the tax with that reading. It doesn't use it for American shares, because an American ISIN can also belong to a foreign company. Switch with `dividend_limit = "country"`, or on the review screen.
 
+**Interest added but not withdrawn.** Bondora adds interest to Go & Grow every day, and you withdraw it later. The app counts it when it's added. What was paid out isn't counted again, because it was added before. Or count it only when it's withdrawn, with `accrued_interest = "exclude"` or on the review screen. Use the same way every year. Otherwise a part is taxed twice or left out. If something was paid out in the year, the draft asks about this.
+
 **Interest on Notes.** Interest on bonds from the EU is tax-free. The law doesn't say if a Note of Mintos is such a bond. The app starts with taxing it as interest, and shows how much less tax it would be otherwise. Switch with `note_interest = "exempt"`, or on the review screen.
 
 **Loans you gave.** Above certain sums, the return has a list for them, Appendix 11. NAP counts money on lending platforms as a loan, but not a claim that you bought from a lender. The app doesn't fill in that list. If you have a statement of such a platform, it tells you the sums and asks you to check.

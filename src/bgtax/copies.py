@@ -240,12 +240,13 @@ def _together(kept):
     return kept[0] if len(kept) == 1 else replace(kept[0], before=sum(s.before for s in kept), after=sum(s.after for s in kept), source=", ".join(dict.fromkeys(s.source for s in kept)))
 
 
-def entered(typed, records):
-    """Income that you entered by hand and that is on file as well. Only you know if it's the same."""
+def entered(typed, records, choices):
+    """Income that you entered by hand and that is on file as well. Only you know if it's the same. What the draft leaves out by one of your choices can't be counted twice."""
+    left_out = {"paid_out" if choices["accrued_interest"] == "include" else "accrued", "notes" if choices["note_interest"] == "exempt" else ""}
     for n, i in enumerate(typed):
         if not i.amount:
             continue
-        if x := next((x for x in records.income if (x.amount, x.currency) == (i.amount, i.currency)), None):
+        if x := next((x for x in records.income if (x.amount, x.currency) == (i.amount, i.currency) and x.code not in left_out), None):
             yield Question("entered twice", f"You entered {i.amount} {i.currency} from {i.platform}, and {x.source} shows the same amount. The draft counts both. If it is the same income, delete yours.", x.source)
         elif replace(i, source="") in [replace(x, source="") for x in typed[:n]]:
             yield Question("entered twice", f"You entered {i.amount} {i.currency} from {i.platform} twice. The draft counts both. If it is the same income, delete one.")

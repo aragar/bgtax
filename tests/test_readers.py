@@ -335,8 +335,12 @@ def test_a_trade_report_starts_and_ends_on_a_business_day():
 
 
 def test_an_empty_bondora_report_is_zero():
-    text = "Report 01/01/2026 - 12/31/2026\nGo & Grow Interest Fees\n0€ 0€\nBonus income received on Bondora account* 0€\n"
-    assert p2p.bondora(text, 2026, "b").income == []
+    text = "Report 01/01/2026 - 12/31/2026\nGo & Grow Interest accrued Fees\n0€ 0€\nBonus income received on Bondora account* 0€\n"
+    r = p2p.bondora(text, 2026, "b")
+    assert (r.income, r.questions) == ([], [])
+    assert not p2p.bondora(text.replace("Interest accrued Fees", "\nIInntteerreesstt FFeeeess\nAAccccrruueedd"), 2026, "b").questions
+    asked, = p2p.bondora(text.replace("Interest accrued", "Interest") + "* This is not accrued interest.\n", 2026, "b").questions       # it can hide interest that was added
+    assert "lacks the column “Interest accrued”" in asked.text
     with pytest.raises(UnreadableStatement):
         p2p.bondora(text.replace("0€ 0€", "0€ 0.40€"), 2026, "b")
     assert [q.text[:36] for q in p2p.bondora(text.replace("01/01/2026", "07/15/2026"), 2026, "b").questions] == ["The statement starts on 15 Jul 2026."]
@@ -358,7 +362,7 @@ def test_a_bondora_report_for_another_period_is_refused(period, why):
 @pytest.mark.parametrize("period", ["01/01/2026 –\n12/31/2026", "01/01/2026-12/31/2026", "01/01/2026 - 12/31/2026\nPage 2\n01/01/2026 - 12/31/2026"])
 def test_the_period_of_a_bondora_report_can_be_printed_in_other_ways(period):
     r = p2p.bondora(f"Report {period}\nGo & Grow 100.00€ 50.00€ 1.00€ 5.00€ 7.00€ 4.00€\nBonus income received on Bondora account* 3.00€\n", 2026, "b")
-    assert [i.amount for i in r.income] == [5, 3, 7] and not r.questions
+    assert [(i.code, i.amount) for i in r.income] == [("accrued", 7), ("paid_out", 5), ("606", 3)] and not r.questions
 
 
 OTHER = "OTH(US0000TEST01) Cash Dividend USD 1.00 per Share"

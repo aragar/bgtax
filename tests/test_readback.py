@@ -27,6 +27,10 @@ def test_the_card_of_a_yearly_statement_of_an_employee_plan():
     assert card("amundi/03-yearly-statement")["read"] == [("2 plans owned at the end", [])]
 
 
+def test_the_card_tells_interest_added_from_interest_paid_out():
+    assert card("bondora/01-go-and-grow")["read"] == [("Interest added", ["7.00 EUR"]), ("Interest paid out", ["5.00 EUR"]), ("Bonuses and other income", ["3.00 EUR"])]
+
+
 def test_a_share_that_you_own_is_never_left_out_without_a_word():
     """A row that can't be read becomes a question, but the rows of the next section don't, whatever its title."""
     row, text = "TWO WORDS HERE 20 1 2.15 43.00 2.5000 50.00 7.00", samples.text("ibkr-activity/01-accruals-only")

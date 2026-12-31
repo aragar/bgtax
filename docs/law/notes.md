@@ -104,6 +104,10 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 
 **Lending platforms.** A [NAP ruling](https://kik-info.com/stanovishta-na-nap/93a14cf4999501a2cbf5b4f253e12b9a), read as a public summary: interest is code 603, and the money invested has the character of a loan, so Appendix 11 may apply.
 
+**Interest at Bondora.** The tax report of Go & Grow has two columns. “Profit realized” is what was withdrawn above all that was paid in: “[if you've withdrawn less than what you invested within a given year, the profit realized will be 0](https://goandgrow.eu/en/blog/your-top-5-questions-in-april-2022-answered/)”. So it's interest that was added before. “Interest accrued” is the interest added in the period of the report, as [one description](https://geld-anlegen-zinsen.de/blog/steuern-bei-bondora-go-grow/) says. Bondora doesn't explain it, and nobody says if it still includes interest that was also paid out in the same period.
+
+*App:* only one of the two counts, by the choice `accrued_interest`. If something was paid out, the draft asks.
+
 **Foreign tax on interest.** Appendix 9, part II, one row per country and code. Allowed credit (column 9) is the Bulgarian tax on that income. Recognised credit (column 10) is the smaller of that and the tax paid abroad: „записва по-малката от сумите в колони 8 и 9“. The total goes to row 6 of part IV of the main form. NAP's letter suggests that tax above the treaty limit is not credited, see [treaties](treaties.md). The rate and the day for converting the foreign tax are not settled. Tax withheld at source is taken on the day of the income, so there it makes no difference.
 
 **Money market fund income.** Still open (choice `fund_income`). A [NAP ruling](https://kik-info.com/stanovishta-na-nap/b838a599350d36fc72f88c547cda7d09) deals with a flexible savings account under interest. Only its summary is public, so it is a sign, not proof.

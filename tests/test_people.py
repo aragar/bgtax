@@ -105,7 +105,7 @@ def test_someone_who_sold_at_a_loss(draft):
 
 
 def test_a_year_in_leva(draft):
-    bondora = "Report 01/01/2025 - 12/31/2025\nGo & Grow 0€ 0€ 0€ 1,000.00€ 0€ 1,000.00€\nBonus income received on Bondora account* 0€\n"
+    bondora = "Report 01/01/2025 - 12/31/2025\nGo & Grow 0€ 0€ 0€ 0€ 1,000.00€ 0€\nBonus income received on Bondora account* 0€\n"
     t, _ = draft({"bondora": bondora}, year=2025)
     assert t["603"] == D("1955.83")                 # 1000 euro at the fixed rate
     assert t["tax"] == D("195.58") and t["discount"] == D("9.78")
@@ -113,7 +113,7 @@ def test_a_year_in_leva(draft):
 
 
 def test_the_discount_has_a_limit(draft):
-    bondora = "Report 01/01/2026 - 12/31/2026\nGo & Grow 0€ 0€ 0€ 60,000.00€ 0€ 60,000.00€\nBonus income received on Bondora account* 0€\n"
+    bondora = "Report 01/01/2026 - 12/31/2026\nGo & Grow 0€ 0€ 0€ 0€ 60,000.00€ 0€\nBonus income received on Bondora account* 0€\n"
     t, _ = draft({"bondora": bondora})
     assert t["tax"] == 6000 and t["discount"] == D("255.65")        # 5% would be 300, but the law stops at 500 leva
     assert t["due"] == 5744                         # 5744.35 in whole euro

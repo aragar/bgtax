@@ -139,6 +139,9 @@ def bondora(text, year, source):
         r.questions.append(starts_later(f"{first.day} {first:%b}", year, source))
     amounts = [a or b for a, b in re.findall(rf"{NUM} ?€|€ ?{NUM}", text)]
     if "Go & Grow" in text and amounts and not any(map(number, amounts)):       # an empty report: every amount in it is zero
+        if "accrued" not in once(text).split("€")[0].lower():
+            r.questions.append(Question("accrued_interest", f"Every amount in this Bondora report is zero, but it lacks the column “Interest accrued”. If you had money in Go & Grow in {year}, interest was added that it doesn't show. "
+                                        "Make the tax report again and see if it has that column now. If not, enter the interest yourself, with code 603.", source))
         return r
     row = re.search(r"^Go & Grow " + " ".join([rf"{NUM}€"] * 6), text, re.M)
     if not row:
@@ -146,8 +149,7 @@ def bondora(text, year, source):
     r.lent.append(("Bondora", source))
     realized, accrued = (one(rf"^{re.escape(row.group(i))}$", row.group(i), "Go & Grow") for i in (4, 5))
     bonus = one(rf"^Bonus income received on Bondora account\*? {NUM}€", text, "bonus")
-    r.income += [Income("Bondora", "603", realized, "EUR", source), Income("Bondora", "606", bonus, "EUR", source)]
-    r.income.append(Income("Bondora", "accrued", accrued, "EUR", source))
+    r.income += [Income("Bondora", "accrued", accrued, "EUR", source), Income("Bondora", "paid_out", realized, "EUR", source), Income("Bondora", "606", bonus, "EUR", source)]
     return r
 
 

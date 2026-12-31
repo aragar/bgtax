@@ -285,7 +285,7 @@ def _read(kind, found, year):
             out.append(("Tax taken from dividends", taxed))
     if found.withheld:
         out.append((f"Foreign tax on {many(len(found.withheld), 'dividend')}", _sum((x.tax, x.currency) for x in found.withheld) or ["0.00"]))
-    names = {"603": "Interest", "notes": "Interest on Notes", "late_fee": "Late payment fees", "accrued": "Interest added but not paid out", "fund": "Interest", "606": "Bonuses and other income"}
+    names = {"603": "Interest", "notes": "Interest on Notes", "late_fee": "Late payment fees", "accrued": "Interest added", "paid_out": "Interest paid out", "fund": "Interest", "606": "Bonuses and other income"}
     for code, name in names.items():
         if rows := [(i.amount, i.currency) for i in found.income if i.code == code]:
             out.append((name, _sum(rows) or [f"0.00 {rows[0][1]}"]))

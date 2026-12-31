@@ -59,7 +59,7 @@ class Lot:
 @dataclass(frozen=True)
 class Income:
     platform: str
-    code: str            # 603, 606, or an open point: late_fee, accrued, fund, notes
+    code: str            # 603, 606, or an open point: late_fee, accrued, paid_out, fund, notes
     amount: Decimal
     currency: str
     source: str

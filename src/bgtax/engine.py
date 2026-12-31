@@ -786,8 +786,19 @@ class Engine:
             code, decision = i.code, {"603": "interest", "606": "other_income"}.get(i.code)
             if code == "late_fee":
                 code, decision = self.choices["late_fees"], "late_fees"
-            elif code == "accrued":
-                if self.choices["accrued_interest"] == "exclude":
+            elif code in ("accrued", "paid_out"):       # what was paid out was added before, in this year or an earlier one, so only one of the two counts
+                when_added = self.choices["accrued_interest"] == "include"
+                if code == "paid_out":
+                    added, unit = sum((x.amount for x in records.income if x.code == "accrued" and x.source == i.source), ZERO), f"{i.currency} added in {end.year}"
+                    text = f"{i.platform} paid out {plain(i.amount)} {i.currency} of interest in {end.year}. It was added in {end.year} or before"
+                    other = added != i.amount           # otherwise both ways give the same, and the draft offers no choice
+                    if when_added:
+                        text += f", so the draft counts only the {plain(added)} {unit}." + " If your earlier returns counted interest only when it was withdrawn, choose “counted when withdrawn”." * other
+                        text += f" Compare the {plain(added)} {i.currency} with the platform's list of daily interest, because the tax report doesn't say if it still includes interest that was also paid out in {end.year}. If the list shows more, enter the difference yourself, with code 603."
+                    else:
+                        text += f", and the draft counts all of it, but not the {plain(added)} {unit}." + " If your earlier returns counted interest when it was added, a part is taxed twice. Then choose “counted now”." * other
+                    out.questions.append(Question("accrued_interest", text, i.source))
+                if when_added == (code == "paid_out"):
                     continue
                 code, decision = "603", "accrued_interest"
             elif code == "fund":

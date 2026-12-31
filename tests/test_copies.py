@@ -308,6 +308,15 @@ def test_income_that_is_entered_and_on_file(draft):
     assert not topics(draft({"a.pdf": ("iuvo", IUVO)}, manual_income=typed("12.34")))
 
 
+@pytest.mark.parametrize("choice, base, asked", [("include", {"5": 12, "7": 14}, "7"), ("exclude", {"5": 10, "7": 12}, "5")])
+def test_income_on_file_that_the_draft_leaves_out_is_not_counted_twice(draft, choice, base, asked):
+    """5 was paid out and 7 was added. Only one of the two counts, so only that one can be the same as what you typed in."""
+    report = "Report 01/01/2026 - 12/31/2026\nGo & Grow 0€ 0€ 0€ 5.00€ 7.00€ 5.00€\nBonus income received on Bondora account* 0€\n"
+    for typed, total in base.items():
+        r = draft({"b.pdf": ("bondora", report)}, choices={"accrued_interest": choice}, manual_income=[{"platform": "Bondora", "code": "603", "amount": typed, "currency": "EUR", "source": "entered by you"}])
+        assert r.totals["base"] == total and topics(r) == ["entered twice"] * (typed == asked)
+
+
 @pytest.mark.parametrize("swap", [False, True])
 def test_two_copies_become_one_with_all_that_either_shows(swap):
     day, bought = date(2026, 3, 2), date(2025, 3, 3)

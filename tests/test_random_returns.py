@@ -81,7 +81,7 @@ def returns(draw):
     parts = [draw(security(n)) for n in range(draw(st.integers(1, 3)))]
     records = {name: [x for p, _ in parts for x in p[name]] for name in ("trades", "lots", "splits", "dividends", "holdings")}
     days = st.integers(0, 340).map(lambda n: FIRST + timedelta(days=n))
-    records["income"] = draw(st.lists(st.builds(Income, st.sampled_from(["P1", "P2"]), st.sampled_from(["603", "606", "late_fee", "accrued", "fund", "notes"]), PRICE, CURRENCIES,
+    records["income"] = draw(st.lists(st.builds(Income, st.sampled_from(["P1", "P2"]), st.sampled_from(["603", "606", "late_fee", "accrued", "paid_out", "fund", "notes"]), PRICE, CURRENCIES,
                                                 st.just("p"), days, st.just("IE000TEST001")), max_size=4))
     records["gains"] = draw(st.lists(st.builds(Gain, st.just("P1"), PRICE, PRICE, CURRENCIES, st.just("p")), max_size=2))
     segment = draw(st.sampled_from(sorted(MARKETS, key=str)))
@@ -172,7 +172,7 @@ def test_everything_received_is_counted_once(made):
     sold = sum(euro(t.amount, t.currency, paid_on(t, choices)) for t in records["trades"] if t.quantity < 0)
     assert abs(sum(s.proceeds for s in r.sales) - sold) <= D("0.01")
     # Where each kind of income goes. "" is left out, as chosen.
-    place = {"603": "603", "606": "606", "late_fee": choices["late_fees"], "accrued": "603" if choices["accrued_interest"] == "include" else "", "fund": choices["fund_income"], "notes": choices["note_interest"].replace("exempt", "")}
+    place = {"603": "603", "606": "606", "late_fee": choices["late_fees"], "accrued": "603" if choices["accrued_interest"] == "include" else "", "paid_out": "" if choices["accrued_interest"] == "include" else "603", "fund": choices["fund_income"], "notes": choices["note_interest"].replace("exempt", "")}
     want = {"603": D(0), "606": D(0), "8141": D(0), "": D(0)}
     for i in records["income"]:
         want[place[i.code]] += euro(i.amount, i.currency, i.on)
@@ -225,7 +225,7 @@ def test_a_choice_changes_the_tax_in_the_right_direction(made):
     total = lambda **other: sum(taxes(draft(records, answers, choices | other))[:2])
     assert total(shares_left="spread") == total(shares_left="oldest")          # only the list of shares differs
     assert abs(total(late_fees="603") - total(late_fees="606")) <= D("0.01")   # only the line of the form differs
-    for name, less, more in (("expired_option", "loss", "no_loss"), ("delisted", "loss", "no_loss"), ("accrued_interest", "exclude", "include"), ("fund_income", "8141", "603"), ("note_interest", "exempt", "603")):
+    for name, less, more in (("expired_option", "loss", "no_loss"), ("delisted", "loss", "no_loss"), ("fund_income", "8141", "603"), ("note_interest", "exempt", "603")):
         assert total(**{name: less}) <= total(**{name: more}) + D("0.01"), name
 
 
