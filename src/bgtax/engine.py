@@ -974,22 +974,25 @@ class Engine:
         oversold = defaultdict(list)
         for t in [*(t for found in lacking.values() for t in found), *(t for t in records.oversold if key(t) not in lacking)]:
             oversold[key.today(key(t), t.traded)].append(t)
+        traded = defaultdict(list)                  # also under an older name, if it changed this year
+        for t in records.trades if oversold else ():
+            traded[key.today(key(t), t.traded)].append(t)
         for security, found in oversold.items():
-            used = [t for t in records.trades if key.today(key(t), t.traded) == security]          # also under an older name, if it changed this year
+            used = traded[security]
             on_file, owned = sum((x[1] for x in book.get(security, [])), ZERO), sum((x.quantity for x in records.holdings if key(x) == security), ZERO)
             # If the statements confirm the shares left, or that none is left, no older one was still there, and the later purchases have the right price.
             confirmed = not found[0].bought_back and (security in listed or {t.platform for t in [*found, *used]} <= {*records.lists_owned})
             if confirmed and same(on_file, owned) or not (used or security in listed or on_file or found[0].bought_back):
                 continue
-            symbol, sold = key.symbol[security], defaultdict(lambda: ZERO)
+            sold, both = defaultdict(lambda: ZERO), " and ".join
             for t in found:
-                sold[key.symbol[key(t)]] -= t.quantity
-            quantities, names = " and ".join(f"{plain(q)} {x}" for x, q in sold.items()), " and ".join(sold)
-            wrong = "the units and their purchase price in the draft are wrong" if found[0].bought_back else f"the purchase price {f'of {symbol} ' * (names != symbol)}in the draft is wrong"
-            out.questions.append(Question("missing purchase", f"{quantities}, sold by {max(t.traded for t in found)}, have no purchase on file. If you still owned older {names} after that, {wrong}. "
+                sold[t.symbol] -= t.quantity
+            unsure = [*dict.fromkeys(s.symbol for s in out.sales if s.status in ("taxable", "doubtful") and s.security in {key(t) for t in used})]
+            priced = unsure or [key.symbol[security]]
+            wrong = "the units and their purchase price in the draft are wrong" if found[0].bought_back else f"the purchase price {f'of {both(priced)} ' * (priced != [*sold])}in the draft is wrong"
+            out.questions.append(Question("missing purchase", f"{both(f'{plain(q)} {x}' for x, q in sold.items())}, sold by {max(t.traded for t in found)}, have no purchase on file. If you still owned older {both(sold)} after that, {wrong}. "
                                           f"{look_in(records.covered, None if found[0].bought_back else found[0].platform, self.rules['year'])}", ", ".join(sorted({t.source for t in found}))))
-            if any(s.status in ("taxable", "doubtful") and s.security in {key(t) for t in used} for s in out.sales):
-                out.unsure_price.append(symbol)
+            out.unsure_price += unsure
         unlisted = {key(t) for t in [*records.trades, *records.earlier] if t.kind != "stock"} | {key(b) for b in records.bonds}           # the list of the form is for shares
         rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | unlisted]
         if rest:

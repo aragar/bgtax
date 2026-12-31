@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from bgtax import cli, history, report, screen
+from bgtax import cli, history, report, screen, words
 from bgtax.engine import Engine, cents, load_rules
 from bgtax.model import Dividend, Holding, Lot, Question, Records, Split, Trade
 from bgtax.rates import Rates
@@ -779,12 +779,12 @@ def test_an_old_sale_without_a_purchase_after_the_share_changed_its_name(renamed
     now = Records(trades=[sale], splits=[change] if renamed.year == 2026 else [])
     for choices in ({}, {"rate_date": "settled"}):
         r = run(now.copy(), [before], **choices)
-        assert r.totals["cost"] == 300 and r.unsure_price == ["NEW"]
-        assert asked(r, "missing purchase")[0].startswith("10 TST, sold by 2025-01-02, have no purchase on file. If you still owned older TST after that, the purchase price of NEW in the draft is wrong.")
+        assert r.totals["cost"] == 300 and r.unsure_price == [sold_as]            # as the draft shows it
+        assert asked(r, "missing purchase")[0].startswith(f"10 TST, sold by 2025-01-02, have no purchase on file. If you still owned older TST after that, the purchase price {'of NEW ' * (sold_as == 'NEW')}in the draft is wrong.")
     left = Records(trades=[replace(sale, quantity=D(-2), amount=D(400))], splits=now.splits, holdings=[owned(1, "NEW", new)])
     assert not asked(run(left, [before]), "missing purchase")                 # the statement confirms that only one of the three is left
     left.holdings = [owned(2, "NEW", new)]
-    assert run(left, [before]).unsure_price == ["NEW"]
+    assert run(left, [before]).unsure_price == [sold_as]
     other = Records(trades=[trade(-3, 600, date(2026, 5, 6), "OTH", "DE000TEST003")], lots=[bought(3, 300, date(2025, 3, 3), "OTH", "DE000TEST003")], splits=now.splits)
     assert run(other, [Records(trades=before.trades[:1], splits=before.splits)]).unsure_price == []       # nothing of the renamed share is left or sold
 
@@ -797,6 +797,7 @@ def test_old_sales_under_both_names_of_a_share():
     r = run(Records(trades=[trade(-4, 600, date(2026, 5, 6), "NEW", new)]), [before])
     says, = asked(r, "missing purchase")
     assert says.startswith("2 TST and 3 NEW, sold by 2025-08-01, have no purchase on file. If you still owned older TST and NEW after that, the purchase price of NEW in the draft is wrong.")
+    assert words.bulgarian(says.split(" Look in ")[0]) == "За 2 TST и 3 NEW, продадени до 2025-08-01, няма данни за покупка. Ако след това още сте притежавали по-стари TST и NEW, цената на придобиване на NEW в черновата е грешна."
 
 
 def test_more_was_sold_in_an_earlier_year_than_the_statements_show():
