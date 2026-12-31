@@ -193,13 +193,13 @@ def table(data):
 
 def headings(text):
     """(its place, the row) of what looks like the headings of a table: three words or more and no figure, above the longest run of rows with as many
-    cells and figures in them. A row that shares a word with the next one is not it: it can say whose account this is. A name can still pass, so the person decides."""
+    cells and figures in them. A row that shares a word or a cell with the next one is not it: it can say whose account this is. A name can still pass, so the person decides."""
     rows, best = text.splitlines()[:MOST], (1, None)
     words = lambda row: set(re.findall(r"[^\W\d_]+", row.casefold()))
     for sep in ",;\t":
         cells = [[c.strip() for c in next(csv.reader([row[:9999]], delimiter=sep), [])] for row in rows]
         for n, row in enumerate(cells[:-1]):
-            if sum(map(bool, row)) < 3 or re.search(r"\d|@", rows[n]) or words(rows[n]) & words(rows[n + 1]):
+            if sum(map(bool, row)) < 3 or re.search(r"\d|@", rows[n]) or words(rows[n]) & words(rows[n + 1]) or set(filter(None, row)) & set(cells[n + 1]):
                 continue
             run = next((k for k, other in enumerate(cells[n + 1:]) if len(other) != len(row) or not any(re.search(r"\d", c) for c in other)), len(cells) - n - 1)
             if run > best[0]:
