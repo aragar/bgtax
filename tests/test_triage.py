@@ -5,6 +5,7 @@ import urllib.error
 import pytest
 from test_private import fake_egn
 from tools import triage
+from tools.read_issue import why_not
 from tools.triage import decide, looks_private, must_wait, priority
 
 
@@ -72,6 +73,18 @@ def test_personal_data_is_flagged_once():
 def test_a_comment_only_gets_the_privacy_check():
     assert decide(event(comment={"body": "The tax is wrong"}), "owner", set()) == ([], [], False)
     assert decide(event(comment={"body": fake_egn()}), "owner", {"P2"}) == (["private-data"], [], True)
+
+
+@pytest.mark.parametrize("writer", [{"login": "stranger"}, None])           # None: the account was deleted
+def test_a_strangers_comment_does_not_stop_our_own_issue(tmp_path, monkeypatch, writer):
+    issue = {"number": 1, "title": "Ours", "body": "x", "user": {"login": "owner"}, "state": "open", "labels": [{"name": "P2"}]}
+    comment = {"action": "created", "issue": issue, "sender": {"login": "stranger"}, "comment": {"body": "![x](https://example.com/a.png)", "user": writer}}
+    calls = run(tmp_path, monkeypatch, comment)
+    assert [c[:2] for c in calls] == [("GET", "/labels?per_page=100"), ("POST", "/comments")] and "@owner" in calls[1][2]["body"]
+    assert why_not(issue, "owner") is None
+    # What the owner wrote stops it, and so does a comment on someone else's issue.
+    assert decide(comment | {"comment": comment["comment"] | {"user": {"login": "owner"}}}, "owner", {"P2"}) == (["private-data"], [], True)
+    assert decide(comment | {"issue": issue | {"user": {"login": "stranger"}}}, "owner", {"P2"}) == (["private-data"], [], True)
 
 
 def run(tmp_path, monkeypatch, the_event, answers=()):

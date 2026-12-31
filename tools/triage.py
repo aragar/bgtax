@@ -3,8 +3,9 @@
 Fixed rules only: the text of an issue is matched against word lists and never followed, whatever it says.
 An issue from anyone but the owner also gets `needs-triage`. Agents never work from it: if the owner agrees with it,
 it is written again as an issue of the owner's. tools/read_issue.py makes sure of that.
-A text that looks like it holds personal data gets `private-data` and one comment. What was found is never printed,
-because the logs of a public repository are public too.
+A text that looks like it holds personal data gets `private-data` and one comment. If it is someone else's comment on
+the owner's issue, it gets only the comment. What was found is never printed, because the logs of a public repository
+are public too.
 """
 import json
 import os
@@ -73,8 +74,9 @@ def decide(event, owner, labels):
     text = f"{item.get('title') or ''}\n{item.get('body') or ''}"
     private = looks_private(text) and not (event["action"] == "edited" and "private-data" in labels)     # a new text is always told
     add, remove = ["private-data"] if private else [], []
-    if "comment" in event:
-        return add, remove, private
+    if "comment" in event:          # a stranger's comment is told, but it can't stop the work on one of the owner's issues
+        stranger = (item.get("user") or {}).get("login") != owner
+        return [] if stranger and issue["user"]["login"] == owner else add, remove, private
     has = [p for p in PRIORITIES if p in labels]
     outsider = issue["user"]["login"] != owner
     if outsider and event["action"] == "opened":
