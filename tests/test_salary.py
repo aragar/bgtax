@@ -8,10 +8,11 @@ import pytest
 
 import pdfs
 import samples
-from bgtax import cli, mask, recognise
+from bgtax import cli, mask, recognise, web
 from bgtax.readers import certificate
 from bgtax.readers.pdf import UnreadableStatement
 from bgtax.salary import together
+from test_loans import paragraph, word
 
 MAIN, OTHER, WORD = (samples.text(f"certificate/{name}") for name in ("01-main-employer", "02-another-employer", "03-word-file"))
 
@@ -76,7 +77,7 @@ def test_only_a_certificate_for_the_whole_year_and_in_its_currency():
     assert "its amounts are in euro" in refused(leva, 2025)
     assert read(leva.replace("пълно евро", "пълен лев"), 2025).base == D("29893.25")
     assert "it has 2 certificates" in refused(MAIN + OTHER)
-    assert "it has no certificates" in refused(MAIN.replace("за облагаеми доходи от трудови правоотношения, изплатени", "за необлагаеми доходи от трудови правоотношения, изплатени"))
+    assert "it has no certificates" in refused(MAIN.replace("за облагаеми доходи от трудови правоотношения, изплатени", "за доходи от трудови правоотношения, изплатени"))
     assert "can't find row 2 and 20" in refused(MAIN.replace("Общ размер на удържания данък", "Общо").replace("Годишна данъчна основа за доходите с код 101", "Основа"))
     assert "can't find the income with code 101" in refused(re.sub(r"(?m)^1\.[12] 101.*$", "1.1 101", MAIN))
     assert "is negative" in refused(MAIN.replace("8 600.00", "8 -600.00"))
@@ -110,6 +111,47 @@ def test_the_type_is_recognised():
     assert recognise.kind(MAIN.replace("СЛУЖЕБНА БЕЛЕЖКА\n", "СЛУЖЕБНА БЕЛЕЖКА\n№ 12 / 15.02.2027 г.\n")) == "certificate"
     assert [recognise.kind(x) for x in (MAIN, OTHER, WORD)] == ["certificate"] * 3
     assert recognise.kind(MAIN.replace("за облагаеми", "за необлагаеми")) is None
+
+
+FREE = "СЛУЖЕБНА БЕЛЕЖКА\nза необлагаеми доходи от трудови правоотношения, изплатени през 2026 г.\n(по чл. 45, ал. 1 от ЗДДФЛ)\n1.1 104 ПРИМЕР ЕДНО ЕООД 240.00\nДата на предоставяне: 15.02.2027\n"
+
+
+def test_a_certificate_of_tax_free_income_says_so():
+    """Form № 1а. Nobody should enter its income as a salary, so the message doesn't say to enter something by hand."""
+    for text in (FREE, FREE.replace("БЕЛЕЖКА\nза необлагаеми", "БЕЛЕЖКА\n№ 12 / 15.02.2027 г.\nза изплатени\nнеоблагаеми"), FREE.upper()):
+        assert recognise.tax_free(text) and recognise.kind(text) is None
+        with pytest.raises(UnreadableStatement) as error:
+            read(text)
+        assert str(error.value) == "a.pdf is an employer's certificate of tax-free income (необлагаеми доходи). Nothing in it counts for the tax. If you had a salary, add the other certificate, „за облагаеми доходи“"
+    assert not any(map(recognise.tax_free, (MAIN, OTHER, WORD, "")))
+
+
+def test_both_certificates_in_one_file_still_count(tmp_path):
+    for name, one, other in (("a.pdf", MAIN, FREE), ("b.pdf", FREE, MAIN)):
+        assert recognise.kind(one + other) == "certificate" and not recognise.tax_free(one + other) and read(one + other) == read(MAIN)
+        pdfs.pdf(tmp_path / name, pdfs.lines(one), pdfs.lines(other))
+        assert web.Session(tmp_path).add(name, (tmp_path / name).read_bytes())["type"] == "certificate"
+
+
+@pytest.mark.parametrize("old, new", [
+    ("БЕЛЕЖКА\n", "БЕЛЕЖКА\n(за необлагаеми доходи се издава отделна бележка)\n"),
+    ("БЕЛЕЖКА\nза облагаеми доходи от", "БЕЛЕЖКА\nза облагаеми доходи по"),
+    ("за облагаеми доходи", "за облагаеми и необлагаеми доходи"),
+    ("за облагаеми доходи", "за необлагаеми доходи")])          # the title is wrong, but it has code 101
+def test_a_certificate_with_a_salary_is_never_called_tax_free(old, new):
+    """Whatever its title is, the message says to enter the salary."""
+    text = MAIN.replace(old, new) + "\nСлужебна бележка за необлагаеми доходи се издава отделно.\n"
+    assert new in text and not recognise.tax_free(text)
+    assert "it has no certificates of taxable income" in refused(text)
+
+
+@pytest.mark.parametrize("name", ["a.pdf", "a.docx"])
+def test_the_page_says_that_a_certificate_is_only_of_tax_free_income(tmp_path, name):
+    path = tmp_path / name
+    pdfs.pdf(path, pdfs.lines(FREE)) if name == "a.pdf" else word(path, *map(paragraph, FREE.splitlines()))
+    found = web.Session(tmp_path).add(name, path.read_bytes())
+    assert found["type"] is None and not found["text"]
+    assert found["why"].startswith("This is an employer's certificate of tax-free income") and "за облагаеми доходи" in found["why"]
 
 
 def test_a_main_employer_can_already_have_the_others():

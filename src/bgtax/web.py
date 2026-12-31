@@ -156,7 +156,10 @@ class Session:
         found = {"id": hashlib.sha256(data).hexdigest(), "type": None, "why": "", "text": False}       # text: a copy of it can be reported
         if data[:2] == b"PK":                        # a Word or Excel file
             try:
-                found["type"], found["text"] = recognise.kind(office_text(self._path(name))), not is_sheet(self._path(name))
+                text = office_text(self._path(name))
+                if recognise.tax_free(text):
+                    return found | {"why": f"This is {recognise.ONLY_TAX_FREE}"}
+                found["type"], found["text"] = recognise.kind(text), not is_sheet(self._path(name))
                 found["text"] = found["text"] or not found["type"]
             except cli.UnreadableStatement:
                 pass
@@ -173,12 +176,16 @@ class Session:
         try:
             with pdfplumber.open(self._path(name)) as pdf:
                 text = pdf.pages[0].extract_text() or "" if pdf.pages else ""
+                if recognise.tax_free(text):               # the certificate that counts can be on another page
+                    text = "\n".join(page.extract_text() or "" for page in pdf.pages)
         except Exception as err:                                      # a damaged or locked file can fail in many ways
             return found | {"why": "This PDF is locked with a password" if "password" in repr(err).lower() else "This PDF can't be opened"}
         if not text.strip():
             return found | {"why": "This is a picture, so its text can't be read here"}
         if example.NOTE in text and self.mark != "example":
             return found | {"why": "This is from the example, not a real statement"}
+        if recognise.tax_free(text):
+            return found | {"why": f"This is {recognise.ONLY_TAX_FREE}"}
         found["type"] = recognise.kind(text)
         found["text"] = found["type"] != filed.TYPE             # a copy of a return would be about nothing but its owner
         return found | {"why": "" if found["type"] else "Not a statement the app knows"}

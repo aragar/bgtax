@@ -204,6 +204,7 @@ Ask your employer for the certificate under чл. 45, ал. 1 (служебна 
 - Reliefs that your employers already counted come off too. A relief for a disability or for children is one amount for the year, so it counts once if your main employer has it. If you use others as well, enter the sum of all under "Tax reliefs".
 - If the reliefs are above the salary, the form's sums can't show whether the app read them right. It then shows each one and asks.
 - It doesn't read pictures, or income with the codes 102 and 103.
+- An employer can also give a certificate of tax-free income (образец № 1а, „за необлагаеми доходи“). Nothing in it counts for the tax, so you don't need it here. If you add it, the app says so.
 
 **By hand.** If the app can't read the certificate, enter the sum of all your employers. The certificate has two yearly bases, one before and one after reliefs. Take the one **before** reliefs, because the draft takes off the reliefs. In NAP's form for 2026 these are:
 

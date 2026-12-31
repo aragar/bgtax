@@ -32,6 +32,9 @@ SIGNS = {
     "amundi": r"SUBSCRIPTION[\s\S]*Reference number of this transaction|Detailed account situation as ?of \d\d/\d\d/\d{4}\s[\s\S]*Investment ?instrument Quantity Price",
 }
 
+TAX_FREE = r"(?i)служебна\s+бележка\s[\s\S]{0,80}?\bнеоблагаеми\s+доходи"             # form № 1а, the other certificate under чл. 45, ал. 1
+ONLY_TAX_FREE = "an employer's certificate of tax-free income (необлагаеми доходи). Nothing in it counts for the tax. If you had a salary, add the other certificate, „за облагаеми доходи“"
+
 
 def is_csv(text):
     """If a file starts like a CSV that the app reads."""
@@ -48,6 +51,11 @@ def other(text):
         return ""
     title = re.search(r"^Statement,Data,Title,\"?([^\",\r\n]+)", text, re.M)
     return (f'the file "{title[1]}"' if title else "another report") + " of Interactive Brokers. Download the Activity Statement as a CSV instead"
+
+
+def tax_free(text):
+    """If a file is an employer's certificate of nothing but tax-free income. Anything that can be about a salary, such as code 101, says that it isn't."""
+    return bool(re.search(TAX_FREE, text)) and not re.search(r"(?i)\bоблагаеми|(?<![\d.,])101(?![\d.,])", text)
 
 
 def kind(text):

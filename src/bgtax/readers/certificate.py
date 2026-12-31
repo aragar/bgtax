@@ -8,7 +8,7 @@ from decimal import Decimal
 from itertools import product
 
 from ..model import Question, Records, Salary
-from ..recognise import SIGNS
+from ..recognise import ONLY_TAX_FREE, SIGNS, tax_free
 from .pdf import UnreadableStatement, number
 
 TITLE = SIGNS["certificate"]
@@ -76,6 +76,8 @@ def read(text, year, source):
     """(the salary, its sums)"""
     fail = lambda why: UnreadableStatement(f"{source}: {why}. Enter the salary by hand")
     text = " \n".join(text.splitlines())
+    if tax_free(text):
+        raise UnreadableStatement(f"{source} is {ONLY_TAX_FREE}")
     titles = [m.start() for m in re.finditer(TITLE, text)]
     if len(titles) != 1:
         raise fail(f"it has {len(titles) or 'no'} certificates of taxable income from an employer, and the app reads one per file")
