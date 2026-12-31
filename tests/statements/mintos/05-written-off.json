@@ -1,6 +1,7 @@
 {
  "layout": "written-off amounts, under another heading",
  "year": 2026,
+ "lent": [["Mintos", "sample.txt"]],
  "income": [
   {"platform": "Mintos", "code": "603", "amount": "10", "currency": "EUR", "country": "LV"}
  ],

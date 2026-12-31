@@ -338,6 +338,7 @@ class Engine:
         self._other(records, out)
         self._interest_credit(records, out)
         self._dividends(records, out)
+        self._lent(records, out)
         if out.no_country:
             names = [name if name == symbol else f"{name} ({symbol})" for symbol, (name, _) in out.no_country.items()]
             out.questions.append(Question("country", f"The documents don't say in which country these are registered: {', '.join(names)}. Appendix 8 asks for it, so write it there yourself. For a dividend it can also change how much "
@@ -794,6 +795,12 @@ class Engine:
                     out.fund_dividends.append(Dividend(i.platform, i.isin, i.platform, i.on or end, i.amount, ZERO, i.currency, i.source))
                     continue
                 code, decision = "603", "fund_income"
+            elif code == "notes":
+                if self.choices["note_interest"] == "exempt":
+                    kept = f". The {plain(i.tax)} {i.currency} withheld abroad can't be subtracted then" * bool(i.tax)
+                    out.notes.append(Question("note_interest", f"{plain(i.amount)} {i.currency} of interest on Notes from {i.platform}: tax-free, as you chose{kept}", i.source))
+                    continue
+                code, decision = "603", "note_interest"
             if i.on is None and i.currency not in ("EUR", "BGN"):
                 out.questions.append(Question("rate", f"{i.platform}: income in {i.currency} has no date, so the "
                                               "rate of 31 December is used.", i.source))
@@ -822,7 +829,9 @@ class Engine:
         end, rate, rows = date(self.rules["year"], 12, 31), Decimal(self.rules["income_tax_rate"]), {}
         treaties = {t["country"]: t for t in _table("interest_treaties.csv")}
         for i in records.income:
-            if not i.country or i.code != "603":
+            if i.code == "notes" and self.choices["note_interest"] == "exempt":
+                continue                            # no Bulgarian tax that it could lower
+            if not i.country or i.code not in ("603", "notes"):
                 if i.tax:
                     out.questions.append(Question("foreign tax", f"{i.platform}: {i.tax} {i.currency} of foreign tax is not credited. The app credits only tax on interest "
                                                   "(603) with a known country.", i.source))
@@ -853,6 +862,15 @@ class Engine:
             row["counted"] = row["within_treaty"] if self.choices["interest_credit"] == "treaty" else row["foreign_tax"]
             row["credit"] = min(row["counted"], row["bulgarian_tax"])
             out.credits.append(row)
+
+    def _lent(self, records, out):
+        """Loans that you gave have a list of their own in the return, above these limits."""
+        if records.lent:
+            year, unit = self.rules["year"], out.currency
+            in_year, in_all = (Decimal(self.rules[x]) for x in ("lent_in_year", "lent_in_all"))
+            out.questions.append(Question("loans_given", f"You put money into {', '.join(dict.fromkeys(x[0] for x in records.lent))}. The return has a list of loans you gave, Appendix 11. Fill it in yourself in two cases. You lent more than {in_year:,} {unit} "
+                                          f"in {year}, and a part of it wasn't paid back by 31 December. Or more than {in_all:,} {unit} of what you lent since {year - 5} wasn't paid back by then. Count all loans together, also to people you know. "
+                                          "If the platform sold you a claim of a lender, NAP calls that a purchase, not a loan. The platform's terms say what you have.", ", ".join(dict.fromkeys(x[1] for x in records.lent))))
 
     def _dividends(self, records, out):
         rate, rows, treaties = Decimal(self.rules["dividend_tax_rate"]), {}, {t["country"]: t for t in _table("dividend_treaties.csv")}
@@ -959,6 +977,6 @@ class Engine:
         t["foreign_credit"] = min(sum((c["credit"] for c in out.credits), ZERO), max(t["tax"], ZERO))
         t["left_to_pay"] = t["tax"] - t["foreign_credit"] - t["withheld"]
         t["discount"] = min(cents(max(t["left_to_pay"], ZERO) * Decimal(r["discount_rate"])), Decimal(r["discount_cap"]))
-        t["due"] = (t["left_to_pay"] - t["discount"]).quantize(Decimal(1), ROUND_DOWN)
+        t["due"], t["due_late"] = ((t["left_to_pay"] - x).quantize(Decimal(1), ROUND_DOWN) for x in (t["discount"], ZERO))
         t["dividend_tax_due"] = sum((d["due"] for d in out.dividends), ZERO)
         return t

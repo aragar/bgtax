@@ -22,13 +22,14 @@ def session(tmp_path):
     return s
 
 
-def test_it_shows_the_usual_cases_and_one_question(session):
+def test_it_shows_the_usual_cases_and_two_questions(session):
     d = session.case.draft()
     results = {s.symbol: (s.status, s.result > 0) for s in d.sales}
     assert results == {"EXMO": ("taxable", True), "EXFO": ("taxable", False), "EXEN": ("doubtful", True)}
-    assert [q.topic for q in d.questions] == ["market"]
+    assert [q.topic for q in d.questions] == ["market", "loans_given"]
     assert d.dividends[0]["foreign_tax"] > 0 and d.totals["603"] == 84 and [(h["symbol"], h["quantity"]) for h in d.holdings] == [("EXMO", 10)]
-    html = session.act(json.dumps({"action": "segment", "isin": "DE000EXAMP03", "venue": "IBIS", "value": "XETA"}))["html"]
+    session.act(json.dumps({"action": "segment", "isin": "DE000EXAMP03", "venue": "IBIS", "value": "XETA"}))
+    html = session.act(json.dumps({"action": "settle", "id": d.questions[1].id, "note": "Less than that"}))["html"]
     after = session.case.draft()
     assert not after.questions and after.totals["due"] < d.totals["due"] and "Everything is settled" in html
 
@@ -101,6 +102,9 @@ def test_from_nothing_to_a_draft_and_back(tab):  # noqa: F811
     tab.get_by_text("Markets of your sales", exact=True).click()
     tab.get_by_label("Segment").select_option("XETA")
     tab.get_by_role("button", name="Use", exact=True).click()
+    tab.get_by_text("1 left to settle").wait_for()
+    tab.get_by_text("Money you lent", exact=True).click()
+    tab.get_by_role("button", name="Settled", exact=True).click()
     tab.get_by_text("Everything is settled").wait_for()
     assert tab.locator("#result h1").inner_text() == "17.00 EUR"
     with tab.expect_download() as got:

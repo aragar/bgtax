@@ -62,7 +62,7 @@ def iuvo(text, year, source):
     get = lambda label: amount(rf"^{label}\s+", text, label, rf" {cur}\b")
     # An older statement can lack a kind of income. The printed total shows if that is really zero.
     maybe = lambda label: get(label) if re.search(rf"^{label}\s", text, re.M) else Decimal(0)
-    r = Records()
+    r = Records(lent=[("iuvo", source)])
     interest = get("Interest income") + maybe("Interest income iuvoSAVE")
     late, rewards = maybe("Late fees"), maybe("Campaign rewards")
     gains, losses = get("Secondary market gains"), abs(get("Secondary market losses"))
@@ -80,7 +80,7 @@ def robocash(text, year, source):
     year_check(year, re.findall(r"Tax report for the year ended 31\.12\.(\d{4})", text) + [a for a, b in whole if a == b], source)
     if whole and re.search(r"^Gross income for period", text, re.M):
         return _robocash_statement(text, source)
-    r = Records()
+    r = Records(lent=[("Robocash", source)])
     interest = one(rf"^Earned interest €{EUROS}$", text, "Earned interest")
     bonus = one(rf"^Earned income from bonuses €{EUROS}$", text, "bonuses")
     if one(rf"^Total earned income \S+ €{EUROS}$", text, "Total earned income") != interest + bonus:
@@ -106,7 +106,7 @@ def _robocash_statement(text, source):
     # The lines per loan originator either explain the interest above them or add to it. The printed total tells which.
     if total not in (closed + bonus, closed + bonus + lenders) or lost + fees != taken or total - taken != net:
         raise UnreadableStatement(f"{source}: the parts do not add up to the printed totals")
-    r = Records()
+    r = Records(lent=[("Robocash", source)])
     r.income += [Income("Robocash", "603", total - bonus, "EUR", source), Income("Robocash", "606", bonus, "EUR", source)]
     if taken:
         r.questions.append(Question("write-offs", f"Robocash shows {lost} EUR of write-offs and {fees} EUR of fees. They are not deducted, "
@@ -143,6 +143,7 @@ def bondora(text, year, source):
     row = re.search(r"^Go & Grow " + " ".join([rf"{NUM}€"] * 6), text, re.M)
     if not row:
         raise UnreadableStatement(f"{source}: Go & Grow row not found")
+    r.lent.append(("Bondora", source))
     realized, accrued = (one(rf"^{re.escape(row.group(i))}$", row.group(i), "Go & Grow") for i in (4, 5))
     bonus = one(rf"^Bonus income received on Bondora account\*? {NUM}€", text, "bonus")
     r.income += [Income("Bondora", "603", realized, "EUR", source), Income("Bondora", "606", bonus, "EUR", source)]
@@ -184,15 +185,20 @@ def mintos(text, year, source):
     if any(x[3] and x[1] != "EUR" for x in interest):
         raise UnreadableStatement(f"{source}: taxed interest in another currency can't be read yet")
     # The euro column can be after tax, so the amount before tax is used where they are in the same currency.
-    r, euro = Records(), sum((x[2] if x[1] == "EUR" else x[4] for x in interest), Decimal(0))
+    before_tax = lambda rows: sum((x[2] if x[1] == "EUR" else x[4] for x in rows), Decimal(0))
+    r, euro = Records(lent=[("Mintos", source)]), before_tax(interest)
     claims = re.search(r"^Interest earned from investments in Claims.*?:$(.*?)^This statement is prepared", text, re.S | re.M)
     totals = re.findall(rf"^Total {NUM}$", claims.group(1), re.M) if claims else []
     if totals and number(totals[-1]) > euro:
         raise UnreadableStatement(f"{source}: the interest does not add up to Annex 2")
-    if euro:
-        # Mintos withholds under Latvian law. Taxed interest is in euro here: any other currency was refused above.
-        r.income.append(Income("Mintos", "603", euro, "EUR", source, tax=sum((x[3] for x in interest), Decimal(0)),
-                               taxed=sum((x[2] for x in interest if x[3]), Decimal(0)), country="LV"))
+    for label, currency, amount, tax, _ in interest:
+        if label not in ("", "Claims", "Loans", "Notes") or tax and not label:        # the name of a row can stand on another line. That was seen only for claims, which aren't taxed
+            ask("mintos", f"Mintos shows {amount} {currency} of interest {f'from {label}' if label else 'with tax withheld, but not from what'}. The draft taxes it as interest (603). If it's from Notes or bonds, it can be tax-free. Check what it is.")
+    for code in ("603", "notes"):
+        rows = [x for x in interest if (code == "notes") == (x[0] == "Notes")]
+        if amount := before_tax(rows):
+            # Mintos withholds under Latvian law. Taxed interest is in euro here: any other currency was refused above.
+            r.income.append(Income("Mintos", code, amount, "EUR", source, tax=sum((x[3] for x in rows), Decimal(0)), taxed=sum((x[2] for x in rows if x[3]), Decimal(0)), country="LV"))
     if any(x[4] for x in gains):
         r.gains.append(Gain("Mintos", sum((x[4] for x in gains if x[4] > 0), Decimal(0)), -sum((x[4] for x in gains if x[4] < 0), Decimal(0)), "EUR", source))
         ask("mintos", "Mintos shows gains or losses from sales. Compare them with the statement: this part was built without a real example.")

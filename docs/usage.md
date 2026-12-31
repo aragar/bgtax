@@ -199,6 +199,10 @@ Some points, such as whether a sale is converted at the trade date or the settle
 
 **Foreign tax on dividends.** It is subtracted up to the Bulgarian 5%. If one company's country took more and another company from there took less than 5%, such as an Irish company and an Irish fund, the law can be read in two ways. The app starts with a limit for each company, like the rows of the form. The words of the law and of the tax treaties point to one limit for the country, so the draft also shows the tax with that reading. It doesn't use it for American shares, because an American ISIN can also belong to a foreign company. Switch with `dividend_limit = "country"`, or on the review screen.
 
+**Interest on Notes.** Interest on bonds from the EU is tax-free. The law doesn't say if a Note of Mintos is such a bond. The app starts with taxing it as interest, and shows how much less tax it would be otherwise. Switch with `note_interest = "exempt"`, or on the review screen.
+
+**Loans you gave.** Above certain sums, the return has a list for them, Appendix 11. NAP counts money on lending platforms as a loan, but not a claim that you bought from a lender. The app doesn't fill in that list. If you have a statement of such a platform, it tells you the sums and asks you to check.
+
 **Gains from sold loans.** The app starts with code 508, a sale of a financial asset: losses count, and since 2024 10% comes off for costs. Under 606, other income, the gains are taxed in full. Platforms print only the gains and losses, but the form asks for the total sale price and purchase price of the loans, so the draft tells you to take those from the platform's list of transactions. Switch with `p2p_gains = "606"`.
 
 ## What it reads

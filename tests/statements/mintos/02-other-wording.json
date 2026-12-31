@@ -1,8 +1,10 @@
 {
  "layout": "other headings and section ends, and a heading printed twice over itself",
  "year": 2026,
+ "lent": [["Mintos", "sample.txt"]],
  "income": [
-  {"platform": "Mintos", "code": "603", "amount": "110", "currency": "EUR", "tax": "5", "taxed": "100", "country": "LV"},
+  {"platform": "Mintos", "code": "603", "amount": "10", "currency": "EUR", "country": "LV"},
+  {"platform": "Mintos", "code": "notes", "amount": "100", "currency": "EUR", "tax": "5", "taxed": "100", "country": "LV"},
   {"platform": "Mintos", "code": "606", "amount": "7", "currency": "EUR"}
  ],
  "gains": [

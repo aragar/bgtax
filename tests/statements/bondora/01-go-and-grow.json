@@ -1,6 +1,7 @@
 {
  "layout": "one row with interest paid out and interest added",
  "year": 2026,
+ "lent": [["Bondora", "sample.txt"]],
  "income": [
   {"platform": "Bondora", "code": "603", "amount": "5", "currency": "EUR"},
   {"platform": "Bondora", "code": "606", "amount": "3", "currency": "EUR"},

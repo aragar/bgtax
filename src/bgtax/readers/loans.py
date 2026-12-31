@@ -46,7 +46,7 @@ def _none_negative(amounts, source):
 
 def lendermarket(text, year, source):
     _whole_year(re.findall(LENDERMARKET, text), year, source)
-    r = Records()
+    r = Records(lent=[("Lendermarket", source)])
     if re.search(r"^Interest income EUR", text, re.M):                      # the older layout
         _known(text, source, HEADING, rf"(?:Interest income|Campaign rewards) EUR {NUM}")
         interest, late = one(rf"^Interest income EUR {NUM}$", text, "Interest income"), None
@@ -71,7 +71,7 @@ def peerberry(text, year, source):
     if len(set(re.findall(r"^(?:Interest i|I)ncome\b", text, re.M))) > 1:
         raise UnreadableStatement(f"{source}: it shows both Income and Interest income")
     _none_negative((interest,), source)
-    r = Records()
+    r = Records(lent=[("PeerBerry", source)])
     r.income.append(Income("PeerBerry", "603", interest, "EUR", source))
     return r
 
@@ -104,7 +104,7 @@ def crowdestor(text, year, source):
     if not total or interest + back + gains - losses - capital != number(total[1]):
         raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
     lost = get("Business capital loss") if "Business capital loss" in parts[0] else get("Capital loss", parts[1])
-    r = Records()
+    r = Records(lent=[("Crowdestor", source)])
     r.income += [Income("Crowdestor", "603", interest, "EUR", source), Income("Crowdestor", "606", back, "EUR", source)]
     if gains or losses:
         r.gains.append(Gain("Crowdestor", gains, losses, "EUR", source))

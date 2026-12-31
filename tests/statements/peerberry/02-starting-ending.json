@@ -1,6 +1,7 @@
 {
  "layout": "another heading, with a dash in place of the colon",
  "year": 2026,
+ "lent": [["PeerBerry", "sample.txt"]],
  "income": [
   {"platform": "PeerBerry", "code": "603", "amount": "5", "currency": "EUR"}
  ]

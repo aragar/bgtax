@@ -1,6 +1,7 @@
 {
  "layout": "the period starts later",
  "year": 2026,
+ "lent": [["Bondora", "sample.txt"]],
  "income": [
   {"platform": "Bondora", "code": "603", "amount": "6", "currency": "EUR"},
   {"platform": "Bondora", "code": "606", "amount": "2", "currency": "EUR"},

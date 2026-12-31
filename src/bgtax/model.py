@@ -59,7 +59,7 @@ class Lot:
 @dataclass(frozen=True)
 class Income:
     platform: str
-    code: str            # 603, 606, or an open point: late_fee, accrued, fund
+    code: str            # 603, 606, or an open point: late_fee, accrued, fund, notes
     amount: Decimal
     currency: str
     source: str
@@ -188,6 +188,7 @@ class Records:
     types: dict = field(default_factory=dict)      # file -> type of the document
     lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
 
+    lent: list = field(default_factory=list)       # (platform, file) for each statement of a lending platform
     plans: list = field(default_factory=list)      # (day, file, ((plan, units), ...)) from each yearly statement of an employee plan. A plan that it leaves out has no units left
 
     filed: list = field(default_factory=list)      # the lines of last year's filed return

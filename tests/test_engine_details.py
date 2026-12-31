@@ -12,6 +12,7 @@ import pytest
 
 from bgtax.engine import Engine, country_of, load_rules
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Split, Trade
+from bgtax.report import as_html
 from bgtax.rates import Rates
 
 JAN, MARCH, APRIL, MAY = date(2026, 1, 5), date(2026, 3, 2), date(2026, 4, 1), date(2026, 5, 4)
@@ -893,3 +894,37 @@ def test_foreign_tax_on_interest_is_added_up_per_country():
     (first, a), (denmark, dk), (unknown, xx), (named, bg) = asked(r, "foreign tax")
     assert "with a known country" in first and "lets only Bulgaria tax it" in denmark and "withheld in XX." in unknown and "withheld in България." in named
     assert (a, dk, xx, bg) == ("a.pdf", "dk.pdf", "xx.pdf", "bg.pdf")
+
+
+# Points about lending platforms
+
+def test_interest_on_notes_is_taxed_until_you_choose_otherwise():
+    paid = lambda code, amount, tax: Income("Loans", code, D(amount), "EUR", "l.pdf", tax=D(tax), taxed=D(amount) if tax else D(0), country="LV")
+    income = [paid("603", 100, 0), paid("notes", 200, 10)]
+    r = run(income=income)                          # 300, tax 30, less the 10 that were withheld: 20, and 5% off is 19
+    assert (r.totals["603"], r.totals["foreign_credit"], r.totals["due"]) == (300, 10, 19) and not r.notes
+    assert [i["decision"] for i in r.income] == ["interest", "note_interest"]
+    free = run({"note_interest": "exempt"}, income=income)          # 100, tax 10. What was withheld from the tax-free part can't lower it
+    assert (free.totals["603"], free.totals["foreign_credit"], free.totals["left_to_pay"]) == (100, 0, 10)
+    assert [(n.topic, n.source) for n in free.notes] == [("note_interest", "l.pdf")] and "200 EUR of interest on Notes from Loans" in free.notes[0].text and "The 10 EUR withheld" in free.notes[0].text
+    assert point(r, "note_interest")["tax_change"] == free.totals["due"] - r.totals["due"] == 9 - 19
+    assert not any(p["name"] == "note_interest" for p in run(income=income[:1]).open_points)
+
+
+@pytest.mark.parametrize("year, in_year, in_all", [(2026, "5,112.92 EUR in 2026", "20,451.68 EUR of what you lent since 2021"), (2025, "10,000 BGN in 2025", "40,000 BGN of what you lent since 2020")])
+def test_loans_that_can_belong_in_the_return(year, in_year, in_all):
+    rules = load_rules(year)
+    r = Engine(rules, RATES).run(Records(lent=[("P1", "a.pdf"), ("P2", "b.pdf"), ("P1", "a.pdf")]))
+    q, = r.questions
+    assert q.topic == "loans_given" and q.source == "a.pdf, b.pdf" and "into P1, P2." in q.text and in_year in q.text and in_all in q.text
+    assert rules["decisions"]["loans_given"]["quote"] in as_html(r, rules)
+    assert not Engine(rules, RATES).run(Records()).questions
+
+
+def test_what_you_pay_without_the_discount():
+    r = run(income=[Income("P2P", "603", D(1000), "EUR", "p.pdf")])                # tax 100, 5% off
+    assert (r.totals["due"], r.totals["due_late"]) == (95, 100) and "To pay without the discount" in as_html(r, load_rules(2026))
+    r = run(income=[Income("P2P", "603", D(100000), "EUR", "p.pdf")])              # the most that comes off is 255.65
+    assert (r.totals["due"], r.totals["due_late"]) == (9744, 10000)
+    r = run(income=[Income("P2P", "603", D(109), "EUR", "p.pdf")])                 # 10.90 or 10.36, so 10 either way
+    assert (r.totals["due"], r.totals["due_late"]) == (10, 10) and "without the discount" not in as_html(r, load_rules(2026))

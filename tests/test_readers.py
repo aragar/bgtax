@@ -484,8 +484,16 @@ def test_tax_on_interest_that_was_taken_back_is_not_credited():
 
 
 def test_mintos_tax_at_the_full_latvian_rate():
-    i = p2p.mintos(MINTOS.replace("5% 5.00 95.00 95.00", "25.5% 25.50 74.50 74.50"), 2026, "m.pdf").income[0]
-    assert (i.amount, i.tax, i.taxed, i.country) == (110, D("25.50"), 100, "LV")
+    claims, notes, _ = p2p.mintos(MINTOS.replace("5% 5.00 95.00 95.00", "25.5% 25.50 74.50 74.50"), 2026, "m.pdf").income
+    assert (claims.code, claims.amount, claims.tax, claims.taxed) == ("603", 10, 0, 0)
+    assert (notes.code, notes.amount, notes.tax, notes.taxed, notes.country) == ("notes", 100, D("25.50"), 100, "LV")
+
+
+@pytest.mark.parametrize("row, says", [("Bonds EUR", "100.00 EUR of interest from Bonds"), ("EUR", "100.00 EUR of interest with tax withheld, but not from what")])
+def test_mintos_interest_from_something_else_than_notes(row, says):
+    r = p2p.mintos(MINTOS.replace("Notes EUR 100.00", f"{row} 100.00"), 2026, "m.pdf")
+    assert [(i.code, i.amount) for i in r.income] == [("603", 110), ("606", 7)] and says in r.questions[0].text
+    assert not any("tax-free" in q.text for q in p2p.mintos(MINTOS, 2026, "m.pdf").questions)
 
 
 def test_tax_on_the_part_of_the_interest_that_is_left():

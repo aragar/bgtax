@@ -1,6 +1,7 @@
 {
  "layout": "no line for iuvoSAVE, and costs without a minus",
  "year": 2026,
+ "lent": [["iuvo", "sample.txt"]],
  "income": [
   {"platform": "iuvo", "code": "603", "amount": "100", "currency": "EUR"},
   {"platform": "iuvo", "code": "late_fee", "amount": "1", "currency": "EUR"},

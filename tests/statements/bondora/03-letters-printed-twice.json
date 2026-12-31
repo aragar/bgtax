@@ -1,6 +1,7 @@
 {
  "layout": "the period is printed twice over itself",
  "year": 2026,
+ "lent": [["Bondora", "sample.txt"]],
  "income": [
   {"platform": "Bondora", "code": "603", "amount": "8", "currency": "EUR"},
   {"platform": "Bondora", "code": "606", "amount": "1.5", "currency": "EUR"},

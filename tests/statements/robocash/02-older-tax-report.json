@@ -1,6 +1,7 @@
 {
  "layout": "the same lines under another heading, with withheld tax",
  "year": 2026,
+ "lent": [["Robocash", "sample.txt"]],
  "income": [
   {"platform": "Robocash", "code": "603", "amount": "10", "currency": "EUR"},
   {"platform": "Robocash", "code": "606", "amount": "1", "currency": "EUR"}

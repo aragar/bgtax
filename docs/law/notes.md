@@ -54,6 +54,13 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 
 *App:* each sale that the statement prints counts for itself, so an order that was carried out in parts is several sales. No text was found that says if such an order is one. The tax is the same.
 
+**Short sales.** No NAP text about them was found.
+
+- The year: чл. 11, ал. 2 counts the income of a sale „към датата на прехвърлянето“. So a sale that is still open on 31 December counts in its own year, and with nothing bought yet its purchase price is zero. But чл. 33, ал. 3 speaks of „реализираните през годината печалби, определени за всяка конкретна сделка“, which can also mean the year in which you buy back. *Open.*
+- The market: the exemption is for the deal in which you dispose of the shares, „извършени на регулиран пазар и/или на пазар за растеж“ (§ 1, т. 11). That deal is the sale. So its market decides, not that of the purchase that closes it. This follows from the words, and nobody has confirmed it.
+
+*App:* it does both like this, and asks about each short sale that is still open.
+
 **Purchase price in special cases**, чл. 33, ал. 6: zero for gifts and for shares received as a distribution of profit (т. 3), and the market price for something received in a swap (т. 6). The sale price includes payment in kind (ал. 5).
 
 **What is a financial asset.** ЗКПО § 1, т. 3 sends a private person to the international accounting standards. A [NAP letter from 2011](https://bganaliz.com/nap/oblagane-na-dohodi-ot-targoviya-s-aktsii-i/) quotes IAS 32: „договорно право да се получават парични средства“ is one.
@@ -91,7 +98,9 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 - т. 8: „доходите от лихви по влогове в установени в държава - членка на Европейския съюз“ or the EEA, in banks and bank branches. A deposit is a credit balance the bank must repay in full (ЗГВБ § 1, т. 1). Cash at a broker or an e-money company doesn't fit that, because neither is a bank. A broker that is a bank itself, or that keeps the money at a bank in its client's name, can be another case. Open.
 - т. 9: „лихвите и отстъпките от български държавни, общински и корпоративни облигации, както и от подобни облигации, емитирани съгласно законодателството на друга държава - членка на Европейския съюз“ or the EEA. What counts is the law under which the bond was issued, not the market. The words cover government, municipal and company bonds.
 
-*App:* it must tell bond coupons and bank deposits from other interest before taxing it (issue 68).
+**Notes of Mintos.** Is a Note such a bond? The law doesn't say, and no NAP text about it was found. Its issuers are companies in Latvia. A [prospectus](https://assets.mintos.com/BBA47C6B-EB18-1DCB-F0C3-4EA611CA7E2D.pdf) calls the Notes “asset backed securities”: they pay only what comes in from the loans or bonds behind them. FinOro knows of no answer from NAP either, and [advises code 603](https://finoro.bg/help/p2p-danaci). *Open.*
+
+*App:* choice `note_interest`: taxed under 603, or tax-free. If it's tax-free, the tax withheld in Latvia can't lower any other tax. Interest on bonds at a broker isn't counted yet: the draft asks about it. The app reads no bank deposits.
 
 **Lending platforms.** A [NAP ruling](https://kik-info.com/stanovishta-na-nap/93a14cf4999501a2cbf5b4f253e12b9a), read as a public summary: interest is code 603, and the money invested has the character of a loan, so Appendix 11 may apply.
 
@@ -101,7 +110,14 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 
 ## Loans given (Appendix 11)
 
-ЗДДФЛ чл. 50, ал. 1, т. 5: loans given in the year and not repaid by 31 December, above 10 000 лв. (5 112,92 EUR), and loans given in this and the five years before, above 40 000 лв. (20 451,68 EUR). NAP's page gives the euro amounts.
+ЗДДФЛ чл. 50, ал. 1, т. 5. [NAP's page](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/zaemi) names two cases, with the euro amounts:
+
+- „общият размер на всички предоставени през годината парични заеми надхвърля 5 112,92 евро/10 000 лв. и към 31 декември на същата година част от тях са непогасени“. So the limit is for all that was lent, not only for the part still unpaid.
+- „общият размер на непогасените суми по всички предоставени парични заеми през същата и предходните 5 години надхвърля 20 451,68 евро/40 000 лв.“ on 31 December.
+
+NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-nap/93a14cf4999501a2cbf5b4f253e12b9a) says that the money „имат характер на заем“ and belongs in Appendix 11 above these limits. The full text is for subscribers. But a [summary on claims bought from someone else](https://kik-info.com/stanovishta-na-nap/bd63fb01c1ff0b435799acbb2bbf2e2e) says that „покупката на вземане по цесия представлява облигационно отношение покупко-продажба“, so it isn't declared as a loan. On many platforms you buy such claims. The terms of the platform say which one it is. No text was found about Notes. If a loan is left out, the fine is 10% of it: „се наказва с глоба в размер 10 на сто от недекларираните суми“ (чл. 80а, ал. 1).
+
+*App:* it asks when a statement of a lending platform is in the documents. No statement that it reads shows how much was lent in the year.
 
 ## Crypto (issue 49)
 
@@ -124,7 +140,7 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 ## Filing and paying
 
 - From 10 January to 30 April (чл. 53, ал. 1). Tax on dividends from abroad is due by 30 April too (чл. 67, ал. 4).
-- 5% off if the return is filed online by 31 March and the rest is paid by then, with no enforceable public debts, at most 500 лв. (255,65 EUR) (чл. 53, ал. 6).
+- 5% off if the return is filed online by 31 March and the rest is paid by then, with no enforceable public debts, at most 500 лв. (255,65 EUR) (чл. 53, ал. 6). *App:* it takes this off, says when that holds, and also shows what you pay without it.
 - One correction is allowed until 30 September (чл. 53, ал. 2). Before 30 April a new return replaces the old one.
 - Tax-free income may be declared but does not have to be (чл. 50а).
 - Keep documents for 5 years after the tax itself can no longer be collected (ДОПК чл. 38, ал. 1, т. 3). That limit is 5 years from 1 January of the year after the tax was due, and 10 years at most (чл. 171).

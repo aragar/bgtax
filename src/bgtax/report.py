@@ -13,7 +13,7 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
           ("employment", "Appendix 1: employment income after contributions", None), ("base", "Total to be taxed", "tax_rate"),
           ("tax", "Tax", "tax_rate"), ("foreign_credit", "Appendix 9, part II: tax on interest already paid abroad", "interest_credit"),
           ("withheld", "Tax already withheld by the employer", None),
-          ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"),
+          ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"), ("due_late", "To pay without the discount", "discount"),
           ("dividend_tax_due", "Appendix 8, part III: tax on dividends", "dividend_credit")]
 
 MARKS = {   # a draft that can't be filed says so everywhere, also in the name of its folder and files: (title, what it means)
@@ -108,7 +108,7 @@ def as_html(result, rules, mark="", held=YEAR_END, page=False):
            f"<p>Draft, amounts in {cur}. Form: {e(rules['form'])}. Law checked on {rules['law_checked']}: "
            f"<a href='{rules['law']}'>lex.bg</a>.</p>{f'<p class=q>{missing}</p>' if (missing := warning(result)) else ''}"
            f"{''.join(risky)}<h2>Questions to settle ({len(result.questions)})</h2>"]
-    out += [f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small></div>" for q in result.questions]
+    out += [f"<div class=q>{e(words(q.text))} <small>{e(q.source)}</small>{_why(rules, [q.topic] if q.topic == 'loans_given' else [])}</div>" for q in result.questions]
     if result.settled:
         out += ["<h2>Settled questions</h2>", _table(["Question", "Your note"],
                 [[e(words(q.text)), e(note)] for q, note in result.settled])]
@@ -146,7 +146,7 @@ def figures(result, rules, held=YEAR_END):
     head = ["Line", "#Amount"] + (["#If the unconfirmed sales are not taxed"] if two else []) + ["Reason"]
     rate = f"{float(rules['sale_cost_rate']):.0%}"
     out += ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label.format(rate=rate)), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
-                                             [_why(rules, [d] if d else [])] for k, label, d in LABELS if k != "sale_costs" or rate != "0%"])]
+                                             [_why(rules, [d] if d else [])] for k, label, d in LABELS if (k != "sale_costs" or rate != "0%") and (k != "due_late" or result.totals["due_late"] != result.totals["due"])])]
     out += ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
             [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
               f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales] +

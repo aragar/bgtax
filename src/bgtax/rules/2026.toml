@@ -6,6 +6,8 @@ sale_cost_rate = "0.10"
 dividend_tax_rate = "0.05"
 discount_rate = "0.05"
 discount_cap = "255.65"  # 500 leva
+lent_in_year = "5112.92"  # 10 000 leva
+lent_in_all = "20451.68"  # 40 000 leva, for this year and the five before it
 rounding = "down"  # compare with the official form
 law = "https://lex.bg/laws/ldoc/2135538631"
 law_checked = "2026-12-29"
@@ -179,6 +181,18 @@ article = "чл. 35, т. 3"
 explain = "Interest is taxed in full, without deducting costs."
 quote = "Облагаемият доход е брутната сума на облагаемите доходи"
 basis = "law"
+
+[decisions.note_interest]
+article = "чл. 13, ал. 1, т. 9"
+explain = "Interest on bonds is tax-free if they were issued under the law of a country in the EU or the EEA. The law doesn't say if a Note is such a bond. Mintos calls its Notes asset-backed securities: what they pay depends on the loans behind them."
+quote = "както и от подобни облигации, емитирани съгласно законодателството на друга държава - членка на Европейския съюз"
+basis = "open"
+
+[decisions.loans_given]
+article = "чл. 50, ал. 1, т. 5"
+explain = "NAP's page names both cases. In the public summaries of its rulings, money on lending platforms is a loan, but a claim that you bought from a lender is not. No text was found about Notes. If a loan is missing from the return, the fine is 10% of it (чл. 80а)."
+quote = "непогасената част от предоставените парични заеми през данъчната година"
+basis = "ruling"
 
 [decisions.other_income]
 article = "чл. 35, т. 6"
@@ -360,6 +374,16 @@ options = { "603" = "interest (603)", "606" = "other income (606)" }
 
 [[choices.late_fees.sources]]
 says = "FinOro reports late fees together with interest, 603"
+url = "https://finoro.bg/help/p2p-danaci"
+
+[choices.note_interest]
+title = "Interest on Notes"
+cautious = "603"
+alternative = "exempt"
+options = { "603" = "interest (603), 10%", "exempt" = "tax-free, like interest on a bond" }
+
+[[choices.note_interest.sources]]
+says = "FinOro advises to declare it under 603, because it knows of no public answer from NAP"
 url = "https://finoro.bg/help/p2p-danaci"
 
 [choices.accrued_interest]

@@ -1,6 +1,7 @@
 {
  "layout": "interest from iuvoSAVE, an amount on the line below its name",
  "year": 2026,
+ "lent": [["iuvo", "sample.txt"]],
  "income": [
   {"platform": "iuvo", "code": "603", "amount": "103", "currency": "EUR"},
   {"platform": "iuvo", "code": "late_fee", "amount": "1", "currency": "EUR"},
