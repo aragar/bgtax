@@ -2,6 +2,8 @@
 
 The statements are made as PDF files and read like real ones. Every name, security and figure in them is invented.
 """
+import json
+
 YEAR = 2026
 NOTE = "EXAMPLE. All the data is invented. Not a real statement."
 STATE = {"year": YEAR, "used": ["ibkr", "lendermarket"], "salary": {}, "reliefs": {"none": True}, "purchases": [], "income": [], "isins": [], "review": {}}
@@ -110,3 +112,10 @@ def _pdf(*pages, width=842, height=595):
 def files():
     """The example's statements: {file name: PDF}."""
     return {"Example trades.pdf": _pdf(_lines(TRADES)), "Example account.pdf": _pdf(_lines(ACTIVITY), _paid()), "Example loans.pdf": _pdf(_lines(LOANS))}
+
+
+def register(shares, today):
+    """What ESMA's register could show for the invented shares: all on the regulated market of Xetra."""
+    docs = [{"isin": isin, "mic": "XETA", "mrkt_trdng_start_date": "2015-05-04T07:00:00Z", "status_label": "Unchanged", "valid_from_date": "2015-05-05T00:00:00Z"} for isin in sorted(shares)]
+    asked = {"q": f"isin:({' OR '.join(sorted(shares))})", "fq": "{!terms f=mic }" + ",".join(sorted({m for of in shares.values() for m in of})), "day": str(today)}
+    return json.dumps({"responseHeader": {"status": 0, "params": asked}, "response": {"numFound": len(docs), "docs": docs}})

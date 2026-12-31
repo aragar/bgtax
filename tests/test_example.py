@@ -3,6 +3,7 @@ import io
 import json
 import re
 import zipfile
+from html import unescape
 
 import pytest
 from openpyxl import load_workbook
@@ -28,7 +29,10 @@ def test_it_shows_the_usual_cases_and_two_questions(session):
     assert results == {"EXMO": ("taxable", True), "EXFO": ("taxable", False), "EXEN": ("doubtful", True)}
     assert [q.topic for q in d.questions] == ["market", "loans_given"]
     assert d.dividends[0]["foreign_tax"] > 0 and d.totals["603"] == 84 and [(h["symbol"], h["quantity"]) for h in d.holdings] == [("EXMO", 10)]
-    session.act(json.dumps({"action": "segment", "isin": "DE000EXAMP03", "venue": "IBIS", "value": "XETA"}))
+    assert "press Use" in session.shown["html"] and "esma.europa.eu" not in session.shown["html"]            # nobody can look up an invented share there
+    pasted = unescape(re.search(r"<textarea [^>]*>(.*?)</textarea>", session.shown["html"])[1])
+    html = session.act(json.dumps({"action": "register", "value": pasted}))["html"]
+    assert "read for 1 share" in html and "press Use" not in html and "What the register shows" not in html
     assert "data-value='84.00'" in session.shown["form"] and "2 questions are still open" in session.shown["form"]
     end = session.act(json.dumps({"action": "settle", "id": d.questions[1].id, "note": "Less than that"}))
     html = end["html"]
@@ -102,9 +106,9 @@ def test_from_nothing_to_a_draft_and_back(tab):  # noqa: F811
         assert tab.locator("#example").is_visible() and fits(tab)
         assert not tab.get_by_text("mine.pdf").is_visible() and not tab.locator("#drop").is_visible()
     tab.get_by_role("button", name="Tax", exact=True).click()
-    tab.get_by_text("Markets of your sales", exact=True).click()
-    tab.get_by_label("Segment").select_option("XETA")
-    tab.get_by_role("button", name="Use", exact=True).click()
+    tab.get_by_text("Markets to confirm", exact=True).click()
+    assert fits(tab)
+    tab.get_by_role("button", name="Use", exact=True).first.click()
     tab.get_by_text("1 left to settle").wait_for()
     tab.get_by_text("Money you lent", exact=True).click()
     tab.get_by_role("button", name="Settled", exact=True).click()

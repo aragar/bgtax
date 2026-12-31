@@ -28,7 +28,7 @@ compare = ["portfolio.xml"]          # optional, a Portfolio Performance file. O
 type = "ibkr-trades"                 # ibkr-activity, ibkr-csv, iuvo, mintos, bondora, robocash, lendermarket, peerberry, crowdestor, revolut-flexible-cash, revolut-securities, revolut-excel, revolut-profit-loss, trading212, etoro, amundi, certificate
 file = "trades.pdf"
 
-[[market_segments]]                  # a segment for which ESMA's register lists this ISIN on the day of the sale. The question in the draft says how to pick it
+[[market_segments]]                  # only if you know where the share was sold. The review screen looks it up in ESMA's register, see "Sales on European markets"
 isin = "DE000TEST001"
 venue = "IBIS"
 segment = "XETA"                     # a segment of another market is refused
@@ -214,6 +214,21 @@ bgtax "path/to/statements" --out "path/to/results" --review
 ```
 
 This opens the draft in your browser. You can settle each question with a note, confirm market segments and change the open points, and the tax is worked out again right away. Settling a question only records your note. It doesn't change any figure. Your answers are kept in `review.json` next to `profile.toml`. If a figure in a settled question changes, the question opens again. Only your own computer can open the page.
+
+## Sales on European markets
+
+A sale is tax-free only on a regulated market or a growth market, and most exchanges also have segments that are neither. The statement shows the exchange, not the segment. ESMA, the EU's market supervisor, keeps a public register of where each share is listed, and since when.
+
+On the review screen, "Markets to confirm" has one link to that register for all shares that wait. Open it, copy the whole page and paste it back. The app then looks up each sale by its own day, from 7 days after it, because a change on a market usually reaches the register a day or two later:
+
+- All segments that listed the share that day are tax-free: the sale is tax-free. All are taxed: it's taxed, and there is nothing left to answer.
+- Both kinds listed it, or none that the app knows: it stays taxed, with a question. If you know where it was sold, for example from your broker's confirmation, pick the segment under "Markets of your sales" or enter it under `market_segments`.
+
+A few listings reach the register only weeks after they began, and the app can't see those before that.
+
+The app doesn't open the register itself. The link holds the ISINs of these shares and today's date, so ESMA's site sees them when you click it, and nothing else about your return. If the site is slow and shows an error, open the link again. In Firefox, click Raw Data before you copy.
+
+To pick a segment without the link, find the ISIN in the register (FIRDS) and compare all of the exchange's segments in it. Pick one only if all that list the share on the day of the sale are tax-free, or all are taxed. Your answer counts for every sale of the share on that market, so pick none if that changed between two sales.
 
 ## Fill in NAP's form
 

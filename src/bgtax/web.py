@@ -34,7 +34,7 @@ USES = {   # what a person can have used: (name, the files it needs, whether a s
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "filed return": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "reliefs": ("extra", "Add reliefs"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
-EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
+EXAMPLE = "Try it: open Markets to confirm below, press Use and see the tax change."
 ANSWERS, PURCHASES, WITHOUT = "Отговори {}.json", "purchases.csv", "You went on without it"
 
 
@@ -287,7 +287,7 @@ class Session:
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in ((k, renamed(case.rules, k, v)) for k, v in saved.get("choices", {}).items()) if v in known.get(k, {}).get("options", {})},
-                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "free": {k: v for k, v in saved.get("free", {}).items() if v[0] in ("", *FREE)}, "settled": dict(saved.get("settled", {}))}
+                       "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "free": {k: v for k, v in saved.get("free", {}).items() if v[0] in ("", *FREE)}, "register": dict(saved.get("register", {})), "settled": dict(saved.get("settled", {}))}
         case.review["settled"] = {q: note for q, note in case.review["settled"].items() if note != WITHOUT}          # only `without` says it now
         for t in s.get("without") or []:
             if t in missing:
@@ -295,7 +295,7 @@ class Session:
         case.join()
         self.missing = missing
         self.case, case.page = case, True
-        return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] else "")
+        return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] and not case.review["register"] else "")
 
     def show(self, message=""):
         result = self.case.draft()

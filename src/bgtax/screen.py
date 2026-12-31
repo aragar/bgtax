@@ -10,7 +10,7 @@ from html import escape as e
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
-from . import guide, report, withheld, workbooks
+from . import example, guide, listed, report, withheld, workbooks
 from .engine import FREE, ZERO, cents, markets, sale_id, segments, venue_status
 from .filed import NONE
 
@@ -56,13 +56,13 @@ main{max-width:880px;margin:auto;padding:0 16px 64px}h1,h2,h3,p{margin:0}h2{font
 .top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 0;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
 .top h1{font-size:30px;line-height:1.1}.top form{margin-left:auto}.left{flex:1 1 90px;color:var(--soft);font-size:14px}
 .mark{display:block;width:fit-content;background:var(--wait);color:var(--bg);border-radius:6px;padding:1px 10px;font-size:14px}.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
-button,input,select{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;max-width:100%}
+button,input,select,textarea{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;max-width:100%}
 button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(--on);border-color:transparent}:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
 .msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--go)}.warn{border-color:var(--wait)}small,.soft{color:var(--soft);font-size:14px}
 .row{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:12px;align-items:center;padding:7px 0;font-variant-numeric:tabular-nums}
 .card,details.group{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px 16px}
 summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
-.q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1}.q input[name=proof]{flex:1 1 200px}
+.q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1}.q input[name=proof]{flex:1 1 200px}.q textarea{flex:1 1 100%}.q ol{margin:0;padding-left:20px}
 .pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
 .pick button[aria-pressed=true]{border:2px solid var(--go);font-weight:700}.pick b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
 .bar{display:grid;grid-template-columns:auto 1fr var(--wide);gap:10px;align-items:center;margin-top:6px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}.bar>:last-child{text-align:right}.more{display:block;margin-top:6px;font-weight:500}
@@ -107,7 +107,7 @@ def _filed(filed):
     return f"<form method=post class=lines><input type=hidden name=action value=filed>{''.join(rows)}<button class=go>Use these</button></form>"
 
 
-def _questions(result, add=None, same={}, filed=None):
+def _questions(result, add=None, same={}, filed=None, look_up=""):
     groups = {}
     words = report.on_the_page if add is not None else str
     for q in result.questions:
@@ -119,6 +119,8 @@ def _questions(result, add=None, same={}, filed=None):
             out.append(f"<button type=button data-step={button[0]}>{e(button[1])}</button>")
         if sum(x.elsewhere for x in result.unknown_tax.values()) > 1 and found[0].topic == "dividend tax":
             out.append(_form("foreign_tax", {"dividends": "elsewhere", "value": "0"}, "", "No tax was withheld outside the USA"))
+        if found[0].topic == "market":
+            out.append(look_up)
         for q in found:
             if filed and q == filed.asks:
                 out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{e(q.source)}</small>{_filed(filed)}</div>")
@@ -167,6 +169,25 @@ def _choices(case, result):
     return "".join(out)
 
 
+def _unread(case, result):
+    """{isin: segments} of the shares whose sales wait for ESMA's register, and can be looked up already."""
+    on_markets = [s for s in result.sales if s.isin and segments(s.venue) and s.kind == "stock"]
+    waiting = {s.isin for s in on_markets if s.status == "doubtful" and s.listed is None and s.type_fits and s.day + listed.WAIT <= case.today and not {*s.decisions} & {"fund_payout", *FREE}}
+    return {isin: {m for s in on_markets if s.isin == isin for m in segments(s.venue)} for isin in waiting}
+
+
+def _look_up(case, result):
+    """One link to ESMA's register for all of them, and a field for what it shows."""
+    if not (shares := _unread(case, result)):
+        return ""
+    some = f"{listed.AT_ONCE} of these {len(shares)} shares" if len(shares) > listed.AT_ONCE else f"these {len(shares)} shares" if len(shares) > 1 else "this share"
+    text, steps = "", (f"<ol><li><a href='{e(listed.link(shares, case.today))}' target=_blank rel='noopener noreferrer'>Open ESMA's register for {some}</a></li><li>Copy the whole page.</li><li>Paste it here.</li></ol>"
+                       "<small>The link holds the ISINs and today's date, and nothing about you. If ESMA's page shows an error, open the link again. In Firefox, click Raw Data before you copy.</small>")
+    if case.mark == "example":
+        text, steps = example.register(shares, case.today), "<p>In your own draft, a link here opens ESMA's register, and you paste what it shows. For the example it's already there.</p>"
+    return f"<div class=q>{steps}" + _form("register", {}, f"<textarea name=value rows=3 required aria-label='What the register shows'>{e(text)}</textarea>", "Use", "class=go") + "</div>"
+
+
 def _markets(case, result):
     """A segment for every sale on a market with segments that the app knows."""
     names = {mic: m["name"] for mic, m in markets().items()}
@@ -181,17 +202,18 @@ def _markets(case, result):
         options = "<option value=''>Not confirmed</option>" + "".join(
             f"<option value={mic}{' selected' if chosen.get((isin, venue)) == mic else ''}>{mic}: {e(names[mic])}</option>" for mic in segments(venue))
         treated = {"exempt": "tax-free", "taxable": "taxed"}.get(its[0].status, "taxed until confirmed") if len({s.status for s in its}) == 1 else "not all tax-free"
-        rows.append(f"<div class=q><b>{e(its[-1].symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}</small>" +
+        seen = sorted({", ".join(s.listed) or "not listed" for s in its if s.listed is not None})
+        rows.append(f"<div class=q><b>{e(its[-1].symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}{'. ESMA: ' * bool(seen)}{' or '.join(seen)}</small>" +
                     _form("segment", {"isin": isin, "venue": venue}, f"<select name=value aria-label='Segment'>{options}</select>", "Use") + "</div>")
-    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows)}</small></summary><p class=soft>Find the ISIN in ESMA's instrument register (FIRDS). "
-            "If all of these segments that it lists for the day of the sale are tax-free, or all are taxed, pick one of them. It counts for every sale of the share on that market.</p>" + "".join(rows) + "</details>") if rows else ""
+    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows)}</small></summary><p class=soft>Pick a segment only if you know where the share was sold, or looked it up in ESMA's register (FIRDS) yourself: "
+            "if all of these segments that it lists for the day of the sale are tax-free, or all are taxed, pick one of them. It counts for every sale of the share on that market, so pick none if that changed between two sales.</p>" + "".join(rows) + "</details>") if rows else ""
 
 
 def markable(case):
     """{sale_id: what to call it} of each sale that you can mark as tax-free, because no market makes it so."""
     found, answers = {}, case.engine.answers
     for t in case.records.trades:
-        if t.quantity < 0 and t.role != "open" and not t.in_payslip and not t.unseen and venue_status(t, answers)[0] != "exempt":
+        if t.quantity < 0 and t.role != "open" and not t.in_payslip and not t.unseen and venue_status(t, answers, case.engine.register)[0] != "exempt":
             found.setdefault(sale_id(t), []).append(t)
     return {k: f"{its[0].symbol}, {-sum(t.quantity for t in its).normalize():f} sold on {its[0].traded}{f' ({where})' if (where := its[0].venue or its[0].platform) else ''}"
             for k, its in sorted(found.items(), key=lambda x: (x[1][0].symbol, x[1][0].traded))}
@@ -299,7 +321,7 @@ def body(case, result, message, save, where, add=None):
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is {case.rules['choices'][name].get('in_use', 'not the advisable one')}. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + f"<div class=sides><h2>Where the tax comes from</h2><small>Tax, {cur}</small></div>{_came_from(case, result)}"
-            + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed)}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
+            + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed, _look_up(case, result))}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
             + "<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _last_return(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
@@ -332,6 +354,12 @@ def apply(case, out, form):
         case.join()                      # some questions about older years depend on it
     elif action == "segment" and get("value") in ["", *segments(get("venue"))]:
         review["segments"][f"{get('isin')}|{get('venue')}"] = get("value")
+    elif action == "register":
+        read = listed.read(get("value"), case.today)
+        if not {*read} & {*_unread(case, case.draft())}:
+            raise ValueError("None of the shares to look up is in what you pasted")
+        review["register"] |= read
+        message = f"ESMA's register was read for {len(read)} share{'s' if len(read) > 1 else ''}."
     elif action == "foreign_tax":
         known = {f"{symbol}|{paid}": (symbol, rows) for (symbol, paid), rows in withheld.left(case.records.dividends).items()}
         asked = [f"{x.symbol}|{x.paid}" for x in case.draft().unknown_tax.values() if x.elsewhere] if get("dividends") == "elsewhere" else [get("dividends")]
@@ -381,7 +409,7 @@ def server(case, out):
             if not self._allowed():
                 return
             size = int(self.headers.get("Content-Length") or 0)
-            if size > 100_000:
+            if size > 2_000_000:           # what ESMA's register shows is far less
                 return self.send_error(413)
             try:
                 state["message"] = apply(case, out, parse_qs(self.rfile.read(size).decode(), keep_blank_values=True))

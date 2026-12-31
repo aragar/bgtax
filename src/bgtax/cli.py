@@ -315,7 +315,7 @@ class Case:
     rates: Rates
     documents: list
     saved: Path
-    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "free": {}, "settled": {}})
+    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "free": {}, "register": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
     until: date | None = None   # the last day of a statement that ends before a year that is over
@@ -325,11 +325,15 @@ class Case:
     join: object = None          # puts all years together again, after an answer about which shares are the same
 
     @property
+    def today(self):
+        return now().date()
+
+    @property
     def engine(self):
         p = self.profile
         answers = {(v["isin"], v["venue"]): v["segment"] for v in p.get("market_segments", [])}
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
-        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"], self.free, p.get("reliefs"))
+        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"], self.free, p.get("reliefs"), self.review["register"])
 
     @property
     def free(self):

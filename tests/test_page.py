@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import zipfile
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,7 +16,8 @@ import pytest
 
 import pdfs
 import samples
-from bgtax import cli, recognise, screen, web
+from bgtax import cli, example, recognise, screen, web
+from bgtax.engine import segments
 from tools import build_page
 from test_readers import ACTIVITY, IUVO, MINTOS, TRADES
 
@@ -191,6 +193,17 @@ def test_an_answer_from_before_the_form_for_2026_was_out_still_counts(session):
     choices = lambda year, code: session.draft(json.dumps(state(year=year, used=["other"], review={"choices": {"fund_income": code, "lots": "fifo"}})))["review"]["choices"]
     assert choices(2026, "8141") == choices(2026, "8143") == {"fund_income": "8143", "lots": "fifo"}
     assert choices(2025, "8141") == {"fund_income": "8141", "lots": "fifo"} and choices(2025, "8143") == {"lots": "fifo"}
+
+
+def test_what_esmas_register_shows_is_kept_with_your_answers(session, tmp_path):
+    first = session.draft(json.dumps(state(session.files, purchases=BOUGHT)))
+    assert "From 7 days after the sale, open ESMA&#x27;s register on the page and paste what it shows, or look it up yourself and enter the segment below, in Markets of your sales." in first["html"] and "Open ESMA's register for this share</a>" in first["html"]
+    isin = re.search(r"isin:\((\w+)\)", first["html"])[1]
+    after = session.act(json.dumps({"action": "register", "value": example.register({isin: {*segments("GETTEX"), *segments("IBIS")}}, date.today())}))
+    assert after["review"]["register"][isin]["found"] == [["XETA", "2015-05-04", ""]] and "What the register shows" not in after["html"] and "exempt" in {s.status for s in session.case.draft().sales}
+    s = web.Session(tmp_path / "later")
+    again = s.draft(json.dumps(state({n: s.add(n, pdf(t)) for n, t in FILES.items()}, purchases=BOUGHT, review=after["review"])))
+    assert again["review"] == after["review"] and s.case.draft().totals == session.case.draft().totals and "What the register shows" not in again["html"]
 
 
 def test_a_sale_that_you_marked_stays_marked(session):

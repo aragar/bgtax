@@ -9,7 +9,7 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from importlib.resources import files
 from itertools import groupby
 
-from . import withheld
+from . import listed, withheld
 from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, on_one_day, open_at, owned_sooner, rounded, same
 from .model import Dividend, Lot, Question
 from .rates import MissingRate
@@ -82,6 +82,8 @@ class Sale:
     matches: list = field(default_factory=list)
     isin: str = ""
     security: str = ""          # see securities.py
+    listed: object = None       # the segments on which ESMA's register listed it that day. None: not looked up yet
+    type_fits: bool = True      # if a market can make this type of security tax-free
 
     @property
     def result(self):
@@ -127,8 +129,14 @@ def markets():
     return {m["mic"]: m for m in _table("mics.csv")}
 
 
-def venue_status(trade, answers):
-    """Exempt only when the venue is proven. `answers` maps (isin, venue) to a segment you confirmed."""
+def deciding(trade, answers, register):
+    """The segments that decide about a sale: the one you picked, or all on which ESMA's register listed the share that day."""
+    picked = answers.get((trade.isin, trade.venue))
+    return [picked] if picked else [*(listed.on(register, trade.isin, segments(trade.venue), trade.traded) or {})]
+
+
+def venue_status(trade, answers, register={}):
+    """Exempt only when the venue is proven. `answers` maps (isin, venue) to a segment you confirmed. `register` is what ESMA's register shows, see listed.py."""
     if trade.bought_back and trade.in_payslip is None:
         return "doubtful", "It isn't known yet if this payout was taxed with your salary"
     if trade.bought_back:
@@ -145,16 +153,25 @@ def venue_status(trade, answers):
     mic, own = answers.get((trade.isin, trade.venue)), segments(trade.venue)
     if mic and mic not in own:
         return "doubtful", f"{mic} is not a segment of {venue['name']}. " + (f"The app knows {', '.join(own)}" if own else "The app knows no segment of it")
-    if mic and trade.sec_type in EXEMPT_TYPES:
-        market = markets()[mic]
-        if market["since"] > str(trade.traded):
-            return "doubtful", f"{mic} is in ESMA's register only since {market['since']}, and this sale was before that"
-        return ("exempt" if market["status"] in EXEMPT_MARKETS else "taxable"), f"{mic}: {market['name']}"
+    seen = listed.on(register, trade.isin, own, trade.traded)
+    if mic and seen is not None and mic not in seen:
+        return "doubtful", f"You picked {mic}, but on the day of the sale ESMA's register listed it on {', '.join(seen) or 'no segment of this market'}"
+    if not mic and seen and not any(seen.values()):
+        return "doubtful", f"{venue['name']}: ESMA's register gives more than one first day for {', '.join(seen)}, and this sale was between them"
+    counts, is_free = deciding(trade, answers, register), lambda m: markets()[m]["status"] in EXEMPT_MARKETS
+    if counts and trade.sec_type in EXEMPT_TYPES:
+        for m in counts:
+            if markets()[m]["since"] > str(trade.traded):
+                return "doubtful", f"{m} is in ESMA's register only since {markets()[m]['since']}, and this sale was before that"
+        if len({is_free(m) for m in counts}) == 1:
+            return ("exempt" if is_free(counts[0]) else "taxable"), f"{', '.join(counts)}: {' and '.join([*{markets()[m]['status']: markets()[m]['name'] for m in reversed(counts)}.values()][::-1])}" + ("" if mic else f". By ESMA's register, read on {register[trade.isin]['read']}")
     if trade.sec_type not in EXEMPT_TYPES:
         return "doubtful", f"The app has not confirmed that type {trade.sec_type or 'not printed'} can be exempt"
-    free = [m for m in own if markets()[m]["status"] in EXEMPT_MARKETS]
-    kinds = [f"{what} on {', '.join(some)}" for what, some in (("tax-free", free), ("taxed", [m for m in own if m not in free])) if some]
-    return "doubtful", f"{venue['name']}: {'. '.join(x for x in (' and '.join(kinds), venue['note']) if x)}"
+    if seen == {}:
+        return "doubtful", f"{venue['name']}: on the day of the sale, ESMA's register listed it on none of the segments that the app knows"
+    kinds = [f"{what} on {', '.join(some)}" for what, some in (("tax-free", [m for m in seen or own if is_free(m)]), ("taxed", [m for m in seen or own if not is_free(m)])) if some]
+    both = "on the day of the sale, ESMA's register listed it on both kinds, " if seen else ""
+    return "doubtful", f"{venue['name']}: {'. '.join(x for x in (both + ' and '.join(kinds), venue['note']) if x)}"
 
 
 def renamed(rules, name, value):
@@ -168,7 +185,7 @@ def sale_id(trade):
 
 
 class Engine:
-    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None):
+    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None, register=None):
         """`free`: the sales that you marked as tax-free. It maps their sale_id, or a symbol or ISIN with a day, to a reason of FREE and what proves it. No reason: the mark was taken back."""
         self.rules, self.rates = rules, rates
         if policy not in (None, "cautious", "alternative"):
@@ -180,7 +197,7 @@ class Engine:
             if v not in options:
                 raise ValueError(f"Unknown choice {k} = {v}" + (f". For {rules['year']} it can be {' or '.join(options)}" if options else ""))
             self.choices[k] = v
-        self.answers, self.free = venue_answers or {}, free or {}
+        self.answers, self.free, self.register = venue_answers or {}, free or {}, register or {}
         self.employment, self.reliefs = employment or {}, reliefs or {}
 
     def money(self, amount, currency, day):
@@ -252,7 +269,7 @@ class Engine:
 
     def _status(self, t):
         """What a sale counts as without a mark: (status, reason, rule)."""
-        status, reason = venue_status(t, self.answers)
+        status, reason = venue_status(t, self.answers, self.register)
         if t.expired and self.choices["expired_option"] == "no_loss":
             status, reason = "not counted", "The option expired. That is neither a sale nor an exchange"
         if t.delisted:
@@ -260,7 +277,7 @@ class Engine:
                 if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
         return status, reason, ("delisted" if t.delisted else "fund_payout" if t.bought_back else
                                 {"taxable": "taxable_market", "not counted": "expired_option"}.get(status) or
-                                EXEMPT_MARKETS[markets()[self.answers[t.isin, t.venue]]["status"] if status == "exempt" else "regulated"])
+                                EXEMPT_MARKETS[markets()[deciding(t, self.answers, self.register)[0]]["status"] if status == "exempt" else "regulated"])
 
     def _freed(self, t, opened, before, mixed, marks):
         """The same with your mark, if the sale has one. `before`: it belongs to an earlier year. `mixed`: another sale already counted purchases that can be the inherited ones."""
@@ -269,7 +286,7 @@ class Engine:
             return unmarked
         status, reason, _ = unmarked
         _, says, _, where = FREE[free]
-        heir, market = free == "inherited" and proof, venue_status(replace(t, sec_type="COMMON"), self.answers)
+        heir, market = free == "inherited" and proof, venue_status(replace(t, sec_type="COMMON"), self.answers, self.register)
         against = next((why for wrong, why in (
             (opened, "You sold them short, so they weren't yours"),
             (t.unseen, "No document shows this payout itself"),
@@ -282,7 +299,7 @@ class Engine:
             (where == "none" and t.venue and (status == "taxable" or segments(t.venue)), f"The statement shows that you sold them on the market {t.venue}"),
             (where != "any" and status == "taxable" and (where == "exempt" or t.kind != "stock"), reason),
             (where == "exempt" and t.sec_type not in ("", "RIGHT"), f"The statement shows another type of security: {t.sec_type}"),
-            (where == "exempt" and (t.isin, t.venue) in self.answers and market[0] != "exempt", market[1])) if wrong), "")
+            (where == "exempt" and (market[0] != "exempt" if (t.isin, t.venue) in self.answers else market[0] == "taxable" and deciding(t, self.answers, self.register)), market[1])) if wrong), "")
         marks.setdefault((sale_id(t), against), [ZERO, t, free, proof, before])[0] -= t.quantity
         if against or not proof and status != "taxable":
             return unmarked
@@ -700,7 +717,7 @@ class Engine:
             if t.bought_back and " " in t.symbol:           # the name of the plan is known
                 decisions.append("fund_plan")
             sale = Sale(t.symbol, day, t.venue, -t.quantity, self.money(t.amount, t.currency, day), cost, status, decisions,
-                        sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t))
+                        sorted(sources), reason, t.amount, t.currency, t.kind, matches, t.isin, key(t), listed.on(self.register, t.isin, segments(t.venue), t.traded), t.sec_type in EXEMPT_TYPES)
             made.append(((key(t), t.symbol, t.traded, t.venue, status), sale))
             if left and status in ("taxable", "doubtful"):
                 out.no_purchase[t.symbol] = plain(out.no_purchase.get(t.symbol, ZERO) + left)
@@ -752,12 +769,16 @@ class Engine:
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "
                                           + "What you bought later on the day of a sale doesn't count for it. " * bought_later + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
         for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and not {*s.decisions} & {"fund_payout", *FREE}}):
-            shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in out.sales if (s.venue, s.reason) == venue}))
-            how = (" Search the ISIN in ESMA's instrument register (registers.esma.europa.eu, FIRDS). If all of these segments that it lists "
-                   "for the day of the sale are tax-free, or all are taxed, enter one of them under market_segments. It counts for every sale of the share on this "
-                   "market, so enter none if that changed between two sales.") if segments(venue[0]) else ""
+            its = [s for s in out.sales if (s.venue, s.reason) == venue]
+            shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in its}))
+            fits, how = all(s.type_fits for s in its), ""
+            if fits and segments(venue[0]):
+                how = (" Enter its ISIN first, under isins in profile.toml." if not all(s.isin for s in its) else
+                       " From 7 days after the sale, open ESMA's register on the review screen and paste what it shows, or look it up yourself and enter the segment under market_segments." if any(s.listed is None for s in its) else
+                       " If you know where it was sold, for example from your broker's confirmation, enter that segment under market_segments." if any(s.listed for s in its) else
+                       " Check the ISIN and the market in the statement.")
             out.questions.append(Question("market", f"{shares}: sold on {venue[0] or 'an unknown venue'}. {venue[1]}. "
-                                          f"Counted as taxable until the market segment is confirmed.{how}"))
+                                          f"Counted as taxable{' until the market segment is confirmed' * fits}.{how}"))
         self._marks(records, marks, heirs, out)
         still_short = defaultdict(lambda: ZERO)
         for (_, security), found in short.items():

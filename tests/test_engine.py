@@ -77,7 +77,7 @@ def test_a_segment_counts_only_for_its_own_market(venue, segment, status, reason
     assert r.sales[0].status == status and reason in r.sales[0].reason
     assert r.totals["taxable_sales"] == (0 if status == "exempt" else 36)
     if status == "doubtful":
-        assert ("Search the ISIN" in next(q.text for q in r.questions if q.topic == "market")) == bool(segments(venue))
+        assert ("open ESMA's register" in next(q.text for q in r.questions if q.topic == "market")) == bool(segments(venue))
 
 
 @pytest.mark.parametrize("venue,segment,status", [("IBIS", "XETS", "exempt"), ("IBIS2", "XETW", "exempt"), ("SBF", "ALXP", "exempt"), ("SBF", "XMLI", "taxable"), ("IBIS", "XETV", "taxable")])
@@ -102,7 +102,7 @@ def test_a_segment_doesnt_count_before_the_day_it_was_authorised(day, status):
 
 def test_the_question_says_which_segments_are_tax_free():
     text, = about(run(trades=[sale(-1, 100, "SBF")], lots=[lot(1, 40)]), "market")
-    assert "Euronext Paris: tax-free on XPAR, XPMC, ALXP and taxed on XMLI." in text and "all of these segments that it lists" in text and "enter none if that changed between two sales" in text
+    assert "Euronext Paris: tax-free on XPAR, XPMC, ALXP and taxed on XMLI." in text and text.endswith("enter the segment under market_segments.")
     text, = about(run(trades=[sale(-1, 100, "AEB")], lots=[lot(1, 40)]), "market")
     assert "Euronext Amsterdam: tax-free on XAMS, XAMC." in text
     text, = about(run(trades=[sale(-1, 100, "EUDARK")], lots=[lot(1, 40)]), "market")

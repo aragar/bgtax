@@ -73,6 +73,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `securities.py` | which tickers and ISINs are the same share, and what to ask if that isn't clear | `test_securities.py` |
 | `copies.py` | counts what two statements show once, and tells two accounts apart | `test_copies.py`, `test_splits.py` |
 | `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_tax_free.py`, `test_people.py`, `test_whole_return.py` |
+| `listed.py` | on which market segments a share was listed on the day of a sale: the link to ESMA's register, and what you paste from it | `test_listed.py` |
 | `withheld.py` | foreign tax on dividends whose statement shows only what was left: from another file, or as you enter it | `test_withheld.py`, `test_profit_loss.py` |
 | `salary.py` | the salary and reliefs from certificates and from what you enter, without counting an employer twice | `test_salary.py` |
 | `rates.py` | exchange rates of the Bulgarian National Bank (BNB) | `test_rates.py`, `test_engine.py` |
