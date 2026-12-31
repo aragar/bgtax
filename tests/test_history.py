@@ -1254,12 +1254,87 @@ def test_how_many_were_at_the_broker_of_a_sale_that_closes_and_opens(choice):
     assert short([there(10, 1), trade(-4, 50, day(2)), trade(5, -50, day(3))]) == ("cover 5, so the app takes the other 3 as sold short.", 6)
     assert short([], lots=[bought(3, 30, date(2025, 1, 3), isin=ISIN, broker="Broker"), bought(9, 90, date(2025, 1, 3), isin=ISIN, broker="Revolut")]) == ("cover 3, so the app takes the other 5 as sold short.", 9)
     assert short([], lots=[bought(3, 30, date(2025, 1, 3), isin=ISIN), bought(9, 90, date(2025, 1, 3), isin=ISIN, broker="Revolut")]) == ("cover 3 (3 without a known broker), so the app takes the other 5 as sold short.", 9)
-    assert short([there(10, 1), trade(9, -90, day(2))]) == ("cover 8, so the app takes none as sold short.", 11)
+    assert short([there(10, 1), trade(9, -90, day(2))]) == ("cover 8, so the app takes none as sold short. That can't be right, because the sale opened a short position too.", 11)
     # A third broker sells 5 that it never bought. They are the oldest of the others: the 1 bought here in January and 4 of the 5 of February. So 5 are left here.
     assert short([trade(1, -10, day(1)), there(5, 2), trade(5, -150, day(3)), replace(trade(-5, 200, day(4)), platform="Third")]) == ("cover 5, so the app takes the other 3 as sold short.", 1)
     # 3 for 2: 5 became 7 here and the half was paid in cash. 10 became 15 there.
     split = Split(day(5), (ISIN, "TST"), (ISIN, "TST"), D(3), D(2), D(15), D(22), "split.pdf", ("Revolut", "Broker"))
     assert short([there(10, 1), trade(5, -50, day(2))], splits=[split]) == ("cover 7, so the app takes the other 1 as sold short.", 15)
+
+
+@pytest.mark.parametrize("choice", ["average", "fifo"])
+def test_what_to_do_about_shares_without_a_known_broker_in_a_sale_that_closes_and_opens(choice, tmp_path):
+    """10 bought for 100 without a broker, and 4 bought at Revolut. 10 sold for 300 at Broker, which closed and opened, and 4 of them bought back for 36. So 6 had been there."""
+    both, back = trade(-10, 300, date(2026, 5, 6), role="both"), trade(4, -36, date(2026, 6, 2), role="close")
+    mine = [bought(10, 100, date(2025, 2, 3), isin=ISIN), bought(4, 80, date(2025, 3, 3), isin=ISIN, broker="Revolut")]
+    now = lambda: Records(trades=[both, back])
+    first, second = asked(run(now(), typed=mine, lots=choice), "short sale")
+    assert "cover 10 (10 without a known broker), so the app takes none as sold short. That can't be right, because the sale opened a short position too. Check that number" in first
+    assert ("If you know where the 10 without a known broker were, say it in the field or column broker of each purchase." in first) == (choice == "average")      # else the question "broker" says it
+    assert second == "4 TST, bought on 2026-06-02 for 36 EUR, closed more than the app took as sold short on 2026-05-06. The purchase is not in the draft. First settle the question about that sale."
+    # In the list that the app saved, the column now_at counts, so the question names that one.
+    before = run(Records(), typed=mine, year=2025, lots=choice)
+    listed = saved(before, 2026, tmp_path)
+    assert {x["now_at"] for x in before.purchases_left} == {"? 10; Revolut 4"}
+    [first, _] = asked(run(now(), listed=listed, lots=choice), "short sale")
+    assert "If you know where the 10 without a known broker were, write that broker instead of ? in the column now_at of the list that the app saved, in each line of TST." in first
+    # Also if the share got a new ticker before the sale. The list has the old one.
+    renamed = Split(date(2026, 3, 20), (ISIN, "TST"), ("US0000TEST02", "NEW"), D(1), D(1), D(14), D(14), "account 2026")
+    new = [replace(x, symbol="NEW", isin="US0000TEST02") for x in (both, back)]
+    [first, _] = asked(run(Records(trades=new, splits=[renamed]), listed=listed, lots=choice), "short sale")
+    assert "One sale of NEW" in first and "in the column now_at of the list that the app saved, in each line of TST." in first
+    (file := tmp_path / "Покупки за 2026.csv").write_text(file.read_text("utf-8").replace("? 10; Revolut 4", "Broker 6; Revolut 8"), "utf-8")
+    r = run(now(), listed=cli.purchases(file, 2026)[2], lots=choice)
+    [first] = asked(r, "short sale")
+    assert "cover 6, so the app takes the other 4 as sold short. Check that number" in first and "known broker" not in first and "can't be right" not in first
+    # 180 for 14 is 12.86 on average, or 10 each with the oldest first. The 4 sold short cost 36.
+    assert r.totals["cost"] == (D("77.14") if choice == "average" else 60) + 36
+
+
+def test_shares_at_another_broker_when_a_sale_closes_and_opens():
+    """5 at Broker and 10 at Revolut, 8 sold at Broker."""
+    now = lambda *more: Records(trades=[trade(5, -50, date(2026, 2, 3)), *more, trade(-8, 240, date(2026, 5, 6), role="both")])
+    there = replace(trade(10, -100, date(2026, 1, 6)), **REVOLUT)
+    text = "You also had 10 at other brokers. If you had moved some of them to Broker before that sale, fewer were sold short. The app can't know that, so work it out by hand then."
+    assert f"were at another broker. {text}" in asked(run(now(there)), "short sale")[0] and "You also had" not in asked(run(now()), "short sale")[0]
+
+
+CLOSED = ("closed a short position and bought more. By the purchases on file, nothing that was sold short on 2026-05-06 was still open, so the app counts all of them as shares you own. "
+          "That is too many. First settle the question about that sale.")
+
+
+def test_a_purchase_that_closes_more_than_was_sold_short():
+    """8 sold where 5 are on file, so 3 count as sold short. What is bought back after that depends on this number, also under a new ticker."""
+    both, name = trade(-8, 240, date(2026, 5, 6), role="both"), "closed more than the app took as sold short on 2026-05-06."
+    now = lambda *more, **kinds: asked(run(Records(trades=[trade(5, -50, date(2026, 2, 3)), both, *more], **kinds)), "short sale")[1:]
+    assert not now(trade(3, -30, date(2026, 6, 2), role="close"))
+    assert [name in x and x.startswith("1 TST") for x in now(trade(4, -40, date(2026, 6, 2), role="close"))] == [True]
+    renamed = Split(date(2026, 5, 20), (ISIN, "TST"), ("US0000TEST02", "NEW"), D(1), D(1), D(-3), D(-3), "account 2026")
+    assert [name in x and x.startswith("1 NEW") for x in now(trade(4, -40, date(2026, 6, 2), "NEW", "US0000TEST02", role="close"), splits=[renamed])] == [True]
+    # After a purchase that opens a position, nothing links a later one to that sale.
+    after = now(trade(3, -30, date(2026, 6, 2), role="close"), trade(2, -20, date(2026, 7, 1), role="open"), trade(-2, 30, date(2026, 8, 3), role="close"), trade(1, -10, date(2026, 9, 1), role="close"))
+    assert len(after) == 1 and "whose sale is not in these documents" in after[0]
+    # Nothing sold short by the purchases on file, and then a purchase that closes and opens.
+    more = asked(run(Records(trades=[trade(8, -80, date(2026, 2, 3)), both, trade(4, -40, date(2026, 6, 2), role="both")])), "short sale")
+    assert [CLOSED in x for x in more] == [False, True]
+    # The same after the 3 that count as sold short were bought back.
+    both_ways = now(trade(3, -30, date(2026, 6, 2), role="close"), trade(4, -40, date(2026, 7, 1), role="both"))
+    assert [CLOSED in x for x in both_ways] == [True]
+
+
+def test_splits_with_thirds_leave_no_trace_of_a_share():
+    """5 for 50 and 5 for 60, 1 for 3 and then 3 for 1, and 5 sold. 5 are left, not 4.99999998 and 0.00000001 of the older ones."""
+    split = lambda day, new, old, before, after: Split(day, (ISIN, "TST"), (ISIN, "TST"), D(new), D(old), D(before), D(after), "account 2026")
+    splits = [split(date(2026, 3, 2), 1, 3, 10, D(10) / 3), split(date(2026, 4, 2), 3, 1, D(10) / 3, 10)]
+    trades = [trade(5, -50, date(2026, 1, 5)), trade(5, -60, date(2026, 1, 6)), trade(-5, 100, date(2026, 5, 6))]
+    for choices in ({}, {"lots": "fifo"}):
+        r = run(Records(trades=list(trades), splits=splits, holdings=[owned(5)]), **choices)
+        for rows in (r.purchases_left, r.holdings):
+            assert [(x["acquired"], x["quantity"], x["cost"]) for x in rows] == [(date(2026, 1, 6), 5, 60)]
+    # A real part of a share keeps all its digits.
+    part = D("0.1234567891")
+    r = run(Records(trades=[trade(part, -5, date(2026, 1, 5))], holdings=[owned(part)]))
+    assert [x["quantity"] for x in (*r.purchases_left, *r.holdings)] == [part, part]
 
 
 @pytest.mark.parametrize("choice", ["average", "fifo"])

@@ -177,7 +177,7 @@ def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turne
 
     `over` gets each sale of more than was bought: security -> [the sale, with only the missing part as its quantity]. An older purchase is missing there.
     `size` is what in_own_shares found, and `at` gets each split with the shares held before it: [split, all, platform -> how many, "" for purchases without a known broker].
-    `turned` gets each sale that closed what was owned at its broker and opened a short position: id -> [shares sold short, shares sold whose broker isn't known], and each purchase that did the opposite: id -> [shares left of it, zero].
+    `turned` gets each sale that closed what was owned at its broker and opened a short position: id -> [shares sold short, shares sold whose broker isn't known, shares then at other brokers], and each purchase that did the opposite: id -> [shares left of it, zero, zero].
     `whole_day` keeps what was sold out before a purchase later that day, because the choice same_day can still count it.
     """
     size = in_own_shares(trades, lots, splits, key)[0] if size is None else size
@@ -221,7 +221,7 @@ def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turne
             s["short"][x.platform] -= closed
             bought = x.quantity - closed if x.role != "close" else ZERO
             if x.role == "both" and turned is not None:
-                turned[id(x)] = bought, ZERO
+                turned[id(x)] = bought, ZERO, ZERO
             s["held"] += bought
             s["by"][x.platform] += bought
             s["places"].append([x.platform, bought, x.traded])
@@ -234,7 +234,7 @@ def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turne
             unknown = _take(s["places"], sold - opened, x.platform)
             s["short"][x.platform] += opened
             if x.role == "both" and turned is not None:
-                turned[id(x)] = opened, unknown
+                turned[id(x)] = opened, unknown, sum(there.values(), ZERO) - there[x.platform] - there[""]
             left = sold - opened - s["held"]
             s["held"] = max(-left, ZERO)
             if left > 0 and over is not None:
@@ -252,9 +252,13 @@ def _sum(one, two):
     return Counter({k: one[k] + two[k] for k in {*one, *two}})
 
 
-def rounded(quantity):
+def no_trace(quantity):
     """Thirds of a share leave 2.99999999 where the broker counts 3."""
-    return Decimal(round(quantity)) if same(quantity, round(quantity)) else round(quantity, 8)
+    return Decimal(round(quantity)) if same(quantity, round(quantity)) else quantity
+
+
+def rounded(quantity):
+    return round(no_trace(quantity), 8)
 
 
 def _by(places):

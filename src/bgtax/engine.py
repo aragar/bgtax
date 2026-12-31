@@ -10,7 +10,7 @@ from importlib.resources import files
 from itertools import groupby
 
 from . import listed, salary, withheld
-from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, on_one_day, open_at, owned_sooner, rounded, same
+from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, no_trace, on_one_day, open_at, owned_sooner, rounded, same
 from .model import APPENDIX_6, Dividend, Income, Lot, Question
 from .rates import MissingRate
 from .securities import Securities
@@ -465,6 +465,7 @@ class Engine:
         beside, coming_beside = (defaultdict(lambda: defaultdict(lambda: ZERO)) for _ in range(2))         # what `pool` and `coming` don't say of a bond: {currency: its price in that currency, "interest": what was paid for it with the price}
         counted = set()                 # the securities of which a sale of this year already counted purchases that you entered
         short = defaultdict(list)                    # (platform, security) -> [quantity still to buy back, its sale or None if an earlier year's, trade, that quantity in the shares of its day, premium of an option in its price]
+        turned_on = {}                  # (platform, security) -> day of the last sale there that closed what you owned and opened a short position
         labels, by_closing = self.rules["choices"]["short_sale_year"]["options"], self.choices["short_sale_year"] == "closed"
         # An option that was used and the trade in its shares have the same text on the same day.
         handed, premium, written = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO), defaultdict(list)         # Trade.link -> the amount of the trades in the shares, what you paid for the options less what you got, and [your sale of the option, its line, its quantity]
@@ -567,6 +568,7 @@ class Engine:
                 with_option[key(t), t.traded].append((t, bought / t.quantity))
 
         unplaced = {key(x) for x in purchases if x.deductible is not None and not x.now_at}         # from a list of an older version, which doesn't say how many shares were at each broker
+        unnamed = {key(x): x.symbol for x in purchases if any(not name for name, _ in x.now_at)}         # the list has a ? for the broker -> the ticker there
 
         def split(until):
             """The shares held at a split change in number. What was paid for them doesn't, and neither do the purchase dates."""
@@ -576,6 +578,7 @@ class Engine:
                 _, new = key.ends(s)
                 olds = list(dict.fromkeys(key.ends(s)))
                 unplaced.update([new] * bool(unplaced & {*olds}))
+                unnamed.update({new: unnamed[k] for k in olds if k in unnamed})
                 held = [x for k in olds for x in book.pop(k, [])]
                 quantity, ratio = sum((x[1] for x in held), ZERO), s.new_for / s.old_for
                 whole = quantity * s.new_for / s.old_for
@@ -590,6 +593,7 @@ class Engine:
                 for platform in {p for p, k in short if k in olds}:
                     sold = [x for k in olds for x in short.pop((platform, k), [])]
                     short[platform, new] = sorted(([q * s.new_for / s.old_for, *rest] for q, *rest in sold), key=lambda x: (x[2].traded, x[2].seq))
+                turned_on.update({(platform, new): on for (platform, k), on in turned_on.items() if k in olds})
 
         own_price = self._own_prices(purchases, key, out) if self.choices["lots"] == "fifo" or for_each and pending else {}
         elsewhere = defaultdict(lambda: ZERO)       # (what was sold, where, where it was bought) -> shares
@@ -729,14 +733,19 @@ class Engine:
                 if bought and t.role == "close" and before:
                     continue
                 if bought and t.role == "close":
-                    out.questions.append(Question("short sale", f"{plain(bought)} {t.symbol}, bought on {t.traded} for {plain(-t.amount * bought / t.quantity)} {t.currency}, closed a position "
-                                                  "whose sale is not in these documents, for example from last year. The purchase is not in the draft. Check in which year the sale "
-                                                  "was declared, and add its gain or loss by hand if it is missing. If you declared the sale with a purchase price of zero, "
-                                                  "this purchase was never deducted." + by_itself(t, bought), t.source))
+                    what = f"{plain(bought)} {t.symbol}, bought on {t.traded} for {plain(-t.amount * bought / t.quantity)} {t.currency}, closed "
+                    if sold_on := turned_on.get((t.platform, key(t))):
+                        what += f"more than the app took as sold short on {sold_on}. The purchase is not in the draft. First settle the question about that sale."
+                    else:
+                        what += ("a position whose sale is not in these documents, for example from last year. The purchase is not in the draft. Check in which year the sale "
+                                 "was declared, and add its gain or loss by hand if it is missing. If you declared the sale with a purchase price of zero, this purchase was never deducted.")
+                    out.questions.append(Question("short sale", what + by_itself(t, bought), t.source))
                 elif bought:
+                    sold_on = turned_on.pop((t.platform, key(t)), None)
                     if t.role == "both" and bought == t.quantity:
-                        out.questions.append(Question("short sale", f"The purchase of {plain(bought)} {t.symbol} on {t.traded} closed a short position and bought more. The sale that "
-                                                      "it closed is not in these documents, so the app counts all of them as shares you own. That is too many. Enter by hand how many you kept.", t.source))
+                        out.questions.append(Question("short sale", f"The purchase of {plain(bought)} {t.symbol} on {t.traded} closed a short position and bought more. "
+                                                      + (f"By the purchases on file, nothing that was sold short on {sold_on} was still open, so the app counts all of them as shares you own. That is too many. First settle the question about that sale." if sold_on else
+                                                         "The sale that it closed is not in these documents, so the app counts all of them as shares you own. That is too many. Enter by hand how many you kept."), t.source))
                     lots.append([day, bought, -t.amount / t.quantity, t.currency, t.source, (self.money(-t.amount, t.currency, day) + more) / t.quantity if more else None, since, t.platform, t])
                     if t.kind == "bond":
                         interest = -self.money(t.interest, t.currency, day)
@@ -755,7 +764,7 @@ class Engine:
                             carry(key(t))
                 continue
             left, cost, sources, matches, taken = -t.quantity, ZERO, {t.source}, [], defaultdict(lambda: ZERO)         # taken: from `beside`
-            opened, unknown = (left, ZERO) if t.role == "open" else turned.get(id(t), (ZERO, ZERO))         # sold without owning it, so the purchases on file stay as they are
+            opened, unknown, others = (left, ZERO, ZERO) if t.role == "open" else turned.get(id(t), (ZERO, ZERO, ZERO))         # sold without owning it, so the purchases on file stay as they are
             left -= opened
             status, reason, rule = self._freed(t, opened, before, key(t) in counted, marks, in_shares(t))
             inherited = rule == "inherited" and status == "exempt"
@@ -798,10 +807,20 @@ class Engine:
                 owned[:], left = [x for x in owned if x[1]], ZERO           # what isn't on file has no price to look for
             if t.role == "both":
                 opened, left = opened + left, ZERO
-                out.questions.append(Question("short sale", f"One sale of {t.symbol} on {t.traded} closed what you owned at {t.platform} and opened a short position. The purchases on file cover "
+                turned_on[t.platform, key(t)] = t.traded
+                say = "The list that the app saved with an earlier return doesn't say clearly how many were at each broker. Make that return again, and use its new list." * (key(t) in unplaced)
+                if unknown and not say:
+                    say = f"If you know where the {plain(unknown)} without a known broker were, "
+                    if key(t) in unnamed:
+                        say += f"write that broker instead of ? in the column now_at of the list that the app saved, in each line of {unnamed[key(t)]}."
+                    else:                   # with the oldest first a question of its own asks for it
+                        say = f"{say}say it in the field or column broker of each purchase." * (self.choices["lots"] == "average")
+                if others:
+                    say += f"{' ' * bool(say)}You also had {plain(others)} at other brokers. If you had moved some of them to {t.platform} before that sale, fewer were sold short. The app can't know that, so work it out by hand then."
+                out.questions.append(Question("short sale", (f"One sale of {t.symbol} on {t.traded} closed what you owned at {t.platform} and opened a short position. The purchases on file cover "
                                               f"{plain(covered)}{f' ({plain(unknown)} without a known broker)' * bool(unknown)}, so the app takes {f'the other {plain(opened)}' if opened else 'none'} as sold short. "
-                                              "Check that number: a purchase or a sale can be missing, or some shares were at another broker."
-                                              + " The list that the app saved with an earlier return doesn't say clearly how many were at each broker. Make that return again, and use its new list." * (key(t) in unplaced), t.source))
+                                              + "That can't be right, because the sale opened a short position too. " * (not opened)
+                                              + "Check that number: a purchase or a sale can be missing, or some shares were at another broker. " + say).rstrip(), t.source))
             if self.choices["lots"] == "average" and covered and not inherited:         # inherited shares keep their own price, so they don't change the average of the others
                 cost = average * covered
                 matches = [dict(day=None, quantity=covered, amount=cost, currency=self.rules["currency"], base=cost)]
@@ -908,7 +927,9 @@ class Engine:
                 own, interest = came_with.get((security, day, unit, source), (ZERO, ZERO))
                 interest = quantity * interest if self.choices["lots"] == "fifo" else beside[security]["interest"] * part / whole if whole else ZERO
                 in_price = self.choices["bond_accrued"] == "price"           # the next return can choose otherwise, so the list has the interest apart
-                out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(quantity), cost=cents(quantity * (unit - own * in_price)), interest=plain(round(quantity * own, 4)),
+                if same(quantity, ZERO):            # splits with thirds leave a trace, which is no share
+                    continue
+                out.purchases_left.append(dict(symbol=key.symbol[security], isin=key.isin(security), acquired=day, quantity=plain(no_trace(quantity)), cost=cents(quantity * (unit - own * in_price)), interest=plain(round(quantity * own, 4)),
                                                currency=currency, deductible=round(to_deduct * part / whole - interest * in_price, 4) if whole else ZERO, deductible_interest=plain(round(interest, 4)),
                                                deductible_currency=self.rules["currency"], source=source, platform=key.platforms(security), broker=broker, now_at=places))
         for security, its in unsure.items():
@@ -972,7 +993,9 @@ class Engine:
                 m[0] += quantity
                 m[1] += quantity * unit
             for (day, currency), (quantity, cost) in merged.items():
-                out.holdings.append(dict(symbol=h.symbol, name=h.name, country=country or "?", quantity=quantity, acquired=day,
+                if same(quantity, ZERO):            # as in `purchases_left`
+                    continue
+                out.holdings.append(dict(symbol=h.symbol, name=h.name, country=country or "?", quantity=no_trace(quantity), acquired=day,
                                          cost=cents(cost), currency=currency,
                                          cost_base=cents(self.money(cost, currency, day)),
                                          decision="holdings", fund=h.fund, source=h.source))
