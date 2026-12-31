@@ -475,6 +475,11 @@ def test_tax_withheld_from_broker_interest():
     assert read("0.01", dividend, tax("Withholding @ 20% on Credit Interest for Jan-2026", "1.01"))[0][:3] == (100, 0, 0)       # only a refund
     found = read("-17.00", dividend, tax("Withholding @ 20% on Credit Interest for Dec-2025", "-16.00"))
     assert found[0][1] == 0 and "16.00 USD" in found[1][0]                                          # interest of that month is not in the statement
+    for old in ("5.00", "3.00"):          # tax on interest of last year came back, and 5 were taken from something else: neither hides the other
+        both = read(f"{D(old) - 22}", dividend, interest, tax("Withholding @ 20% on Credit Interest for Dec-2025", old), tax("Withholding on something else", "-5.00"))
+        assert both[0] == (100, 16, 80, "IE") and [q.split(" of tax ")[0] for q in both[1]] == [f"{old} USD", "5.00 USD"] and "given back" in both[1][0] and "too high" in both[1][1]
+    last_year = lambda amount: tax("OLD(US0000TEST09) Cash Dividend USD 1.00 per Share - US Tax", amount)
+    assert [q.split(" was ")[0] for q in read("-15.00", dividend, interest, last_year("15.00"), last_year("-13.00"))[1]] == ["2.00 USD of tax withheld earlier"]       # one dividend, worked out again
     found = read("4.00", dividend, tax("Withholding @ 20% on Credit Interest for Dec-2025", "5.00"))
     assert found[0][1] == 0 and "5.00 USD" in found[1][0] and "given back" in found[1][0] and "-5" not in found[1][0]
 
@@ -504,8 +509,10 @@ def test_tax_on_the_part_of_the_interest_that_is_left():
     line = lambda title, month, amount: (title, "EUR", "2026-03-04", {"Interest": "EUR "}.get(title, "Withholding @ 20% on ") + f"Credit Interest for {month}-2026", amount)
     lines = lambda *found: ibkr.CASH + "\n".join("\t".join(x) for x in found)
     paid = [line("Interest", "Jan", "100.00"), line("Interest", "Jan", "-99.00"), line("Interest", "Feb", "1000.00")]
-    assert ibkr._interest_tax(lines(*paid, line("Withholding Tax", "Jan", "-20.00")), "EUR", D("-20")) == (D("0.20"), 1)
-    assert ibkr._interest_tax(lines(line("Interest", "Jan", "0.04"), line("Withholding Tax", "Jan", "-0.01")), "EUR", D("-0.01")) == (D("0.01"), D("0.04"))      # 0.008 rounded up
-    for back in ("10.00", "15.00"):         # given back at another rate, so the taxed interest can't be told
+    assert ibkr._interest_tax(lines(*paid, line("Withholding Tax", "Jan", "-20.00")), "EUR", D("-20")) == {"jan-2026": (D("0.20"), 1)}
+    assert ibkr._interest_tax(lines(line("Interest", "Jan", "0.04"), line("Withholding Tax", "Jan", "-0.01")), "EUR", D("-0.01")) == {"jan-2026": (D("0.01"), D("0.04"))}      # 0.008 rounded up
+    for back in ("5.00", "10.00", "15.00"):         # given back at another rate, so the taxed interest can't be told
         refund = ("Withholding Tax", "EUR", "2026-03-04", "Withholding @ 10% on Credit Interest for Jan-2026", back)
-        assert ibkr._interest_tax(lines(paid[0], line("Withholding Tax", "Jan", "-20.00"), refund), "EUR", D(back) - 20) == (0, 0)
+        assert ibkr._interest_tax(lines(paid[0], line("Withholding Tax", "Jan", "-20.00"), refund), "EUR", D(back) - 20) == {}
+    again = [line("Withholding Tax", "Jan", x) for x in ("-20.00", "20.01")] + [("Withholding Tax", "EUR", "2026-03-04", "Withholding @ 10% on Credit Interest for Jan-2026", "-10.00")]
+    assert ibkr._interest_tax(lines(paid[0], *again), "EUR", D("-9.99"))["jan-2026"][0] == D("9.99")          # all of it given back, and taken again at 10%

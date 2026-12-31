@@ -268,6 +268,26 @@ def test_own_health_contributions_and_two_countries():
     assert [c["credit"] for c in run(choices={"interest_credit": "full", "own_health_credit": "abroad"}, income=income, own_health=dict(income_final="500")).credits] == [0, 0]
 
 
+def test_interest_that_was_corrected_below_zero_has_no_credit():
+    """100 with 20 withheld in Ireland, and 150 taken off by hand: -50 has no Bulgarian tax, so nothing is subtracted. The other 300 owe 25 of tax for the 250 that are left.
+    Latvia's 100 still has its own 10: of 1,000 less 80 of contributions, 80 come off its interest alone, so 2 of it."""
+    irish = [Income("P2P", "603", D(100), "EUR", "p", tax=D(20), taxed=D(100), country="IE"), Income("P2P", "603", D(-150), "EUR", "typed", country="IE")]
+    r = run(choices={"interest_credit": "full"}, income=[*irish, Income("Other", "603", D(300), "EUR", "o")])
+    assert (r.credits[0]["bulgarian_tax"], r.credits[0]["credit"], r.totals["foreign_credit"], r.totals["tax"], r.totals["left_to_pay"]) == (0, 0, 0, 25, 25)
+    latvian = Income("P2P", "603", D(100), "EUR", "p", tax=D(10), taxed=D(100), country="LV")
+    r = run(choices={"interest_credit": "full", "own_health_credit": "abroad"}, income=[*irish, latvian, Income("Other", "603", D(900), "EUR", "o")], own_health=dict(income_final="80"))
+    assert {c["country"]: c["credit"] for c in r.credits} == {"IE": 0, "LV": 2}
+
+
+def test_the_draft_says_when_the_rows_for_tax_abroad_add_up_to_more_than_counts():
+    """100 with 10 withheld abroad, and 60 of other interest taken off by hand: 40 are taxed, so 4 of the 10 are subtracted."""
+    income = [Income("P2P", "603", D(100), "EUR", "p", tax=D(10), taxed=D(100), country="LV")]
+    says = "These rows add up to 10.00, but all your income has only 4.00 of tax left. So the draft subtracts 4.00."
+    r = run(choices={"interest_credit": "full"}, income=[*income, Income("Other", "603", D(-60), "EUR", "typed")])
+    assert (r.totals["foreign_credit"], r.totals["left_to_pay"]) == (4, 0) and says in as_html(r, load_rules(2026))
+    assert "These rows add up to" not in as_html(run(choices={"interest_credit": "full"}, income=income), load_rules(2026))
+
+
 def test_own_health_contributions_next_to_a_salary():
     asks = lambda **more: [q.topic for q in run(income=[Income("P2P", "603", D(1000), "EUR", "p")], **more).questions if q.topic.startswith("own health")]
     assert asks(employment=dict(taxable="1000"), own_health=dict(income_final="80")) == ["own health"] and not asks(employment=dict(taxable="1000")) and not asks(own_health=dict(income_final="80"))

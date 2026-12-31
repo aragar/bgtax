@@ -183,7 +183,9 @@ def _choices(case, result):
         for key, says in about["options"].items():
             used, change = key == p["chosen"], points[key]["tax_change"] if key in points else 0
             effect = "Used now" if used else "Tax not known" if change is None else f"{change:+} {result.currency} tax" if change else "Same tax"
-            buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says[:1].upper() + says[1:])}<b>{'Recommended. ' if 'recommended' in about and key == about['cautious'] else ''}{effect}</b>" + (_owned(p, key) if p.get("lists") else ""),
+            unsure = about.get("in_use", "not the advisable one") if key in about.get("warnings", {}) and not used else ""       # the one in use has the whole warning above
+            said = "Recommended. " if "recommended" in about and key == about["cautious"] else f"{unsure[:1].upper() + unsure[1:]}. " if unsure else ""
+            buttons += _form("choice", {"name": p["name"], "value": key}, "", f"{e(says[:1].upper() + says[1:])}<b>{said}{effect}</b>" + (_owned(p, key) if p.get("lists") else ""),
                              f"aria-pressed={str(used).lower()}")
         sources = "".join(f"<li>{x}</li>" for x in report.others(about))
         intro, why = f"<p class=soft>{e(about['recommended'])}</p>" if "recommended" in about else "", ""

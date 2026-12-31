@@ -301,7 +301,7 @@ def test_the_full_credit_for_foreign_tax_is_said_next_to_the_tax_and_can_be_swit
     screen.apply(case, tmp_path / "out", {"action": ["choice"], "name": ["interest_credit"], "value": ["treaty"]})
     after = show()
     # 100 of tax less 50, and 5% of that off for filing early: 47.50, and the form takes whole euros
-    assert "<h1>47 EUR</h1>" in after and "advisable" not in after and "-50.00 EUR tax" in after
+    assert "<h1>47 EUR</h1>" in after and "not the advisable" not in after and "<b>Not the advisable one. -50.00 EUR tax</b>" in after
 
 
 def test_the_start_for_interest_that_was_only_added_is_said_next_to_the_tax(tmp_path):

@@ -1108,7 +1108,7 @@ class Engine:
             if i.source not in row["sources"]:
                 row["sources"].append(i.source)
         paid, abroad = sum(self.own_health["income"]), [r for country, r in rows.items() if r["foreign_tax"] and Decimal(treaties.get(country, {}).get("rate", 0))]
-        taxed = sum((r["income"] for r in abroad), ZERO) if self.choices["own_health_credit"] == "abroad" else sum((i["amount"] for i in out.income), ZERO)
+        taxed = sum((max(r["income"], ZERO) for r in abroad), ZERO) if self.choices["own_health_credit"] == "abroad" else sum((i["amount"] for i in out.income), ZERO)
         left = max(1 - paid / taxed, ZERO) if taxed else ZERO          # the part of this interest that is taxed after your own health contributions
         for country, row in rows.items():
             if not row["foreign_tax"]:
@@ -1120,7 +1120,7 @@ class Engine:
                 continue
             treaty = treaties[country]
             row |= {k: cents(row[k]) for k in ("income", "foreign_tax", "within_treaty")}
-            row |= dict(name=treaty["name"], treaty_rate=treaty["rate"], treaty=treaty, bulgarian_tax=cents(row["income"] * left * rate))
+            row |= dict(name=treaty["name"], treaty_rate=treaty["rate"], treaty=treaty, bulgarian_tax=cents(max(row["income"], ZERO) * left * rate))          # an amount that you typed in can make this interest less than zero
             if not Decimal(treaty["rate"]):         # no choice here: the other country had no right to any of it
                 out.questions.append(Question("foreign tax", f"{row['foreign_tax']} {out.currency} of tax on interest was withheld in {treaty['name']}, but the treaty lets only Bulgaria tax it. "
                                               "It is not credited. You can ask that country for it back.", ", ".join(row["sources"])))

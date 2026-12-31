@@ -207,6 +207,8 @@ def sections(result, rules, held=YEAR_END):
                   _why(rules, ["interest_credit"] + ["own_health_credit"] * bool(result.totals["income_health"])) + _treaty(c["treaty"])] for c in result.credits]),
                 "<p><small>The interest itself still goes in Appendix 6. The columns are those of the 2025 form, where column 10 is the smaller of columns 8 and 9.</small></p>"]
         out += [f"<p class=q>{said}</p>" for name, said in risks(result, rules).items() if name == "interest_credit"]
+        if (rows := sum(c["credit"] for c in result.credits)) > (used := result.totals["foreign_credit"]):
+            out.append(f"<p><small>These rows add up to {rows}, but all your income has only {used} of tax left. So the draft subtracts {used}.</small></p>")
         if any(c["counted"] < c["foreign_tax"] for c in result.credits):
             out.append("<p><small>More was withheld than the treaty allows. The form has no place for that limit, so here column 8 holds only the part within it. "
                        "This is the app's reading, not an instruction from NAP. You can choose to count all of it.</small></p>")

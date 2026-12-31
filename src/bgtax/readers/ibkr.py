@@ -297,35 +297,53 @@ def _on_bonds(text, cur, names, total, source):
 COMPANY = re.compile(r"Interactive Brokers (Ireland|LLC|\(?U\.? ?K|Luxembourg|Central Europe|Canada|Australia|Hong Kong|Singapore|India|Japan)", re.I)
 
 
+CREDIT = re.compile(r"(?:^Withholding @ (\d+(?:\.\d+)?)% on |\b)Credit Interest for (\S+)", re.I)
+
+
 def _interest_tax(text, cur, total):
-    """Tax withheld from interest, and the interest it was taken from, month by month. The rest stays for a question: rows that don't add up
-    to the cash report, a rate above the Irish 20%, and tax on interest that was taken back or belongs to another year."""
-    rows, months = _rows(text, cur), {}
+    """{month: (tax withheld from interest, the interest it was taken from)}. The rest stays for a question: rows that don't add up to the cash report,
+    a rate above the Irish 20%, tax on interest that was taken back or belongs to another year, and a month with tax given back at a rate that it wasn't taken at."""
+    rows, months, out = _rows(text, cur), {}, {}
     if sum(x[3] for x in rows if x[0] == "Withholding Tax") != total:
-        return Decimal(0), Decimal(0)
+        return {}
     for title, _, what, amount in rows:
-        m = re.search(r"(?:^Withholding @ (\d+(?:\.\d+)?)% on |\b)Credit Interest for (\S+)", what, re.I)
+        m = CREDIT.search(what)
         if not m or (title == "Withholding Tax") != bool(m[1]) or title == "Dividends":
             continue
-        month = months.setdefault(m[2].lower(), [Decimal(0)] * 3)      # interest, tax, interest that was taxed
+        month = months.setdefault(m[2].lower(), [Decimal(0), {}])      # interest, {rate: tax}
         if title == "Interest":
             month[0] += amount
-        elif 0 < Decimal(m[1]) <= 20:
-            month[1] -= amount
-            month[2] -= amount * 100 / Decimal(m[1])
-    # When part of the interest was taken back, only the tax on what is left counts, rounded up to a cent as the broker may have done.
-    found = [(min(tax, (got * tax / taxed).quantize(Decimal("0.01"), ROUND_UP)), min(taxed, got)) for got, tax, taxed in months.values() if got > 0 and tax > 0 and taxed > 0]
-    return sum((x[0] for x in found), Decimal(0)), sum((x[1] for x in found), Decimal(0))
+        elif 0 < (rate := Decimal(m[1])) <= 20:
+            month[1][rate] = month[1].get(rate, 0) - amount
+    for month, (got, rates) in months.items():
+        tax, taxed = sum(rates.values()), sum(x * 100 / rate for rate, x in rates.items())
+        if got > 0 and tax > 0 and taxed > 0 and min(rates.values()) >= Decimal("-0.01"):          # a cent is rounding
+            # When part of the interest was taken back, only the tax on what is left counts, rounded up to a cent as the broker may have done.
+            out[month] = min(tax, (got * tax / taxed).quantize(Decimal("0.01"), ROUND_UP)), min(taxed, got)
+    return out
+
+
+def _not_placed(loose, months, total):
+    """(tax withheld, tax given back) that belongs to no dividend and no interest here. One can hide the other, because the cash report has only the difference.
+    loose: the rows of tax that no dividend took, or None if that isn't known. months: the tax that counts for interest."""
+    sums = {month: -tax for month, (tax, _) in months.items()}
+    for of, what, amount in loose or ():
+        of = m[2].lower() if (m := CREDIT.search(what)) else of
+        sums[of] = sums.get(of, 0) - amount
+    if loose is None or sum(sums.values()) != total:
+        sums = {None: total}
+    return sum(x for x in sums.values() if x > 0), -sum(x for x in sums.values() if x < 0)
 
 
 def _paid(text, cur, names, source, lines):
-    """The dividends that reached the account, and the rows that can't be read. Nothing when the rows don't add up to the cash report."""
+    """The dividends that reached the account, the rows that can't be read, and the rows of tax that no dividend took: (what they are for, the text, the amount).
+    Nothing when the rows don't add up to the cash report."""
     rows = _rows(text, cur)
     lieu = [x for x in rows if x[0] == "Dividends" and re.search("in lieu", x[2], re.I)]
     gross = [x for x in rows if x[0] == "Dividends" and x not in lieu]
     taxes = [x for x in rows if x[0] == "Withholding Tax"]
-    if not gross or sum(x[3] for x in gross) != lines.get("Dividends", 0) or sum(x[3] for x in taxes) != lines.get("Withholding Tax", 0):
-        return [], []
+    if sum(x[3] for x in gross) != lines.get("Dividends", 0) or sum(x[3] for x in taxes) != lines.get("Withholding Tax", 0):
+        return [], [], None
     known = {i[0]: (symbol, i[1]) for symbol, i in names.items()}
 
     # A row can show the 9 characters inside the ISIN (the CUSIP) instead of all 12.
@@ -336,7 +354,7 @@ def _paid(text, cur, names, source, lines):
         m = re.match(rf"^(?:Cancel )?({TICKER}) ?\(({ISIN}|[A-Z0-9]{{9}})\) (.*)$", what)
         return m and (full.get(m[2], m[2]), re.sub(r" - [A-Z]{2} Tax\b.*$| ?\([^()]*\)", "", m[3]).strip(), m[1])
 
-    paid, unread = {}, []                   # (isin, text, day) -> [symbol, gross, tax, liquidating]
+    paid, unread, loose = {}, [], []         # (isin, text, day) -> [symbol, gross, tax, liquidating]
     for _, day, what, amount in sorted(gross, key=lambda x: (x[1], x[3] < 0)):
         found = security(what)
         if not found:
@@ -355,13 +373,16 @@ def _paid(text, cur, names, source, lines):
     for _, day, what, amount in taxes:
         found = security(what)
         if not found:
+            loose.append((what, what, amount))
             continue
         if found[:2] + (day,) not in paid:  # tax corrected later belongs to the payment it was taken from
             day = max((k[2] for k in paid if k[:2] == found[:2] and k[2] <= day), default=None)
         if day:
             paid[found[:2] + (day,)][2] -= amount
+        else:
+            loose.append((found[:2], what, amount))
     return [Dividend(known.get(isin, (symbol,))[0], isin if re.fullmatch(ISIN, isin) else "", known.get(isin, (0, ""))[1] or symbol, day, g, t, cur, source, closing)
-            for (isin, _, day), (symbol, g, t, closing) in paid.items() if g or t], unread
+            for (isin, _, day), (symbol, g, t, closing) in paid.items() if g or t], unread, loose
 
 
 PAGE = re.compile(r"\bPage: \d+$|^Report Date Date/Time Description\b")        # printed again where a new page starts
@@ -520,9 +541,9 @@ def payments(text, names, cash, positions, source):
     r.names = {symbol: i[1] for symbol, i in names.items() if i[1]}
 
     for cur, lines in cash.items():
-        read, unread = _paid(text, cur, names, source, lines)
-        if not read and not unread:
-            read = _accrued(text, cur, names, source)
+        read, unread, loose = _paid(text, cur, names, source, lines)
+        if not read and not unread and (read := _accrued(text, cur, names, source)):
+            loose = None
         for day, what, amount in unread:
             r.questions.append(Question("dividend row", f"This dividend row could not be read, so it is not in the draft: {day}, {what}, {amount} {cur}.", source))
         for d in read:
@@ -544,12 +565,13 @@ def payments(text, names, cash, positions, source):
         received, paid, corrected = _interest(text, cur, net) or (max(net, 0), None, {})
         company = COMPANY.search(text)              # the first one named is the one that keeps the account
         irish = bool(company) and company[1].lower() == "ireland"
-        on_interest, taxed = _interest_tax(text, cur, lines.get("Withholding Tax", 0)) if irish and paid is not None else (Decimal(0), Decimal(0))
-        extra -= on_interest
-        if extra < 0:
-            r.questions.append(Question("foreign tax", f"{-extra} {cur} of tax withheld earlier was given back. If you subtracted that tax in an earlier return, check if that return is still right.", source))
-        elif extra:
-            r.questions.append(Question("foreign tax", f"{extra} {cur} of tax was withheld on something that the app can't match to a dividend or to interest of this "
+        months = _interest_tax(text, cur, lines.get("Withholding Tax", 0)) if irish and paid is not None else {}
+        on_interest, taxed = (sum((x[n] for x in months.values()), Decimal(0)) for n in (0, 1))
+        withheld, back = _not_placed(loose, months, extra - on_interest)
+        if back:
+            r.questions.append(Question("foreign tax", f"{back} {cur} of tax withheld earlier was given back. If you subtracted that tax in an earlier return, check if that return is still right.", source))
+        if withheld:
+            r.questions.append(Question("foreign tax", f"{withheld} {cur} of tax was withheld on something that the app can't match to a dividend or to interest of this "
                                         "year. It is not credited, so the tax in the draft may be too high.", source))
         if received:
             r.income.append(Income(PLATFORM, "603", received, cur, source, tax=on_interest, taxed=taxed, country="IE" if irish else ""))
