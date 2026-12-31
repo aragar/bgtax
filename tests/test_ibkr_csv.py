@@ -232,6 +232,17 @@ def test_a_purchase_that_closes_and_opens_in_the_second_of_a_sale():
     assert "same day" in topics(r) and [t.quantity for t in sorted(r.trades, key=lambda t: (t.traded, t.seq))] == [D(10), D(20), D("-4.5"), D(3)]
 
 
+def test_tax_that_was_given_back_does_not_hide_other_tax():
+    """0.8 is the tax on interest of this year. 0.5 of last year's came back, and 0.5 was taken from something else."""
+    tax = "Withholding Tax,Data,EUR,2026-02-04,Withholding @ 20% on Credit Interest for Jan-2026,-0.8,\n"
+    more = "Withholding Tax,Data,EUR,2026-02-05,Withholding @ 20% on Credit Interest for Dec-2025,0.5,\nWithholding Tax,Data,EUR,2026-02-06,Something else,-0.5,\n"
+    text = samples.text("ibkr-csv/02-one-account").replace("November 30, 2026", "December 31, 2026")
+    read = lambda text: ibkr_csv.statement(text, 2026, "a.csv")
+    asked = lambda text: [q.text.split(" of tax ")[0] for q in read(text).questions if q.topic == "foreign tax"]
+    assert tax in text and not asked(text) and asked(text.replace(tax, tax + more)) == ["0.50 EUR", "0.50 EUR"]
+    assert [i.tax for i in read(text.replace(tax, tax + more)).income if i.tax] == [D("0.8")]
+
+
 def test_a_row_has_the_columns_of_the_heading_above_it():
     assert ibkr_csv.sections("A,Header,X,Y\nA,Data,1,2\nA,Header,Y,X\nA,Total,9,9\nA,Data,3,4\n") == {"A": [{"X": "1", "Y": "2"}, {"Y": "3", "X": "4"}]}
 

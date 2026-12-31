@@ -569,9 +569,9 @@ def payments(text, names, cash, positions, source):
         on_interest, taxed = (sum((x[n] for x in months.values()), Decimal(0)) for n in (0, 1))
         withheld, back = _not_placed(loose, months, extra - on_interest)
         if back:
-            r.questions.append(Question("foreign tax", f"{back} {cur} of tax withheld earlier was given back. If you subtracted that tax in an earlier return, check if that return is still right.", source))
+            r.questions.append(Question("foreign tax", f"{back:.2f} {cur} of tax withheld earlier was given back. If you subtracted that tax in an earlier return, check if that return is still right.", source))
         if withheld:
-            r.questions.append(Question("foreign tax", f"{withheld} {cur} of tax was withheld on something that the app can't match to a dividend or to interest of this "
+            r.questions.append(Question("foreign tax", f"{withheld:.2f} {cur} of tax was withheld on something that the app can't match to a dividend or to interest of this "
                                         "year. It is not credited, so the tax in the draft may be too high.", source))
         if received:
             r.income.append(Income(PLATFORM, "603", received, cur, source, tax=on_interest, taxed=taxed, country="IE" if irish else ""))

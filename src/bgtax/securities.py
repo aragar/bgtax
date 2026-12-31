@@ -29,6 +29,7 @@ class Securities:
         # An old purchase can be listed under today's ISIN, so its date says nothing if a statement shows that ISIN.
         listed = [(x.symbol, x.isin, x.platform, x.acquired, x) for x in sorted(records.lots, key=lambda x: x.acquired) if name(x.symbol, x.isin, x.platform) not in shown]
         self.isins = {isin for _, isin, *_ in [*rows, *listed] if isin}
+        self.splits = sorted(records.splits, key=lambda s: s.day)
         self.root, self.last, self.rows, self.tickers = {}, {}, defaultdict(list), defaultdict(lambda: defaultdict(set))         # tickers: symbol -> name -> platforms
         for symbol, isin, platform, day, x in [*rows, *listed]:
             its = name(symbol, isin, platform)
@@ -96,6 +97,14 @@ class Securities:
     def ends(self, split):
         """The security before and after a split."""
         return tuple(self.of(symbol, isin, *split.platforms[:1]) for isin, symbol in (split.old, split.new))
+
+    def today(self, security, day):
+        """What a security of that day is called after every change of its name or ISIN since."""
+        for s in self.splits:
+            old, new = self.ends(s)
+            if day <= s.day and security == old:
+                security = new
+        return security
 
     def isin(self, security):
         return security if security in self.isins else ""

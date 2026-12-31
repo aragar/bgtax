@@ -962,6 +962,7 @@
   "Add the reports of the older subscriptions.": "Добавете отчетите за по-старите записвания.",
   "{n} {a}, sold by {d}, have no purchase on file.": "За {n} {a}, продадени до {d}, няма данни за покупка.",
   "If you still owned older {a} after that, the purchase price in the draft is wrong.": "Ако след това още сте притежавали по-стари {a}, цената на придобиване в черновата е грешна.",
+  "If you still owned older {a} after that, the purchase price of {b} in the draft is wrong.": "Ако след това още сте притежавали по-стари {a}, цената на придобиване на {b} в черновата е грешна.",
   "If you still owned older {a} after that, the units and their purchase price in the draft are wrong.": "Ако след това още сте притежавали по-стари {a}, дяловете и цената им на придобиване в черновата са грешни.",
   "By the purchases on file you still own {who}, but no statement lists them on 31 December, so the list of shares leaves them out.": "Според данните за покупки още притежавате {who}, но никое извлечение не ги показва на 31 декември, затова ги няма в списъка с акции.",
   "Add a statement that shows what you owned, or the missing sale.": "Добавете извлечение, което показва какво сте притежавали, или липсващата продажба.",

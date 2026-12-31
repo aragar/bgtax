@@ -769,6 +769,36 @@ def test_a_typed_line_whose_currency_was_changed_is_named():
     assert "these lines of typed.csv: TST of 2024-03-01" in asked(run(Records(trades=[trade(-3, 90, date(2026, 5, 6))], holdings=[owned(7)]), typed=[line], listed=listed))[0]
 
 
+@pytest.mark.parametrize("renamed, sold_as", [(date(2025, 6, 2), "NEW"), (date(2026, 3, 2), "NEW"), (date(2026, 7, 1), "TST"), (date(2026, 5, 7), "TST")])
+def test_an_old_sale_without_a_purchase_after_the_share_changed_its_name(renamed, sold_as):
+    """10 TST were sold in January 2025 without a purchase on file. 3 bought later for 300 are sold in May 2026, before or after TST became NEW. 300 is right only if none of the older ones was left."""
+    new = "DE000TEST002"
+    change = Split(renamed, (ISIN, "TST"), (new, "NEW"), D(1), D(1), D(3), D(3), "s")
+    sale = trade(-3, 600, date(2026, 5, 6), sold_as, new if sold_as == "NEW" else ISIN, settled=date(2026, 5, 8))
+    before = Records(trades=[trade(-10, 1100, date(2025, 1, 2)), trade(3, -300, date(2025, 3, 3))], splits=[change] if renamed.year == 2025 else [])
+    now = Records(trades=[sale], splits=[change] if renamed.year == 2026 else [])
+    for choices in ({}, {"rate_date": "settled"}):
+        r = run(now.copy(), [before], **choices)
+        assert r.totals["cost"] == 300 and r.unsure_price == ["NEW"]
+        assert asked(r, "missing purchase")[0].startswith("10 TST, sold by 2025-01-02, have no purchase on file. If you still owned older TST after that, the purchase price of NEW in the draft is wrong.")
+    left = Records(trades=[replace(sale, quantity=D(-2), amount=D(400))], splits=now.splits, holdings=[owned(1, "NEW", new)])
+    assert not asked(run(left, [before]), "missing purchase")                 # the statement confirms that only one of the three is left
+    left.holdings = [owned(2, "NEW", new)]
+    assert run(left, [before]).unsure_price == ["NEW"]
+    other = Records(trades=[trade(-3, 600, date(2026, 5, 6), "OTH", "DE000TEST003")], lots=[bought(3, 300, date(2025, 3, 3), "OTH", "DE000TEST003")], splits=now.splits)
+    assert run(other, [Records(trades=before.trades[:1], splits=before.splits)]).unsure_price == []       # nothing of the renamed share is left or sold
+
+
+def test_old_sales_under_both_names_of_a_share():
+    """2 TST and 3 NEW were sold without a purchase on file."""
+    new = "DE000TEST002"
+    before = Records(trades=[trade(-2, 200, date(2025, 1, 2)), trade(-3, 300, date(2025, 8, 1), "NEW", new), trade(4, -400, date(2025, 9, 1), "NEW", new)],
+                     splits=[Split(date(2025, 6, 2), (ISIN, "TST"), (new, "NEW"), D(1), D(1), D(2), D(2), "s")])
+    r = run(Records(trades=[trade(-4, 600, date(2026, 5, 6), "NEW", new)]), [before])
+    says, = asked(r, "missing purchase")
+    assert says.startswith("2 TST and 3 NEW, sold by 2025-08-01, have no purchase on file. If you still owned older TST and NEW after that, the purchase price of NEW in the draft is wrong.")
+
+
 def test_more_was_sold_in_an_earlier_year_than_the_statements_show():
     """4 bought and 6 sold: 2 came from a purchase that is not on file, and nobody knows how many of those were left."""
     old = lambda: [Records(trades=[trade(4, -40, date(2024, 3, 4))], covered=[("Broker", 2024)]), Records(trades=[trade(-6, 72, date(2025, 3, 6)), trade(8, -160, date(2025, 3, 7))], covered=[("Broker", 2025)])]
