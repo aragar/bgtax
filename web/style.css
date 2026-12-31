@@ -1,7 +1,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 [hidden]{display:none!important}body{overflow-x:clip}
 .band{background:light-dark(#1f5b36,#143522);color:#fff}.band .in{max-width:880px;margin:auto;padding:22px 16px 20px;display:flex;gap:14px 24px;align-items:end;justify-content:space-between}
-.band h1{font-size:clamp(27px,5vw,38px);line-height:1.08}.year{flex:none;font-size:14px;display:grid;gap:4px}
+.band h1{font-size:clamp(27px,5vw,38px);line-height:1.08}.band p{margin-top:6px}.year{flex:none;font-size:14px;display:grid;gap:4px}
 nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0 4px}nav button{border:0;border-radius:0;border-bottom:4px solid var(--line);background:none;padding:6px 2px;font-size:15px;color:var(--soft);line-height:1.2}
 nav button[aria-current]{border-color:var(--go);color:var(--ink)}nav button.done{border-color:color-mix(in srgb,var(--go) 45%,var(--line))}
 .none{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.none input,.pickone input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--go)}

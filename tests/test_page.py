@@ -313,6 +313,7 @@ def test_the_files_say_what_was_used(tab):
     """Nothing is ticked. A platform comes with its first file and goes with its last one, unless an earlier draft had it."""
     needed, missing = tab.locator("#needed"), tab.locator("#needed").get_by_text("Missing", exact=True)
     tab.get_by_label("Income year").select_option("2025")
+    assert tab.get_by_text("or drop them here").is_visible() and tab.get_by_text("New here?").is_visible()
     assert tab.locator("#drop").is_visible() and tab.locator("main input[type=checkbox]:visible").count() == 0 and not needed.inner_text() and not tab.locator("#more").is_visible()
     tab.get_by_text("Which files do I need?").click()
     listed = tab.locator("#platforms")

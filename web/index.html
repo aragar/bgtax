@@ -10,7 +10,7 @@
 </head>
 <body>
 <header class="band"><div class="in">
-  <div><h1>Your Bulgarian tax return</h1></div>
+  <div><h1>Your Bulgarian tax return</h1><p>Add your statements and get a draft with every figure explained.</p></div>
   <label class="year">Income year <select id="year"></select></label>
 </div></header>
 <main>
@@ -22,8 +22,8 @@
   <section data-view="files">
     <fieldset id="filefields">
     <h2 class="unseen" data-own>Your files</h2>
-    <label class="drop" id="drop" data-own><input type="file" id="statements" multiple><b>Choose files</b></label>
-    <p class="try" data-own><button type="button" data-example="open">Try an example</button></p>
+    <label class="drop" id="drop" data-own><input type="file" id="statements" multiple><b>Choose files</b><span>or drop them here</span></label>
+    <p class="try" data-own>New here? <button type="button" data-example="open">Try an example</button></p>
     <div id="needed"></div>
     <p class="soft" id="more" hidden>Did you use another platform too? Its income counts only if you add its file.</p>
     <details class="group" data-own><summary><h3>Which files do I need?</h3></summary><p class="soft">Statements for the whole of <span class="y"></span>, in English. Your employer's certificate can stay in Bulgarian.</p><div id="platforms"></div>
@@ -46,7 +46,7 @@
       <div id="reliefs"><p class="soft">For children, a disability, voluntary insurance, donations and others, also if your employer already counted them. <a href="https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya" target="_blank" rel="noopener">NAP's list</a></p>
       <div class="fields"><label>Sum of your reliefs<input id="relief" type="number" inputmode="decimal" min="0" step="any"></label></div>
       <label class="none"><input type="checkbox" id="withoutcash"> <span>All my taxed income came by bank, and I spent at least 80% of it without cash. This takes 1% off the tax.</span></label></div></div>
-    <div class="card"><h3>Purchases from earlier years</h3><p class="soft">Shares you bought before <span class="y"></span> and sold or still own. Without them, their cost counts as zero.</p><details class="way"><summary>Do you have last year's return?</summary><p>Add its PDF to your files instead. The app then suggests which share each line is.</p></details><div id="purchases"></div><datalist id="brokers"><option>Interactive Brokers<option>Revolut<option>Trading 212</datalist>
+    <div class="card"><h3>Purchases from earlier years</h3><p class="soft">Shares you bought before <span class="y"></span> and sold or still own. Without them, their cost counts as zero. Or add the PDF of last year's return to your files, and the app suggests which share each line is.</p><div id="purchases"></div><datalist id="brokers"><option>Interactive Brokers<option>Revolut<option>Trading 212</datalist>
       <button type="button" data-add="purchases">Add a purchase</button></div>
     <div class="card"><h3>Other income</h3><p class="soft">From a platform the app can't read.</p><div id="income"></div><button type="button" data-add="income">Add income</button></div>
     <details class="group" id="plan"><summary><h3>Employee plan payouts</h3></summary><p class="soft">Also those of earlier years. Enter the amount before tax. A gain that is in a payslip isn't taxed again.</p><div id="payouts"></div>
