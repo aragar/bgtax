@@ -84,6 +84,14 @@ Two files that show the same count once, and the draft says so. Two accounts bot
 
 Two different statements of one account and year are refused, because one of them is out of date or doesn't cover the whole year.
 
+## A statement that ends early
+
+Most statements that end before 31 December count only if you say so. The page asks with "Count it anyway". In the installed app, add `partial = true` to that document in `profile.toml`. The CSV of Interactive Brokers and the report of Mintos count without it. For Trading 212 and the Excel file of Revolut the app can't tell when they end, so check that yourself.
+
+The draft then takes the statement as far as it goes and names the missing days. It doesn't know what you bought or sold after that, so the list of shares isn't the one of 31 December. Once the year is over, the file with your purchases for the next year has the day in its name, such as `Покупки за 2027 до 2026-11-30.csv`. If the installed app reads it for the next year, it says that the file can be wrong. Statements of earlier years have to cover the whole year.
+
+A missing file doesn't stop the draft. On the page, "Go on without it" settles the question. Nothing from that file is in the tax then.
+
 ## One ticker, two companies
 
 Two companies can have the same ticker, at two brokers or one after the other. What you paid for one must not lower the tax on the other. So the app joins two shares only in these cases:

@@ -201,6 +201,7 @@ class Records:
     covered: list = field(default_factory=list)    # (platform, year) for each year whose trades are on file
     accounts: dict = field(default_factory=dict)   # file -> number of the account, if the statement prints it
     types: dict = field(default_factory=dict)      # file -> type of the document
+    ends: dict = field(default_factory=dict)       # file -> its last day, if that is before the year ends
     lists_owned: list = field(default_factory=list)    # platforms whose statement lists the shares owned on 31 December, so that a share it leaves out was not owned
 
     lent: list = field(default_factory=list)       # (platform, file) for each statement of a lending platform

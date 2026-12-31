@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from ..model import Gain, Income, Question, Records
-from .pdf import UnreadableStatement, number, one
+from .pdf import UnreadableStatement, covers, number, one
 
 NUM = r"(-?[\d,]+(?:\.\d+)?)"
 EUROS = r"(-?\d[\d, ]*(?:\.[\d,]+)?)"      # alone on its line, so a space can only stand between thousands
@@ -51,9 +51,17 @@ def year_check(year, found, name):
         raise UnreadableStatement(f"{name} is not for {year}")
 
 
-def iuvo(text, year, source):
-    period = re.search(r"for the period (\d{4})-01-01 - (\d{4})-12-31, generated on iuvo", text)
-    if not period or set(period.groups()) != {str(year)}:
+def _day(text, form="%Y-%m-%d"):
+    """A printed day, or None if it doesn't exist."""
+    try:
+        return datetime.strptime(text, form).date()
+    except ValueError:
+        return None
+
+
+def iuvo(text, year, source, partial=False):
+    period = re.search(r"for the period (\d{4}-\d\d-\d\d) - (\d{4}-\d\d-\d\d), generated on iuvo", text)
+    if not period or not covers(*map(_day, period.groups()), year, partial):
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
     cur = re.search(rf"^Interest income {LONG} ([A-Z]{{3}})\b", text, re.M)
     if not cur:
@@ -75,9 +83,10 @@ def iuvo(text, year, source):
     return r
 
 
-def robocash(text, year, source):
-    whole = re.findall(r"Income statement for period (?:[-–] )?01\.01\.(\d{4}) ?[-–] ?31\.12\.(\d{4})", text)
-    year_check(year, re.findall(r"Tax report for the year ended 31\.12\.(\d{4})", text) + [a for a, b in whole if a == b], source)
+def robocash(text, year, source, partial=False):
+    day = r"(\d\d\.\d\d\.\d{4})"
+    whole = [pair for pair in re.findall(rf"Income statement for period (?:[-–] )?{day} ?[-–] ?{day}", text) if covers(*(_day(x, "%d.%m.%Y") for x in pair), year, partial)]
+    year_check(year, re.findall(r"Tax report for the year ended 31\.12\.(\d{4})", text) + [str(year)] * bool(whole), source)
     if whole and re.search(r"^Gross income for period", text, re.M):
         return _robocash_statement(text, source)
     r = Records(lent=[("Robocash", source)])
@@ -123,7 +132,7 @@ def bondora_periods(text):
         return set()
 
 
-def bondora(text, year, source):
+def bondora(text, year, source, partial=False):
     periods = bondora_periods(text)
     if len(periods) != 1:
         raise UnreadableStatement(f"{source}: " + ("it shows more than one period, so it isn't clear what the amounts cover" if periods else "the period that it covers could not be read"))
@@ -132,7 +141,7 @@ def bondora(text, year, source):
         raise UnreadableStatement(f"{source} is not for {year}")
     if first.year < year or last.year > year:
         raise UnreadableStatement(f"{source} covers more than {year}")
-    if last != date(year, 12, 31):
+    if not covers(date(year, 1, 1), last, year, partial):
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
     r = Records()
     if first != date(year, 1, 1):
@@ -213,9 +222,9 @@ def mintos(text, year, source):
     return r
 
 
-def revolut_flexible_cash(text, year, source):
-    period = re.search(r"Period (\d{1,2} [A-Z][a-z]{2}) (\d{4}) - 31 Dec (\d{4})", text)
-    if not period or {period[2], period[3]} != {str(year)}:
+def revolut_flexible_cash(text, year, source, partial=False):
+    period = re.search(r"Period (\d{1,2} [A-Z][a-z]{2}) (\d{4}) - (\d{1,2} [A-Z][a-z]{2}) (\d{4})", text)
+    if not period or {period[2], period[4]} != {str(year)} or not covers(date(year, 1, 1), _day(f"{period[3]} {year}", "%d %b %Y"), year, partial):
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
     cur = re.search(r"Value, ([A-Z]{3})", text)
     if not cur:
@@ -231,6 +240,6 @@ def revolut_flexible_cash(text, year, source):
     if not left:
         r.questions.append(Question("fund units", "The statement shows no closing balance. Check if you held fund units on 31 December.", source))
     elif left[0]:
-        r.questions.append(Question("fund units", f"You held fund units worth {left[0]:,} {cur} on 31 December{f' ({isin.group()})' if isin else ''}. Units of a foreign "
+        r.questions.append(Question("fund units", f"You held fund units worth {left[0]:,} {cur} on {'31 December' if period[3] == '31 Dec' else period[3]}{f' ({isin.group()})' if isin else ''}. Units of a foreign "
                                     "fund belong in Appendix 8, part I. The app doesn't list them yet, so add them by hand.", source))
     return r

@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import copies
-from .readers import certificate, ibkr, ibkr_csv, p2p, revolut, revolut_excel, trading212
+from .readers import certificate, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import number
 
 ZERO = Decimal(0)
@@ -66,8 +66,8 @@ def period(kind, text):
         return None             # one is about the year before, one doesn't say it, and the last is always for a whole year
     if kind == "bondora":
         return found.pop() if len(found := p2p.bondora_periods(text)) == 1 else None
-    if kind == "crowdestor":
-        text = re.sub(r"\b(\d\d)/(\d\d)/(\d{4})\b", r"\1.\2.\3", text)
+    if kind in ("lendermarket", "peerberry", "crowdestor"):
+        return loans.period(kind, text)
     day = rf"(\d{{4}}-\d\d-\d\d|\d{{1,2}}\.\d\d\.\d{{4}}|\d{{1,2}} [A-Z][a-z]{{2,3}} \d{{4}}|(?:{'|'.join(MONTHS)}) \d+, \d{{4}})"
     if found := re.search(rf"{day}\s+(?:-|–|to|ending)\s+{day}", text):
         first, last = map(_day, found.groups())

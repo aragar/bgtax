@@ -72,7 +72,7 @@ def _merged(one, two):
     named = lambda rows: [replace(x, isin=x.isin or isins.get(x.symbol, "")) for x in rows]
     more = lambda name: [q for q in getattr(rest, name) if (q.topic, q.text) not in {(x.topic, x.text) for x in getattr(best, name)} and not (q.topic == "holding" and best.lists_owned)]
     return replace(best, trades=named(best.trades), dividends=named(best.dividends), earlier=[*best.earlier, *rest.earlier], splits=[*best.splits, *rest.splits], covered=[*best.covered, *rest.covered], names=rest.names | best.names,
-                   accounts=best.accounts | rest.accounts, types=best.types | rest.types, questions=[*best.questions, *more("questions")], notes=[*best.notes, *more("notes")])
+                   ends=max(one.ends, two.ends, key=lambda e: max(e.values())) if one.ends and two.ends else {}, accounts=best.accounts | rest.accounts, types=best.types | rest.types, questions=[*best.questions, *more("questions")], notes=[*best.notes, *more("notes")])
 
 
 def markets(parts):
@@ -133,8 +133,10 @@ def pdf_first(parts):
         ask = lambda topic, says: questions.append(Question(topic, says, name))
         done, others = set(), []
         for its_name, its in [(n, p) for kind, n, p in parts if kind == "revolut-securities"]:
+            last = max(its.ends.values(), default=date.max)
             years, same_year = {y for _, y in its.covered if y <= own_year(found)}, own_year(its) == own_year(found)          # dividends are read only for the own year
             one, two = sums(its, years, same_year), sums(found, years, same_year)
+            later, two = any(k[0] > last for k in two), {k: n for k, n in two.items() if k[0] <= last}
             both = {k: (one.get(k, Decimal(0)), two.get(k, Decimal(0))) for k in sorted({*one, *two})}
             differ = {k: (a, b) for k, (a, b) in both.items() if abs(a - b) > max(a / 1000, CENTS * (k[3] != "shares"))}
             rows = [k for k in two if k[3] == "shares" or k[2] == "paid"]               # the amounts of trades can differ by costs
@@ -142,6 +144,8 @@ def pdf_first(parts):
             if not rows or any(2 * sum(k in differ for k in some) >= len(some) for some in (rows, trades) if some):
                 others += [(its_name, years)] if one and two else []
                 continue
+            if later:
+                raise UnreadableStatement(f"{its_name} ends before {name}, which shows more trades or dividends of the same account. Keep only {name}, or download the PDF for the whole year")
             done |= years
             found.trades, found.earlier = ([t for t in those if t.traded.year not in years] for those in (found.trades, found.earlier))
             found.splits, found.dividends = [s for s in found.splits if morning(s).year not in years], [] if same_year else found.dividends
@@ -179,8 +183,11 @@ def once(files, year):
                 other_currency = not {x.currency for x in rows.values()} & {x.currency for x in its_rows.values()}
                 if (mine and number or kind in MARKS and MARKS[kind](text) & MARKS[kind](its_text)) and not (other_currency and not kind.startswith(DATED)):
                     raise UnreadableStatement(f"{name} and {its_name} are for the same account and year, but they don't show the same. Keep only the one that covers the whole year, or the newer one")
+                apart_days = {*found.ends.values()} != {*its.ends.values()}
+                if apart_days and (not kind.startswith(DATED) or rows and its_rows and (rows.keys() <= its_rows.keys() or its_rows.keys() <= rows.keys())):
+                    raise UnreadableStatement(f"{name} and {its_name} end on different days, and one can be a part of the other. Keep only the one that covers the whole year, or the newer one. If they are of two accounts, download both up to the same day")
                 both = [x for row, x in rows.items() if row in its_rows]
-                if both or not other_currency and not kind.startswith(DATED):
+                if both or apart_days or not other_currency and not kind.startswith(DATED):
                     shown = "; ".join(map(_says, both[:3])) + (f"; and {len(both) - 3} more" if len(both) > 3 else "")
                     ask("two accounts", f"{name} and {its_name} are both for {year} and don't show the same, so the draft counts both. That is right only if they are two accounts. "
                         "If they are one account, keep only the file that covers the whole year, or the newer one." + (f" Both files show: {shown}." if shown else ""))

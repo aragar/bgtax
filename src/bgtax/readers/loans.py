@@ -1,9 +1,10 @@
 """One-page yearly statements of Lendermarket, PeerBerry and Crowdestor. All of them are in euro."""
 import re
+from datetime import date
 from decimal import Decimal
 
 from ..model import Gain, Income, Question, Records
-from .pdf import UnreadableStatement, number, one
+from .pdf import UnreadableStatement, covers, number, one
 
 NUM = r"(-?\d[\d, ]*(?:\.[\d,]+)?)"       # a thousand can be printed as 1 000.00
 
@@ -24,10 +25,24 @@ LABELS = (r"Account balance as of [\d/]{10}|Invested funds|Available funds|Total
           r"|(?:Invested funds|Available funds|Total) [-\d., ]+")
 
 
-def _whole_year(found, year, source):
-    """found: the first and last day of every period in the text. A second, different one means that two statements are in one file."""
-    days = lambda pair: [sorted(map(int, re.split(r"[./-]", day))) for day in pair]
-    if not found or any(days(pair) != [[1, 1, year], [12, 31, year]] for pair in found):
+def _day(text):
+    """31.12.2026, 31/12/2026, 12/31/2026 or 2026-12-31."""
+    a, b, c = map(int, re.split(r"[./-]", text))
+    year, month, day = (a, b, c) if a > 31 else (c, a, b) if b > 12 else (c, b, a)
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def period(kind, text):
+    """The first and last day of a statement, or None if it shows no period, several, or a day that doesn't exist."""
+    found = {tuple(map(_day, pair)) for pair in re.findall({"lendermarket": LENDERMARKET, "peerberry": PEERBERRY, "crowdestor": CROWDESTOR}[kind], text)}
+    return None if len(found) != 1 or any(None in pair for pair in found) else found.pop()
+
+
+def _whole_year(kind, text, year, source, partial=False):
+    if not (days := period(kind, text)) or not covers(*days, year, partial):
         raise UnreadableStatement(f"{source} does not cover the whole of {year}")
 
 
@@ -44,8 +59,8 @@ def _none_negative(amounts, source):
         raise UnreadableStatement(f"{source}: an income is negative, so it needs a look")
 
 
-def lendermarket(text, year, source):
-    _whole_year(re.findall(LENDERMARKET, text), year, source)
+def lendermarket(text, year, source, partial=False):
+    _whole_year("lendermarket", text, year, source, partial)
     r = Records(lent=[("Lendermarket", source)])
     if re.search(r"^Interest income EUR", text, re.M):                      # the older layout
         _known(text, source, HEADING, rf"(?:Interest income|Campaign rewards) EUR {NUM}")
@@ -64,8 +79,8 @@ def lendermarket(text, year, source):
     return r
 
 
-def peerberry(text, year, source):
-    _whole_year(re.findall(PEERBERRY, text), year, source)
+def peerberry(text, year, source, partial=False):
+    _whole_year("peerberry", text, year, source, partial)
     _known(text, source, PEERBERRY, rf"(?:Interest i|I)ncome ?[–:-] {NUM} EUR\.?", rf"Total balance on [\d-]{{10}} ?[–:-] {NUM} EUR\.?")
     interest = one(rf"^(?:Interest i|I)ncome ?[–:-] {NUM} EUR\.?$", text, "Income")
     if len(set(re.findall(r"^(?:Interest i|I)ncome\b", text, re.M))) > 1:
@@ -76,8 +91,8 @@ def peerberry(text, year, source):
     return r
 
 
-def crowdestor(text, year, source):
-    _whole_year(re.findall(CROWDESTOR, text), year, source)
+def crowdestor(text, year, source, partial=False):
+    _whole_year("crowdestor", text, year, source, partial)
     above, explained, money = "", False, rf"{CURRENCY}? ?{NUM} ?{CURRENCY}?\.?"
     for line in map(str.strip, re.split(CROWDESTOR, text, maxsplit=1)[-1].splitlines()):
         if re.fullmatch(money, line):               # its name stands on the line above

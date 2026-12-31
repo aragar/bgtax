@@ -20,7 +20,7 @@ RELIEFS = {"reliefs": "reliefs", "after_reliefs": "reliefs", "without_cash": "wi
 
 MARKS = {   # a draft that can't be filed says so everywhere, also in the name of its folder and files: (title, what it means)
     "example": ("Example, not a return", "All the data in it is invented."),
-    "preliminary": ("Preliminary, don't file it", "The year wasn't over when this was made. Make the draft again in January, with statements up to 31 December."),
+    "preliminary": ("Preliminary, don't file it", "The year wasn't over when this was made. Make the draft again in January, with statements up to 31 December. Days that have no exchange rate yet use the newest one."),
 }
 
 YEAR_END = "31 December"

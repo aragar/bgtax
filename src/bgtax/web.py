@@ -34,7 +34,7 @@ ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add f
        "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "reliefs": ("extra", "Add reliefs"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
-ANSWERS, PURCHASES = "Отговори {}.json", "purchases.csv"
+ANSWERS, PURCHASES, WITHOUT = "Отговори {}.json", "purchases.csv", "You went on without it"
 
 
 def stand_ins():
@@ -79,7 +79,7 @@ CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-tr
        "revolut-excel": ("Account Statement as an Excel file or a CSV", ("revolut-securities",), ())}      # what it replaces, and what is then optional
 
 
-EXTRA = {"revolut-profit-loss": "Shows the foreign tax on your dividends, so you don't have to type it in. The app knows this file only from public examples, so compare one tax with the Revolut app"}      # files that nobody has to add, and what each is good for
+EXTRA = {"revolut-profit-loss": "It shows the foreign tax on your dividends, so you don't have to type it in. The app knows this file only from public examples, so compare one tax with the Revolut app"}      # files that nobody has to add, and what each is good for
 
 
 ON_THE_WEB = "https://www.interactivebrokers.ie/support/faq/content/"
@@ -111,6 +111,12 @@ def _amount(value, what):
     if number is None or not number.is_finite() or number < 0:
         raise ValueError(f"{what}: enter an amount, such as 1234.56")
     return number
+
+
+def _wants(kind, found):
+    """The files that would make the draft better because of what this one shows, and that nobody has to add."""
+    return (["revolut-profit-loss"] if kind in ("revolut-securities", "revolut-excel") and any(d.after_tax for d in found.dividends) else
+            ["ibkr-trades"] if kind == "ibkr-csv" and any(t.quantity < 0 and t.kind == "stock" for t in found.trades) else [])
 
 
 class Session:
@@ -191,11 +197,12 @@ class Session:
             return ""
         return gone and gone + (" Download it again in January." if cli.running(year) else " Download one that covers the whole year.")
 
-    def _card(self, name, kind, year):
-        if (name, kind, year) not in self.cards:
+    def _card(self, name, kind, year, partial=False):
+        """`partial`: the person agreed to count it although it ends before the year does."""
+        if (name, kind, year, partial) not in self.cards:
             try:
-                found, text, pictures = cli.read({"type": kind}, self._path(name), year - (kind == filed.TYPE), name, self._text, self.mark)
-                seen = {"card": readback.card(kind, text, found, year, pictures), "short": self._short(name, kind, year)}
+                found, text, pictures = cli.read({"type": kind, "partial": partial}, self._path(name), year - (kind == filed.TYPE), name, self._text, self.mark)
+                seen = {"card": readback.card(kind, text, found, year, pictures), "short": self._short(name, kind, year), "wants": _wants(kind, found)}
             except (cli.UnreadableStatement, ValueError, OSError) as err:
                 why = re.sub(rf"^{re.escape(name)} ", "It ", str(err)).removeprefix(f"{name}: ")
                 short = self._short(name, kind, year)
@@ -203,18 +210,18 @@ class Session:
                 seen = {"why": short if early else " ".join(filter(None, [why[:1].upper() + why[1:] + ("." if short else ""), short])), "early": early}
             except Exception as err:                                  # a file may hold something no reader expects
                 seen = {"why": f"The app could not read this file ({type(err).__name__})"}
-            self.cards[name, kind, year] = seen
-        return self.cards[name, kind, year]
+            self.cards[name, kind, year, partial] = seen
+        return self.cards[name, kind, year, partial]
 
-    def check(self, files, year):
-        """What was read from each file, or why it can't be used for this year. `files` is {name: kind} as text."""
-        seen = {name: dict(self._card(name, kind, int(year))) for name, kind in json.loads(files).items()}
+    def check(self, files, year, partial="[]"):
+        """What was read from each file, or why it can't be used for this year. `files` is {name: kind} as text, `partial` the names of those that may end early."""
+        seen = {name: dict(self._card(name, kind, int(year), name in json.loads(partial))) for name, kind in json.loads(files).items()}
         said = readback.between({n: (json.loads(files)[n], c["card"]) for n, c in seen.items() if "card" in c})
         return {name: c | {"notes": [n for n in (c.get("short"), *said.get(name, [])) if n]} for name, c in seen.items()}
 
     def _profile(self, s):
         used, files = set(s["used"]), s["files"]
-        profile = {"year": int(s["year"]), "documents": [{"type": f["type"], "file": n} for n, f in files.items() if f["type"]]}
+        profile = {"year": int(s["year"]), "documents": [{"type": f["type"], "file": n} | ({"partial": True} if f.get("partial") is True else {}) for n, f in files.items() if f["type"]]}
         profile["earlier_documents"] = [d | {"year": profile["year"] - 1} for d in profile["documents"] if d["type"] == filed.TYPE]
         profile["documents"] = [d for d in profile["documents"] if d["type"] != filed.TYPE]
         types = [d["type"] for d in profile["documents"]]
@@ -264,11 +271,14 @@ class Session:
         s = json.loads(state)
         profile, types = self._profile(s)
         case = cli.open_case(self.folder / "in", profile, self.folder, self._text, self.mark)
-        ask = lambda *a: case.more.append(Question(*a))
+        ask, missing = lambda *a: case.more.append(Question(*a)), {}
         for key in s["used"]:
             for t, what in USES.get(key, ("", {}, False))[1].items():
                 if t not in types and t not in EXTRA and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
+                    if any(not f["type"] and f.get("kind") == t for f in s["files"].values()):
+                        continue                                          # it is there, and the question about it says what is wrong
                     ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.")
+                    missing[t] = case.more[-1].id
         if "other" in s["used"] and not s["income"]:                  # only a draft from before the page started with the files has it
             ask("other", "You used something the app can't read. Add its income by hand.")
         for name, f in s["files"].items():
@@ -277,7 +287,12 @@ class Session:
         known, saved = case.rules["choices"], s.get("review") or {}
         case.review = {"choices": {k: v for k, v in saved.get("choices", {}).items() if v in known.get(k, {}).get("options", {})},
                        "segments": dict(saved.get("segments", {})), "foreign_tax": dict(saved.get("foreign_tax", {})), "shares": dict(saved.get("shares", {})), "filed": dict(saved.get("filed", {})), "free": {k: v for k, v in saved.get("free", {}).items() if v[0] in ("", *FREE)}, "settled": dict(saved.get("settled", {}))}
+        case.review["settled"] = {q: note for q, note in case.review["settled"].items() if note != WITHOUT}          # only `without` says it now
+        for t in s.get("without") or []:
+            if t in missing:
+                case.review["settled"].setdefault(missing[t], WITHOUT)
         case.join()
+        self.missing = missing
         self.case, case.page = case, True
         return self.show(EXAMPLE if self.mark == "example" and not case.review["segments"] else "")
 
@@ -286,7 +301,7 @@ class Session:
         save = "<button type=button class=go data-save>Download</button>"
         folder = workbooks.folder_name(result.year, self.case.mark)
         where = f"The download is one zip with the folder {folder}: the draft, four workbooks and your statements."
-        return {"html": screen.body(self.case, result, message, save, where, ADD), "review": self.case.review, "left": len(result.questions), "folder": folder}
+        return {"html": screen.body(self.case, result, message, save, where, ADD), "review": self.case.review, "left": len(result.questions), "folder": folder, "without": [t for t, q in self.missing.items() if q in self.case.review["settled"]]}
 
     def act(self, form):
         """One change on the result page, the same ones the review screen of the installed app takes."""
@@ -300,7 +315,7 @@ class Session:
         out, s = self.folder / "out", json.loads(state)
         shutil.rmtree(out, ignore_errors=True)
         folder, result = self.case.write(out)
-        kept = {k: s.get(k, []) for k in ("year", "used", "salary", "reliefs", "purchases", "payouts", "income", "isins")} | {"review": self.case.review | ({"settled": {}} if self.case.mark == "preliminary" else {})} | ({"example": True} if self.mark == "example" else {})
+        kept = {k: s.get(k, []) for k in ("year", "used", "salary", "reliefs", "purchases", "payouts", "income", "isins")} | {"without": [] if self.case.mark == "preliminary" else s.get("without", [])} | {"review": self.case.review | ({"settled": {}} if self.case.mark == "preliminary" else {})} | ({"example": True} if self.mark == "example" else {})
         (folder / workbooks.named(ANSWERS.format(result.year), self.case.mark)).write_text(json.dumps(kept, ensure_ascii=False, indent=2), "utf-8")
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:

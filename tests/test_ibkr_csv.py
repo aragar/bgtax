@@ -231,7 +231,7 @@ def test_attached_on_the_page(tab):  # noqa: F811
     tab.locator("#statements").set_input_files([{"name": "Statement 1.plain", "mimeType": "text/plain", "buffer": CSV.replace("2026", "2025").encode()}])
     tab.get_by_text("All read", exact=True).wait_for(timeout=90000)
     tab.locator("#wait").wait_for(state="hidden", timeout=60000)
-    assert tab.get_by_text("Worth adding", exact=True).count() == 1 and tab.get_by_text("Missing", exact=True).count() == 0
+    assert tab.get_by_text("You can also add: Trade Confirmation Report").is_visible() and tab.get_by_text("Missing", exact=True).count() == 0
     assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")
     tab.get_by_role("button", name="Next: other").click()
     tab.get_by_role("button", name="Work out the tax").click()

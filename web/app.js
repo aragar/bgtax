@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id), all = (q, at = document) => [...a
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, GUIDES = /*guides*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
-const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {}, purchases: [], payouts: [], income: [], isins: [], review: {}};
+const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {}, purchases: [], payouts: [], income: [], isins: [], without: [], review: {}};        // without: the files that the person goes on without
 const EMPTY = JSON.stringify(S);
 let view = "files", stale = true, busy = false, changed = false, own = null, folder = "", before = [];       // own: what the person had entered, while the example is open. before: what they used in an earlier draft
 
@@ -76,7 +76,7 @@ const touched = () => { stale = changed = true; };
 
 // ---- step 1: the files
 $("year").append(...YEARS.map(y => make("option", {textContent: y, value: y})));
-$("year").onchange = async (ev) => { S.year = Number(ev.target.value); S.review = {}; touched(); draw(); await recheck(); if (view === "result") work(); };
+$("year").onchange = async (ev) => { S.year = Number(ev.target.value); S.review = {}; S.without = []; for (const f of Object.values(S.files)) f.partial = false; touched(); draw(); await recheck(); if (view === "result") work(); };
 $("answers").onchange = async (ev) => {
   try {
     const got = JSON.parse(await ev.target.files[0].text()), rows = (k) => (Array.isArray(got[k]) ? got[k] : []).map(r => Object.fromEntries(ROWS[k].map(f => [f.key, String(r[f.key] ?? "")])));
@@ -84,7 +84,7 @@ $("answers").onchange = async (ev) => {
     if (!YEARS.includes(got.year)) throw 0;
     Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
       reliefs: {amount: got.reliefs?.amount, without_cash: got.reliefs?.without_cash === true, none: got.reliefs?.none === true},
-      purchases: rows("purchases"), payouts: rows("payouts"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
+      purchases: rows("purchases"), payouts: rows("payouts"), income: rows("income"), isins: rows("isins"), without: (Array.isArray(got.without) ? got.without : []).filter(t => typeof t === "string"), review: got.review ?? {}});
     before = [...S.used];
     for (const f of Object.values(S.files)) uses(f.kind ?? f.type);
     touched(); draw(); recheck();
@@ -94,31 +94,29 @@ $("answers").onchange = async (ev) => {
 
 const check = async () => {                // what was read from each file. A file that is refused for one year can be right for another
   const kinds = Object.fromEntries(Object.entries(S.files).map(([n, f]) => [n, f.kind ??= f.type]).filter(([, k]) => k));
-  const r = await ask("check", [JSON.stringify(kinds), S.year]);
+  const r = await ask("check", [JSON.stringify(kinds), S.year, JSON.stringify(Object.keys(kinds).filter(n => S.files[n].partial))]);
   if (r.error) return problem(r.error);
-  for (const [n, c] of Object.entries(r.ok)) Object.assign(S.files[n], {type: c.card ? kinds[n] : null, why: c.why ?? "", early: !!c.early, card: c.card, notes: c.notes});
+  for (const [n, c] of Object.entries(r.ok)) Object.assign(S.files[n], {type: c.card ? kinds[n] : null, why: c.why ?? "", early: !!c.early, card: c.card, notes: c.notes, wants: c.wants ?? []});
 };
 const recheck = async () => { if (Object.values(S.files).some(f => f.kind)) { await run(async () => { progress("Reading your files", .5); await check(); }); draw(); } };
 const day = (text) => new Date(text).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
 const days = (first, last) => `${first.slice(0, 4) === last.slice(0, 4) ? day(first).slice(0, -5) : day(first)} to ${day(last)}`;
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 let shown = {}, ways = {};                 // the cards that the person opened or closed, and what was wrong then. The guides that are open
-const guide = (type) => {                 // only where the platform itself describes the way
+const way = (type) => {                   // only where the platform itself describes it
   if (!GUIDES[type]) return [];
   const [steps, help] = GUIDES[type];
-  const way = make("details", {className: "way", open: !!ways[type]}, make("summary", {textContent: "Where to find it"}), make("ol", {}, ...steps.map(s => make("li", {textContent: s.replace("{year}", S.year)}))),
-    make("a", {href: help, target: "_blank", rel: "noopener", textContent: "The platform's own help"}));
-  way.ontoggle = () => { ways[type] = way.open; };
-  return [way];
+  return [make("ol", {}, ...steps.map(s => make("li", {textContent: s.replace("{year}", S.year)}))), make("a", {href: help, target: "_blank", rel: "noopener", textContent: "The platform's own help"})];
 };
+const guide = (type) => GUIDES[type] ? [make("details", {className: "way", open: !!ways[type], ontoggle: (ev) => { ways[type] = ev.target.open; }}, make("summary", {textContent: "Where to find it"}), ...way(type))] : [];
 const drawCard = (name) => {
-  const {card: c, notes = []} = S.files[name], bad = c?.unread.length || c?.differs.length || notes.length, wrong = JSON.stringify([c?.unread, c?.differs, notes]);
-  if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name})), make("span", {className: "tag no", textContent: "Not used"})), make("p", {textContent: S.files[name].why}), ...copyButton(name), removeButton(name));
+  const {card: c, notes = [], partial} = S.files[name], agreed = partial && notes.length === 1, bad = c?.unread.length || c?.differs.length || notes.length && !agreed, wrong = JSON.stringify([c?.unread, c?.differs, notes]);
+  if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name})), make("span", {className: "tag no", textContent: S.files[name].early ? "Not counted" : "Not used"})), make("p", {textContent: S.files[name].why}), ...countButton(name), ...copyButton(name), removeButton(name));
   const left = c.left.reduce((n, [, rows]) => n + rows.length, 0), line = (text) => make("p", {textContent: text});
   const counts = c.read.filter(([what]) => /^\d/.test(what)), brief = counts.length ? counts.map(([what]) => what.replace(" ", "\u00a0")).join(", ") : c.read.slice(0, 1).map(([what, sums]) => `${what} ${sums[0] ?? ""}`)[0];
   const card = make("details", {className: "read" + (bad ? " bad" : ""), open: shown[name]?.wrong === wrong ? shown[name].open : !!bad},
     make("summary", {}, make("div", {}, make("b", {textContent: name}), make("small", {textContent: [c.first && days(c.first, c.last), c.account && `account …${c.account}`].filter(Boolean).join(", ")}), make("small", {textContent: brief})),
-      make("span", {className: "tag" + (bad ? " no" : ""), textContent: c.unread.length ? plural(c.unread.length, "row") + " not read" : c.differs.length ? "Total differs" : notes.length ? "Check" : c.rows ? "All read" : "Read"})),
+      make("span", {className: "tag" + (bad ? " no" : ""), textContent: c.unread.length ? plural(c.unread.length, "row") + " not read" : c.differs.length ? "Total differs" : agreed ? "Ends early" : notes.length ? "Check" : c.rows ? "All read" : "Read"})),
     c.read.length ? make("dl", {}, ...c.read.flatMap(([what, sums]) => [make("dt", {textContent: what}), make("dd", {textContent: sums.join("\n")})])) : line("Nothing to declare was found in it."),
     ...(c.unread.length ? [line(c.unread.length === 1 ? "This is not in your draft:" : "These are not in your draft:"), make("pre", {textContent: c.unread.join("\n")})] : []),
     ...c.differs.map(([what, read, printed]) => line(`${what}: the app read ${read}, the statement says ${printed}.`)),
@@ -134,9 +132,13 @@ const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).fla
   const [csv, c] = Object.entries(CSV).find(([k, c]) => has(k) && [...c.replaces, ...c.optional].includes(n.type)) ?? [];
   if (!c) return {...n, optional: n.type in EXTRA};
   return c.replaces.includes(n.type) && !has(n.type) ? {...n, type: csv, what: c.what} : {...n, optional: c.optional.includes(n.type)};
-});
+}).filter(n => !n.optional || Object.values(S.files).some(f => (f.type ?? f.kind) === n.type || f.wants?.includes(n.type)));      // an optional file is named only if it would add something
 const owner = (type) => Object.keys(USES).find(k => type in USES[k].files || CSV[type]?.replaces.some(t => t in USES[k].files));
 const removeButton = (name) => { const b = make("button", {type: "button", textContent: "Remove", ariaLabel: "Remove " + name}); b.dataset.remove = name; return b; };
+const countButton = (name) => {             // a statement that ends early counts if the person says so
+  if (!S.files[name].early) return [];
+  const b = make("button", {type: "button", className: "go", textContent: "Count it anyway", ariaLabel: "Count it anyway: " + name}); b.dataset.count = name; return [b, " "];
+};
 const copyButton = (name) => {              // only where there is text to copy, and more is wrong than the last day
   if (!S.files[name].text || own || S.files[name].early) return [];
   const b = make("button", {type: "button", textContent: "Report this file"}); b.dataset.copy = name; return [b];
@@ -173,16 +175,25 @@ const filesOf = (k) => Object.values(S.files).filter(f => owner(f.kind ?? f.type
 const drop = (name) => {                   // a platform goes with its last file, unless an earlier draft had it: then its file is missing
   const k = owner(S.files[name].kind ?? S.files[name].type);
   delete S.files[name]; delete shown[name]; ask("remove", [name]);
-  if (k && !filesOf(k) && !before.includes(k)) S.used = S.used.filter(x => x !== k);
+  if (k && !filesOf(k)) {
+    S.without = S.without.filter(t => owner(t) !== k);
+    if (!before.includes(k)) S.used = S.used.filter(x => x !== k);
+  }
 };
 const drawPlatforms = () => $("platforms").replaceChildren(...Object.values(USES).map(u => make("div", {className: "need"}, make("div", {}, make("b", {textContent: u.name}),
   ...Object.entries(u.files).flatMap(([type, what]) => [make("p", {textContent: what}), ...guide(type)])))));
 const drawFiles = () => {
   if ($("platforms").dataset.year !== String(S.year)) { $("platforms").dataset.year = S.year; drawPlatforms(); }
   const files = Object.entries(S.files), out = needs().map(n => {
-    const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type);
-    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), " ", n.what + (n.optional && !mine.length ? `. ${EXTRA[n.type] ?? "Shows where each sale was made, which can lower the tax"}` : "")), ...(mine.length ? [] : [make("span", {className: "tag no", textContent: n.optional ? "Worth adding" : "Missing"}), ...(n.unused ? [make("button", {type: "button", textContent: "I didn't use it", ariaLabel: `I didn't use ${n.name}`, onclick: () => { S.used = S.used.filter(k => k !== n.unused); before = before.filter(k => k !== n.unused); touched(); draw(); $("statements").focus({preventScroll: true}); }})] : []), ...guide(n.type)]),
-      ...[...mine, ...refused].map(([name]) => drawCard(name)));
+    const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type), cards = [...mine, ...refused].map(([name]) => drawCard(name));
+    const title = make("div", {}, make("b", {textContent: n.name}), " ", n.what), button = (text, onclick) => make("button", {type: "button", textContent: text, ariaLabel: `${text}: ${n.name}, ${n.what}`, onclick});
+    if (cards.length) return make("div", {className: "need"}, title, ...(mine.length || refused.some(([, f]) => f.early) ? [] : guide(n.type)), ...cards);
+    if (n.optional) return make("details", {className: "way", open: !!ways[n.type], ontoggle: (ev) => { ways[n.type] = ev.target.open; }}, make("summary", {textContent: `You can also add: ${n.what}`}),
+      make("p", {textContent: `${EXTRA[n.type] ?? "It shows where each sale was made, which can lower the tax"}. You don't need it.`}), ...way(n.type));
+    if (S.without.includes(n.type)) { title.append(make("br"), make("small", {textContent: "You go on without it. Nothing from it is in the tax."})); return make("div", {className: "need"}, title, button("Undo", () => { S.without = S.without.filter(t => t !== n.type); touched(); draw(); $("statements").focus({preventScroll: true}); })); }
+    return make("div", {className: "need"}, title, make("span", {className: "tag no", textContent: "Missing"}),
+      n.unused ? button("I didn't use it", () => { S.used = S.used.filter(k => k !== n.unused); before = before.filter(k => k !== n.unused); touched(); draw(); $("statements").focus({preventScroll: true}); })
+        : button("Go on without it", () => { S.without.push(n.type); touched(); draw(); $("statements").focus({preventScroll: true}); }), ...guide(n.type));
   });
   const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));
   if (more.length) out.push(make("h3", {textContent: "Also counted", style: "margin-top:24px"}), ...more.map(([name, f]) => make("div", {className: "need"},
@@ -212,7 +223,12 @@ const add = (list) => run(async () => {
 });
 $("statements").onchange = (ev) => { const list = [...ev.target.files]; ev.target.value = ""; add(list); };
 for (const [name, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) $("drop").addEventListener(name, (ev) => { ev.preventDefault(); $("drop").classList.toggle("over", over); if (name === "drop") add(ev.dataTransfer.files); });
-$("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { drop(name); touched(); draw(); recheck(); } });
+$("needed").addEventListener("click", (ev) => {
+  const {remove, count} = ev.target.dataset;
+  if (busy || !remove && !count) return;
+  if (remove) drop(remove); else S.files[count].partial = true;
+  touched(); draw(); recheck().then(() => { if (count) all("[data-remove]").find(b => b.dataset.remove === count)?.closest(".read").querySelector("summary")?.focus({preventScroll: true}); });       // where it says what was read
+});
 $("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.kind; if (name && ev.target.value) { S.files[name].kind = S.files[name].type = ev.target.value; uses(ev.target.value); touched(); draw(); recheck(); } });
 
 // ---- step 2: what no file says
@@ -240,7 +256,7 @@ for (const [id, key] of [["norelief", "none"], ["withoutcash", "without_cash"]])
 const show = (r) => {
   if (r.error) return problem(r.error);
   const open = new Set(all("#result details[open] > summary h3").map(h => h.textContent));
-  S.review = r.ok.review; folder = r.ok.folder; $("result").innerHTML = r.ok.html;        // made by the app, with every value from a file escaped
+  S.review = r.ok.review; S.without = r.ok.without; folder = r.ok.folder; $("result").innerHTML = r.ok.html;        // made by the app, with every value from a file escaped
   all("#result summary h3").forEach(h => { if (open.has(h.textContent)) h.closest("details").open = true; });
 };
 const work = () => { $("result").replaceChildren(); return run(async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };

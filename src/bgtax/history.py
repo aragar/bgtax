@@ -17,7 +17,7 @@ from .securities import Securities
 ZERO = Decimal(0)
 CLOSE = Decimal("0.001")       # brokers round a part of a share
 TOPIC = "earlier years"
-LIST = re.compile(r"Покупки за (\d{4})\.csv")       # the file that the app saves with every return: what the next year starts with
+LIST = re.compile(r"Покупки за (\d{4})(?: до (\d{4}-\d\d-\d\d))?\.csv")       # the file that the app saves with every return: what the next year starts with. The day is there if a statement ended before the year did
 
 
 def same(a, b):
@@ -404,6 +404,8 @@ def gaps(covered, listed, year):
         years = {y for p, y in covered if p == name}
         if gap := [str(y) for y in range(min(years), year) if y not in years]:
             yield f"No {name} statement of {', '.join(gap)} is on file, but there are older ones. Add {'it' if len(gap) == 1 else 'them'}, or purchases and sales of {'that year' if len(gap) == 1 else 'those years'} are missing."
+    if listed and (until := (LIST.fullmatch(listed[1]) or [None] * 3)[2]):
+        yield f"{listed[1]} was made from a statement that ends on {until}. If you bought or sold shares between that day and the end of {listed[0] - 1}, it is wrong. Make the return for {listed[0] - 1} again with a statement of the whole year, and use the new file."
     if listed and (gap := [str(y) for y in range(listed[0], year) if y not in {y for _, y in covered}]):
         yield f"{listed[1]} says what you owned when {listed[0]} began. Add the statements of {', '.join(gap)}, or purchases and sales since then are missing."
 

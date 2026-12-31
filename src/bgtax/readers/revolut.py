@@ -8,7 +8,7 @@ from itertools import accumulate
 
 from ..model import Dividend, Holding, Question, Records, Split, Trade, Withheld
 from .ibkr import ISIN
-from .pdf import UnreadableStatement
+from .pdf import UnreadableStatement, covers
 from .table import PENCE, Row
 
 PLATFORM = "Revolut"
@@ -68,19 +68,19 @@ def _splits(moves, left):
     return found[::-1]
 
 
-def statement(text, year, source):
+def statement(text, year, source, partial=False):
     period = re.search(rf"Period {DAY} - {DAY}", text)
     if "Revolut Securities" not in text or not period:
         raise UnreadableStatement(f"{source} is not a Revolut account statement in English")
     first, last = map(_day, period.groups())
-    if first > datetime(year, 1, 1).date() or last < datetime(year, 12, 31).date():
+    if first > datetime(year, 1, 1).date() or last.year <= year and not covers(datetime(year, 1, 1).date(), last, year, partial):
         raise UnreadableStatement(f"{source} covers {first} to {last}. Download one that covers the whole of {year}")
     r, isins, trades, fees = Records(), {}, [], {}
     end, moves, unsure = {}, defaultdict(list), set()               # for the splits
     for line in text.splitlines():
         if m := POSITION.match(line.strip()):
             isins[m[1]], end[m[1]] = (m[3], m[2]), Decimal(m[4].replace(",", ""))
-            if last == datetime(year, 12, 31).date():
+            if last.year == year:               # what was owned on the last day of the statement
                 r.holdings.append(Holding(m[1], m[3], m[2], end[m[1]], _money(m[5])[1], source, "ETF" in m[2] or "UCITS" in m[2]))
     for n, line in enumerate(text.splitlines()):
         row = ROW.match(line.strip())

@@ -1,5 +1,6 @@
 """Shared helpers for reading text statements."""
 import re
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,6 +11,12 @@ from . import ocr
 
 class UnreadableStatement(Exception):
     pass
+
+
+def covers(first, last, year, partial=False):
+    """If a statement from the first to the last day can stand for this year. It starts with the year and ends with it.
+    partial: the person agreed that this file counts although it ends earlier in the year."""
+    return first == date(year, 1, 1) and last is not None and (first <= last <= date(year, 12, 31) if partial else last == date(year, 12, 31))
 
 
 def docx_text(path):

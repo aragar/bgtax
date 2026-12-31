@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from decimal import ROUND_UP, Decimal
 
 from ..model import Dividend, Holding, Income, Question, Records, Split, Trade
-from .pdf import UnreadableStatement, number
+from .pdf import UnreadableStatement, covers, number
 
 NUM = r"-?[\d,]+(?:\.\d+)?"
 PLATFORM = "Interactive Brokers"
@@ -19,22 +19,36 @@ TICKER = r"\S+?(?: [A-Z]{1,3}(?:\.OLD)?)?"          # "ABC B" is a class B share
 MONTHS = "January February March April May June July August September October November December".split()
 
 
-def _whole_year(text, year, title):
-    if title not in text or f"January 1, {year} - December 31, {year}" not in text:
+def _periods(text, year):
+    """The first and last day of each period that a report prints, if both are in this year."""
+    day = rf"({'|'.join(MONTHS)}) (0?[1-9]\d?), {year}"
+    try:
+        return [(date(year, MONTHS.index(a) + 1, int(b)), date(year, MONTHS.index(c) + 1, int(d))) for a, b, c, d in re.findall(rf"{day} - {day}", text)]
+    except ValueError:              # a day that doesn't exist
+        return []
+
+
+def _whole_year(text, year, title, partial=False):
+    """The last day of the statement."""
+    days = _periods(text, year)
+    whole = any(covers(*pair, year) for pair in days)
+    if title not in text or not whole and not (days and covers(*days[0], year, partial)):
         raise UnreadableStatement(f"Expected a {title} for the whole of {year}")
+    return date(year, 12, 31) if whole else days[0][1]
 
 
-def _trading_year(text, year, title):
+def _trading_year(text, year, title, partial=False):
     """A trade report prints its first and last business day. Only weekends and the New Year holiday may be missing."""
-    day = rf"({'|'.join(MONTHS)}) (\d+), {year}"
-    found = re.search(rf"{day} - {day}", text)
-    if title in text and found:
-        first, last = (date(year, MONTHS.index(found[i]) + 1, int(found[i + 1])) for i in (1, 3))
+    if title in text and (days := _periods(text, year)):
+        first, last = days[0]
         # When 1 January is a Sunday, the exchanges close on Monday the 2nd instead.
         closed = lambda d: d.weekday() > 4 or (d.month, d.day) == (1, 1) or ((d.month, d.day) == (1, 2) and d.weekday() == 0)
-        missing = [date(year, 1, 1) + timedelta(n) for n in range((first - date(year, 1, 1)).days)]
-        missing += [last + timedelta(n) for n in range(1, (date(year, 12, 31) - last).days + 1)]
-        if all(map(closed, missing)):
+        start, end = date(year, 1, 1), date(year, 12, 31)
+        if all(closed(start + timedelta(n)) for n in range((first - start).days)):
+            first = start
+        if all(closed(last + timedelta(n)) for n in range(1, (end - last).days + 1)):
+            last = end
+        if covers(first, last, year, partial):
             return
     raise UnreadableStatement(f"Expected a {title} for the whole of {year}")
 
@@ -84,9 +98,9 @@ def same_second(r, source):
         r.questions.append(Question("same day", f"{symbol} was bought and sold on {day}, and the report doesn't show which came first. The app assumes it was the sale. Check the order.", source))
 
 
-def trades(text, year, source):
+def trades(text, year, source, partial=False):
     """One record per execution, because the venue can differ within an order."""
-    _trading_year(text, year, "Trade Confirmation Report")
+    _trading_year(text, year, "Trade Confirmation Report", partial)
     isins, r = _instruments(text), Records()
     r.names = {symbol: i[1] for symbol, i in isins.items() if i[1]}
     kind = currency = None
@@ -402,12 +416,12 @@ def _positions(text, names):
     return found, unread
 
 
-def activity(text, year, source):
+def activity(text, year, source, partial=False):
     """Dividends, interest and holdings. Any other cash line becomes a question."""
-    _whole_year(text, year, "Activity Statement")
+    last = _whole_year(text, year, "Activity Statement", partial)
     names = _instruments(text)
     cash, (found, unread) = _cash_report(text), _positions(text, names)
-    r = payments(text, names, cash, (found, not unread), source)
+    r = payments(text, names, cash, (found, not unread and last == date(year, 12, 31)), source)
     r.questions += [Question("holding", f"This row of Open Positions could not be read, so the list of shares may leave a share out: {line}.", source) for line in unread]
     return r
 

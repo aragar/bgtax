@@ -10,7 +10,7 @@ from datetime import date
 
 from ..model import Question, Records, Trade
 from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, TITLES, _role, payments, place, same_second
-from .pdf import UnreadableStatement, number
+from .pdf import UnreadableStatement, covers, number
 from .table import Row, of_kind
 
 ZERO = number("0")
@@ -63,7 +63,7 @@ def _period(fields, year, source):
     if not (found := re.fullmatch(rf"{day} - {day}", fields.get("Period", ""))):
         raise UnreadableStatement(f"{source}: expected an Activity Statement for {year}, but it shows no period")
     first, last = (date(int(found[i + 2]), MONTHS.index(found[i]) + 1, int(found[i + 1])) for i in (1, 4))
-    if first != date(year, 1, 1) or last.year != year:
+    if not covers(first, last, year, partial=True):
         raise UnreadableStatement(f"{source} covers {first} to {last}. It must start on {year}-01-01 and end in {year}")
     return last
 

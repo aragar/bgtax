@@ -14,7 +14,7 @@ class MissingRate(Exception):
 
 class Rates:
     def __init__(self, rows=()):
-        self.eur, self.until = {}, None
+        self.eur, self.until, self.preliminary = {}, None, False         # preliminary: a day that has no rate yet takes the newest one
         for r in rows:
             units, rate = Decimal(r["units"]), Decimal(r["rate"])
             if r["base"] == "EUR":                      # published since 2026: euro to other currency
@@ -53,6 +53,8 @@ class Rates:
         """No rate is published on days off, so the last one before them applies."""
         if currency == to:
             return amount
+        if self.preliminary and self.until and day > self.until:
+            day = self.until
         if currency == "EUR":
             euro = amount
         elif currency == "BGN":

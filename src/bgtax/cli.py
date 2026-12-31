@@ -33,6 +33,7 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
+EARLY = {"ibkr-trades", "ibkr-activity", "iuvo", "bondora", "robocash", "lendermarket", "peerberry", "crowdestor", "revolut-flexible-cash", "revolut-securities"}     # refused if they end before the year does, unless the person says `partial = true`
 SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM, "amundi": ""}     # what can say which shares you own, and whose trades it covers
 BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM, "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM}
 TYPED = {**{p.casefold(): p for p in BROKERS.values()}, "ibkr": ibkr.PLATFORM, "revolut securities": revolut.PLATFORM, "trading212": trading212.PLATFORM}          # how people can write them
@@ -62,12 +63,17 @@ def read(doc, path, year, source, text_for=text_for, mark=""):
     """What one document shows, its text, and if some of its pages are pictures."""
     if doc["type"] not in READERS:
         raise ValueError(f"Unknown document type {doc['type']}. Known types: {', '.join(READERS)}")
+    partial = doc.get("partial", False)
+    if type(partial) is not bool or partial and doc["type"] not in (*EARLY, "ibkr-csv"):
+        raise ValueError(f"{source}: partial has to be true or false" if type(partial) is not bool else f"{source}: partial is not for the type {doc['type']}. It is for {', '.join(sorted(EARLY))}")
     pictures = []
     text = text_for(path, doc["type"], pictures)
     if example.NOTE in text and mark != "example":
         raise UnreadableStatement(f"{source} is from the app's example. It is not a real statement")
     if text:
-        found = READERS[doc["type"]](text, year, source)
+        found = READERS[doc["type"]](text, year, source, **({"partial": True} if partial and doc["type"] in EARLY else {}))
+        if partial and not readback.period(doc["type"], text):
+            raise UnreadableStatement(f"{source}: its last day could not be read, so it can't count as a part of {year}")
     elif doc["type"] == "amundi":
         found = Records()            # the purchases can be typed in, see the question below
     else:
@@ -146,7 +152,7 @@ def before(base, folder, profile, seen=()):
         if doc["type"] not in (*SHARES, filed.TYPE):
             raise ValueError(f"{source}: only documents that show purchases of shares are used from earlier years. Known types: {', '.join(SHARES)}")
         found, text, _ = read(doc, path, its_year, source)
-        if doc["type"] == "ibkr-csv" and (short := readback.missing(doc["type"], text, its_year)):         # the PDF of a part of a year is refused too
+        if doc["type"] in (*EARLY, "ibkr-csv") and (short := readback.missing(doc["type"], text, its_year)):         # what was owned when it ended says nothing about the next year
             raise UnreadableStatement(f"{source}: {short} Download one that covers the whole year.")
         parts.append(found)
 
@@ -200,7 +206,7 @@ def load(folder, profile_path):
 
 def open_case(folder, profile, base, text_for=text_for, mark=""):
     """Everything that is read from files, once. `Case.draft` can then be repeated quickly."""
-    rules, files, documents, ends = load_rules(profile["year"]), [], [], []
+    rules, files, documents, ends, short = load_rules(profile["year"]), [], [], [], {}
     mark = mark or ("preliminary" if running(profile["year"]) else "")
     for doc in profile.get("documents", []):
         path, label = folder / doc["file"], None
@@ -214,13 +220,18 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             label = found.income[0].currency
         documents.append((doc["type"], path, label))
         files.append((doc["type"], doc["file"], text, found))
-        if not mark and (short := readback.missing(doc["type"], text, profile["year"])):
-            found.questions.append(Question("missing days", f"{short} Download one that covers the whole year.", doc["file"]))
-        if mark == "preliminary" and doc["type"] in SHARES and (days := readback.period(doc["type"], text)):
+        days = readback.period(doc["type"], text)
+        if gone := readback.missing(doc["type"], text, profile["year"]):
+            found.ends[doc["file"]], short[doc["file"]] = days[1], gone
+        if doc["type"] in SHARES and days and (found.holdings or mark):
             ends.append(days[1])
     parts, entered, lists, rate_files = before(base, folder, profile)
     asks = copies.pdf_first([*((kind, name, found) for kind, name, _, found in files), *((kind, name, p) for p in parts for name, kind in p.types.items())])
     records = copies.once(files, profile["year"]).add(Records(questions=asks)).add(amundi.payouts(profile.get("payouts", []), profile["year"], "Payouts that you entered"))
+    until = None if mark else min((day for name, day in records.ends.items() if records.types[name] in SHARES), default=None)
+    for name in records.ends if not mark else ():
+        shares = " The draft doesn't know what you bought or sold after that day, so its list of shares isn't the one of 31 December, and the file with your purchases for the next year can be wrong too." * (records.types[name] in SHARES)
+        records.questions.append(Question("missing days", f"{short[name]} Download one that covers the whole year.{shares}", name))
     employment, less, asks = salary.together(records.salaries, profile, rules["currency"])
     records.questions += asks
     profile = profile | {"employment": employment, "reliefs": less}
@@ -228,7 +239,8 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     if mark == "preliminary":
         saved, other = other, saved
     case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, saved,
-                mark=mark, held=held_on(ends) if mark == "preliminary" else report.YEAR_END)
+                mark=mark, held=held_on(ends) if mark == "preliminary" or until and ends and min(ends) < date(profile["year"], 12, 31) else report.YEAR_END, until=until)
+    case.rates.preliminary = mark == "preliminary"
     if case.saved.exists():
         case.review |= json.loads(case.saved.read_text("utf-8"))
     elif other.exists():             # a question settled before the year was over, or the other way round, is asked again
@@ -303,6 +315,7 @@ class Case:
     review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "free": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
+    until: date | None = None   # the last day of a statement that ends before a year that is over
     page: bool = False           # made by the web page
     more: list = field(default_factory=list)         # questions of the web page
     filed: object = None         # the lines of last year's filed return, see filed.Return
@@ -358,7 +371,7 @@ class Case:
 
     def write(self, out, replace=False):
         result = self.draft()
-        folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, country_of, replace, self.mark, self._says())
+        folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, country_of, replace, self.mark, self._says(), self.until)
         page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
         page.write_text(report.as_html(result, self.rules, self.mark, self.held, self.page), "utf-8")
         page.with_suffix(".json").write_text(report.as_json(result, self.rules, self.mark, self.held, self.page), "utf-8")

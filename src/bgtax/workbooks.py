@@ -13,6 +13,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
+from .history import LIST
 from .readers.pdf import is_sheet
 
 NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_8141", "ibkr-csv": "IBKR_EN_EUR_508_8141", "iuvo": "P2P_iuvo_{cur}_603_508_606",
@@ -272,7 +273,7 @@ def folder_name(year, mark=""):
     return f"{year + 1} {mark}".strip()
 
 
-def write_year(out, documents, result, records, rates, country_of, replace=False, mark="", says=("", "")):
+def write_year(out, documents, result, records, rates, country_of, replace=False, mark="", says=("", ""), until=None):
     """Create `<out>/<filing year>/`. Nothing that is already there is overwritten unless asked. mark: a word for a draft that can't be filed."""
     folder, year = out / folder_name(result.year, mark), result.year
     names = {h.symbol: h.name for h in records.holdings} | records.names
@@ -287,9 +288,12 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
         for sheet in book:
             sheet.sheet_view.tabSelected = sheet is first
         book.active = 0
+    if until:
+        books[f"Притежавани Акции и Дялове {year}.xlsx"].active["B2"] = f"Не е към 31.12.{year}: има извлечение само до {until:%d.%m.%Y}, а дните след него липсват."
     books = {named(name, mark): book for name, book in books.items()}
-    left = named(f"Покупки за {year + 1}.csv", mark)      # opening_purchases of the next year, which doesn't take one with a mark
-    there = [n for n in (*books, left) if (folder / n).exists()]
+    left = named(f"Покупки за {year + 1}{f' до {until}' * bool(until)}.csv", mark)      # opening_purchases of the next year, which doesn't take one with a mark
+    lists = [p.name for p in folder.glob("*.csv") if not mark and (m := LIST.fullmatch(p.name)) and int(m[1]) == year + 1]
+    there = [n for n in dict.fromkeys((*books, left, *lists)) if (folder / n).exists()]
     if there and not replace:
         raise FileExistsError(f"{folder} already has {', '.join(there)}. Use --replace to write them again.")
     folder.mkdir(parents=True, exist_ok=True)
@@ -300,6 +304,8 @@ def write_year(out, documents, result, records, rates, country_of, replace=False
             shutil.copy2(path, target)
     for name, book in books.items():
         book.save(folder / name)
+    for name in {*lists} - {left}:           # from a draft with another last day. Next year would take the wrong one
+        (folder / name).unlink()
     with open(folder / left, "w", encoding="utf-8-sig", newline="") as f:
         rows = csv.DictWriter(f, ["symbol", "isin", "acquired", "quantity", "cost", "currency", "deductible", "deductible_currency", "source", "platform", "broker", "now_at"])
         rows.writeheader()
