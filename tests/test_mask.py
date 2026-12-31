@@ -196,6 +196,8 @@ def test_what_is_not_a_row_of_headings(row):
 def test_the_row_with_the_owner_is_not_offered_as_headings():
     rows = "Statement,Data,Account Holder,Ivana Testova\nStatement,Data,Account,U12\nStatement,Data,Period,2026\nDate,Kind,Security,Amount\n2026-01-02,Buy,TST,\"1,234.56\"\n2026-01-03,Buy,TST,5\n"
     assert mask.headings(rows) == (3, "Date,Kind,Security,Amount")
+    client = "Client name,Ivana Testova,Sofia\nclient number,12345,x\nClient since,2020,y\nDay,Kind,Sum\n2026-01-02,Buy,5\n2026-01-03,Buy,5\n"
+    assert mask.headings(client) == (3, "Day,Kind,Sum") and mask.headings("a,b,c\n" + "x " * 70000 + ",1,2\n3,4,5\n6,7,8\n") is None
     report, _ = mask.copy(rows, None, 2026, keep=3)
     assert "Testova" not in report and "The row of headings is as in the file." in report
 

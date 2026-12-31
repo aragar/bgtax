@@ -253,7 +253,7 @@ def _came_from(case, result):
     loans = [g for g in result.platform_gains if g["gains"] or g["losses"]]
     if sold or loans:
         cost_rate = Decimal(case.rules["sale_cost_rate"])
-        made = [("Gains", signed(t["gains"])), ("Losses", signed(-t["losses"]))] + ([(f"{cost_rate:.0%} off for costs", signed(-t["sale_costs"]))] if cost_rate else []) 
+        made = [("Gains", signed(t["gains"])), ("Losses", signed(-t["losses"]))] + ([(f"{cost_rate:.0%} off for costs", signed(-t["sale_costs"]))] if cost_rate else [])
         if over := t["taxable_sales"] - t["gains"] + t["losses"] + t["sale_costs"]:
             made.append(("A loss doesn't lower other tax", signed(over)))
         made.append(("<b>Taxed</b>", f"<b>{t['taxable_sales']:,}</b>"))
@@ -278,7 +278,7 @@ def _came_from(case, result):
         line = f"<span><h3>{name}</h3><small>{amount:,} {what}</small></span><span class=track><i style='width:{max(1, round(100 * amount / most))}%'></i></span><b>{tax:,}</b>"
         out.append(f"<details class='group kind'><summary class=row>{line}</summary>{inside}</details>" if inside else f"<div class='card kind'><div class=row>{line}</div></div>")
     total = t["due"] + t["dividend_tax_due"]
-    less = [("Tax on interest paid abroad", -t["foreign_credit"]), ("Withheld by your employer", -t["withheld"]), 
+    less = [("Tax on interest paid abroad", -t["foreign_credit"]), ("Withheld by your employer", -t["withheld"]),
             (("The highest discount" if t["discount"] == Decimal(case.rules["discount_cap"]) else f"{Decimal(case.rules['discount_rate']):.0%} off") + "<br><small>if you file online and pay by 31 March, and owe nothing else</small>", -t["discount"])]
     less = [x for x in less if x[1]]
     if rounding := total - sum(k[3] for k in kinds) - sum(x for _, x in less):

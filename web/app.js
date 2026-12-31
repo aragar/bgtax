@@ -141,8 +141,8 @@ const copyButton = (name) => {              // only where there is text to copy,
 const SEND = "This opens a form on GitHub, where you need an account. Paste the copy there and send it. Until you do, nothing is sent.";
 let copied = "";                          // the file in the window with the copy
 const safeCopy = (name, keep = false) => run(async () => {
-  progress("Making the copy", .5);
-  const r = await ask("report", [name, S.files[name].kind ?? null, S.year, keep]);
+  progress("Making the copy", .5); $("copytext").readOnly = true;
+  const r = await ask("report", [name, S.files[name].kind ?? null, S.year, keep]); $("copytext").readOnly = false;
   if (r.error) { $("copy").close(); return problem(r.error); }
   copied = name; $("keep").checked = keep; $("keep").disabled = false; $("heads").hidden = !r.ok.headings; $("headings").textContent = r.ok.headings; $("copied").textContent = SEND;
   $("copytext").value = r.ok.text;
