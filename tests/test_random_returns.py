@@ -267,5 +267,10 @@ def test_the_tax_on_dividends(made):
         assert d["code"] == "8142" or d["cost"] == 0
         last = max((x.paid for x in records["dividends"] if x.payer == d["payer"] and x.liquidating), default=None)
         if d["code"] == "8142" and all(t.traded > last for t in records["trades"] if t.symbol == d["payer"]):
-            price = sum(euro(x.cost, x.currency, x.acquired) for x in records["lots"] if x.symbol == d["payer"])
-            assert abs(d["cost"] - min(price, d["gross"])) <= D("0.01")
+            old = [(x.quantity, euro(x.cost, x.currency, x.acquired)) for x in records["lots"] if x.symbol == d["payer"]]
+            if choices["payment_divided"] == "share":          # the same amount for each share, so each purchase deducts at most its own price
+                shares = sum(n for n, _ in old)
+                deducts = sum(min(price, d["gross"] * n / shares) for n, price in old)
+            else:
+                deducts = min(sum(price for _, price in old), d["gross"])
+            assert abs(d["cost"] - deducts) <= D("0.01")
