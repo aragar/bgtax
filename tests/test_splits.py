@@ -154,6 +154,19 @@ def test_a_number_that_does_not_cover_an_earlier_sale_does_not_fit():
     assert sold(r) == (100, 18) and texts(r, "split")
 
 
+def test_a_split_in_two_files_is_in_the_plural():
+    """A and B show it for 20 shares, and 5 more are at C, so 25 are on file. Or 20 were typed in, and one file starts too late."""
+    two = replace(at("AB", 20, 40), source="A.pdf, B.pdf")
+    [text] = texts(run(trades=[*both(), trade(5, -500, platform="C", source="c.pdf")], splits=[two]), "split")
+    assert "A.pdf, B.pdf show it for 20 shares, but 25 are on file, 5 of them at C." in text
+    [text] = texts(run(lots=[lot(12, 1200)], splits=[two]), "split")
+    assert "A.pdf, B.pdf show it for 20 shares, but 12 are on file." in text
+    [text] = texts(run(lots=[lot(12, 1200)], splits=[replace(two, counted=False)]), "split")
+    assert "A.pdf, B.pdf start too late to show for how many shares." in text
+    found, _ = merged([trade(10, -1000, **A), trade(4, -200, APRIL, platform="C", source="c.pdf")], [replace(two, day=BEFORE)])
+    assert "which only A.pdf, B.pdf show. The draft" in texts(found, "split")[0]
+
+
 def test_shares_sold_at_another_broker_are_not_there_for_the_split():
     """10 typed in and 5 of them sold at B, so A can't have had 10. A purchase is missing."""
     r = run(lots=[lot(10, 1000)], trades=[trade(-5, 600, **B)], splits=[at("A", 10, 20)])

@@ -303,6 +303,7 @@ def in_own_shares(trades, lots, splits, key):
         done = next((n for n in range(len(own) + 1) if fits(*held(n))), None)
         for n, (s, owned, by) in enumerate(held(done or 0)[0]):
             say, more, yours = lambda q: f"{round(q, 6).normalize():f}", owned - s.before, any(x.since <= s.day for x in typed)
+            several = ", " in s.source          # a split that several files show has all of their names
             unclear = done is None and yours
             text = f"{s.new[1]}, split {say(s.new_for)} for {say(s.old_for)} on {s.day}: "
             if n < (done or 0) and yours:
@@ -310,10 +311,10 @@ def in_own_shares(trades, lots, splits, key):
                         "some of them are at another broker. Then add the statements that show these purchases instead."
             elif more >= CLOSE and s.platforms and s.counted:
                 there = [f"{say(q)} of them at {p}" for p, q in sorted(by.items()) if p and p not in s.platforms and q >= CLOSE]
-                text += f"{s.source} shows it for {say(s.before)} shares, but {say(owned)} are on file{', ' + ' and '.join(there) if there else ''}. A split covers every share, so the draft splits all of them." \
+                text += f"{s.source} {'show' if several else 'shows'} it for {say(s.before)} shares, but {say(owned)} are on file{', ' + ' and '.join(there) if there else ''}. A split covers every share, so the draft splits all of them." \
                         + (" It takes the purchases that you typed in as the number from before the split." if unclear else "") + " Check that no sale is missing and that nothing is on file twice."
             elif unclear:
-                text += (f"{s.source} shows it for {say(s.before)} shares, but {say(owned)} are on file." if s.counted else f"{s.source} starts too late to show for how many shares.") \
+                text += (f"{s.source} {'show' if several else 'shows'} it for {say(s.before)} shares, but {say(owned)} are on file." if s.counted else f"{s.source} {'start' if several else 'starts'} too late to show for how many shares.") \
                         + " The draft takes the purchases that you typed in as the number from before the split. Check them, and if a purchase or a sale is missing."
             else:
                 continue
@@ -355,7 +356,7 @@ def on_the_day(trades, splits, key, shown, numbers, counts):
     say = lambda x: f"{round(x, 4).normalize():f}"
     for (n, file, kind), own in found.items():
         s, rows = splits[n], ", ".join(f"{say(abs(t.quantity))} {t.symbol} {'bought' if t.quantity > 0 else 'sold'} for {say(abs(t.amount / t.quantity))} {t.currency} each" for t in own)
-        yield Question("split", f"{file} shows {rows} on {own[0].traded}. That is the day of a split, {say(s.new_for)} for {say(s.old_for)}, which only {s.source} shows. The draft takes them as {kind} shares. "
+        yield Question("split", f"{file} shows {rows} on {own[0].traded}. That is the day of a split, {say(s.new_for)} for {say(s.old_for)}, which only {s.source} {'show' if ', ' in s.source else 'shows'}. The draft takes them as {kind} shares. "
                                 f"That is right if the price is the one from {'before' if kind == 'old' else 'after'} the split. If it isn't, the number of shares is wrong, and the tax can be too. Then work them out by hand.", file)
 
 
