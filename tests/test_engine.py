@@ -335,6 +335,7 @@ def test_expired_option_and_other_open_points():
     assert (r.totals["gains"], r.totals["losses"], r.totals["606"]) == (0, 0, 100)
     r = Engine(load_rules(2026), RATES, policy="alternative", choices={"fund_income": "8141"}).run(Records(**records))
     assert (r.totals["losses"], r.totals["606"], r.totals["603"], r.totals["dividend_tax_due"]) == (240, 0, 0, 50)
+    assert [d["decision"][-1] for d in r.dividends] == ["fund_income"]       # the draft says why it can be a dividend
 
 
 @pytest.mark.parametrize("year, sales, tax", [(2023, 60, 6), (2024, 54, D("5.40")), (2025, 54, D("5.40")), (2026, 54, D("5.40"))])

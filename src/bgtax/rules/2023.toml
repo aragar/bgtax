@@ -76,14 +76,14 @@ basis = "open"
 
 [decisions.accrued_interest]
 article = "чл. 11, ал. 1, т. 2"
-explain = "Interest counts when it is credited to your account. No source says whether that covers interest added inside a platform but not withdrawn."
+explain = "Interest counts when it is credited to your account. By the public summary of a ruling, NAP doesn't tax interest on bank accounts that is accrued but not paid. It hasn't said which of the two it is when a platform adds interest every day and you can withdraw it."
 quote = "заверяването на сметката на получателя на дохода"
 basis = "open"
 
 [decisions.fund_income]
 article = "§ 1, т. 5 и т. 7"
-explain = "Income paid by a money market fund may be a dividend, because a fund unit is a share and not a debt. The platform calls it interest, which is taxed more."
-quote = "доход от дялови участия"
+explain = "The law calls it interest if it comes from a debt (т. 7), and a dividend if it comes from shares (т. 5). Your money is in shares of a fund, so a dividend fits these words better. But Revolut calls it interest, and no public text of NAP settles it. Interest is taxed more."
+quote = "доход от всякакъв вид вземания за дълг"
 basis = "open"
 
 [decisions.dividend_method]
@@ -393,6 +393,14 @@ alternative = "exclude"
 options = { "include" = "counted now", "exclude" = "counted when withdrawn" }
 
 [[choices.accrued_interest.sources]]
+says = "NAP, in the public summary of a ruling on bank accounts: „начислени, но неизплатени лихви не се облагат“"
+url = "https://kik-info.com/stanovishta-na-nap/1ea156762588fbb28ec1877090546a15"
+
+[[choices.accrued_interest.sources]]
+says = "Bondora writes that you only pay tax on what you withdraw above all that you paid in. It doesn't mean Bulgaria in particular"
+url = "https://goandgrow.eu/en/blog/your-top-5-questions-in-april-2022-answered/"
+
+[[choices.accrued_interest.sources]]
 says = "redtapepayments ignores accruals at a broker, because they have not reached the account"
 url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
 
@@ -401,6 +409,18 @@ title = "Income from Revolut Flexible Cash"
 cautious = "603"
 alternative = "8141"
 options = { "603" = "interest (603), 10%", "8141" = "dividend (8141), 5%" }
+
+[[choices.fund_income.sources]]
+says = "NAP, in the public summary of a ruling on contractual funds: what is paid out to holders of units is a dividend"
+url = "https://kik-info.com/stanovishta-na-nap/9a369bb72596d24073b299baea953436"
+
+[[choices.fund_income.sources]]
+says = "The public summary of another NAP ruling lists „лихви от \"Flexible account\" в Revolut“, the earlier name of the product. It doesn't show if “interest” is NAP's own word"
+url = "https://kik-info.com/stanovishta-na-nap/b838a599350d36fc72f88c547cda7d09"
+
+[[choices.fund_income.sources]]
+says = "Revolut: the money is in “Class R Flex Distributing shares” of Fidelity Institutional Liquidity Fund plc"
+url = "https://www.revolut.com/en-BG/flexible-cash-funds/"
 
 [[choices.fund_income.sources]]
 says = "FinOro reports it as a dividend, 8141, and says that NAP has not confirmed this"

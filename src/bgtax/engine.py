@@ -911,8 +911,9 @@ class Engine:
                 most = tax if limit is None else gross * Decimal(limit) / 100
                 x["counts"], x["most"], x["corrected"] = x["counts"] + min(tax, most), x["most"] + most, x["corrected"] or limit is not None and (gross <= 0 or tax < 0)
             row["tax_known"] &= not d.after_tax
-            if d.liquidating and "liquidating_payment" not in row["decision"]:
-                row["decision"].append("liquidating_payment")
+            for name, applies in (("liquidating_payment", d.liquidating), ("fund_income", any(d is x for x in out.fund_dividends))):
+                if applies and name not in row["decision"]:
+                    row["decision"].append(name)
         for (security, _), row in rows.items():
             if row["code"] == "8142":
                 row["cost"] = cents(out.liquidation_cost.get(security, ZERO))
