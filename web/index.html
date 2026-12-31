@@ -20,6 +20,7 @@
   <p class="msg bad" id="error" role="alert" hidden></p>
 
   <section data-view="files">
+    <fieldset id="filefields">
     <h2 class="unseen" data-own>Your files</h2>
     <label class="drop" id="drop" data-own><input type="file" id="statements" multiple><b>Choose files</b></label>
     <p class="try" data-own><button type="button" data-example="open">Try an example</button></p>
@@ -30,10 +31,12 @@
     <details class="group" data-own><summary><h3>Continue from an earlier draft</h3></summary>
       <p class="soft">Pick "Отговори" from the folder you downloaded, and add your statements again.</p>
       <label class="file">Pick the file<input type="file" id="answers"></label></details>
+    </fieldset>
     <div class="next"><button type="button" class="go" data-step="extra">Next: other</button></div>
   </section>
 
   <section data-view="extra" hidden>
+    <fieldset id="otherfields">
     <h2>Not in your statements</h2>
     <div class="card"><h3>Salary</h3><label class="none"><input type="checkbox" id="nosalary"> <span>I had no salary in <span class="y"></span></span></label>
       <div id="salary"><div id="readsalary" hidden><p class="soft">Taken from your employer's certificate.</p><details class="way"><summary>Another certificate can't be read?</summary><p>Enter the sum of all your employers here.</p></details></div>
@@ -49,6 +52,7 @@
     <details class="group" id="plan"><summary><h3>Employee plan payouts</h3></summary><p class="soft">Also those of earlier years. Enter the amount before tax. A gain that is in a payslip isn't taxed again.</p><div id="payouts"></div>
       <button type="button" data-add="payouts">Add a payout</button></details>
     <details class="group" id="isinbox"><summary><h3>Missing ISINs</h3></summary><p class="soft">Only if the draft asks for one.</p><div id="isins"></div><button type="button" data-add="isins">Add an ISIN</button></details>
+    </fieldset>
     <div class="next"><button type="button" data-step="files">Back</button><button type="button" class="go" data-step="result">Work out the tax</button></div>
   </section>
 

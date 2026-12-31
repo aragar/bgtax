@@ -5,7 +5,7 @@ const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*ext
 const STEPS = {files: "Files", extra: "Other", result: "Tax", form: "Form"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {}, purchases: [], payouts: [], income: [], isins: [], without: [], review: {}};        // without: the files that the person goes on without
 const EMPTY = JSON.stringify(S);
-let view = "files", stale = true, busy = false, changed = false, own = null, folder = "", before = [];       // own: what the person had entered, while the example is open. before: what they used in an earlier draft
+let view = "files", stale = true, busy = "", changed = false, own = null, folder = "", before = [];       // busy: "files" while files are read, "copy" for a safe copy, "tax" for all that uses everything entered. own: what the person had entered, while the example is open. before: what they used in an earlier draft
 
 // ---- the Python side
 let worker, waiting = {}, count = 0, ready;
@@ -19,22 +19,33 @@ const start = () => ready ??= (async () => {
   return r;
 })();
 let starting = false;
-const run = async (work) => {              // one thing at a time, with its problems shown on the page
+const lock = () => {                       // greys out only what the work uses. The steps, and everything that opens, stay usable
+  $("filefields").disabled = !!busy; $("otherfields").disabled = busy === "tax"; $("leave").disabled = !!busy; $("year").disabled = !!busy || !!own;
+  all("#result :is(button:not([data-step]), input, select)").forEach(n => n.disabled = !!busy);
+};
+const run = async (what, work) => {        // one thing at a time, with its problems shown on the page
   if (busy) return;
-  busy = $("year").disabled = $("leave").disabled = true; problem("");
+  const at = document.activeElement;
+  busy = what; lock(); problem("");
   try {
     starting = true;
     const r = await start(); starting = false;
     if (r.error) problem(r.error); else await work();
   } catch (err) { problem(String(err.message || err)); }
-  starting = busy = $("leave").disabled = false; $("year").disabled = !!own; $("wait").hidden = true;
+  starting = false; busy = ""; lock(); $("wait").hidden = true;
+  if (document.activeElement === document.body && at?.isConnected) at.focus({preventScroll: true});      // a greyed out button loses the keyboard's place
+  if (what !== "tax") follow();
+};
+const follow = () => {                     // works out the tax if the person went to it meanwhile
+  if (busy || !ready || !stale || $("copy").open || view !== "result" && view !== "form") return;
+  const said = $("error").textContent; work(); if (said) problem(said);
 };
 const progress = (text, part) => { $("wait").hidden = false; $("doing").textContent = text; $("bar").style.width = Math.round(100 * part) + "%"; };
 const problem = (text) => { $("error").textContent = text; $("error").hidden = !text; if (text) $("error").scrollIntoView({block: "center"}); };
 
 // ---- steps
+$("steps").append(...Object.entries(STEPS).map(([k, text]) => { const b = make("button", {type: "button", textContent: text}); b.dataset.step = k; return b; }));
 const go = (to) => {
-  if (busy) return;
   view = to; problem("");
   all("[data-view]").forEach(s => s.hidden = s.dataset.view !== to);
   draw(); scrollTo(0, 0);
@@ -42,20 +53,22 @@ const go = (to) => {
 };
 const draw = () => {
   const names = Object.keys(STEPS), at = names.indexOf(view);
-  $("steps").replaceChildren(...names.map((k, i) => { const b = make("button", {type: "button", textContent: STEPS[k], className: i < at ? "done" : ""}); b.dataset.step = k; if (k === view) b.ariaCurrent = "step"; return b; }));
-  $("example").hidden = !own; $("year").disabled = busy || !!own; all("[data-own]").forEach(n => n.hidden = !!own);
+  [...$("steps").children].forEach((b, i) => { b.className = i < at ? "done" : ""; b.ariaCurrent = names[i] === view ? "step" : null; });
+  $("example").hidden = !own; lock(); all("[data-own]").forEach(n => n.hidden = !!own);
   $("early").hidden = !!own || view === "result" || view === "form" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
   all(".y").forEach(n => n.textContent = S.year);
   $("year").value = S.year; $("nosalary").checked = $("salary").hidden = !S.used.includes("salary");
   $("readsalary").hidden = !($("typesalary").hidden = $("nosalary").parentElement.hidden = has("certificate"));
   if (S.used.includes("amundi") || S.payouts.length || S.purchases.some(r => /^AMUNDI( |$)/.test(r.symbol?.trim()))) $("plan").open = true;
   $("more").hidden = !!own || !Object.keys(S.files).length;
-  $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? "";
-  $("norelief").checked = $("reliefs").hidden = !!S.reliefs.none; $("relief").value = S.reliefs.amount ?? ""; $("withoutcash").checked = !!S.reliefs.without_cash;
-  drawFiles(); for (const k of Object.keys(ROWS)) drawRows(k);
+  $("norelief").checked = $("reliefs").hidden = !!S.reliefs.none; $("withoutcash").checked = !!S.reliefs.without_cash;
+  drawFiles();
+  if ($("otherfields").contains(document.activeElement)) return;      // the person may be typing there while a file is read
+  $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? ""; $("relief").value = S.reliefs.amount ?? "";
+  for (const k of Object.keys(ROWS)) drawRows(k);
 };
 const example = async () => {
-  await run(async () => {
+  await run("tax", async () => {
     progress("Opening the example", .5);
     const r = await ask("example");
     if (r.error) { await ask("leave"); return problem(r.error); }
@@ -63,7 +76,7 @@ const example = async () => {
     Object.assign(S, JSON.parse(EMPTY), r.ok); shown = {}; stale = true; changed = false;
     await check();
   });
-  if (own) go("result");
+  if (own) go("result"); else follow();
 };
 const leave = async () => {
   if (busy || !own) return;
@@ -98,7 +111,7 @@ const check = async () => {                // what was read from each file. A fi
   if (r.error) return problem(r.error);
   for (const [n, c] of Object.entries(r.ok)) Object.assign(S.files[n], {type: c.card ? kinds[n] : null, why: c.why ?? "", early: !!c.early, card: c.card, notes: c.notes, wants: c.wants ?? []});
 };
-const recheck = async () => { if (Object.values(S.files).some(f => f.kind)) { await run(async () => { progress("Reading your files", .5); await check(); }); draw(); } };
+const recheck = async () => { if (Object.values(S.files).some(f => f.kind)) { await run("files", async () => { progress("Reading your files", .5); await check(); }); draw(); } };
 const day = (text) => new Date(text).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
 const days = (first, last) => `${first.slice(0, 4) === last.slice(0, 4) ? day(first).slice(0, -5) : day(first)} to ${day(last)}`;
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -145,8 +158,8 @@ const copyButton = (name) => {              // only where there is text to copy,
 };
 const SEND = "This opens a form on GitHub, where you need an account. Paste the copy there and send it. Until you do, nothing is sent.";
 let copied = "";                          // the file in the window with the copy
-const safeCopy = (name, keep = false) => run(async () => {
-  progress("Making the copy", .5); $("copytext").readOnly = true;
+const safeCopy = (name, keep = false) => run("copy", async () => {
+  progress("Making the copy", .5); $("copytext").readOnly = $("keep").disabled = true;
   const r = await ask("report", [name, S.files[name].kind ?? null, S.year, keep]); $("copytext").readOnly = false;
   if (r.error) { $("copy").close(); return problem(r.error); }
   copied = name; $("keep").checked = keep; $("keep").disabled = false; $("heads").hidden = !r.ok.headings; $("headings").textContent = r.ok.headings; $("copied").textContent = SEND;
@@ -168,8 +181,8 @@ $("copyopen").onclick = (ev) => {         // at once, because a browser lets a p
   if (!done) ev.preventDefault();
 };
 $("copyclose").onclick = () => $("copy").close();
-$("copysave").onclick = () => run(() => give(new Blob([$("copytext").value], {type: "text/plain"}), "bgtax report.txt"));
-$("copy").addEventListener("close", () => { $("copytext").value = ""; });
+$("copysave").onclick = () => run("copy", () => give(new Blob([$("copytext").value], {type: "text/plain"}), "bgtax report.txt"));
+$("copy").addEventListener("close", () => { $("copytext").value = ""; follow(); });
 const uses = (type) => { for (const k of [owner(type), type === "certificate" && "salary"]) if (k && !S.used.includes(k)) S.used.push(k); };
 const filesOf = (k) => Object.values(S.files).filter(f => owner(f.kind ?? f.type) === k).length;
 const drop = (name) => {                   // a platform goes with its last file, unless an earlier draft had it: then its file is missing
@@ -206,7 +219,8 @@ const drawFiles = () => {
   }));
   $("needed").replaceChildren(...out);
 };
-const add = (list) => run(async () => {
+const add = (list) => run("files", async () => {
+  stale = true;                             // so that no older tax is shown as the new one
   const files = [...list];                  // any file is accepted: a phone may hide or rename types, so the app looks inside
   for (const [i, f] of files.entries()) {
     progress(`Reading ${f.name}`, i / files.length);
@@ -222,7 +236,7 @@ const add = (list) => run(async () => {
   }
 });
 $("statements").onchange = (ev) => { const list = [...ev.target.files]; ev.target.value = ""; add(list); };
-for (const [name, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) $("drop").addEventListener(name, (ev) => { ev.preventDefault(); $("drop").classList.toggle("over", over); if (name === "drop") add(ev.dataTransfer.files); });
+for (const [name, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) $("drop").addEventListener(name, (ev) => { ev.preventDefault(); if (busy) ev.dataTransfer.dropEffect = "none"; $("drop").classList.toggle("over", over && !busy); if (name === "drop") add(ev.dataTransfer.files); });
 $("needed").addEventListener("click", (ev) => {
   const {remove, count} = ev.target.dataset;
   if (busy || !remove && !count) return;
@@ -260,8 +274,8 @@ const show = (r) => {
   S.review = r.ok.review; S.without = r.ok.without; folder = r.ok.folder; $("result").innerHTML = r.ok.html; $("form").innerHTML = r.ok.form; sheets();        // made by the app, with every value from a file escaped
   all("#result summary h3").forEach(h => { if (open.has(h.textContent)) h.closest("details").open = true; });
 };
-const work = () => { $("result").replaceChildren(); $("form").replaceChildren(); return run(async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };
-$("result").addEventListener("submit", (ev) => { ev.preventDefault(); const form = Object.fromEntries(new FormData(ev.target)); run(async () => { changed = true; show(await ask("act", [JSON.stringify(form)])); }); });
+const work = () => { $("result").replaceChildren(); $("form").replaceChildren(); if (busy) return; return run("tax", async () => { progress("Working out the tax", .6); const r = await ask("draft", [JSON.stringify(S)]); if (!r.error) stale = false; show(r); }); };
+$("result").addEventListener("submit", (ev) => { ev.preventDefault(); const form = Object.fromEntries(new FormData(ev.target)); run("tax", async () => { changed = true; show(await ask("act", [JSON.stringify(form)])); }); });
 const give = async (file, name) => {      // false: the person chose not to save it
   if (window.claude?.use) {
     const downloads = await window.claude.use("downloads");
@@ -272,7 +286,7 @@ const give = async (file, name) => {      // false: the person chose not to save
   }
   return true;
 };
-const save = () => run(async () => {
+const save = () => run("tax", async () => {
   progress("Making the folder", .5);
   const r = await ask("zip", [JSON.stringify(S)]), name = `${folder}.zip`;
   if (r.error) return problem(r.error);

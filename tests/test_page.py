@@ -344,6 +344,78 @@ def test_the_files_say_what_was_used(tab):
     assert not tab.errors
 
 
+HOLD = """() => { const post = Worker.prototype.postMessage, kept = []; window.hold = "";
+  Worker.prototype.postMessage = function (m, ...rest) { m.fn === window.hold ? kept.push(() => post.call(this, m, ...rest)) : post.call(this, m, ...rest); };
+  window.release = () => { window.hold = ""; kept.splice(0).forEach(f => f()); }; }"""
+
+
+def test_the_tabs_work_while_the_tax_is_worked_out(tab):
+    """Only what the calculation uses is greyed out. The work is held here until the page was looked at."""
+    step = lambda name: tab.get_by_role("button", name=name, exact=True).click()
+    due = tab.locator("#result h1")
+    tab.evaluate(HOLD)
+    tab.get_by_label("Income year").select_option("2025")
+    put(tab, "iuvo.pdf")
+    tab.evaluate("hold = 'draft'")
+    step("Tax")
+    tab.get_by_text("Working out the tax").wait_for()
+    step("Other")
+    assert tab.get_by_label("Taxable income").is_disabled() and tab.get_by_role("button", name="Add a purchase").is_disabled() and tab.get_by_label("Income year").is_disabled()
+    tab.get_by_text("Is row 6 empty?").click()
+    assert tab.get_by_text("Take the income less the contributions.").is_visible() and tab.get_by_text("Working out the tax").is_visible() and fits(tab)
+    tab.get_by_role("button", name="Back", exact=True).click()
+    assert tab.locator("#statements").is_disabled() and tab.locator("[data-remove]").is_disabled()
+    tab.locator("details.read > summary").click()
+    step("Tax")
+    step("Form")
+    step("Other")
+    tab.evaluate("release()")
+    tab.locator("#wait").wait_for(state="hidden", timeout=60000)
+    assert tab.locator("[data-view=extra]").is_visible() and tab.get_by_label("Taxable income").is_enabled()          # the person stays where they are
+    tab.evaluate("hold = 'draft'")
+    step("Tax")
+    assert due.is_visible() and not tab.locator("#wait").is_visible()          # not worked out twice
+    tab.evaluate("release()")
+    before = due.inner_text()
+    step("Other")
+    tab.get_by_label("Taxable income").fill("1000")
+    step("Tax")
+    due.filter(has_not_text=before).wait_for(timeout=60000)
+    assert not tab.errors
+
+
+def test_the_other_fields_stay_open_while_files_are_read(tab):
+    """What a person types isn't lost when a file is finished, and the tax they ask for meanwhile follows by itself."""
+    step = lambda name: tab.get_by_role("button", name=name, exact=True).click()
+    tab.evaluate(HOLD)
+    tab.get_by_label("Income year").select_option("2025")
+    tab.evaluate("hold = 'add'")
+    tab.locator("#statements").set_input_files(files("iuvo.pdf"))
+    tab.get_by_text("Reading iuvo.pdf").wait_for(timeout=90000)
+    step("Other")
+    tab.get_by_role("button", name="Add a purchase").click()
+    symbol = tab.get_by_label("Symbol").first
+    symbol.press_sequentially("EX")
+    tab.evaluate("release()")
+    tab.locator("#wait").wait_for(state="hidden", timeout=60000)
+    tab.keyboard.type("AMPLE")
+    assert symbol.input_value() == "EXAMPLE"
+    tab.get_by_role("button", name="Remove", exact=True).click()
+    step("Tax")
+    tab.locator("#result h1").wait_for(timeout=60000)
+    before = tab.locator("#result").text_content()
+    step("Files")
+    tab.evaluate("hold = 'add'")
+    tab.locator("#statements").set_input_files(files("activity.pdf"))
+    tab.get_by_text("Reading activity.pdf").wait_for()
+    step("Tax")
+    assert tab.locator("#result").inner_text() == ""
+    tab.evaluate("release()")
+    tab.locator("#result h1").wait_for(timeout=90000)
+    assert tab.locator("#result").text_content() != before          # the new file is in it
+    assert tab.evaluate("document.activeElement.textContent") == "Tax" and not tab.errors
+
+
 def test_the_salary_is_asked_until_the_person_says_there_was_none(tab):
     tab.get_by_role("button", name="Tax", exact=True).click()
     tab.get_by_text("No salary is entered").first.wait_for(timeout=90000, state="attached")

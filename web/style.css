@@ -29,3 +29,5 @@ dialog{width:min(760px,calc(100vw - 24px));max-width:none;border:1px solid var(-
 #copytext{width:100%;height:min(46vh,420px,max(120px,100dvh - 500px));font:13px/1.45 ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}.read>button+button{margin-left:8px}
 a.go{display:inline-flex;align-items:center;min-height:44px;border-radius:8px;background:var(--go);color:var(--on);padding:8px 14px;font-weight:600;text-decoration:none}#heads{align-items:start;margin:8px 0}#heads q{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere;quotes:none;max-height:5.6em;overflow:auto}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+fieldset{border:0;margin:0;padding:0;min-width:0}:is(input:not([type=file]),select):disabled,fieldset:disabled :is(.drop,.file,.none){opacity:.5;cursor:default}fieldset:disabled .none input{opacity:1}
+fieldset :is(button,input,select,.drop,.file,.none){transition:opacity .2s}fieldset:disabled :is(button,input,select,.drop,.file,.none){transition-delay:.2s}
