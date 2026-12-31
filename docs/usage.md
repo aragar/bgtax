@@ -244,7 +244,7 @@ To pick a segment without the link, find the ISIN in the register (FIRDS) and co
 
 ### The list of shares
 
-For the return for 2025, people filled in the list of shares (Appendix 8, Part I) on NAP's site from an Excel file. The year folder has one too: `Приложение 8 за НАП <year>.xlsx`, with the same rows as the guide. It isn't there while a question about your shares is open, or if the app knows that the list lacks some, for example because you went on without a statement.
+For the return for 2025, people filled in the list of shares (Appendix 8, Part I) on NAP's site from an Excel file. The year folder has one too: `Приложение 8 за НАП <year>.xlsx`, with the same rows as the guide. It isn't there while a question about your shares is open, or if the app knows that the list lacks some, for example because you went on without a statement. Fund units of Revolut Flexible Cash are never in it. Settle the question about them to get the file, then use it first and add them after it, because it could replace what is already there.
 
 NAP doesn't describe this, and nobody has tried the app's file there yet, so it may not work. The layout is the one that people used for 2025, only with euro instead of leva for 2026. So if you use it, compare every row with the guide before you file: the number of rows, both sums, the country, and shares (Акции) or fund units (Дялове).
 

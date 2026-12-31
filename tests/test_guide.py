@@ -371,7 +371,7 @@ def test_no_file_that_could_be_wrong(tmp_path, year, mark, more):
     result = draft(year, **more)
     assert result.holdings and not [p for p in year_folder(tmp_path, result, year, mark).iterdir() if "НАП" in p.name]
     if year == 2026 and not mark:
-        assert "The app saves one when nothing in the table is “not ready”" in notes(result) and "Columns 5 and 6" not in notes(result)
+        assert "The app saves one when it's sure that every share is in the table" in notes(result) and "Columns 5 and 6" not in notes(result)
     elif mark != "preliminary":
         assert "Excel" not in notes(result, year, mark)
 
@@ -387,12 +387,26 @@ def test_a_file_from_an_earlier_draft_does_not_stay(tmp_path):
     assert not (folder / "Приложение 8 за НАП 2026.xlsx").exists()
 
 
-@pytest.mark.parametrize("asked", [Question("fund units", "You owned units.", "fund.pdf"), Question("holding", "5 of them have no purchase."), Question("missing days", "It ends early.", "a.pdf", lacks="What you bought later.")], ids=lambda q: q.topic)
+@pytest.mark.parametrize("asked", [Question("holding", "5 of them have no purchase."), Question("missing days", "It ends early.", "a.pdf", lacks="What you bought later.")], ids=lambda q: q.topic)
 def test_no_file_for_a_list_with_a_known_gap(tmp_path, asked):
     """Settling the question is only a note: the shares still aren't on the list."""
     result = draft()
     result.settled = [(asked, "I'll add them")]
     page = next(p for p in guide.pages(result, load_rules(2026)) if p.key == "8")
     assert [c.how for c in page.tables[0].rows[-1][2:7]] == [YOURS] * 5 and (not asked.lacks or page.yours[0] == asked.lacks)
-    assert "The app saves one when nothing in the table is “not ready” or “yours”." in notes(result)
+    assert "The app saves one when it's sure that every share is in the table." in notes(result)
     assert not (year_folder(tmp_path, result) / "Приложение 8 за НАП 2026.xlsx").exists()
+
+
+def test_the_file_with_fund_units_of_flexible_cash_to_add(tmp_path):
+    """The app never lists these units, so without this nobody with Flexible Cash would get the file."""
+    units, result = Question("fund units", "You owned units.", "fund.pdf"), draft()
+    result.questions = [units]
+    assert not guide.list_for_site(result, load_rules(2026)) and "sure that every share is in the table" in notes(result)
+    result.questions, result.settled = [], [(units, "I'll add them")]
+    assert len(rows_of(year_folder(tmp_path, result) / "Приложение 8 за НАП 2026.xlsx")) == 3
+    assert "It has no fund units of Flexible Cash. If you owned some on 31 December, use the file first and add them after it" in notes(result) and "Flexible Cash" not in notes(draft())
+    page = next(p for p in guide.pages(result, load_rules(2026)) if p.key == "8")
+    assert [c.how for c in page.tables[0].rows[-1][2:7]] == [YOURS] * 5 and page.yours[0].startswith("Fund units that you owned")
+    result.settled.append((Question("missing days", "It ends early.", "a.pdf", lacks="What you bought later."), "ok"))
+    assert not guide.list_for_site(result, load_rules(2026))

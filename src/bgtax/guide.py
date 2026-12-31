@@ -102,8 +102,9 @@ def lacking(result):
 
 
 def list_for_site(result, rules, mark=""):
-    """If the list of shares is ready for NAP's site, which takes it from an Excel file. Never one with a gap that the app knows of: nobody types it in row by row."""
-    return bool(rules.get("shares_from_file") and there(rules, mark) and not mark and result.holdings) and not waits_for(result).get("holdings") and not lacking(result) and all(h["country"] != "?" for h in result.holdings)
+    """If the list of shares is ready for NAP's site, which takes it from an Excel file. Never one that the app isn't sure of: nobody types it in row by row.
+    The units of Flexible Cash are never on the list, so it can be right without them."""
+    return bool(rules.get("shares_from_file") and there(rules, mark) and not mark and result.holdings) and not waits_for(result).get("holdings") and not {*lacking(result)} - {LACKS["fund units"]} and all(h["country"] != "?" for h in result.holdings)
 
 
 def _from_file(result, rules, mark):
@@ -112,9 +113,10 @@ def _from_file(result, rules, mark):
         return []
     says = "For the return for 2025, people filled in this table on NAP's site from an Excel file. The app saves one"
     if not list_for_site(result, rules, mark):
-        return [f"{says} when nothing in the table is “not ready” or “yours”."]
+        return [f"{says} when it's sure that every share is in the table."]
     rows, total = len(result.holdings), lambda column: money(sum(h[column] for h in result.holdings))
-    return [f"{says}, “{workbooks.FOR_NAP.format(result.year)}”, with {rows} row{'s' * (rows > 1)}. Columns 5 and 6 add up to {total('cost')} and {total('cost_base')}.",
+    return [f"{says}, “{workbooks.FOR_NAP.format(result.year)}”, with {rows} row{'s' * (rows > 1)}. Columns 5 and 6 add up to {total('cost')} and {total('cost_base')}."
+            + " It has no fund units of Flexible Cash. If you owned some on 31 December, use the file first and add them after it, because it could replace what is already there." * bool(lacking(result)),
             "NAP doesn't describe this, and nobody has tried the app's file there yet, so it may not work. If you use it, compare every row with this table before you file."]
 
 
