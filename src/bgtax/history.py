@@ -238,6 +238,22 @@ def in_own_shares(trades, lots, splits, key):
     return size, questions
 
 
+def in_new_shares(trades, splits, key):
+    """(trades, splits, what to ask). A split that several accounts show counts on the first of their days. A trade in old shares after that day has to be in new ones."""
+    trades, splits, questions = [*trades], [*splits], []
+    for n, t in enumerate(trades):
+        found = max((i for i, s in enumerate(splits) if t.old_shares and s.day <= t.traded and key.ends(s)[0] == key(t)), key=lambda i: splits[i].day, default=None)
+        if found is None or (s := splits[found]).day == t.traded:
+            continue
+        old, new = key.ends(s)
+        isin, symbol = (t.isin, t.symbol) if new == old else s.new
+        trades[n] = replace(t, quantity=Decimal(f"{round(t.quantity * s.new_for / s.old_for, 8).normalize():f}"), isin=isin, symbol=symbol)
+        splits[found] = replace(s, before=s.before - t.quantity, after=s.after - trades[n].quantity)
+        questions.append(Question("split", f"{t.source} shows {abs(t.quantity).normalize():f} {t.symbol} {'bought' if t.quantity > 0 else 'sold'} on {t.traded}, before the split of that day. Another file has the split "
+                                  f"at the start of the day, so the draft counts that as {abs(trades[n].quantity)} new shares. The price stays the same. Check the number of shares.", t.source))
+    return trades, splits, questions
+
+
 def owned_sooner(trades, lots, splits, key):
     """A purchase that you typed in with the day when it was settled can have been bought before an earlier sale. It was, if that sale was settled no earlier and nothing else covers it.
 
@@ -406,7 +422,9 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     row = lambda x: (key(x), x.acquired, x.quantity, x.cost, x.currency, x.source[len(_file(x.source)):])
     lots = _once(list(lots.values()), row, lambda x: x.acquired, questions)
     splits, unsure = copies.split([(account(n, s.source), s) for n, p in enumerate([records, *parts]) for s in p.splits if not n or s.day < new_year], key)
-    questions += unsure
+    trades, splits, moved = in_new_shares([*old, *records.trades], splits, key)
+    old, records.trades = trades[:len(old)], trades[len(old):]
+    questions += unsure + moved
 
     on_file, shows, explained = [*lots, *old, *records.trades], defaultdict(list), set()
     for x in _bought(on_file):

@@ -77,6 +77,32 @@ def test_a_trade_of_another_share_doesnt_move_a_split():
     assert [s.day for s in trading212.history(SPLITS + other, 2026, "t.csv").splits] == [s.day for s in trading212.history(SPLITS, 2026, "t.csv").splits] == [date(2026, 3, 31), date(2026, 8, 3)]
 
 
+OLD = "Market buy,{},US0000TEST01,AAA,Test Alpha,,{},{}.0000000000,40.00,EUR,1,{}.00,EUR,,,,\n"
+NEW = "Market {},2026-04-01 15:00:00,US0000TEST01,AAA,Test Alpha,,{},{}.0000000000,20.00,EUR,1,{}.00,EUR,,,,\n"
+TURNED = "Stock split {},2026-04-01 06:00:00,US0000TEST01,AAA,Test Alpha,,{},{},,,,,,,,,\n"
+FIRST = HEAD + OLD.format("2026-01-12 15:00:00", "EOF1", 5, 200) + OLD.format("2026-04-01 05:00:00", "EOF2", 1, 40) + TURNED.format("close", "EOF3", 6) + TURNED.format("open", "EOF4", 12)
+SECOND = HEAD + OLD.format("2026-01-13 15:00:00", "EOG1", 10, 400) + TURNED.format("close", "EOG2", 10) + TURNED.format("open", "EOG3", 20)
+
+
+@pytest.mark.parametrize("names", [("a.csv", "b.csv"), ("b.csv", "a.csv")])
+def test_a_split_in_two_accounts_with_a_trade_on_its_day(draft, names):  # noqa: F811
+    """16 old shares for 40 EUR each become 32 for 20 each. One of them was bought on the morning of the split. In the afternoon the other account buys 3 more for 20 each, and sells 4 for 20 each."""
+    first, second = names
+    left = lambda r: (sum(x["quantity"] for x in r.purchases_left), sum(x["cost"] for x in r.purchases_left))
+    r = draft({first: (KIND, FIRST), second: (KIND, SECOND)})
+    assert left(r) == (32, 640)
+    assert [q.source for q in r.questions if "bought on 2026-04-01, before the split of that day" in q.text] == [first]
+    assert not any("are on file" in q.text for q in r.questions)
+    r = draft({first: (KIND, FIRST), second: (KIND, SECOND + NEW.format("buy", "EOG4", 3, 60) + NEW.format("sell", "EOG5", 4, 80))})
+    assert left(r) == (31, 620) and (r.totals["sale_price"], r.totals["cost"]) == (80, 80)
+
+
+def test_a_third_account_with_only_new_shares(draft):  # noqa: F811
+    """Nothing in its file says that it had shares at the split, so its 3 stay 3."""
+    r = draft({"a.csv": (KIND, FIRST), "b.csv": (KIND, SECOND), "c.csv": (KIND, HEAD + NEW.format("buy", "EOH1", 3, 60))})
+    assert sum(x["quantity"] for x in r.purchases_left) == 35
+
+
 def test_a_split_between_two_trades_of_one_day_is_asked_about():
     text = SPLITS.replace("Market buy,2026-01-12 15", "Market buy,2026-04-01 05")
     r = trading212.history(text, 2026, "t.csv")

@@ -27,6 +27,7 @@ class Trade:
     role: str = ""       # "open", "close" or "both", when the platform prints it. A sale that opens is a short sale or a written option
     in_payslip: bool | None = None      # if the employer taxed such a payout with your salary. None: you didn't say
     unseen: bool = False    # no document shows such a payout itself, only that the units are gone. `traded` is the day of that document
+    old_shares: bool = False    # made on the day of a split, but before it, by the times in the same file
     row: int = 0         # where it is in the file, if that is a table
     ref: str = ""        # the platform's own number of this trade, if it has one
 

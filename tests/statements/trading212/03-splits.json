@@ -5,7 +5,7 @@
     {"platform": "Trading 212", "symbol": "AAA", "kind": "stock", "traded": "2026-01-12", "settled": "2026-01-12", "venue": "", "quantity": "5", "amount": "-300", "currency": "USD", "isin": "US0000TEST01", "ref": "EOF1"},
     {"platform": "Trading 212", "symbol": "FFF", "kind": "stock", "traded": "2026-01-13", "settled": "2026-01-13", "venue": "", "quantity": "70", "amount": "-35", "currency": "USD", "isin": "US0000TEST06", "ref": "EOF2"},
     {"platform": "Trading 212", "symbol": "AAA", "kind": "stock", "traded": "2026-04-01", "settled": "2026-04-01", "venue": "", "quantity": "-6", "amount": "150", "currency": "USD", "isin": "US0000TEST01", "ref": "EOF5"},
-    {"platform": "Trading 212", "symbol": "FFF", "kind": "stock", "traded": "2026-08-03", "settled": "2026-08-03", "venue": "", "quantity": "30", "amount": "-12", "currency": "USD", "isin": "US0000TEST06", "ref": "EOF6"}
+    {"platform": "Trading 212", "symbol": "FFF", "kind": "stock", "traded": "2026-08-03", "settled": "2026-08-03", "venue": "", "quantity": "30", "amount": "-12", "currency": "USD", "isin": "US0000TEST06", "old_shares": true, "ref": "EOF6"}
   ],
   "splits": [
     {"day": "2026-03-31", "old": ["US0000TEST01", "AAA"], "new": ["US0000TEST01", "AAA"], "new_for": "3", "old_for": "1", "before": "5", "after": "15", "platforms": ["Trading 212"]},

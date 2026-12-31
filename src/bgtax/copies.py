@@ -201,16 +201,17 @@ def split(found, key):
     out, questions = [(_together(kept), {s.source for _, s in seen}) for kept, seen in groups.values()], []            # (the split, the files that show it)
     says, ratio = lambda s: f"{s.new_for.normalize():f} for {s.old_for.normalize():f}", lambda s: s.new_for / s.old_for
 
-    def on_one_day(x, y):
-        """Two accounts can show one split, and a file that lacks a purchase makes another ratio of it. But two rows of one file are two splits."""
+    def at_one_broker(x, y):
+        """Two accounts can show one split, and a file that lacks a purchase makes another ratio of it. But two rows of one file are two splits.
+        A trade on the morning of the split makes that day the last one with old shares, so another account can show the day before."""
         (one, its), (two, others) = x, y
-        return one.day == two.day and key.ends(one) == key.ends(two) and not its & others
+        return {*one.platforms} & {*two.platforms} and (two.day - one.day).days <= 1 and key.ends(one) == key.ends(two) and not its & others
 
     def at_two_brokers(x, y):
         one, two = x[0], y[0]
         return one.platforms and two.platforms and not {*one.platforms} & {*two.platforms} and (two.day - one.day).days <= BOOKED and {*key.ends(one)} & {*key.ends(two)}
 
-    for same in (on_one_day, at_two_brokers):
+    for same in (at_one_broker, at_two_brokers):
         rows, out = sorted(out, key=lambda x: (x[0].day, x[0].platforms)), []
         for y in rows:
             if not (near := [x for x in out if same(x, y)]):

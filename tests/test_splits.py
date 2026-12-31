@@ -284,6 +284,66 @@ def test_splits_of_two_accounts_on_another_day_or_of_another_share_stay_two():
         assert len(copies.split([("", at("A", 10, 20)), ("", replace(at("A", 10, 30, new_for=3, **other), source="b.pdf"))], KEY)[0]) == 2
 
 
+def merged(trades, splits):
+    found = history.merge(Records(trades=trades, splits=splits), [], [], None, 2026, None)
+    return found, run(trades=found.trades, lots=found.lots, splits=found.splits)
+
+
+BEFORE = date(2026, 3, 31)
+
+
+@pytest.mark.parametrize("where", ["A", "C"])
+def test_a_trade_on_the_morning_of_a_split_that_another_file_shows_a_day_earlier(where):
+    """5 at A for 500, one of them on the day before the split, and 1 more for 100 on its morning. 10 at the other account for 1,000, and there 4 new ones for 200 later that day.
+    So 15 become 30, 1 becomes 2, and 4 stay 4. 6 sold in May are the oldest: 3 old ones for 300. The 7 of another share stay 7."""
+    apart, other = [at("A", 6, 12), replace(at(where, 10, 20, day=BEFORE), source="b.pdf")], dict(symbol="OTH", isin="DE000TEST002")
+    day = replace(trade(1, -100, APRIL, **A), source="A.pdf", symbol="TST1", old_shares=True)
+    found, r = merged([replace(trade(7, -70, APRIL, **A), old_shares=True, **other)], apart)
+    assert sold(r) == (0, 7) and not texts(found, "split")
+    held = [trade(4, -400, **A), trade(1, -100, BEFORE, **A), day, trade(10, -1000, platform=where), trade(4, -200, APRIL, platform=where)]
+    found, r = merged([*held, trade(-6, 900, MAY, **A)], apart)
+    assert [(s.day, s.before, s.after) for s in found.splits] == [(BEFORE, 15, 30)] and [(str(t.quantity), t.symbol) for t in found.trades if t.traded == APRIL] == [("2", "TST1"), ("4", "TST")]
+    assert sold(r) == (300, 30) and sum(x["cost"] for x in r.purchases_left) == 1500
+    assert texts(found, "split") == ["A.pdf shows 1 TST1 bought on 2026-04-01, before the split of that day. Another file has the split at the start of the day, so the draft counts that as 2 new shares. "
+                                     "The price stays the same. Check the number of shares."]
+    # A sale on that morning is in old shares too: 1 of 5 costs 100, as 2 of 10 do.
+    found, r = merged([*held[:2], replace(day, quantity=D(-1), amount=D(150)), held[3]], [at("A", 4, 8), apart[1]])
+    assert [(s.before, s.after) for s in found.splits] == [(15, 30)] and [(s.quantity, s.cost) for s in r.sales] == [(2, 100)] and sold(r)[1] == 28 and "1 TST1 sold on" in texts(found, "split")[0]
+
+
+def test_a_trade_in_old_shares_gets_the_new_isin_and_the_fraction_stays_known():
+    """3 new for 2 old. 6 at A are 9. 5 at C are 7 and cash for half a share."""
+    new = ("DE000TEST009", "NEW")
+    held = [replace(trade(q, -100 * q, day, platform=p), old_shares=day == APRIL) for q, day, p in ((4, date(2026, 1, 5), "A"), (2, APRIL, "A"), (5, date(2026, 1, 6), "C"))]
+    found, r = merged(held, [at("A", 6, 9, new_for=3, old_for=2, new=new), at("C", 5, 7, day=BEFORE, new_for=3, old_for=2, new=new)])
+    assert [(s.before, s.after) for s in found.splits] == [(9, 13)] and {x["symbol"] for x in r.purchases_left} == {"NEW"} and sold(r)[1] == 16
+
+
+def test_only_the_split_of_that_day_changes_the_trade():
+    """4 at A for 400 became 8 in an older split. 1 more on the morning of the next one makes 9, and they become 27. With the split of the other broker it's still one. A split in June doubles all."""
+    held = [trade(4, -400, **A), replace(trade(1, -50, APRIL, **A), old_shares=True)]
+    older, own, last = at("A", 4, 8, day=date(2026, 3, 3)), at("A", 9, 27, new_for=3), at("AC", 33, 66, day=JUNE)
+    for splits in ([older, own], [own, older]):
+        assert sold(merged(held, splits)[1])[1] == 27
+        found, r = merged([*held, trade(2, -100, date(2026, 3, 9), platform="C")], [*splits, at("C", 2, 6, day=BEFORE, new_for=3)])
+        assert len(found.splits) == 2 and sold(r)[1] == 33
+        assert sold(merged([*held, trade(2, -100, date(2026, 3, 9), platform="C")], [last, *splits, at("C", 2, 6, day=BEFORE, new_for=3)])[1])[1] == 66
+
+
+def test_a_trade_between_the_days_on_which_two_brokers_book_a_split_stays_as_it_is():
+    """The day of a booking says nothing about the shares in a trade. 10 at A and 10 at C become 40, and 4 more bought in between are new ones."""
+    for day in (APRIL, date(2026, 4, 6)):
+        found, r = merged([trade(10, -400, **A), trade(10, -400, platform="C"), trade(4, -80, APRIL, platform="C")], [at("A", 10, 20, day=BEFORE), at("C", 10, 20, day=day)])
+        assert len(found.splits) == 1 and sold(r)[1] == 44
+
+
+@pytest.mark.parametrize("order", permutations(range(3)))
+def test_two_accounts_of_one_broker_and_another_broker_on_the_later_day(order):
+    given = [at("A", 6, 12), replace(at("A", 10, 20, day=BEFORE), source="two.pdf"), at("C", 10, 20)]
+    (found,), asked = copies.split([("", given[n]) for n in order], KEY)
+    assert (found.day, found.before, found.after, {*found.platforms}) == (BEFORE, 26, 52, {"A", "C"}) and not asked
+
+
 def test_the_fraction_that_a_broker_paid_in_cash_stays_known():
     """5 become 7 and cash for half a share at the broker with the right ratio. The other 4 become 6."""
     (found,), _ = copies.split([("", at("A", 5, 7, new_for=3, old_for=2)), ("", replace(at("A", 4, 8), source="b.pdf"))], KEY)

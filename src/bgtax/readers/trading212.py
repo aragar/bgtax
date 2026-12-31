@@ -6,6 +6,7 @@ sold, which days it covers or what you own, so these are questions.
 import csv
 import re
 from collections import defaultdict
+from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -115,7 +116,8 @@ def history(text, year, source):
     r.income = [Income(PLATFORM, "603", amount, currency, source, day) for (_, currency, day), amount in interest.items()]
     if lent := [f"{amount} {currency}" for (name, currency, _), amount in interest.items() if name == "Lending interest"]:
         ask("lent shares", f"You got {' + '.join(lent)} for shares that you lent. The draft counts it as interest, code 603. The law doesn't name a payment for lent shares, so 606, other income, is possible too. The tax is the same.")
-    r.splits = _splits(splits, found, ask, source)
+    r.splits, sooner = _splits(splits, found, ask, source)
+    r.trades, r.earlier = ([replace(t, old_shares=t.row in sooner) for t in those] for those in (r.trades, r.earlier))
     if r.trades:
         ask("settlement date", "This file doesn't show when a trade was settled. The day of the trade is used.")
         ask("holding", "The file doesn't list the shares that you own, so the list for Appendix 8, part I leaves them out. Trading 212 shows them in its confirmation of holdings, under Documents. If it has another number of shares "
@@ -176,8 +178,8 @@ def _dividend(row, day, source):
 
 
 def _splits(rows, found, ask, source):
-    """A row that closes the old number of shares and one that opens the new one. Both can have the same time."""
-    out, opened = [], [x for x in rows if x[1]["Action"] == OPEN]
+    """A row that closes the old number of shares and one that opens the new one. Both can have the same time. Returns the splits, and the rows of the trades that were made earlier on the day of one."""
+    out, sooner, opened = [], set(), [x for x in rows if x[1]["Action"] == OPEN]
     same = lambda one, other: bool(one["ISIN"]) and one["ISIN"] == other["ISIN"] or one["Ticker"] == other["Ticker"]
     for time, old in (x for x in rows if x[1]["Action"] == CLOSE):
         pair = next((x for x in opened if x[0].date() == time.date() and same(old, x[1])), None)
@@ -188,15 +190,17 @@ def _splits(rows, found, ask, source):
         new, before, after = pair[1], old.amount("No. of shares"), pair[1].amount("No. of shares")
         if before <= 0 or after <= 0:
             raise new.wrong(f"a split of {before} shares into {after}")
-        trades = [t for t, x in found if t.date() == time.date() and what(x["Action"]) in (BUY, SELL) and (same(x, old) or same(x, new))]
+        trades = [(t, x.n) for t, x in found if t.date() == time.date() and what(x["Action"]) in (BUY, SELL) and (same(x, old) or same(x, new))]
         says = f"{new['Ticker']}: {before.normalize():f} shares became {after.normalize():f} in a split on {time.date()}. "
-        if any(t < min(time, pair[0]) for t in trades) and any(t > max(time, pair[0]) for t in trades):
+        early = {n for t, n in trades if t < min(time, pair[0])}
+        if early and any(t > max(time, pair[0]) for t, _ in trades):
             ask("corporate action", says + "You also bought or sold some on that day before and after it. The draft leaves the split out, so the purchase price of later sales is wrong. Work it out by hand.")
             continue
-        day = time.date() - timedelta(not any(t < min(time, pair[0]) for t in trades))          # the last one with old shares
+        sooner |= early
+        day = time.date() - timedelta(not early)            # the last one with old shares
         ratio = _ratio(before, after - before, 1, 1000) or (after, before)
         out.append(Split(day, _share(old), _share(new), *ratio, before, after, source, (PLATFORM,)))
         ask("split", f"{says}The price you paid carries over. Check the number of shares.")
     for _, new in opened:
         ask("corporate action", f"Row {new.n}: {_says(new)}. The row with the old number of shares is missing, so the draft leaves the split out, and the purchase price of later sales is wrong. Work it out by hand.")
-    return out
+    return out, sooner
