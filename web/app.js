@@ -2,10 +2,10 @@
 const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, GUIDES = /*guides*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
-const STEPS = {used: "Used", files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
-const S = {year: YEARS[0], used: [], files: {}, salary: {}, purchases: [], payouts: [], income: [], isins: [], review: {}};
+const STEPS = {files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
+const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, purchases: [], payouts: [], income: [], isins: [], review: {}};
 const EMPTY = JSON.stringify(S);
-let view = "used", stale = true, busy = false, changed = false, own = null, folder = "";       // own: what the person had entered, while the example is open
+let view = "files", stale = true, busy = false, changed = false, own = null, folder = "", before = [];       // own: what the person had entered, while the example is open. before: what they used in an earlier draft
 
 // ---- the Python side
 let worker, waiting = {}, count = 0, ready;
@@ -46,8 +46,9 @@ const draw = () => {
   $("example").hidden = !own; $("year").disabled = busy || !!own; all("[data-own]").forEach(n => n.hidden = !!own);
   $("early").hidden = !!own || view === "result" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
   all(".y").forEach(n => n.textContent = S.year);
-  $("year").value = S.year; $("salary").hidden = !S.used.includes("salary"); $("plan").hidden = !S.used.includes("amundi") && !has("amundi") && !S.payouts.length && !S.purchases.some(r => /^AMUNDI( |$)/.test(r.symbol?.trim()));
-  all("#ticks input").forEach(b => b.checked = S.used.includes(b.value));
+  $("year").value = S.year; $("nosalary").checked = $("salary").hidden = !S.used.includes("salary");
+  if (S.used.includes("amundi") || S.payouts.length || S.purchases.some(r => /^AMUNDI( |$)/.test(r.symbol?.trim()))) $("plan").open = true;
+  $("more").hidden = !!own || !Object.keys(S.files).length;
   $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? "";
   drawFiles(); for (const k of Object.keys(ROWS)) drawRows(k);
 };
@@ -67,28 +68,26 @@ const leave = async () => {
   const mine = own;
   own = null; shown = {}; ask("leave");             // the worker takes one call after the other
   Object.assign(S, JSON.parse(mine.entered)); changed = mine.changed; stale = true;
-  $("result").replaceChildren(); go("used");
+  $("result").replaceChildren(); go("files");
 };
 const touched = () => { stale = changed = true; };
 
-// ---- step 1
+// ---- step 1: the files
 $("year").append(...YEARS.map(y => make("option", {textContent: y, value: y})));
 $("year").onchange = async (ev) => { S.year = Number(ev.target.value); S.review = {}; touched(); draw(); await recheck(); if (view === "result") work(); };
-$("ticks").append(...[...Object.entries(USES).map(([k, u]) => [k, u.name]), ["salary", "Salary"], ["other", "Something else"]].map(([k, name]) => make("label", {className: "tick"}, make("input", {type: "checkbox", value: k, id: "use-" + k}), name)));
-$("ticks").onchange = (ev) => { const k = ev.target.value; S.used = ev.target.checked ? [...S.used, k] : S.used.filter(x => x !== k); touched(); draw(); };
 $("answers").onchange = async (ev) => {
   try {
     const got = JSON.parse(await ev.target.files[0].text()), rows = (k) => (Array.isArray(got[k]) ? got[k] : []).map(r => Object.fromEntries(ROWS[k].map(f => [f.key, String(r[f.key] ?? "")])));
     if (got.example) { ev.target.value = ""; return problem("That file belongs to the example, not to your own draft."); }
     if (!YEARS.includes(got.year)) throw 0;
-    Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
+    Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
       purchases: rows("purchases"), payouts: rows("payouts"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
-    touched(); go("files"); recheck();
+    for (const f of Object.values(S.files)) uses(f.kind ?? f.type);
+    before = [...S.used]; touched(); draw(); recheck();
   } catch { problem('That is not an "Отговори" file from this app.'); }
   ev.target.value = "";
 };
 
-// ---- step 2
 const check = async () => {                // what was read from each file. A file that is refused for one year can be right for another
   const kinds = Object.fromEntries(Object.entries(S.files).map(([n, f]) => [n, f.kind ??= f.type]).filter(([, k]) => k));
   const r = await ask("check", [JSON.stringify(kinds), S.year]);
@@ -125,7 +124,7 @@ const drawCard = (name) => {
   return card;
 };
 const has = (type) => Object.values(S.files).some(f => f.type === type);
-const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what]) => ({type, what, name: u.name}))).map(n => {
+const needs = () => Object.entries(USES).filter(([k]) => S.used.includes(k)).flatMap(([k, u]) => Object.entries(u.files).map(([type, what], i) => ({type, what, name: u.name, unused: !i && !filesOf(k) && k}))).map(n => {
   const [csv, c] = Object.entries(CSV).find(([k, c]) => has(k) && [...c.replaces, ...c.optional].includes(n.type)) ?? [];
   if (!c) return {...n, optional: n.type in EXTRA};
   return c.replaces.includes(n.type) && !has(n.type) ? {...n, type: csv, what: c.what} : {...n, optional: c.optional.includes(n.type)};
@@ -134,35 +133,57 @@ const owner = (type) => Object.keys(USES).find(k => type in USES[k].files || CSV
 const removeButton = (name) => { const b = make("button", {type: "button", textContent: "Remove", ariaLabel: "Remove " + name}); b.dataset.remove = name; return b; };
 const copyButton = (name) => {              // only where there is text to copy, and more is wrong than the last day
   if (!S.files[name].text || own || S.files[name].early) return [];
-  const b = make("button", {type: "button", textContent: "Make a safe copy for a report"}); b.dataset.copy = name; return [b];
+  const b = make("button", {type: "button", textContent: "Report this file"}); b.dataset.copy = name; return [b];
 };
-const safeCopy = (name) => run(async () => {
+const SEND = "This opens a form on GitHub, where you need an account. Paste the copy there and send it. Until you do, nothing is sent.";
+let copied = "";                          // the file in the window with the copy
+const safeCopy = (name, keep = false) => run(async () => {
   progress("Making the copy", .5);
-  const r = await ask("report", [name, S.files[name].kind ?? null, S.year]);
-  if (r.error) return problem(r.error);
+  const r = await ask("report", [name, S.files[name].kind ?? null, S.year, keep]);
+  if (r.error) { $("copy").close(); return problem(r.error); }
+  copied = name; $("keep").checked = keep; $("heads").hidden = !r.ok.headings; $("headings").textContent = r.ok.headings; $("copied").textContent = SEND;
   $("copytext").value = r.ok.text;
-  $("same").textContent = !r.ok.known ? "The app doesn't know this statement. If a hidden word is a heading, type it back." : r.ok.same ? "✓ The copy fails in the same way, so it shows the problem." : "The copy fails in another way, because its amounts are invented. It still shows the layout. Say in the report what the app told you.";
-  $("copy").showModal(); $("copytext").scrollTop = 0;
+  $("same").textContent = !r.ok.known ? r.ok.headings ? "" : "If a hidden word is a heading, type it back." : r.ok.same ? "✓ The copy fails in the same way, so it shows the problem." : "The copy fails in another way, because its amounts are invented. It still shows the layout. Say in the report what the app told you.";
+  if (!$("copy").open) $("copy").showModal(); $("copytext").scrollTop = 0;
 });
+$("keep").onchange = (ev) => safeCopy(copied, ev.target.checked);
+$("copyopen").onclick = (ev) => {         // at once, because a browser lets a page copy only while the click lasts
+  let text = $("copytext").value, done = false;
+  if (text.length > 60000) text = text.slice(0, 60000).replace(/\n.*$/, "\nThe rest is too long for a report.");      // a report takes 65536 signs
+  const put = (e) => { e.clipboardData.setData("text/plain", `~~~~~~\n${text.trimEnd()}\n~~~~~~\n`); e.preventDefault(); done = true; };       // as it is, not as headings, links or names of people
+  document.addEventListener("copy", put);
+  $("copytext").select(); document.execCommand("copy"); document.removeEventListener("copy", put);
+  $("copied").textContent = done ? "✓ Copied. Paste it under \"Invented example\" and send the form. Until you do, nothing is sent." : "This browser didn't let the page copy it. Copy the text yourself, or save it.";
+  if (!done) ev.preventDefault();
+};
 $("copyclose").onclick = () => $("copy").close();
 $("copysave").onclick = () => run(() => give(new Blob([$("copytext").value], {type: "text/plain"}), "bgtax report.txt"));
 $("copy").addEventListener("close", () => { $("copytext").value = ""; });
+const uses = (type) => { const k = owner(type); if (k && !S.used.includes(k)) S.used.push(k); };
+const filesOf = (k) => Object.values(S.files).filter(f => owner(f.kind ?? f.type) === k).length;
+const drop = (name) => {                   // a platform goes with its last file, unless an earlier draft had it: then its file is missing
+  const k = owner(S.files[name].kind ?? S.files[name].type);
+  delete S.files[name]; delete shown[name]; ask("remove", [name]);
+  if (k && !filesOf(k) && !before.includes(k)) S.used = S.used.filter(x => x !== k);
+};
+const drawPlatforms = () => $("platforms").replaceChildren(...Object.values(USES).map(u => make("div", {className: "need"}, make("div", {}, make("b", {textContent: u.name}),
+  ...Object.entries(u.files).flatMap(([type, what]) => [make("p", {textContent: what}), ...guide(type)])))));
 const drawFiles = () => {
+  if ($("platforms").dataset.year !== String(S.year)) { $("platforms").dataset.year = S.year; drawPlatforms(); }
   const files = Object.entries(S.files), out = needs().map(n => {
     const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type);
-    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), " ", n.what + (n.optional && !mine.length ? `. ${EXTRA[n.type] ?? "Shows where each sale was made, which can lower the tax"}` : "")), ...(mine.length ? [] : [make("span", {className: "tag no", textContent: n.optional ? "Worth adding" : "Missing"}), ...guide(n.type)]),
+    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), " ", n.what + (n.optional && !mine.length ? `. ${EXTRA[n.type] ?? "Shows where each sale was made, which can lower the tax"}` : "")), ...(mine.length ? [] : [make("span", {className: "tag no", textContent: n.optional ? "Worth adding" : "Missing"}), ...(n.unused ? [make("button", {type: "button", textContent: "I didn't use it", onclick: () => { S.used = S.used.filter(k => k !== n.unused); touched(); draw(); }})] : []), ...guide(n.type)]),
       ...[...mine, ...refused].map(([name]) => drawCard(name)));
   });
-  const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));       // its tick was taken off, but the file still counts
+  const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));
   if (more.length) out.push(make("h3", {textContent: "Also counted", style: "margin-top:24px"}), ...more.map(([name, f]) => make("div", {className: "need"},
     make("div", {}, make("b", {textContent: f.type === "return" ? "The return you filed last year" : USES[owner(f.type)]?.name ?? ""})), drawCard(name))));
   const rest = files.filter(([, f]) => !f.type && !shown.includes(f.kind));
   if (rest.length) out.push(make("h3", {textContent: "Not used", style: "margin-top:24px"}), ...rest.map(([name, f]) => {
     const pick = make("select", {ariaLabel: "What is " + name}, make("option", {value: "", textContent: "Leave it out"}), ...(f.why.includes("picture") ? [make("option", {value: "amundi", textContent: "It is from Amundi"})] : []));
     pick.dataset.kind = name;
-    return make("div", {className: "need"}, make("div", {}, name, make("br"), make("small", {textContent: f.why})), ...(f.why.includes("picture") ? [pick] : []), ...copyButton(name), removeButton(name));
+    return make("div", {className: "need"}, make("div", {}, name, make("br"), make("small", {textContent: f.why + (f.text && !f.kind ? ". Enter its income in the next step, so that it counts." : "")})), ...(f.why.includes("picture") ? [pick] : []), ...copyButton(name), removeButton(name));
   }));
-  if (!out.length) out.push(make("p", {className: "soft", textContent: "Nothing is ticked in the first step. The app will recognise the files you add."}));
   $("needed").replaceChildren(...out);
 };
 const add = (list) => run(async () => {
@@ -175,18 +196,17 @@ const add = (list) => run(async () => {
     if (r.error) { problem(r.error); continue; }
     if (Object.values(S.files).some(x => x.id === r.ok.id)) { await ask("remove", [name]); continue; }      // the same file twice
     S.files[name] = r.ok; touched();
-    const k = owner(r.ok.type);
-    if (k && !S.used.includes(k)) S.used.push(k);
+    uses(r.ok.type);
     if (r.ok.type) await check();
     draw();
   }
 });
 $("statements").onchange = (ev) => { const list = [...ev.target.files]; ev.target.value = ""; add(list); };
 for (const [name, over] of [["dragover", true], ["dragleave", false], ["drop", false]]) $("drop").addEventListener(name, (ev) => { ev.preventDefault(); $("drop").classList.toggle("over", over); if (name === "drop") add(ev.dataTransfer.files); });
-$("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { delete S.files[name]; delete shown[name]; ask("remove", [name]); touched(); draw(); recheck(); } });
-$("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.kind; if (name && ev.target.value) { S.files[name].kind = S.files[name].type = ev.target.value; const k = owner(ev.target.value); if (!S.used.includes(k)) S.used.push(k); touched(); draw(); recheck(); } });
+$("needed").addEventListener("click", (ev) => { const name = ev.target.dataset.remove; if (name && !busy) { drop(name); touched(); draw(); recheck(); } });
+$("needed").addEventListener("change", (ev) => { const name = ev.target.dataset.kind; if (name && ev.target.value) { S.files[name].kind = S.files[name].type = ev.target.value; uses(ev.target.value); touched(); draw(); recheck(); } });
 
-// ---- step 3
+// ---- step 2: what no file says
 const num = {type: "number", inputMode: "decimal", min: 0, step: "any"};
 const ROWS = {
   purchases: [{key: "symbol", label: "Symbol"}, {key: "acquired", label: "Bought on", type: "date"}, {key: "quantity", label: "Quantity", ...num}, {key: "cost", label: "Total price paid", ...num}, {key: "currency", label: "Currency", options: MONEY},
@@ -202,9 +222,10 @@ const drawRows = (k) => $(k).replaceChildren(...S[k].map((row, i) => make("div",
   field.value = row[key] ?? ""; field.oninput = () => { row[key] = field.value; touched(); };
   return make("label", {}, label, field);
 }), make("button", {type: "button", textContent: "Remove", onclick: () => { S[k].splice(i, 1); touched(); drawRows(k); }}))));
+$("nosalary").onchange = (ev) => { S.used = S.used.filter(k => k !== "salary"); if (!ev.target.checked) S.used.push("salary"); touched(); draw(); };
 for (const [id, key] of [["taxable", "taxable"], ["withheld", "tax_withheld"]]) $(id).oninput = (ev) => { S.salary[key] = ev.target.value; touched(); };
 
-// ---- step 4
+// ---- step 3: the tax
 const show = (r) => {
   if (r.error) return problem(r.error);
   const open = new Set(all("#result details[open] > summary h3").map(h => h.textContent));

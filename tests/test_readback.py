@@ -139,11 +139,9 @@ def test_a_file_can_be_wrong_for_one_year_and_right_for_another(tmp_path):
 
 def test_an_earlier_draft_for_another_year_checks_the_files_again(tab):  # noqa: F811
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "iuvo.pdf", "mimeType": "application/pdf", "buffer": pdf(FILES["iuvo.pdf"])}])
     tab.get_by_text("All read").wait_for(timeout=90000)
     tab.locator("#wait").wait_for(state="hidden")
-    tab.get_by_role("button", name="Used", exact=True).click()
     tab.get_by_text("Continue from an earlier draft").click()
     tab.locator("#answers").set_input_files([{"name": "a.json", "mimeType": "application/json", "buffer": json.dumps({"year": 2026, "used": ["iuvo"]}).encode()}])
     tab.get_by_text("Not used", exact=True).wait_for(timeout=60000)
@@ -152,7 +150,6 @@ def test_an_earlier_draft_for_another_year_checks_the_files_again(tab):  # noqa:
 
 def test_it_is_on_the_page_before_the_tax(tab):  # noqa: F811
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_role("button", name="Next: files").click()
     odd, refused = "Loyalty prize 12.00 EUR", "16 Aug 2025 10:00:00 GMT AAB Merger - Stock 4 €20"
     text = samples.text("revolut-securities/01-several-years").replace("2026", "2025").rstrip() + f"\n{refused}\n"
     tab.locator("#statements").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in {"iuvo.pdf": FILES["iuvo.pdf"] + odd, "bondora.pdf": FILES["bondora.pdf"], "shares.pdf": text}.items()])
@@ -164,7 +161,7 @@ def test_it_is_on_the_page_before_the_tax(tab):  # noqa: F811
     assert read.get_attribute("open") is None and tab.locator("details.read.bad").get_attribute("open") is not None and not read.get_by_role("button").is_visible()
     read.locator("summary").first.click()
     tab.locator("details.read.bad > summary").click()
-    tab.get_by_role("button", name="Used", exact=True).click()
+    tab.get_by_role("button", name="Other", exact=True).click()
     tab.get_by_role("button", name="Files", exact=True).click()
     assert read.get_by_role("button").is_visible() and tab.locator("details.read.bad").get_attribute("open") is None        # as they were left
     for d in tab.locator(".read details").all():

@@ -254,13 +254,13 @@ def test_the_page_offers_the_file_but_never_misses_it(tmp_path):
 def test_attached_on_the_page(tab):  # noqa: F811
     """The file is worth adding, with the reason. The draft then has the tax without a question about it."""
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_text("Revolut investing or robo-advisor").click()
-    tab.get_by_role("button", name="Next: files").click()
-    tab.get_by_text("Worth adding", exact=True).wait_for(timeout=60000)
-    assert tab.get_by_text("Missing", exact=True).count() == 1 and tab.get_by_text("Shows the foreign tax on your dividends").count() == 1
     old = lambda text: text.replace("2026", "2025")
-    tab.locator("#statements").set_input_files([{"name": "r.pdf", "mimeType": "application/pdf", "buffer": pdf(old(START + MARCH + END))}, {"name": "t.csv", "mimeType": "text/csv", "buffer": old(HEAD + TAXED).encode()}])
-    tab.get_by_text("Foreign tax on 1 dividend", exact=True).wait_for(timeout=90000)
+    tab.locator("#statements").set_input_files([{"name": "r.pdf", "mimeType": "application/pdf", "buffer": pdf(old(START + MARCH + END))}])
+    tab.get_by_text("Worth adding", exact=True).wait_for(timeout=60000)
+    assert tab.get_by_text("Missing", exact=True).count() == 0 and tab.get_by_text("Shows the foreign tax on your dividends").count() == 1
+    tab.locator("#wait").wait_for(state="hidden", timeout=60000)
+    tab.locator("#statements").set_input_files([{"name": "t.csv", "mimeType": "text/csv", "buffer": old(HEAD + TAXED).encode()}])
+    tab.get_by_text("Foreign tax on 1 dividend", exact=True).wait_for(state="attached", timeout=90000)
     tab.locator("#wait").wait_for(state="hidden", timeout=60000)
     assert tab.get_by_text("All read", exact=True).count() == 2 and tab.get_by_text("Missing", exact=True).count() == tab.get_by_text("Worth adding", exact=True).count() == 0
     assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")

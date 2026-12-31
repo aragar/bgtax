@@ -1,8 +1,10 @@
 """The safe copy for a report: nothing of the person is left in it, and the layout is. Every name and number here is invented."""
+import io
 import re
 import tomllib
 from pathlib import Path
 
+import openpyxl
 import pytest
 
 import samples
@@ -129,10 +131,9 @@ def test_the_report_has_no_file_name(tmp_path):
 
 def test_a_statement_that_only_ends_early_is_not_a_problem_to_report(tab):  # noqa: F811
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "i.pdf", "mimeType": "application/pdf", "buffer": pdf(FILES["iuvo.pdf"].replace("2025-12-31", "2025-11-14"))}])
     tab.get_by_text("It ends on 14 Nov 2025").wait_for(timeout=90000)
-    assert tab.get_by_role("button", name="Make a safe copy for a report").count() == 0
+    assert tab.get_by_role("button", name="Report this file").count() == 0
 
 
 def test_a_statement_that_ends_early_and_has_another_fault_can_be_reported(tmp_path, monkeypatch):
@@ -150,18 +151,69 @@ def test_a_statement_that_ends_early_and_has_another_fault_can_be_reported(tmp_p
 
 def test_the_person_reads_it_first_and_nothing_is_sent(tab):  # noqa: F811
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_role("button", name="Next: files").click()
     text = "Ivana Testova\n" + samples.text("peerberry/01-income").replace("2026", "2025") + "\nLoyalty prize 12.00 EUR\n"
     tab.locator("#statements").set_input_files([{"name": "p.pdf", "mimeType": "application/pdf", "buffer": pdf("Tax statement on PeerBerry\n" + text)}])
-    tab.get_by_role("button", name="Make a safe copy for a report").click(timeout=90000)
+    tab.get_by_role("button", name="Report this file").click(timeout=90000)
     tab.locator("#copy").wait_for()
     shown = tab.locator("#copytext").input_value()
     assert "Testova" not in shown and "Loyalty" not in shown and "Income" in shown and fits(tab)
     assert "same way" in tab.locator("#same").inner_text()
     tab.locator("#copytext").fill(shown + "changed")
     with tab.expect_download() as got:
-        tab.get_by_role("button", name="Save the copy").click()
+        tab.get_by_role("button", name="Save", exact=True).click()
     assert Path(got.value.path()).read_text("utf-8").endswith("changed")
     tab.get_by_role("button", name="Close").click()
     assert not tab.locator("#copy").is_visible() and not tab.errors
     assert all(m == "GET" and u.startswith(("http://127.0.0.1:", "blob:http://127.0.0.1:")) for m, u in tab.asked)
+
+
+UNKNOWN = "Account,Ivana Testova\nOperation,Settled on,Loyalty prize,Currency\nBuy,2026-03-14,1234.56,EUR\nSell,2026-05-06,77.10,EUR\n"
+
+
+def test_a_table_the_app_does_not_know(tmp_path):
+    """A CSV and an Excel file are copied too. Its headings stay only if the person says so, and nothing else does."""
+    book, sheet = io.BytesIO(), openpyxl.Workbook()
+    for row in UNKNOWN.splitlines():
+        sheet.active.append(row.split(","))
+    sheet.save(book)
+    s = web.Session(tmp_path)
+    for name, data in {"a.csv": UNKNOWN.encode(), "b.csv": UNKNOWN.replace(",", ";").encode("utf-16"), "c.csv": UNKNOWN.replace("Ivana Testova", "Ивана Тестова").encode("cp1251"), "d.xlsx": book.getvalue()}.items():
+        got = s.add(name, data)
+        assert (got["type"], got["text"], got["why"]) == (None, True, "Not a statement the app knows"), name
+        for keep in (False, True):
+            r = s.report(name, None, 2025, keep)
+            assert r["headings"].replace(";", ",").rstrip(",") == "Operation,Settled on,Loyalty prize,Currency" and not r["known"]
+            assert ("Loyalty" in r["text"]) == keep and not re.search("Testova|Ivana|Тестова|1234.56|03-14|77.10", r["text"]) and len(r["text"].splitlines()) == 5 + 4
+    for data in (b"\x89PNG\r\n\x1a\n" + bytes(range(256)), b"\xd0\xcf\x11\xe0,,\x00\n,,\x00", b"a letter, to someone\nwith nothing in it", b""):
+        assert not s.add("x", data)["text"]
+
+
+@pytest.mark.parametrize("row", ["Ivana,Testova,Sofia,1000", "Ivana,Testova", "a@example.com,Name,Town", "Name,,,"])
+def test_what_is_not_a_row_of_headings(row):
+    assert mask.headings(f"{row}\n1,2,3,4\n") is None and mask.headings("One,Two,Three\nfour,five,six\n") is None
+
+
+def test_only_the_first_rows_of_an_unknown_statement():
+    text = "A,B,C\n" + "".join(f"{n},{n},{n}\n" for n in range(1000, 1500))
+    report, _ = mask.copy(text, None, 2025, keep=0)
+    assert "first 200 rows" in report and len(report.splitlines()) == 5 + 1 + 199 + 1 and "A,B,C" in report.splitlines()
+
+
+def test_a_report_in_a_few_taps(tab):  # noqa: F811
+    """The person reads the copy, and one button copies it and opens the form. Nothing of it is in the address, and the page itself sends nothing."""
+    tab.locator("#statements").set_input_files([{"name": "Testova.csv", "mimeType": "text/csv", "buffer": UNKNOWN.encode()}])
+    tab.get_by_role("button", name="Report this file").click(timeout=90000)
+    tab.locator("#copy").wait_for()
+    shown = tab.locator("#copytext").input_value()
+    assert "Testova" not in shown and "Loyalty" not in shown and fits(tab)
+    tab.get_by_label("Keep the headings").check()
+    tab.locator("#wait").wait_for(state="hidden")
+    shown = tab.locator("#copytext").input_value()
+    assert re.search(r"^Buy,2026-\d\d-\d\d,\d{4}\.\d\d,EUR$", shown, re.M) and "Operation,Settled on,Loyalty prize,Currency" in shown and "Testova" not in shown and tab.get_by_label("Keep the headings").is_checked()
+    tab.evaluate("addEventListener('copy', e => { window.got = e.clipboardData.getData('text/plain'); })")
+    tab.context.route("https://github.com/**", lambda r: r.fulfill(body="form"))
+    with tab.context.expect_page() as opened:
+        tab.get_by_role("link", name="Copy and report").click()
+    assert opened.value.url == "https://github.com/aragar/bgtax/issues/new?template=problem.yml"
+    assert tab.evaluate("window.got") == f"~~~~~~\n{shown.rstrip()}\n~~~~~~\n" and "Copied" in tab.locator("#copied").inner_text()
+    assert not tab.errors and all(m == "GET" and u.startswith(("http://127.0.0.1:", "blob:http://127.0.0.1:")) for m, u in tab.asked)

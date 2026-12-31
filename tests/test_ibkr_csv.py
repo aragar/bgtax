@@ -228,7 +228,6 @@ def test_the_page_and_the_app_agree(session, tmp_path):  # noqa: F811
 def test_attached_on_the_page(tab):  # noqa: F811
     assert tab.locator("#statements").get_attribute("accept") is None         # Android greys out what doesn't match
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "Statement 1.plain", "mimeType": "text/plain", "buffer": CSV.replace("2026", "2025").encode()}])
     tab.get_by_text("All read", exact=True).wait_for(timeout=90000)
     tab.locator("#wait").wait_for(state="hidden", timeout=60000)

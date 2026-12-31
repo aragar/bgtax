@@ -18,6 +18,7 @@ CODES = "EUR USD GBP BGN PLN CHF SEK CZK DKK CAD AUD JPY".split()
 _CODE = rf"(?:{'|'.join(CODES)})"
 SYMBOL = re.compile(rf"(?<=^Total ){_CODE}(?= \((?:Bought|Sold)\))|(?<=\d\d:\d\d:\d\d ){_CODE}(?= [A-Z])|(?<=\d\d:\d\d:\d\d GMT ){_CODE}(?= [A-Z])|(?<=\d\d:\d\d:\d\d \d{{4}}-\d\d-\d\d ){_CODE}(?= [A-Z])"
                     rf"|\b{_CODE}(?=\()|(?<![\w.])(?<!Currency ){_CODE}(?= \d{{4}}-\d\d-\d\d, \d\d:\d\d:\d\d | \d\d[A-Z]{{3}}\d\d )|^(?!EUR){_CODE}(?=(?: -?[\d,]+(?:\.\d+)?){{4,}}|\s\d{{4}}-\d\d-\d\d)")
+MOST = 200                                    # rows of a statement that the app doesn't know: enough to see how it is laid out
 HIDDEN = "\ue000"                             # no statement has it, because `text` takes such signs out
 UNIT = rf"(?:€|US\$|\$|£|(?:{'|'.join(CODES)})\b)"
 
@@ -55,7 +56,7 @@ proceeds profit purchase purchased purchases quantity realized received referenc
 stocks subscription sum summary symbol tax taxable taxes the to total totals trade trades transaction transactions transferred transfers type unrealized value values warrants was were withdrawal withdrawals withheld withholding
 year""".split())
 
-DAY = rf"(?<![\d.,/-])(?:\d{{4}}-\d\d-\d\d|\d\d?(?P<sep>[./])\d\d?(?P=sep)\d{{4}}|(?:{'|'.join(MONTHS)}) \d\d?,? \d{{4}}|\d\d? (?:Sept|{'|'.join(MONTHS)}|{'|'.join(m[:3] for m in MONTHS)}) \d{{4}})(?![\d/-])"
+DAY = rf"(?<![\d./-])(?:\d{{4}}-\d\d-\d\d|(?<!\d,)(?:\d\d?(?P<sep>[./])\d\d?(?P=sep)\d{{4}}|(?:{'|'.join(MONTHS)}) \d\d?,? \d{{4}}|\d\d? (?:Sept|{'|'.join(MONTHS)}|{'|'.join(m[:3] for m in MONTHS)}) \d{{4}}))(?![\d/-])"
 _PHRASES = "|".join(re.escape(p).replace("\\ ", r"\s+") for p in sorted(PHRASES, key=len, reverse=True))
 KEPT = re.compile("|".join([rf"(?<!\w)(?:{_PHRASES})(?!\w)",
                             r"(?<=Annex No\.)\s?\d(?!\d)|(?<=Annex )No(?=\.)", rf"(?<!\w){UNIT}(?=\s?-?\d)|(?<=\d)\s?{UNIT}|(?<=\d )(?:Buy|Sell)(?= [€$£U]\S*\d)|(?<=:\d\d )GMT(?= )"]))
@@ -177,8 +178,35 @@ def _fails(read, text, year):
         return f"{last.filename.replace(chr(92), '/').rpartition('/')[2]}, line {last.lineno}", str(err) if isinstance(err, UnreadableStatement) else type(err).__name__
 
 
-def copy(text, kind, year, read=None, version="", tries=5):
-    """(the report, if its copy fails in the same way as the statement). `read` is the reader, or None for a statement that the app doesn't know."""
+def table(data):
+    """The text of a CSV that the app doesn't know, or nothing. Two of its first rows need the same number of cells."""
+    try:
+        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("cp1251", "replace")          # older programs in Bulgaria
+    rows = text.splitlines()[:MOST]
+    if any(unicodedata.category(c) == "Cc" and c not in "\t" for row in rows for c in row):
+        return ""
+    return text if any(a == b > 1 for sep in ",;\t" for counts in [[row.count(sep) for row in rows if row.strip()]] for a, b in zip(counts, counts[1:])) else ""
+
+
+def headings(text):
+    """(its place, the row) of what looks like the headings of a table: three words or more, no figure, and a row with figures and as many cells after it."""
+    rows = text.splitlines()[:MOST]
+    for n, (row, after) in enumerate(zip(rows, rows[1:])):
+        for sep in ",;\t":
+            cells = [c.strip(' "') for c in row.split(sep)]
+            if sum(map(bool, cells)) > 2 and not re.search(r"\d|@", row) and after.count(sep) >= row.count(sep) and re.search(r"\d", after):
+                return n, row
+    return None
+
+
+def copy(text, kind, year, read=None, version="", tries=5, keep=None):
+    """(the report, if its copy fails in the same way as the statement). `read` is the reader, or None for a statement that the app doesn't know.
+    Of such a statement only the first rows are copied, and `keep` is the place of a row that the person wants to leave as it is."""
+    rows = text.splitlines()
+    if cut := not read and len(rows) > MOST:
+        text = "\n".join(rows[:MOST])
     was = read and _fails(read, text, year)
     for _ in range(tries):
         new = Mask(year).text(text)
@@ -186,7 +214,9 @@ def copy(text, kind, year, read=None, version="", tries=5):
         if not was or now and now[0] == was[0]:
             break
     same = bool(was and now and now[0] == was[0])
+    if keep is not None:
+        new = "\n".join(rows[n] if n == keep else row for n, row in enumerate(new.splitlines()))
     said = f"{now[1]} ({now[0]})" if same else f"at {was[0]}" if was else "The app reads it" if read else "The app doesn't know this statement"
     head = [f"bgtax {version}".strip(), f"Statement: {kind or 'unknown'}, income year {year}", f"Problem: {said}",
-            "Every name, number and date below is invented. Words that the app doesn't know are replaced by random letters."]
+            "Every name, number and date below is invented. Words that the app doesn't know are replaced by random letters."] + [f"These are the first {MOST} rows."] * cut
     return "\n".join(head) + "\n\n" + new.strip() + "\n", same

@@ -151,7 +151,6 @@ def test_a_preliminary_list_is_not_taken_next_year(november, tmp_path):
 def test_the_page_says_it_before_any_file(tab):  # noqa: F811
     year = max(int(o) for o in tab.locator("#year option").all_inner_texts())
     tab.clock.set_fixed_time(datetime(year, 11, 22, 12))
-    tab.get_by_role("button", name="Next: files").click()
     assert tab.locator("#early").is_visible() and str(year) in tab.locator("#early").inner_text() and fits(tab)
     tab.get_by_label("Income year").select_option(str(year - 1))
     assert not tab.locator("#early").is_visible()

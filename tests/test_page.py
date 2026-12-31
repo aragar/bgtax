@@ -81,7 +81,7 @@ def test_a_payout_of_an_employee_plan(session, tmp_path):
     assert session.case.draft().totals["gains"] == Decimal("186.69") and "enter each payout by hand: the day, the units, the amount and if it was taxed with your salary" in html and "Add a payout" in html and "profile" not in html
     folder = zipfile.ZipFile(io.BytesIO(session.zip(json.dumps(entered))))
     assert json.loads(folder.read("2026/Отговори 2025.json"))["payouts"] == entered["payouts"]
-    session.draft(json.dumps(entered | {"used": []}))           # typed in, so it counts without a tick
+    session.draft(json.dumps(entered | {"used": []}))           # typed in, so it counts even if no file is from the plan
     assert session.case.draft().totals["gains"] == Decimal("186.69")
     for wrong, says in ((entered["payouts"][0] | {"units": ""}, "Payout, units: enter an amount"), ({"currency": "EUR"}, "Payout, units: enter an amount"), (entered["payouts"][0] | {"date": ""}, "needs a date")):
         assert says in json.loads(web.call(session, "draft", json.dumps(entered | {"payouts": [wrong]})))["error"]
@@ -114,14 +114,14 @@ def test_a_payout_of_one_of_two_plans(session):
 
 def test_what_is_missing_is_said(session):
     del session.files["trades.pdf"]
-    html = session.draft(json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "salary", "other"])))["html"]
-    for part in ("the Trade Confirmation Report for 2025 is missing", "other.pdf: Not a statement the app knows", "No salary is entered", "Add its income by hand"):
+    html = session.draft(json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "salary"])))["html"]
+    for part in ("the Trade Confirmation Report for 2025 is missing", "other.pdf: Not a statement the app knows", "No salary is entered"):
         assert part in html
     assert "profile.toml" not in html
     for q in session.case.draft().questions:
         html = session.act(json.dumps({"action": "settle", "id": q.id}))["html"]
     assert "No salary is entered" in html and "profile.toml" not in html
-    assert "No salary" not in session.draft(json.dumps(state(session.files)))["html"]        # not ticked means none
+    assert "No salary" not in session.draft(json.dumps(state(session.files)))["html"]        # the person had none
 
 
 @pytest.mark.parametrize("change", [{"purchases": [BOUGHT[0] | {"acquired": ""}]}, {"purchases": [BOUGHT[0] | {"quantity": "-1"}]}, {"purchases": [BOUGHT[0] | {"cost": ""}]},
@@ -235,37 +235,77 @@ def test_an_excel_file_in_the_page(tab):
         sheet.active.append([x or None for x in row.split(",")])
     sheet.save(book)
     tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_label("Revolut investing").check()
-    tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "r.xlsx", "mimeType": "application/octet-stream", "buffer": book.getvalue()}])
     tab.locator(".read").wait_for(timeout=90000)
     assert tab.locator(".read summary").get_by_text("2\u00a0purchases").is_visible() and tab.get_by_text("Account Statement as an Excel file or a CSV").is_visible()
     assert tab.get_by_text("Missing", exact=True).count() == 0 and fits(tab) and not tab.errors
 
 
-def test_from_ticks_to_download(tab, session, tmp_path):
-    tab.get_by_label("Income year").select_option("2025")
-    tab.get_by_label("Interactive Brokers").check()
-    tab.get_by_label("Salary").check()
-    assert fits(tab)
-    tab.get_by_role("button", name="Next: files").click()
-    assert tab.get_by_text("Missing", exact=True).count() == 2
-    tab.get_by_text("Where to find it").last.click()
-    assert tab.get_by_text("Choose 1 January to 31 December 2025, PDF and English, and press Download.").is_visible() and tab.locator(".way").count() == 2 and fits(tab)
-    tab.locator("#statements").set_input_files([{"name": n, "mimeType": "application/pdf", "buffer": pdf(t)} for n, t in FILES.items()])
-    tab.get_by_text("Not a statement the app knows").wait_for(timeout=90000)
+def files(*names):
+    return [{"name": n, "mimeType": "application/pdf", "buffer": pdf(FILES[n])} for n in names]
+
+
+def put(tab, *names):
+    tab.locator("#statements").set_input_files(files(*names))
+    tab.locator(f"[data-remove='{names[-1]}']").wait_for(state="attached", timeout=90000)
     tab.locator("#wait").wait_for(state="hidden", timeout=60000)
-    assert tab.get_by_text("Missing", exact=True).count() == tab.locator(".way").count() == 0 and tab.locator(".read").count() == 4
-    tab.get_by_role("button", name="Used", exact=True).click()
-    tab.get_by_label("Bondora Go & Grow").uncheck()
-    tab.get_by_role("button", name="Files", exact=True).click()
+
+
+def test_the_files_say_what_was_used(tab):
+    """Nothing is ticked. A platform comes with its first file and goes with its last one, unless an earlier draft had it."""
+    needed, missing = tab.locator("#needed"), tab.locator("#needed").get_by_text("Missing", exact=True)
+    tab.get_by_label("Income year").select_option("2025")
+    assert tab.locator("#drop").is_visible() and tab.locator("main input[type=checkbox]:visible").count() == 0 and not needed.inner_text() and not tab.locator("#more").is_visible()
+    tab.get_by_text("Which files do I need?").click()
+    listed = tab.locator("#platforms")
+    assert listed.locator(".need").count() == len(web.USES) and listed.locator(".way").count() == len(web.GUIDES) and fits(tab)
+    listed.get_by_text("Where to find it").nth(1).click()
+    assert listed.get_by_text("Choose 1 January to 31 December 2025, PDF and English, and press Download.").is_visible() and fits(tab)
+    put(tab, "activity.pdf")
+    assert missing.count() == 1 and needed.get_by_text("Trade Confirmation Report").is_visible() and needed.locator(".way").count() == 1 and tab.locator("#more").is_visible()
+    remove = lambda name: tab.locator(f"[data-remove='{name}']").evaluate("b => b.click()")
+    remove("activity.pdf")
+    needed.locator(".need").first.wait_for(state="detached")
+    assert not needed.inner_text() and not tab.locator("#more").is_visible()
+    tab.get_by_text("Continue from an earlier draft").click()
+    tab.locator("#answers").set_input_files([{"name": "a.json", "mimeType": "application/json", "buffer": json.dumps({"year": 2025, "used": ["ibkr", "iuvo", "other"]}).encode()}])
+    missing.nth(2).wait_for(timeout=15000)
+    assert needed.get_by_role("button", name="I didn't use it").count() == 2
+    put(tab, "iuvo.pdf")
+    assert missing.count() == 2
+    remove("iuvo.pdf")
+    missing.nth(2).wait_for()
+    needed.get_by_role("button", name="I didn't use it").first.click()
+    assert missing.count() == 1 and needed.get_by_text("Yearly tax report").is_visible() and not tab.errors
+
+
+def test_the_salary_is_asked_until_the_person_says_there_was_none(tab):
+    tab.get_by_role("button", name="Tax", exact=True).click()
+    tab.get_by_text("No salary is entered").first.wait_for(timeout=90000, state="attached")
+    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.get_by_label("Taxable income").fill("1000")
+    tab.get_by_label("I had none in").check()
+    assert not tab.get_by_label("Taxable income").is_visible()
+    tab.get_by_role("button", name="Tax", exact=True).click()
+    tab.locator("#result h1").wait_for(timeout=60000)
+    assert "No salary is entered" not in tab.locator("#result").text_content() and tab.locator("#result h1").inner_text() == "0 EUR"
+    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.get_by_label("I had none in").uncheck()
+    tab.get_by_role("button", name="Tax", exact=True).click()
+    tab.locator("#result h1", has_text="95 EUR").wait_for(timeout=60000)
+    assert not tab.errors
+
+
+def test_from_files_to_download(tab, session, tmp_path):
+    tab.get_by_label("Income year").select_option("2025")
+    assert fits(tab)
+    put(tab, *FILES)
+    assert tab.get_by_text("Not a statement the app knows").is_visible()
+    assert tab.locator("#needed").get_by_text("Missing", exact=True).count() == tab.locator("#needed .way").count() == 0 and tab.locator(".read").count() == 4
     card = tab.locator(".read", has_text="bondora.pdf")
-    assert tab.get_by_text("Also counted").is_visible() and not card.get_by_role("button").is_visible()
+    assert not card.get_by_role("button").is_visible()
     card.locator("summary").first.click()
     assert card.get_by_role("button", name="Remove bondora.pdf").is_visible()
-    tab.get_by_role("button", name="Used", exact=True).click()
-    tab.get_by_label("Bondora Go & Grow").check()
-    tab.get_by_role("button", name="Files", exact=True).click()
     assert fits(tab)
     tab.get_by_role("button", name="Next: other").click()
     tab.get_by_label("Taxable income").fill("1000")
@@ -290,7 +330,7 @@ def test_from_ticks_to_download(tab, session, tmp_path):
     with zipfile.ZipFile(got.value.path()) as z:
         assert "2026/Чернова 2025.html" in z.namelist()
         answers = z.read("2026/Отговори 2025.json")
-    tab.get_by_role("button", name="Used", exact=True).click()
+    tab.get_by_role("button", name="Files", exact=True).click()
     tab.reload()
     tab.get_by_text("Continue from an earlier draft").click()
     tab.locator("#answers").set_input_files([{"name": "a.json", "mimeType": "application/json", "buffer": answers}])
@@ -300,14 +340,12 @@ def test_from_ticks_to_download(tab, session, tmp_path):
     assert all(m == "GET" and u.startswith(("http://127.0.0.1:", "blob:http://127.0.0.1:")) for m, u in tab.asked)
 
 
-def test_payouts_are_asked_only_for_an_employee_plan(tab):
+def test_payouts_of_an_employee_plan(tab):
     add = tab.get_by_role("button", name="Add a payout")
     tab.get_by_label("Income year").select_option("2025")
     tab.get_by_role("button", name="Other", exact=True).click()
     assert not add.is_visible()
-    tab.get_by_role("button", name="Used", exact=True).click()
-    tab.get_by_label("Amundi employee plan").check()
-    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.get_by_text("Employee plan payouts").click()
     add.click()
     for label, value in (("Paid out on", "2025-06-10"), ("Units", "10"), ("Amount", "650")):
         tab.get_by_label(label, exact=True).fill(value)
@@ -346,21 +384,15 @@ def test_the_payout_button_leads_to_the_payouts_without_a_tick(tab):
     assert not tab.errors
 
 
-def test_payouts_stay_as_long_as_a_report_counts(tab):
-    tab.get_by_label("Amundi employee plan").check()
-    tab.get_by_role("button", name="Next: files").click()
+def test_a_report_of_the_plan_opens_the_payouts(tab):
     tab.locator("#statements").set_input_files([{"name": "a.pdf", "mimeType": "application/pdf", "buffer": pdf(samples.text("amundi/01-text"))}])
     tab.locator("details.read").wait_for(timeout=90000)
-    tab.get_by_role("button", name="Used", exact=True).click()
-    tab.get_by_label("Amundi employee plan").uncheck()
     tab.get_by_role("button", name="Other", exact=True).click()
-    assert tab.locator("#plan").is_visible() and not tab.errors
+    assert tab.get_by_role("button", name="Add a payout").is_visible() and not tab.errors
 
 
 def test_a_choice_that_is_not_advisable_is_said_at_the_top(tab):
     text = "Mintos Marketplace\n" + samples.text("mintos/01-with-income").replace("5% 5.00 95.00 95.00", "10% 10.00 90.00 90.00")      # the treaty with Latvia allows 5%
-    tab.get_by_label("Mintos").check()
-    tab.get_by_role("button", name="Next: files").click()
     tab.locator("#statements").set_input_files([{"name": "mintos.pdf", "mimeType": "application/pdf", "buffer": pdf(text)}])
     tab.locator("details.read").wait_for(timeout=90000)
     tab.get_by_role("button", name="Tax", exact=True).click()

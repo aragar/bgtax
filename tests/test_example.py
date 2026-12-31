@@ -88,13 +88,12 @@ def test_from_nothing_to_a_draft_and_back(tab):  # noqa: F811
     own = "Tax statement for operations on Lendermarket from 01.01.2026 - 31.12.2026\nInterest income EUR 5.00\nCampaign rewards EUR 1.00\n"
     tab.get_by_role("button", name="Files", exact=True).click()
     tab.locator("#statements").set_input_files([{"name": "mine.pdf", "mimeType": "application/pdf", "buffer": pdf(own)}])
-    tab.get_by_text("mine.pdf").wait_for(timeout=60000)
+    tab.locator("[data-remove='mine.pdf']").wait_for(state="attached")
     tab.locator("#wait").wait_for(state="hidden")
-    tab.get_by_role("button", name="Used", exact=True).click()
     tab.get_by_role("button", name="Try it with an example").click()
     tab.locator("#result h1").wait_for(timeout=60000)
     assert tab.locator("#result h1").inner_text() == "24.00 EUR" and tab.locator("#result .mark").inner_text() == TITLE
-    for step in ("Used", "Files", "Other"):
+    for step in ("Files", "Other"):
         tab.get_by_role("button", name=step, exact=True).click()
         assert tab.locator("#example").is_visible() and fits(tab)
         assert not tab.get_by_text("mine.pdf").is_visible() and not tab.locator("#drop").is_visible()

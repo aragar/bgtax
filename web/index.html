@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!--policy-->
 <title>bgtax: Bulgarian tax return</title>
-<meta name="claude:search" content="A tool that prepares a draft of the Bulgarian annual personal tax return from broker and platform statements. A person ticks what they used, adds the statements, settles the questions and downloads the draft. Everything is worked out in the browser.">
+<meta name="claude:search" content="A tool that prepares a draft of the Bulgarian annual personal tax return from broker and platform statements. A person adds the statements, the app sees what each one is, and the person settles the questions and downloads the draft. Everything is worked out in the browser.">
 <style>/*css*/</style>
 </head>
 <body>
@@ -19,34 +19,31 @@
   <p class="msg warn" id="early" hidden><b><span class="y"></span> isn't over yet, so your draft will be preliminary.</b> Make it again in January, with statements up to 31 December.</p>
   <p class="msg bad" id="error" role="alert" hidden></p>
 
-  <section data-view="used">
-    <h2>What did you use in <span class="y"></span>?</h2>
+  <section data-view="files">
+    <h2 data-own>Add your files</h2>
+    <label class="drop" id="drop" data-own><input type="file" id="statements" multiple><b>Choose files</b><span>or drop them here, all at once</span></label>
+    <p class="soft" data-own>The app sees by itself what each one is. It needs statements in English for the whole of <span class="y"></span>.</p>
     <p class="try" data-own>New here? <button type="button" data-example="open">Try it with an example</button></p>
-    <div class="ticks" id="ticks"></div>
-    <div class="next"><button type="button" class="go" data-step="files">Next: files</button></div>
+    <div id="needed"></div>
+    <p class="msg" id="more" hidden><b>Did you use another platform too?</b> Its income isn't in the tax until you add its file.</p>
+    <details class="group" data-own><summary><h3>Which files do I need?</h3></summary><div id="platforms"></div>
+      <p class="soft">Is yours not here? <a href="https://github.com/aragar/bgtax/issues/new?template=problem.yml&amp;title=Read+another+platform" target="_blank" rel="noopener">Ask for it</a>, and enter its income in the next step.</p></details>
     <details class="group" data-own><summary><h3>Continue from an earlier draft</h3></summary>
       <p class="soft">Open the folder you downloaded and pick the file "Отговори". Then add your statements again.</p>
       <label class="file">Pick the file<input type="file" id="answers"></label></details>
-  </section>
-
-  <section data-view="files" hidden>
-    <h2 data-own>Add your files</h2>
-    <label class="drop" id="drop" data-own><input type="file" id="statements" multiple><b>Choose files</b><span>or drop them here, all at once</span></label>
-    <p class="soft" data-own>Statements in English, for 1 January to 31 December <span class="y"></span>. PDF files, or a Word file for Robocash. Some platforms also give a CSV or an Excel file.</p>
-    <div id="needed"></div>
-    <div class="next"><button type="button" data-step="used">Back</button><button type="button" class="go" data-step="extra">Next: other</button></div>
+    <div class="next"><button type="button" class="go" data-step="extra">Next: other</button></div>
   </section>
 
   <section data-view="extra" hidden>
     <h2>Not in your statements</h2>
-    <div class="card" id="salary" hidden><h3>Salary</h3><p class="soft">From your employer's certificate.</p>
-      <div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
-      <label>Tax withheld<input id="withheld" type="number" inputmode="decimal" min="0" step="any"></label></div></div>
+    <div class="card"><h3>Salary</h3><label class="none"><input type="checkbox" id="nosalary"> <span>I had none in <span class="y"></span></span></label>
+      <div id="salary"><p class="soft">From your employer's certificate.</p><div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label>Tax withheld<input id="withheld" type="number" inputmode="decimal" min="0" step="any"></label></div></div></div>
     <div class="card"><h3>Purchases from earlier years</h3><p class="soft">Shares you sold or still own that you bought before <span class="y"></span>. Without them, their cost counts as zero. If you have the PDF of last year's return, add it to your files instead: the app then suggests which share each line is.</p><div id="purchases"></div><datalist id="brokers"><option>Interactive Brokers<option>Revolut<option>Trading 212</datalist>
       <button type="button" data-add="purchases">Add a purchase</button></div>
-    <div class="card" id="plan" hidden><h3>Employee plan payouts</h3><p class="soft">Units that were paid out, also in earlier years. The amount is the one before tax. If the gain is in a payslip, it isn't taxed again.</p><div id="payouts"></div>
-      <button type="button" data-add="payouts">Add a payout</button></div>
     <div class="card"><h3>Other income</h3><p class="soft">From a platform the app can't read.</p><div id="income"></div><button type="button" data-add="income">Add income</button></div>
+    <details class="group" id="plan"><summary><h3>Employee plan payouts</h3></summary><p class="soft">Units that were paid out, also in earlier years. The amount is the one before tax. If the gain is in a payslip, it isn't taxed again.</p><div id="payouts"></div>
+      <button type="button" data-add="payouts">Add a payout</button></details>
     <details class="group" id="isinbox"><summary><h3>Missing ISINs</h3></summary><p class="soft">Only if the draft asks for one.</p><div id="isins"></div><button type="button" data-add="isins">Add an ISIN</button></details>
     <div class="next"><button type="button" data-step="files">Back</button><button type="button" class="go" data-step="result">Work out the tax</button></div>
   </section>
@@ -55,11 +52,12 @@
 
   <dialog id="copy" aria-labelledby="copyhead">
     <h2 id="copyhead">Read this copy before you share it</h2>
-    <p>Every name, number and date in it is invented, and words the app doesn't know are random letters. <b>Reports are public</b>, so look for anything that is still yours. You can change the text here. How long each word and number was can still be seen.</p>
+    <p>Every name, number and date in it is invented, and words the app doesn't know are random letters. Only their length is real. <b>Reports are public</b>, so look for anything that is still yours and change it here.</p>
     <p class="soft" id="same"></p>
+    <label class="none" id="heads" hidden><input type="checkbox" id="keep"><span>Keep the headings, they say nothing about me: <q id="headings"></q></span></label>
     <textarea id="copytext" aria-label="The safe copy" spellcheck="false"></textarea>
-    <div class="next"><button type="button" id="copyclose">Close</button><button type="button" class="go" id="copysave">Save the copy</button></div>
-    <p class="soft">Nothing was sent. To report it, save the copy and add it to <a href="https://github.com/aragar/bgtax/issues/new/choose" target="_blank" rel="noopener">a new report</a>.</p>
+    <div class="next"><button type="button" id="copyclose">Close</button><button type="button" id="copysave">Save</button><a class="go" id="copyopen" href="https://github.com/aragar/bgtax/issues/new?template=problem.yml" target="_blank" rel="noopener">Copy and report</a></div>
+    <p class="soft" id="copied" role="status"></p>
   </dialog>
 
   <div id="wait" hidden role="status"><span id="doing"></span><div class="track"><i id="bar"></i></div></div>

@@ -15,7 +15,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-USES = {   # what the person ticks: (name, the files it needs, whether a second file of the same type counts twice)
+USES = {   # what a person can have used: (name, the files it needs, whether a second file of the same type counts twice)
     "ibkr": ("Interactive Brokers", {"ibkr-activity": "Activity Statement", "ibkr-trades": "Trade Confirmation Report"}, False),
     "revolut": ("Revolut investing or robo-advisor", {"revolut-securities": "Account Statement", "revolut-profit-loss": "Profit and loss statement as a CSV"}, False),
     "trading212": ("Trading 212", {"trading212": "History as a CSV, from 1 January to 31 December"}, False),
@@ -30,7 +30,7 @@ USES = {   # what the person ticks: (name, the files it needs, whether a second 
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "filed return": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
-       "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
+       "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
 ANSWERS, PURCHASES = "Отговори {}.json", "purchases.csv"
@@ -132,6 +132,7 @@ class Session:
         if data[:2] == b"PK":                        # a Word or Excel file
             try:
                 found["type"], found["text"] = recognise.kind(office_text(self._path(name))), not is_sheet(self._path(name))
+                found["text"] = found["text"] or not found["type"]
             except cli.UnreadableStatement:
                 pass
             return found | {"why": "" if found["type"] else "Not a statement the app knows"}
@@ -141,6 +142,8 @@ class Session:
                 return found | {"type": recognise.kind(start)}
             if other := recognise.other(start):
                 return found | {"why": f"This is {other}"}
+            if mask.table(data):
+                return found | {"why": "Not a statement the app knows", "text": True}
             return found | {"why": "Not a PDF, a Word or Excel file or a CSV that the app knows"}
         try:
             with pdfplumber.open(self._path(name)) as pdf:
@@ -159,10 +162,13 @@ class Session:
         """Everything that an invented person entered. The page keeps it in a visit of its own, so it never meets the person's files."""
         return example.STATE | {"files": {name: self.add(name, data) for name, data in example.files().items()}}
 
-    def report(self, name, kind, year):
-        """A copy of a statement without anything about its owner, for the person to look at. It goes nowhere by itself."""
-        text, same = mask.copy(self._text(self._path(name), kind, []), kind, int(year), cli.READERS.get(kind), __version__)
-        return {"text": text, "same": same, "known": bool(kind)}
+    def report(self, name, kind, year, keep=False):
+        """A copy of a statement without anything about its owner, for the person to look at. It goes nowhere by itself.
+        `keep`: the person looked at the headings of an unknown table and says that nothing in them is theirs."""
+        text = (not kind and mask.table(self._path(name).read_bytes())) or self._text(self._path(name), kind, [])
+        head = None if kind else mask.headings(text)
+        text, same = mask.copy(text, kind, int(year), cli.READERS.get(kind), __version__, keep=head[0] if head and keep else None)
+        return {"text": text, "same": same, "known": bool(kind), "headings": head[1] if head else ""}
 
     def remove(self, name):
         self._path(name).unlink(missing_ok=True)
@@ -257,8 +263,6 @@ class Session:
             for t, what in USES.get(key, ("", {}, False))[1].items():
                 if t not in types and t not in EXTRA and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
                     ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.")
-        if "other" in s["used"] and not s["income"]:
-            ask("other", "You used something the app can't read. Add its income by hand.")
         for name, f in s["files"].items():
             if not f["type"]:
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)
