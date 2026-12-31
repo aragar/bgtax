@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import samples
 
-from bgtax import report, salary
+from bgtax import guide, report, salary
 from bgtax.history import merge
 from bgtax.securities import Securities
 from bgtax.engine import Engine, _table, load_rules, segments
@@ -1141,3 +1141,20 @@ def test_treaty_rates_are_complete():
     for t in rows:
         rate = t["rate"].replace(".", ",")
         assert t["url"].startswith("https://") and t["article"] and (f" {rate} " in t["quote"] or f" {rate}%" in t["quote"] if D(t["rate"]) else "само" in t["quote"])
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
+@pytest.mark.parametrize("code, row", [("603", "3"), ("601", "2"), ("606", "6")])
+def test_late_fees_are_taxed_the_same_under_every_code(year, code, row):
+    """100 of interest, 20 of late fees and 5 as a bonus are 125, so 12.50 of tax. Only the line of the form differs."""
+    rules = load_rules(year)
+    records = Records(income=[Income("P2P", c, D(n), rules["currency"], "p") for c, n in (("603", 100), ("late_fee", 20), ("606", 5))])
+    r = Engine(rules, RATES, choices={"late_fees": code}).run(records)
+    t, sums = r.totals, {"601": 0, "603": 100, "606": 5}
+    sums[code] += 20
+    assert {c: t[c] for c in sums} == sums and (t["other_income"], t["income_base"], t["tax"]) == (125, 125, D("12.50"))
+    page = next(p for p in guide.pages(r, rules) if p.key == "6")
+    first, second = page.tables
+    assert [str(x[0]) for x in first.rows] == [n for n, c in (("2", "601"), ("3", "603"), ("6", "606")) if sums[c]] and row in [x[0] for x in first.rows]
+    assert ("code 601: penalties" in as_html(r, rules)) == (code == "601")
+    assert not [x for x in r.open_points if x["name"] == "late_fees" and x["tax_change"]]

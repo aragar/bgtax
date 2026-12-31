@@ -35,7 +35,7 @@ segment = "XETA"                     # a segment of another market is refused
 
 [[manual_income]]
 platform = "Example"
-code = 603
+code = 603                           # interest. Or 606 for other income, and 601 for penalties
 amount = "12.34"
 currency = "EUR"
 source = "where the figure comes from"

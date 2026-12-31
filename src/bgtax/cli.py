@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import bonds, compare, copies, example, filed, guide, history, phone, readback, report, salary, screen, withheld, workbooks
 from .engine import FREE, Engine, country_of, load_rules
-from .model import Income, Lot, Question, Records
+from .model import APPENDIX_6, OPEN_INCOME, Income, Lot, Question, Records
 from .rates import MissingRate, Rates
 from .readers import amundi, certificate, etoro, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement, text_of
@@ -275,6 +275,8 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             records.questions.append(q)
     records.questions += amundi.differing([records, *parts], listed[0] if listed and any(amundi.ours(x.symbol) for x in listed[2]) else 0)
     for m in profile.get("manual_income", []):
+        if str(m["code"]) not in (*APPENDIX_6, *OPEN_INCOME):
+            raise ValueError(f"manual_income, {m['platform']}: the app knows only the codes {', '.join(APPENDIX_6)}")
         if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):
             raise ValueError(f"manual_income, {m['platform']}: tax must be between 0 and the amount")
         typed.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date"),

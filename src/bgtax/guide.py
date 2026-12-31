@@ -8,6 +8,7 @@ from decimal import Decimal
 from html import escape as e
 
 from . import report, workbooks
+from .model import APPENDIX_6
 from .rates import LEV_PER_EURO
 
 ZERO = Decimal(0)
@@ -169,18 +170,18 @@ def pages(result, rules, mark=""):
                 ["4", "Годишна данъчна основа за доходите от прехвърляне на права или имущество (ред 1 – ред 2 – ред 3)", s(t["sales_base"], SUM)]], [NOT_BELOW.format("4", "2 and 3", "row 1")] * (t["sales_health"] > t["taxable_sales"]))],
             ["Sales of other property, such as a home or a car: table 1.", *[HEALTH.format("Rows 2 and 3 of Part II")] * (not any(health["sales"]))], ("sales",)))
 
-    codes = [c for c in ("603", "606") if t[c]]
+    codes = [c for c in APPENDIX_6 if t[c]]
     if codes:
         s = lambda value, how=TYPE: fill("income", money(value), how)
-        row = {"603": "3", "606": "6"}
+        row = {"601": "2", "603": "3", "606": "6"}
         out.append(Page("6", "Appendix 6", APPENDICES["6"], "Interest and other income", [
             Table("Част І - Данни за платеца на доходите", ["№ по ред", "Наименование/Име на платеца", "Код на дохода", "Размер на дохода"], ["1", "3", "4", "5"],
                   [[row[c], f"Обща сума на доходите с код {c}, платците на които не са предприятия или самоосигуряващи се лица", c, s(t[c])] for c in codes]),
             Table("Част ІІ - Формиране на облагаемия доход и на годишната данъчна основа", ["№", "", "код", "размер"], ["1", "2", "3", "4"],
                   [["1", "Облагаем доход по чл. 35 от ЗДДФЛ", c, s(t[c])] for c in codes] + [
-                      ["2", ("Общ размер на облагаемия доход (сборът на доходите от ред 1 в колона 4)", 2), s(t["603"] + t["606"], SUM)],
+                      ["2", ("Общ размер на облагаемия доход (сборът на доходите от ред 1 в колона 4)", 2), s(t["other_income"], SUM)],
                       *([row, (label, 2), s(x)] for row, label, x in zip("34", OWN_HEALTH, health["income"]) if x),
-                      ["5", ("Годишна данъчна основа за доходите по чл. 35 от ЗДДФЛ (ред 2 – ред 3 – ред 4)", 2), s(t["income_base"], SUM)]], [NOT_BELOW.format("5", "3 and 4", "row 2")] * (t["income_health"] > t["603"] + t["606"]))],
+                      ["5", ("Годишна данъчна основа за доходите по чл. 35 от ЗДДФЛ (ред 2 – ред 3 – ред 4)", 2), s(t["income_base"], SUM)]], [NOT_BELOW.format("5", "3 and 4", "row 2")] * (t["income_health"] > t["other_income"]))],
             ["Income that a Bulgarian company or a self-insured person paid you goes in row 1, with their number and name. The tax that they withheld goes in Part III.", *[HEALTH.format("Rows 3 and 4 of Part II")] * (not any(health["income"]))], ("income",)))
 
     gaps = lacking(result)

@@ -11,7 +11,7 @@ from itertools import groupby
 
 from . import listed, salary, withheld
 from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, on_one_day, open_at, owned_sooner, rounded, same
-from .model import Dividend, Income, Lot, Question
+from .model import APPENDIX_6, Dividend, Income, Lot, Question
 from .rates import MissingRate
 from .securities import Securities
 
@@ -415,7 +415,7 @@ class Engine:
                                           "foreign tax counts. If a statement leaves out the ISIN of a share, enter it under [isins] in profile.toml, by its symbol, and the app takes the country from it.",
                                           ", ".join(dict.fromkeys(source for _, sources in out.no_country.values() for source in sources))))
         out.totals, out.own_health = self._totals(out, {"taxable", "doubtful"}), self.own_health
-        for part, what, income in (("sales", "sales", out.totals["taxable_sales"]), ("income", "interest and other income", out.totals["603"] + out.totals["606"])):
+        for part, what, income in (("sales", "sales", out.totals["taxable_sales"]), ("income", "interest and other income", out.totals["other_income"])):
             if (given := sum(self.own_health[part])) > income:
                 text = (f"You entered {given:,.2f} {out.currency} of your own health contributions on {what}, but the draft has only {income:,.2f} of such income to tax. It takes off no more than that. "
                         "Check what you entered, and if a statement is missing.")
@@ -1031,7 +1031,7 @@ class Engine:
         for i in records.income:
             if not i.amount or i.code in ("bond", "bond_price"):
                 continue
-            code, decision = i.code, {"603": "interest", "606": "other_income"}.get(i.code)
+            code, decision = i.code, {"601": "penalties", "603": "interest", "606": "other_income"}.get(i.code)
             if code == "late_fee":
                 code, decision = self.choices["late_fees"], "late_fees"
             elif code in ("accrued", "paid_out"):       # what was paid out was added before, in this year or an earlier one, so only one of the two counts
@@ -1235,11 +1235,12 @@ class Engine:
         t = dict(sale_price=cents(sum((s.proceeds for s in sales), ZERO) + sum((g["gains"] for g in out.platform_gains), ZERO)),
                  cost=cents(sum((s.cost for s in sales), ZERO) + sum((g["losses"] for g in out.platform_gains), ZERO)),
                  gains=gains, losses=losses, net_sales=cents(net), sale_costs=costs, taxable_sales=net - costs)
-        for code in ("603", "606"):
+        for code in APPENDIX_6:
             t[code] = cents(sum((i["amount"] for i in out.income if i["code"] == code), ZERO))
+        t["other_income"] = sum(t[code] for code in APPENDIX_6)
         t["employment"] = Decimal(str(self.employment.get("taxable", 0)))
         t["sales_health"], t["income_health"] = (cents(sum(self.own_health[part])) for part in ("sales", "income"))
-        t["sales_base"], t["income_base"] = max(t["taxable_sales"] - t["sales_health"], ZERO), max(t["603"] + t["606"] - t["income_health"], ZERO)
+        t["sales_base"], t["income_base"] = max(t["taxable_sales"] - t["sales_health"], ZERO), max(t["other_income"] - t["income_health"], ZERO)
         t["base"] = t["employment"] + t["sales_base"] + t["income_base"]
         t["reliefs"] = cents(Decimal(str(self.reliefs.get("amount", 0))))
         t["after_reliefs"] = max(t["base"] - t["reliefs"], ZERO)        # as the form says

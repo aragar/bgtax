@@ -178,7 +178,7 @@ def test_everything_received_is_counted_once(made):
     assert abs(sum(s.proceeds for s in r.sales) - sold) <= D("0.01")
     # Where each kind of income goes. "" is left out, as chosen.
     place = {"603": "603", "606": "606", "late_fee": choices["late_fees"], "accrued": "603" if choices["accrued_interest"] == "include" else "", "paid_out": "" if choices["accrued_interest"] == "include" else "603", "fund": choices["fund_income"], "notes": choices["note_interest"].replace("exempt", "")}
-    want = {"603": D(0), "606": D(0), "8143": D(0), "": D(0)}
+    want = {"601": D(0), "603": D(0), "606": D(0), "8143": D(0), "": D(0)}
     for i in records["income"]:
         want[place[i.code]] += euro(i.amount, i.currency, i.on)
     year_end = lambda name: sum(euro(getattr(g, name), g.currency, date(2026, 12, 31)) for g in records["gains"])
@@ -186,7 +186,7 @@ def test_everything_received_is_counted_once(made):
         want["606"] += year_end("gains")
     else:
         assert abs(sum(g["gains"] for g in r.platform_gains) - year_end("gains")) + abs(sum(g["losses"] for g in r.platform_gains) - year_end("losses")) <= D("0.01")
-    assert abs(r.totals["603"] - want["603"]) <= D("0.005") and abs(r.totals["606"] - want["606"]) <= D("0.005")
+    assert all(abs(r.totals[code] - want[code]) <= D("0.005") for code in ("601", "603", "606"))
     for name, other in (("gross", want["8143"]), ("tax", D(0))):
         total = other + sum(euro(getattr(d, name), d.currency, d.paid) for d in records["dividends"])
         assert abs(sum(d["gross" if name == "gross" else "foreign_tax"] for d in r.dividends) - total) <= D("0.005") * len(r.dividends)
@@ -215,7 +215,7 @@ def test_gains_and_losses_are_those_of_the_taxed_sales(made):
         if totals:
             net = sum(s.result for s in r.sales if s.status in counted) + sum(g["gains"] - g["losses"] for g in r.platform_gains)
             assert abs(totals["taxable_sales"] - max(net, 0) * D("0.9")) <= D("0.02")
-            assert abs(totals["tax"] - (max(net, 0) * D("0.9") + totals["603"] + totals["606"]) / 10) <= D("0.01")
+            assert abs(totals["tax"] - (max(net, 0) * D("0.9") + totals["601"] + totals["603"] + totals["606"]) / 10) <= D("0.01")
 
 
 @given(returns())
@@ -233,7 +233,8 @@ def test_a_choice_changes_the_tax_in_the_right_direction(made):
     records, answers, choices, _ = made
     total = lambda **other: sum(taxes(draft(records, answers, choices | other))[:2])
     assert total(shares_left="spread") == total(shares_left="oldest")          # only the list of shares differs
-    assert abs(total(late_fees="603") - total(late_fees="606")) <= D("0.01")   # only the line of the form differs
+    for code in ("601", "606"):
+        assert abs(total(late_fees="603") - total(late_fees=code)) <= D("0.01")          # only the line of the form differs
     for name, less, more in (("expired_option", "loss", "no_loss"), ("delisted", "loss", "no_loss"), ("fund_income", "8143", "603"), ("note_interest", "exempt", "603")):
         assert total(**{name: less}) <= total(**{name: more}) + D("0.01"), name
 

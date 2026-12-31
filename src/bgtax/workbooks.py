@@ -255,21 +255,23 @@ def p2p(result):
     for g in result.platform_gains:
         rows[g["currency"], g["platform"]]["508"] += g["net"]
     row, totals = 2, []
+    codes = ["603", "508", "606"] + ["601"] * any("601" in x for x in rows.values())
+    columns = [*zip("BCDE", codes)]
     for currency in sorted({c for c, _ in rows}):
-        s.head(row, 2, ["603", "508", "606"])
+        s.head(row, 2, codes)
         first = row = row + 1
         for name in sorted(n for c, n in rows if c == currency):
             s.put(row, 1, f"{name} {currency}")
-            for col, code in ((2, "603"), (3, "508"), (4, "606")):
+            for col, code in enumerate(codes, 2):
                 s.put(row, col, rows[currency, name][code], f'#,##0.00 "{currency}"')
             row += 1
         s.put(row, 1, "Общо", head=True)
-        for col in "BCD":
+        for col, _ in columns:
             s.formula(row, ord(col) - 64, f"=SUM({col}{first}:{col}{row - 1})", f'#,##0.00 "{currency}"', head=True)
         if currency != base:
             row += 1
             s.put(row, 1, base, head=True)
-            for col, code in (("B", "603"), ("C", "508"), ("D", "606")):
+            for col, code in columns:
                 rate = {("EUR", "BGN"): "*1.95583", ("BGN", "EUR"): "/1.95583"}.get((currency, base))
                 if rate:
                     s.formula(row, ord(col) - 64, f"={col}{row - 1}{rate}", f'#,##0.00 "{base}"', head=True)
@@ -280,7 +282,7 @@ def p2p(result):
         row += 2
     if len(totals) > 1:
         s.put(row, 1, "Общо", head=True)
-        for col in "BCD":
+        for col, _ in columns:
             s.formula(row, ord(col) - 64, "=" + "+".join(f"{col}{t}" for t in totals), f'#,##0.00 "{base}"', head=True)
     return s.book
 

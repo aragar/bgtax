@@ -83,3 +83,13 @@ def test_the_credit_limit_follows_the_treaty():
     ws = dividends(Engine(load_rules(2026), RATES, choices={"malta_dividends": "credit"}).run(rec), rec, RATES, country_of).active
     row = {ws.cell(r, 12).value: r for r in range(9, 18)}
     assert [ws.cell(row[f"Test {country}"], 15).value for country in ("US", "QA", "JP", "MT")] == [f"=M{row['Test US']}*0.05", 0, 0, 5]
+
+
+def test_penalties_get_a_column_of_their_own():
+    """100 of interest and 20 of late fees in dollars, at 1.25 for a euro, are 80 and 16. Without code 601 the sheet stays as it was."""
+    for code, titles in (("601", ["603", "508", "606", "601"]), ("603", ["603", "508", "606", None])):
+        r = Engine(load_rules(2026), RATES, choices={"late_fees": code}).run(Records(income=[Income("P2P", c, D(n), "USD", "p", DAY) for c, n in (("603", 100), ("late_fee", 20))]))
+        sheet = p2p(r).active
+        assert [sheet.cell(2, n).value for n in range(2, 6)] == titles
+        assert [sheet.cell(3, n).value for n in (2, 5)] == ([100, 20] if code == "601" else [120, None])
+        assert [sheet.cell(5, n).value for n in (2, 5)] == ([80, 16] if code == "601" else [96, None])

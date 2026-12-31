@@ -11,7 +11,7 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
           ("net_sales", "Appendix 5, table 2: gains minus losses", "sales_tax_base"), ("sale_costs", "Appendix 5, table 2: costs, {rate} of gains minus losses", "sales_tax_base"),
           ("taxable_sales", "Appendix 5, table 2: taxable income", "sales_tax_base"),
           ("sales_health", "Appendix 5, part II: your own health contributions", "own_health"),
-          ("603", "Appendix 6, code 603: interest", "interest"), ("606", "Appendix 6, code 606: other income", "other_income"),
+          ("601", "Appendix 6, code 601: penalties", "penalties"), ("603", "Appendix 6, code 603: interest", "interest"), ("606", "Appendix 6, code 606: other income", "other_income"),
           ("income_health", "Appendix 6, part II: your own health contributions", "own_health"),
           ("employment", "Appendix 1: employment income after contributions", None), ("base", "Total to be taxed", "tax_rate"),
           ("reliefs", "Tax reliefs, from Appendix 10", "reliefs"), ("after_reliefs", "Left to be taxed", "tax_rate"),
@@ -19,7 +19,7 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
           ("withheld", "Tax already withheld by the employer", None),
           ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"), ("due_late", "To pay without the discount", "discount"),
           ("dividend_tax_due", "Appendix 8, part III: tax on dividends", "dividend_credit")]
-RELIEFS = {"reliefs": "reliefs", "after_reliefs": "reliefs", "without_cash": "without_cash", "sales_health": "sales_health", "income_health": "income_health"}       # these lines are shown only if there is such a relief
+RELIEFS = {"reliefs": "reliefs", "after_reliefs": "reliefs", "without_cash": "without_cash", "sales_health": "sales_health", "income_health": "income_health", "601": "601"}       # these lines are shown only if there is such an amount
 
 MARKS = {   # a draft that can't be filed says so everywhere, also in the name of its folder and files: (title, what it means)
     "example": ("Example, not a return", "All the data in it is invented."),

@@ -85,7 +85,7 @@ basis = "open"
 
 [decisions.late_fees]
 article = "§ 1, т. 7"
-explain = "Late fees paid by borrowers fit the definition of interest. The tax is the same under both codes."
+explain = "The law calls the income from any debt interest, and NAP says the same of interest for late payment, in answers about other debts. A penalty that a contract sets has its own code, 601. A platform can print both as one amount. The tax is the same under each code."
 quote = "доход от всякакъв вид вземания за дълг"
 basis = "open"
 
@@ -239,9 +239,15 @@ explain = "NAP's page names both cases. In the public summaries of its rulings, 
 quote = "непогасената част от предоставените парични заеми през данъчната година"
 basis = "ruling"
 
+[decisions.penalties]
+article = "чл. 35, т. 1"
+explain = "Penalties and compensation for a lost profit have a code of their own and are taxed in full."
+quote = "обезщетения за пропуснати ползи и неустойки с такъв характер"
+basis = "law"
+
 [decisions.other_income]
 article = "чл. 35, т. 6"
-explain = "Late fees, bonuses and rewards are other income and are taxed in full."
+explain = "Bonuses and rewards are other income and are taxed in full."
 quote = "всички други източници, които не са изрично посочени"
 basis = "law"
 
@@ -494,11 +500,19 @@ url = "https://kik-info.com/stanovishta-na-nap/ad7e841aa9b3d40a0a781eec020d269c"
 title = "Late fees from borrowers"
 cautious = "603"
 alternative = "606"
-options = { "603" = "interest (603)", "606" = "other income (606)" }
+options = { "603" = "interest (603)", "601" = "penalties (601)", "606" = "other income (606)" }
 
 [[choices.late_fees.sources]]
 says = "FinOro reports late fees together with interest, 603"
 url = "https://finoro.bg/help/p2p-danaci"
+
+[[choices.late_fees.sources]]
+says = "By the public summary of an answer, NAP taxes interest for overtime that was paid late as interest"
+url = "https://kik-info.com/stanovishta-na-nap/5fd5709642806459db8c2c22d4c64e3e"
+
+[[choices.late_fees.sources]]
+says = "By another summary, NAP counts a deposit that a landlord keeps as a penalty, 601"
+url = "https://kik-info.com/stanovishta-na-nap/578bd35aa0819a158f03f8156fd993f2"
 
 [choices.note_interest]
 title = "Interest on Notes"

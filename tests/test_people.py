@@ -126,6 +126,22 @@ def test_foreign_tax_typed_by_hand(draft, extra, credit):
     assert t["603"] == 1000 and t["tax"] == 100 and t["foreign_credit"] == credit and t["left_to_pay"] == 100 - credit
 
 
+TYPED = '[[manual_income]]\nplatform = "Landlord"\ncode = {}\namount = "100"\ncurrency = "EUR"\nsource = "letter"\n'
+
+
+def test_a_penalty_typed_by_hand(draft):
+    t = draft({}, extra=TYPED.format(601))[0]
+    assert (t["601"], t["base"], t["tax"]) == (100, 100, 10)
+
+
+@pytest.mark.parametrize("code", [604, 508, '"bond"', '"6O3"'])
+def test_income_with_a_code_that_the_app_does_not_know_is_refused(draft, capsys, code):
+    """Its tax would be missing without a word."""
+    with pytest.raises(AssertionError):
+        draft({}, extra=TYPED.format(code))
+    assert "manual_income, Landlord: the app knows only the codes 601, 603, 606" in "".join(capsys.readouterr())
+
+
 @pytest.mark.parametrize("tax", ["-50", "1001"])
 def test_a_foreign_tax_that_cannot_be_right_is_refused(draft, tax, capsys):
     typed = f'[[manual_income]]\nplatform = "Bank"\ncode = 603\namount = "1000"\ncurrency = "EUR"\nsource = "letter"\ncountry = "IE"\ntax = "{tax}"\n'
