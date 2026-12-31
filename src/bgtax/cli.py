@@ -12,7 +12,7 @@ import tomllib
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import compare, copies, example, filed, history, phone, readback, report, screen, withheld, workbooks
@@ -194,6 +194,16 @@ def before(base, folder, profile, seen=()):
     return parts, entered, lists, rates
 
 
+def reliefs(given):
+    """The reliefs of the profile. A wrong name or value is refused, because a relief that is left out makes the tax too high."""
+    try:
+        if isinstance(given, dict) and set(given) <= {"amount", "paid_without_cash"} and type(given.get("paid_without_cash", False)) is bool and 0 <= Decimal(str(given.get("amount", 0))) < Decimal("Infinity"):
+            return given
+    except InvalidOperation:
+        pass
+    raise ValueError("Under [reliefs], write amount as a sum of 0 or more, and paid_without_cash as true or false")
+
+
 def load(folder, profile_path):
     return open_case(folder, tomllib.loads(profile_path.read_text("utf-8")), profile_path.parent)
 
@@ -222,7 +232,11 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     asks = copies.pdf_first([*((kind, name, found) for kind, name, _, found in files), *((kind, name, p) for p in parts for name, kind in p.types.items())])
     records = copies.once(files, profile["year"]).add(Records(questions=asks)).add(amundi.payouts(profile.get("payouts", []), profile["year"], "Payouts that you entered"))
     if "employment" not in profile:
-        records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate."))
+        records.questions.append(Question("employment", "No salary is entered. If you had one, add it under [employment] in profile.toml, from your employer's certificate: the yearly base before reliefs, and the tax withheld."))
+    if "amount" not in (given := reliefs(profile.get("reliefs", {}))):
+        has = "Only the relief for paying without cash is entered, so the draft has no other" if given.get("paid_without_cash") else "No tax reliefs are entered, so the draft has none"
+        records.questions.append(Question("reliefs", f"{has}. Reliefs lower the tax (чл. 17), for example for children, a disability, voluntary insurance or donations. If you use any, enter their sum from Appendix 10 "
+                                                     "under [reliefs] in profile.toml, also if your employer already counted them: then less tax was withheld from your salary. If you use none, enter 0."))
     saved, other = base / "review.json", base / "review preliminary.json"
     if mark == "preliminary":
         saved, other = other, saved
@@ -312,7 +326,7 @@ class Case:
         p = self.profile
         answers = {(v["isin"], v["venue"]): v["segment"] for v in p.get("market_segments", [])}
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
-        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"], self.free)
+        return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"], self.free, p.get("reliefs"))
 
     @property
     def free(self):

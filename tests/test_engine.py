@@ -27,8 +27,8 @@ def lot(qty, cost, day=date(2020, 1, 2), cur="EUR"):
     return Lot("TST", day, D(qty), D(cost), cur, "old.pdf")
 
 
-def run(answers=None, employment=None, year=2026, choices=None, **records):
-    return Engine(load_rules(year), RATES, answers, employment, "alternative", choices).run(Records(**records))
+def run(answers=None, employment=None, year=2026, choices=None, reliefs=None, **records):
+    return Engine(load_rules(year), RATES, answers, employment, "alternative", choices, reliefs=reliefs).run(Records(**records))
 
 
 def test_gains_minus_losses_then_ten_percent_costs():
@@ -181,6 +181,45 @@ def test_discount_and_rounding():
     assert r.totals["left_to_pay"] == D("60.00") and r.totals["discount"] == D("3.00") and r.totals["due"] == 57
     assert run(employment=dict(taxable="1000000")).totals["discount"] == D("255.65")
     assert run(employment=dict(taxable="100", tax_withheld="90")).totals["discount"] == 0
+
+
+def test_reliefs_come_off_before_the_tax():
+    """30,000 of salary less 5,000 for a child: 25,000 taxed, so 2,500, and the employer withheld all of it."""
+    salary = dict(taxable="30000", tax_withheld="2500")
+    with_it, without = run(employment=salary, reliefs={"amount": "5e3"}), run(employment=salary)
+    t = with_it.totals
+    assert (t["base"], t["reliefs"], t["after_reliefs"], t["tax"], t["left_to_pay"], t["due"]) == (30000, 5000, 25000, 2500, 0, 0)
+    assert (without.totals["tax"], without.totals["left_to_pay"]) == (3000, 500)
+    html = report.as_html(with_it, load_rules(2026))
+    assert "Tax reliefs, from Appendix 10" in html and "5000.00" in html and "Relief for paying without cash" not in html and "Tax reliefs" not in report.as_html(without, load_rules(2026))
+    more = run(employment=dict(taxable="4000", tax_withheld="150"), reliefs={"amount": "5000"}).totals          # the form asks for zero, not for less
+    assert (more["after_reliefs"], more["tax"], more["left_to_pay"], more["due"]) == (0, 0, -150, -150)
+
+
+@pytest.mark.parametrize("year, salary, off", [(2026, 30000, "30.00"), (2026, 600000, "255.65"), (2025, 600000, "500")])
+def test_the_relief_for_paying_without_cash(year, salary, off):
+    """1% of the tax on the salary: 30 of 3,000. Of 60,000 it would be 600, but 500 leva is the most."""
+    t = run(year=year, employment=dict(taxable=str(salary)), reliefs={"paid_without_cash": True}).totals
+    assert t["without_cash"] == D(off) and t["tax"] == salary / 10 and t["left_to_pay"] == t["tax"] - D(off)
+
+
+def test_reliefs_and_other_tax():
+    """Interest of 100 with 10 withheld abroad, and a salary of 1,000. A relief of 1,060 leaves 40 taxed, so 4 of tax, and only 4 of the 10 can be subtracted."""
+    income = [Income("P2P", "603", D(100), "EUR", "p", tax=D(10), taxed=D(100), country="LV")]
+    r = run(choices={"interest_credit": "full"}, employment=dict(taxable="1000"), income=income, reliefs={"amount": "1060"})
+    assert (r.totals["tax"], r.totals["foreign_credit"], r.totals["left_to_pay"]) == (4, 4, 0)
+    assert [q.text[:39] for q in r.questions if q.topic == "reliefs"] == ["Your reliefs leave only 4.00 EUR of tax"]
+    two = [Income("P2P", "603", D("0.15"), "EUR", "p", tax=D("0.02"), taxed=D("0.15"), country=c) for c in ("LV", "EE")]          # 0.02 each of 0.03 in all: rounding, no relief
+    assert not [q for q in run(choices={"interest_credit": "full"}, income=two).questions if q.topic == "reliefs"]
+    enough = run(choices={"interest_credit": "full"}, employment=dict(taxable="1000"), income=income, reliefs={"amount": "1000"})
+    assert enough.totals["left_to_pay"] == 0 and not enough.questions         # 100 taxed, so 10 of tax
+
+
+def test_what_a_choice_costs_counts_the_reliefs():
+    """1,000 from a fund as interest: 100 of tax less 1 for paying without cash. As a dividend it's 50, and no relief comes off that."""
+    fund = [Income("Fund", "fund", D(1000), "EUR", "f")]
+    change = lambda **reliefs: next(p["tax_change"] for p in run(choices={"fund_income": "603"}, income=fund, reliefs=reliefs).open_points if p["name"] == "fund_income")
+    assert (change(), change(paid_without_cash=True), change(amount="1000")) == (-50, -49, 50)
 
 
 def test_rates_use_last_published_day_and_never_guess():

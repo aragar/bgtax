@@ -69,9 +69,13 @@ shares_left = "oldest"               # oldest or spread: the list of shares afte
 interest_credit = "full"             # full or treaty: how much foreign tax on interest is subtracted
 dividend_limit = "company"           # company or country: if foreign tax above the 5% of one company covers others from its country
 
-[employment]                         # from your employer's certificate
-taxable = "0"
+[employment]                         # from your employer's certificate, see "Salary"
+taxable = "0"                        # the yearly base before reliefs
 tax_withheld = "0"
+
+[reliefs]                            # also those your employer already counted
+amount = "0"                         # their sum, 0 if you use none
+paid_without_cash = false            # true: 1% off the tax, see below
 ```
 
 ## Two statements of one platform
@@ -169,6 +173,23 @@ A few sales are tax-free by law, but no statement says so. Mark them on the revi
 - A tax-free sale with a loss doesn't lower the tax on your other sales.
 - If the statement contradicts a mark, for example because the fund units were sold on a market, the mark changes nothing and the draft says so.
 - If you both inherited and bought a share, the draft leaves the purchases in your statements to your other sales and asks you to check that. You can prove which ones you sold if, for example, they were at different brokers. If another sale in the year already used purchases that you entered yourself, the app can't tell which of them are the inherited ones. Then the mark changes nothing, and you work out the sale by hand. In `profile.toml` you can also mark a sale of inherited shares from the statements of an earlier year. It doesn't change that year, only which purchases are left.
+
+## Salary
+
+The certificate under чл. 45, ал. 1 (служебна бележка) has two yearly bases, one before and one after reliefs. Take the one **before** reliefs, because the draft takes off the reliefs that you enter. In NAP's form for 2026 these are:
+
+- `taxable`: row 6, "Годишна данъчна основа по чл. 49, ал. 1". It's empty if this wasn't your main employer on 31 December. Then take the income in column 5 less the contributions in columns 6 and 8.
+- `tax_withheld`: row 20, "Общ размер на удържания данък", the last one.
+- Several employers: add them up. The certificate of your main employer can already have the others in rows 1.2 and 1.3. Don't count those twice.
+
+## Tax reliefs
+
+Children, a disability, voluntary insurance or donations, for example, make the sum that is taxed smaller. Enter the sum of all your reliefs as `amount` under `[reliefs]`, or on the web page under "Tax reliefs". If you enter nothing, the draft counts none and asks.
+
+- [NAP's list](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya) says what each relief is, how much it takes off, and which papers you need. The app takes the sum as you enter it and doesn't check who may use it. In the form it comes from Appendix 10.
+- Also enter a relief that your employer already counted. Less tax was withheld then, so without it the draft would ask for the difference. The employer's certificate shows these reliefs, in the form for 2026 in rows 7 to 14.
+- For the relief for paying without cash, all your income taxed with 10% must have come by bank, and what you paid without cash must be at least 80% of it. Set `paid_without_cash = true`, and the app takes 1% off the tax, up to 500 leva (255.65 euro). It isn't part of `amount`.
+- You can use reliefs only if you have no overdue public debts on the day you file.
 
 ## Review screen
 

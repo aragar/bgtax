@@ -37,7 +37,7 @@ def case(tmp_path):
         for name, data in files.items():
             (tmp_path / name).write_bytes(data)
         listed = "".join(f'[[documents]]\ntype = "{"revolut-securities" if name == "r.pdf" else "revolut-profit-loss"}"\nfile = "{name}"\n' for name in files)
-        (tmp_path / "profile.toml").write_text(f'year = 2026\nrates = "rates.csv"\nemployment = {{}}\n{listed}{more}')
+        (tmp_path / "profile.toml").write_text(f'year = 2026\nrates = "rates.csv"\nemployment = {{}}\nreliefs = {{amount = 0}}\n{listed}{more}')
         return cli.load(tmp_path, tmp_path / "profile.toml")
     return make
 
@@ -239,7 +239,7 @@ def test_the_page_offers_the_file_but_never_misses_it(tmp_path):
     old = lambda text: text.replace("2026", "2025")
     files = {"r.pdf": s.add("r.pdf", pdf(old(START + MARCH + END))), "t.plain": s.add("t.plain", old(HEAD + TAXED).encode())}
     assert [f["type"] for f in files.values()] == ["revolut-securities", "revolut-profit-loss"] and not files["t.plain"]["why"]
-    state = {"year": 2025, "used": ["revolut"], "salary": {}, "purchases": [], "income": [], "isins": [], "review": {}}
+    state = {"year": 2025, "used": ["revolut"], "salary": {}, "reliefs": {"none": True}, "purchases": [], "income": [], "isins": [], "review": {}}
     ask = lambda names: s.draft(json.dumps(state | {"files": {n: files[n] for n in names}})) and [q.text for q in s.case.draft().questions]
     assert not [q for q in ask(files) if "dividend" in q or "missing" in q or "AAA" in q]
     alone = ask(["r.pdf"])

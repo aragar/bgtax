@@ -73,6 +73,39 @@ def test_same_draft_as_the_installed_app(session, tmp_path):
     assert {q.id for q in app.questions} <= {q.id for q in here.questions}
 
 
+def test_tax_reliefs(session, tmp_path):
+    """400 of tax. A relief of 1,500 takes 150 off it, and paying without cash 1% of the 250 that are left."""
+    draft = lambda **more: session.draft(json.dumps(state(used=["salary"], salary={"taxable": 4000}, **more)))["html"]
+    asked = draft()
+    assert "No tax reliefs are entered" in asked and "enter their sum from Appendix 10 by hand, also if" in asked and "data-step=extra>Add reliefs" in asked and "profile" not in asked
+    assert "No tax reliefs are entered" in draft(reliefs=[])
+    only = draft(reliefs={"without_cash": True, "amount": " "})
+    assert "Only the relief for paying without cash is entered, so the draft has no other" in only and "No tax reliefs" not in only and "−4.00" in only
+    assert "No tax reliefs" not in draft(reliefs={"none": True, "amount": "7", "without_cash": True}) and session.case.draft().totals["left_to_pay"] == 400
+    entered = {"amount": "1500", "without_cash": True}
+    html, t = draft(reliefs=entered), session.case.draft().totals
+    assert (t["tax"], t["without_cash"], t["left_to_pay"]) == (250, Decimal("2.50"), Decimal("247.50")) and "No tax reliefs" not in html
+    assert "1,500.00 is not taxed" in html and "−150.00" in html and "−2.50" in html and "Rounding" in html
+    assert "4,000.00 is not taxed" in draft(reliefs={"amount": "5000"}) and session.case.draft().totals["tax"] == 0
+    folder = zipfile.ZipFile(io.BytesIO(session.zip(json.dumps(state(used=["salary"], salary={"taxable": 4000}, reliefs=entered)))))
+    assert json.loads(folder.read(next(n for n in folder.namelist() if n.endswith(".json") and "Отговори" in n)))["reliefs"] == entered
+    assert "Tax reliefs: enter an amount" in json.loads(web.call(session, "draft", json.dumps(state(reliefs={"amount": "-1"}))))["error"]
+
+
+@pytest.mark.parametrize("written, asks", [("", True), ("[reliefs]\npaid_without_cash = true\n", True), ('[reliefs]\namount = "0"\n', False), ("[reliefs]\namount = 3067.75\n", False)])
+def test_the_installed_app_asks_for_reliefs_too(tmp_path, written, asks):
+    (tmp_path / "profile.toml").write_text("year = 2025\n" + written)
+    assert ("reliefs" in [q.topic for q in cli.load(tmp_path, tmp_path / "profile.toml").draft().questions]) == asks
+
+
+@pytest.mark.parametrize("wrong", ["[reliefs]\namount = -5\n", '[reliefs]\namount = "5,000"\n', "[reliefs]\namount = nan\n", "[reliefs]\namount = inf\n", "[reliefs]\nchildren = 5000\n",
+                                   '[reliefs]\namount = 0\npaid_without_cash = "yes"\n', "reliefs = 5000\n", 'reliefs = ""\n', "reliefs = []\n"])
+def test_a_relief_that_is_not_clear_is_refused(tmp_path, wrong):
+    (tmp_path / "profile.toml").write_text("year = 2025\n" + wrong)
+    with pytest.raises(ValueError, match="Under .reliefs., write amount"):
+        cli.load(tmp_path, tmp_path / "profile.toml")
+
+
 def test_a_payout_of_an_employee_plan(session, tmp_path):
     """10 of 22 units that cost 1220 are paid out for 650: 554.55 of that is what they cost, so 95.45 EUR or 186.69 BGN are left."""
     units = [{"symbol": "AMUNDI", "acquired": f"{year}-06-15", "quantity": n, "cost": cost, "currency": "EUR"} for year, n, cost in ((2021, "10", "500"), (2022, "12", "720"))]
@@ -300,6 +333,30 @@ def test_the_salary_is_asked_until_the_person_says_there_was_none(tab):
     tab.get_by_label("I had no salary in").uncheck()
     tab.get_by_role("button", name="Tax", exact=True).click()
     tab.locator("#result h1", has_text="95 EUR").wait_for(timeout=60000)
+    assert not tab.errors
+
+
+def test_reliefs_on_the_page(tab):
+    """A salary of 1,000 less a relief of 400: 60 of tax, 57 with the discount. 1% off is 59.40, so 56.43, which the form rounds down."""
+    due = lambda sum_: (tab.get_by_role("button", name="Tax", exact=True).click(), tab.locator("#result h1", has_text=f"{sum_} EUR").wait_for(timeout=90000))
+    other = lambda: tab.get_by_role("button", name="Other", exact=True).click()
+    other()
+    tab.get_by_label("Taxable income").fill("1000")
+    due(95)
+    assert tab.get_by_text("No tax reliefs are entered").count()
+    tab.get_by_role("button", name="Add reliefs").click(force=True) if tab.get_by_role("button", name="Add reliefs").is_visible() else other()
+    tab.get_by_label("Sum of your reliefs").fill("400")
+    assert fits(tab)
+    due(57)
+    assert not tab.get_by_text("No tax reliefs are entered").count()
+    other()
+    tab.get_by_label("I spent at least 80% of it without cash").check()
+    due(56)
+    other()
+    assert tab.get_by_label("Sum of your reliefs").input_value() == "400"
+    tab.get_by_label("I use none for").check()
+    assert not tab.get_by_label("Sum of your reliefs").is_visible()
+    due(95)
     assert not tab.errors
 
 

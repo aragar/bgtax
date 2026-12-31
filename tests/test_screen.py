@@ -20,7 +20,7 @@ from bgtax.model import Dividend, Holding, Lot, Question, Records, Trade
 
 @pytest.fixture
 def site(tmp_path):
-    (tmp_path / "profile.toml").write_text('year = 2026\nopening_purchases = "p.csv"\nemployment = {}\n[[manual_income]]\nplatform = "<b>P2P</b>"\ncode = 603\namount = "1000"\n'
+    (tmp_path / "profile.toml").write_text('year = 2026\nopening_purchases = "p.csv"\nemployment = {}\nreliefs = {amount = 0}\n[[manual_income]]\nplatform = "<b>P2P</b>"\ncode = 603\namount = "1000"\n'
                                            'currency = "EUR"\nsource = "s"\n[[manual_income]]\nplatform = "F"\ncode = "fund"\namount = "1000"\ncurrency = "EUR"\nsource = "s"\n')
     (tmp_path / "p.csv").write_text("symbol,acquired,quantity,cost,currency,source\nAMUNDI,2022-06-15,5,50,EUR,typed\n")
     case = cli.load(tmp_path, tmp_path / "profile.toml")

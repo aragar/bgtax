@@ -138,6 +138,20 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 - Crypto assets are not in the list of tax-free sales in § 1, т. 11.
 - Rewards and staking are open. NAP summaries discuss them, but the full texts are not public.
 
+## Salary (Appendix 1) and the employer's certificate
+
+- The base in Appendix 1 is the income less the contributions, without reliefs: row 6 of Part II is „ред 1 – ред 2 – ред 5“ for code 101 (form for 2025).
+- In the certificate under чл. 45, ал. 1 ([NAP's form for 2026](https://nra.bg/wps/portal/nra/documents/taxes/zddfl/2026/2d9c4aa1-c78a-47a3-8920-7854e2d17a2b)) that is row 6, „Годишна данъчна основа по чл. 49, ал. 1 от ЗДДФЛ (ред 2 + ред 5)“. Row 15 is the base after the reliefs of rows 7 to 14. If it isn't from the main employer on 31 December, rows 2, 5, 6, 10, 12 and 15 to 19 are empty.
+- The tax withheld is the last row, 20: „сбора от сумите, посочени в колона 9 + ред 18 – ред 19“. The notes of Appendix 1 ask for „сумата, вписана на последния ред от служебната бележка“.
+
+## Tax reliefs
+
+- They come off the sum of the yearly tax bases: чл. 17, „намалена с предвидените в този закон данъчни облекчения“. In the form for 2025 that is row 2 of Part IV of the main form (code 4002), filled in from Appendix 10. If the result is below zero, the form asks for zero (row 3).
+- Paying without cash is a separate relief: чл. 22д, ал. 2, „в размер 1 на сто от дължимия за годината данък върху общата годишна данъчна основа, но не повече от 500 лв.“ It is row 5 of the same part (code 4005) and comes off the tax. Its conditions are in ал. 1: „сто на сто от паричните доходи по т. 1 са получени по банков път“, and what was paid without cash is „80 или над 80 на сто от доходите по т. 1“.
+- What the employer already counted goes in the return again: for the return that it fills in by itself, NAP names „ползваните данъчни облекчение при основния работодател към края на годината (Приложение № 10)“ ([NAP's page](https://nra.bg/wps/portal/nra/uslugi/predvaritelno-populnena-godishna-deklaracia-za-oblagane-na-dohodite-na-fl)).
+- NAP's [list of reliefs](https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya) has the amounts, for example for children in 2026: 3067.75 euro for one, 6135.50 for two, 9203.25 for three or more. It also says that you can use reliefs only without overdue public debts on the day of filing.
+- Not found: if tax paid abroad on interest comes back when reliefs leave less Bulgarian tax than that. чл. 76, ал. 3 limits it to the Bulgarian tax „който би бил дължим върху тези доходи“, for each country and kind of income. The app never goes below zero with it and asks.
+
 ## Currency and rounding
 
 - ЗДДФЛ чл. 10, ал. 3, since 2026: „по референтния валутен курс на еврото към съответната друга валута, публикуван от Българската народна банка“.

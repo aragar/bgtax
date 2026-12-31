@@ -124,7 +124,7 @@ def test_a_question_settled_in_november_is_asked_again_in_january(november, monk
 def test_the_installed_app_asks_again_too(november, monkeypatch, tmp_path):
     (tmp_path / "profile.toml").write_text("year = 2025\n")
     early = cli.load(tmp_path, tmp_path / "profile.toml")
-    early.saved.write_text(json.dumps({"choices": {"lots": "fifo"}, "segments": {}, "settled": {early.draft().questions[0].id: "ok"}}), "utf-8")
+    early.saved.write_text(json.dumps({"choices": {"lots": "fifo"}, "segments": {}, "settled": {q.id: "ok" for q in early.draft().questions}}), "utf-8")
     assert not cli.load(tmp_path, tmp_path / "profile.toml").draft().questions
     monkeypatch.setattr(cli, "now", lambda: datetime(2026, 1, 10))
     final = cli.load(tmp_path, tmp_path / "profile.toml")

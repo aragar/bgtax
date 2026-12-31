@@ -11,10 +11,12 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
           ("taxable_sales", "Appendix 5, table 2: taxable income", "sales_tax_base"),
           ("603", "Appendix 6, code 603: interest", "interest"), ("606", "Appendix 6, code 606: other income", "other_income"),
           ("employment", "Appendix 1: employment income after contributions", None), ("base", "Total to be taxed", "tax_rate"),
-          ("tax", "Tax", "tax_rate"), ("foreign_credit", "Appendix 9, part II: tax on interest already paid abroad", "interest_credit"),
+          ("reliefs", "Tax reliefs, from Appendix 10", "reliefs"), ("after_reliefs", "Left to be taxed", "tax_rate"),
+          ("tax", "Tax", "tax_rate"), ("without_cash", "Relief for paying without cash, from Appendix 10", "without_cash"), ("foreign_credit", "Appendix 9, part II: tax on interest already paid abroad", "interest_credit"),
           ("withheld", "Tax already withheld by the employer", None),
           ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"), ("due_late", "To pay without the discount", "discount"),
           ("dividend_tax_due", "Appendix 8, part III: tax on dividends", "dividend_credit")]
+RELIEFS = {"reliefs": "reliefs", "after_reliefs": "reliefs", "without_cash": "without_cash"}       # these lines are shown only if there is such a relief
 
 MARKS = {   # a draft that can't be filed says so everywhere, also in the name of its folder and files: (title, what it means)
     "example": ("Example, not a return", "All the data in it is invented."),
@@ -92,7 +94,7 @@ def on_the_page(text):
     text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter").replace("add them as earlier documents", "add the purchases by hand").replace(", or add your own rates", "").replace("Keep one of them in the profile", "Keep one of them")
     text = text.replace(", on the review screen or under filed_lines in profile.toml", " on the page").replace("add the older statements, or type", "type")
     text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
-    return re.sub(r" under \[?(?:isins|employment|manual_income|opening_purchases|foreign_tax|payouts)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
+    return re.sub(r" under \[?(?:isins|employment|reliefs|manual_income|opening_purchases|foreign_tax|payouts)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
 
 
 def as_html(result, rules, mark="", held=YEAR_END, page=False):
@@ -151,7 +153,7 @@ def figures(result, rules, held=YEAR_END):
     head = ["Line", "#Amount"] + (["#If the unconfirmed sales are not taxed"] if two else []) + ["Reason"]
     rate = f"{float(rules['sale_cost_rate']):.0%}"
     out += ["<h2>Totals</h2>", f"<p>{missing}</p>" if (missing := warning(result)) else "", _table(head, [[e(label.format(rate=rate)), result.totals[k]] + ([result.if_exempt[k]] if two else []) +
-                                             [_why(rules, [d] if d else [])] for k, label, d in LABELS if (k != "sale_costs" or rate != "0%") and (k != "due_late" or result.totals["due_late"] != result.totals["due"])])]
+                                             [_why(rules, [d] if d else [])] for k, label, d in LABELS if (k != "sale_costs" or rate != "0%") and (k not in RELIEFS or result.totals[RELIEFS[k]]) and (k != "due_late" or result.totals["due_late"] != result.totals["due"])])]
     out += ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
             [[e(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
               f"<b>{s.status}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", e(", ".join(s.sources))] for s in result.sales] +

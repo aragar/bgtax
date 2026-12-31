@@ -37,8 +37,12 @@
   <section data-view="extra" hidden>
     <h2>Not in your statements</h2>
     <div class="card"><h3>Salary</h3><label class="none"><input type="checkbox" id="nosalary"> <span>I had no salary in <span class="y"></span></span></label>
-      <div id="salary"><p class="soft">From your employer's certificate.</p><div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
+      <div id="salary"><p class="soft">From your employer's certificate. In the one for 2026, take row 6, the yearly base before reliefs, and row 20, all the tax withheld. If row 6 is empty, take the income less the contributions.</p><div class="fields"><label>Taxable income<input id="taxable" type="number" inputmode="decimal" min="0" step="any"></label>
       <label>Tax withheld<input id="withheld" type="number" inputmode="decimal" min="0" step="any"></label></div></div></div>
+    <div class="card"><h3>Tax reliefs</h3><label class="none"><input type="checkbox" id="norelief"> <span>I use none for <span class="y"></span></span></label>
+      <div id="reliefs"><p class="soft">For example for children, a disability, voluntary insurance or donations, also if your employer already counted them. <a href="https://nra.bg/wps/portal/nra/taxes/godishen-danak-varhu-dohdite/danachni-oblekcheniya" target="_blank" rel="noopener">NAP's list</a> says how much each one is.</p>
+      <div class="fields"><label>Sum of your reliefs<input id="relief" type="number" inputmode="decimal" min="0" step="any"></label></div>
+      <label class="none"><input type="checkbox" id="withoutcash"> <span>All my taxed income came by bank, and I spent at least 80% of it without cash. This takes 1% off the tax.</span></label></div></div>
     <div class="card"><h3>Purchases from earlier years</h3><p class="soft">Shares you sold or still own that you bought before <span class="y"></span>. Without them, their cost counts as zero. If you have the PDF of last year's return, add it to your files instead: the app then suggests which share each line is.</p><div id="purchases"></div><datalist id="brokers"><option>Interactive Brokers<option>Revolut<option>Trading 212</datalist>
       <button type="button" data-add="purchases">Add a purchase</button></div>
     <div class="card"><h3>Other income</h3><p class="soft">From a platform the app can't read.</p><div id="income"></div><button type="button" data-add="income">Add income</button></div>

@@ -4,7 +4,7 @@ The statements are made as PDF files and read like real ones. Every name, securi
 """
 YEAR = 2026
 NOTE = "EXAMPLE. All the data is invented. Not a real statement."
-STATE = {"year": YEAR, "used": ["ibkr", "lendermarket"], "salary": {}, "purchases": [], "income": [], "isins": [], "review": {}}
+STATE = {"year": YEAR, "used": ["ibkr", "lendermarket"], "salary": {}, "reliefs": {"none": True}, "purchases": [], "income": [], "isins": [], "review": {}}
 
 SECURITIES = """Financial Instrument Information
 Stocks

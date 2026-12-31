@@ -92,7 +92,7 @@ def paid(day="2026-06-10", units="10", amount="650", currency="EUR", payslip="fa
 def case(folder, payouts="", units=UNITS, year=2026, more=""):
     folder.mkdir(exist_ok=True)
     (folder / "p.csv").write_text(HEAD + units)
-    (folder / "profile.toml").write_text(f'year = {year}\nemployment = {{}}\n' + ('opening_purchases = "p.csv"\n' if units else "") + more + "\n" + payouts)
+    (folder / "profile.toml").write_text(f'year = {year}\nemployment = {{}}\nreliefs = {{amount = 0}}\n' + ('opening_purchases = "p.csv"\n' if units else "") + more + "\n" + payouts)
     return cli.load(folder, folder / "profile.toml")
 
 

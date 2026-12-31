@@ -6,6 +6,8 @@ sale_cost_rate = "0"
 dividend_tax_rate = "0.05"
 discount_rate = "0.05"
 discount_cap = "500"  # 500 leva
+without_cash_rate = "0.01"
+without_cash_cap = "500"  # 500 leva
 lent_in_year = "10000"
 lent_in_all = "40000"  # for this year and the five before it
 rounding = "down"  # compare with the official form
@@ -246,6 +248,18 @@ basis = "law"
 article = "чл. 48, ал. 1"
 explain = "The tax on the total is 10%."
 quote = "се умножи по данъчна ставка 10 на сто"
+basis = "law"
+
+[decisions.reliefs]
+article = "чл. 17"
+explain = "Tax reliefs, for example for children, come off the total before the tax is worked out. The app takes the sum that you enter and doesn't check who may use it."
+quote = "намалена с предвидените в този закон данъчни облекчения"
+basis = "law"
+
+[decisions.without_cash]
+article = "чл. 22д"
+explain = "1% off the tax, up to 500 leva, if all your money income of this kind came through a bank and you spent an amount of at least 80% of it without cash."
+quote = "в размер 1 на сто от дължимия за годината данък върху общата годишна данъчна основа, но не повече от 500 лв."
 basis = "law"
 
 [decisions.discount]

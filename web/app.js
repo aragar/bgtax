@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id), all = (q, at = document) => [...a
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, GUIDES = /*guides*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {files: "Files", extra: "Other", result: "Tax"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
-const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, purchases: [], payouts: [], income: [], isins: [], review: {}};
+const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {}, purchases: [], payouts: [], income: [], isins: [], review: {}};
 const EMPTY = JSON.stringify(S);
 let view = "files", stale = true, busy = false, changed = false, own = null, folder = "", before = [];       // own: what the person had entered, while the example is open. before: what they used in an earlier draft
 
@@ -50,6 +50,7 @@ const draw = () => {
   if (S.used.includes("amundi") || S.payouts.length || S.purchases.some(r => /^AMUNDI( |$)/.test(r.symbol?.trim()))) $("plan").open = true;
   $("more").hidden = !!own || !Object.keys(S.files).length;
   $("taxable").value = S.salary.taxable ?? ""; $("withheld").value = S.salary.tax_withheld ?? "";
+  $("norelief").checked = $("reliefs").hidden = !!S.reliefs.none; $("relief").value = S.reliefs.amount ?? ""; $("withoutcash").checked = !!S.reliefs.without_cash;
   drawFiles(); for (const k of Object.keys(ROWS)) drawRows(k);
 };
 const example = async () => {
@@ -81,6 +82,7 @@ $("answers").onchange = async (ev) => {
     if (got.example) { ev.target.value = ""; return problem("That file belongs to the example, not to your own draft."); }
     if (!YEARS.includes(got.year)) throw 0;
     Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
+      reliefs: {amount: got.reliefs?.amount, without_cash: got.reliefs?.without_cash === true, none: got.reliefs?.none === true},
       purchases: rows("purchases"), payouts: rows("payouts"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
     before = [...S.used];
     for (const f of Object.values(S.files)) uses(f.kind ?? f.type);
@@ -230,6 +232,8 @@ const drawRows = (k) => $(k).replaceChildren(...S[k].map((row, i) => make("div",
 }), make("button", {type: "button", textContent: "Remove", onclick: () => { S[k].splice(i, 1); touched(); drawRows(k); }}))));
 $("nosalary").onchange = (ev) => { S.used = S.used.filter(k => k !== "salary"); if (!ev.target.checked) S.used.push("salary"); touched(); draw(); };
 for (const [id, key] of [["taxable", "taxable"], ["withheld", "tax_withheld"]]) $(id).oninput = (ev) => { S.salary[key] = ev.target.value; touched(); };
+$("relief").oninput = (ev) => { S.reliefs.amount = ev.target.value; touched(); };
+for (const [id, key] of [["norelief", "none"], ["withoutcash", "without_cash"]]) $(id).onchange = (ev) => { S.reliefs[key] = ev.target.checked; touched(); draw(); };
 
 // ---- step 3: the tax
 const show = (r) => {

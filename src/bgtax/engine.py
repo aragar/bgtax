@@ -162,7 +162,7 @@ def sale_id(trade):
 
 
 class Engine:
-    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None):
+    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None):
         """`free`: the sales that you marked as tax-free. It maps their sale_id, or a symbol or ISIN with a day, to a reason of FREE and what proves it. No reason: the mark was taken back."""
         self.rules, self.rates = rules, rates
         if policy not in (None, "cautious", "alternative"):
@@ -173,7 +173,7 @@ class Engine:
                 raise ValueError(f"Unknown choice {k} = {v}")
             self.choices[k] = v
         self.answers, self.free = venue_answers or {}, free or {}
-        self.employment = employment or {}
+        self.employment, self.reliefs = employment or {}, reliefs or {}
 
     def money(self, amount, currency, day):
         return self.rates.convert(amount, currency, day, self.rules["currency"])
@@ -181,7 +181,7 @@ class Engine:
     def run(self, records):
         """The draft, and for each point the law leaves open, what the other choice would cost."""
         out = self._run(records)
-        used, tax = dict(self.choices), lambda r: r.totals["tax"] - r.totals["foreign_credit"] + r.totals["dividend_tax_due"]
+        used, tax = dict(self.choices), lambda r: r.totals["tax"] - r.totals["without_cash"] - r.totals["foreign_credit"] + r.totals["dividend_tax_due"]
         for name, point in self.rules["choices"].items():
             for other in point["options"]:
                 if other != used[name]:
@@ -351,6 +351,9 @@ class Engine:
                                           "foreign tax counts. If a statement leaves out the ISIN of a share, enter it under [isins] in profile.toml, by its symbol, and the app takes the country from it.",
                                           ", ".join(dict.fromkeys(source for _, sources in out.no_country.values() for source in sources))))
         out.totals = self._totals(out, {"taxable", "doubtful"})
+        if (paid := sum((c["credit"] for c in out.credits), ZERO)) > (used := out.totals["foreign_credit"]) and (out.totals["reliefs"] or out.totals["without_cash"]):
+            out.questions.append(Question("reliefs", f"Your reliefs leave only {used} {out.currency} of tax. That is less than the {paid} of tax on interest that you paid abroad, and the draft doesn't ask for the rest back. "
+                                                     "The law doesn't say clearly if you can get it, so ask NAP if it matters to you."))
         if any(s.status == "doubtful" for s in out.sales):
             out.if_exempt = self._totals(out, {"taxable"})
             if any(why == "inherited" for _, why in out.unproven.values()):         # with a proof, what you bought gets its own price back
@@ -993,10 +996,13 @@ class Engine:
             t[code] = cents(sum((i["amount"] for i in out.income if i["code"] == code), ZERO))
         t["employment"] = Decimal(str(self.employment.get("taxable", 0)))
         t["base"] = t["employment"] + t["taxable_sales"] + t["603"] + t["606"]
-        t["tax"] = cents(t["base"] * Decimal(r["income_tax_rate"]))
+        t["reliefs"] = cents(Decimal(str(self.reliefs.get("amount", 0))))
+        t["after_reliefs"] = max(t["base"] - t["reliefs"], ZERO)        # as the form says
+        t["tax"] = cents(t["after_reliefs"] * Decimal(r["income_tax_rate"]))
+        t["without_cash"] = min(cents(t["tax"] * Decimal(r["without_cash_rate"])), Decimal(r["without_cash_cap"])) if self.reliefs.get("paid_without_cash") else ZERO
         t["withheld"] = Decimal(str(self.employment.get("tax_withheld", 0)))
-        t["foreign_credit"] = min(sum((c["credit"] for c in out.credits), ZERO), max(t["tax"], ZERO))
-        t["left_to_pay"] = t["tax"] - t["foreign_credit"] - t["withheld"]
+        t["foreign_credit"] = min(sum((c["credit"] for c in out.credits), ZERO), t["tax"] - t["without_cash"])
+        t["left_to_pay"] = t["tax"] - t["without_cash"] - t["foreign_credit"] - t["withheld"]
         t["discount"] = min(cents(max(t["left_to_pay"], ZERO) * Decimal(r["discount_rate"])), Decimal(r["discount_cap"]))
         t["due"], t["due_late"] = ((t["left_to_pay"] - x).quantize(Decimal(1), ROUND_DOWN) for x in (t["discount"], ZERO))
         t["dividend_tax_due"] = sum((d["due"] for d in out.dividends), ZERO)
