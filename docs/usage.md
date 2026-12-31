@@ -67,6 +67,7 @@ rate_date = "trade"                  # trade or settled
 lots = "average"                     # average or fifo
 shares_left = "oldest"               # oldest or spread: the list of shares after a partial sale
 interest_credit = "full"             # full or treaty: how much foreign tax on interest is subtracted
+dividend_limit = "company"           # company or country: if foreign tax above the 5% of one company covers others from its country
 
 [employment]                         # from your employer's certificate
 taxable = "0"
@@ -195,6 +196,8 @@ The app comes with the European Central Bank's reference rates (`src/bgtax/data/
 Some points, such as whether a sale is converted at the trade date or the settlement date, are not settled by the law. The draft lists each one with the choice it used, the alternative and the difference in tax. A trade that was settled in the next year always counts on its own day, for the year and for the exchange rate. The draft asks about such a sale and about a purchase that closed a short position, and with the settlement date also about a purchase that you still own at the end of the year. A tax exemption that isn't proven counts as taxable, and the draft shows the total both ways. The defaults are the cautious reading, with two exceptions: foreign tax on interest, and gains from sold loans, where the sources support code 508 better than 606. Set `policy = "alternative"` for the other common reading, or override one point under `[choices]`.
 
 **Foreign tax on interest.** What another country withheld from your interest is subtracted from the Bulgarian tax on it. A tax treaty limits what that country may take, often to 5% or 10%. If it took more, the app starts with the full credit: all of it counts, up to the Bulgarian tax. That is not the advisable way, because NAP can refuse the part above the treaty rate. The draft says so next to the tax, with a link to NAP's letter and the tax under the other reading. Switch with `interest_credit = "treaty"`, or on the review screen. `policy = "cautious"` uses the cautious reading for every point, these two included.
+
+**Foreign tax on dividends.** It is subtracted up to the Bulgarian 5%. If one company's country took more and another company from there took less than 5%, such as an Irish company and an Irish fund, the law can be read in two ways. The app starts with a limit for each company, like the rows of the form. The words of the law and of the tax treaties point to one limit for the country, so the draft also shows the tax with that reading. Switch with `dividend_limit = "country"`, or on the review screen.
 
 **Gains from sold loans.** The app starts with code 508, a sale of a financial asset: losses count, and since 2024 10% comes off for costs. Under 606, other income, the gains are taxed in full. Platforms print only the gains and losses, but the form asks for the total sale price and purchase price of the loans, so the draft tells you to take those from the platform's list of transactions. Switch with `p2p_gains = "606"`.
 

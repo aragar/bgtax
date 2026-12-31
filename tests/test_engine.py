@@ -1,7 +1,9 @@
 """All names, securities and amounts here are invented."""
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 
@@ -662,6 +664,100 @@ def test_every_treaty_with_its_own_rule_for_dividends_has_its_quote():
     rows = {t["country"]: t for t in _table("dividend_treaties.csv")}
     assert {c: t["credit"] for c, t in rows.items()} == {"ID": "exempt", "JP": "exempt", "MT": "unclear", "QA": "none"}
     assert all(t["article"] and t["quote"] and t["url"].startswith("https://kik-info.com/normativna-baza/siddo/") for t in rows.values())
+
+
+def pay_of(country, n, gross, tax, year=2026, **more):
+    return Dividend(f"T{n}", f"{country}000000000{n}", f"Company {n}", date(year, 3, 2), D(gross), D(tax), load_rules(year)["currency"], "d.pdf", **more)
+
+
+def paid_by(*companies, chosen="company", year=2026):
+    """Dividends of several companies, each as (start of the ISIN, dividend, foreign tax, and anything else that the statement says)."""
+    return run(year=year, choices={"dividend_limit": chosen}, dividends=[
+        pay_of(country, n, gross, tax, year, **(more[0] if more else {})) for n, (country, gross, tax, *more) in enumerate(companies)])
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
+@pytest.mark.parametrize("companies, alone, together", [
+    ([("IE", 100, 25), ("IE", 200, 0)], [0, 10], [0, 5]),                               # the treaty lets Ireland take 10 of the 25. 5 of them cover the first company, 5 are left
+    ([("IE", 200, 0), ("IE", 100, 25)], [10, 0], [5, 0]),                               # in any order
+    ([("AU", 100, 30), ("AU", 200, 0)], [0, 10], [0, 0]),                               # no treaty: 25 of the 30 are left
+    ([("DE", 100, 26), ("DE", 60, 0), ("DE", 160, 1)], [0, 3, 7], [0, 0, 0]),           # 10 left of the 15 that Germany may take, and 3 + 7 to cover
+    ([("DE", 100, 26), ("DE", 160, 0), ("DE", 160, 1)], [0, 8, 7], [0, 0, 5]),          # 10 left for 15: the last one still owes 5
+    ([("IE", 100, 6), ("IE", 200, 0)], [0, 10], [0, 9]),                                # less than the treaty allows: 1 is left
+    ([("IE", 100, 25), ("DE", 200, 0)], [0, 10], None),                                 # two countries
+    ([("GB", 100, 15), ("GB", 200, 0)], [0, 10], None),                                 # the treaty allows 5, as much as the Bulgarian tax
+    ([("US", 100, 30), ("US", 200, 0)], [0, 10], None),                                 # an American ISIN can also be a foreign company's
+    ([("RU", 100, 15), ("RU", 200, 0)], [0, 10], None),                                 # nobody says if the treaty still applies
+    ([("QA", 100, 15), ("QA", 200, 0)], [5, 10], None),                                 # the treaty lets Qatar take nothing
+    ([("XS", 100, 15), ("XS", 200, 0)], [0, 10], None),                                 # no country
+    ([("IE", 100, 25), ("IE", 200, 0, {"after_tax": True})], [0, 10], None),            # its foreign tax isn't known yet
+    ([("IE", 100, 25), ("IE", 200, 0, {"liquidating": True})], [0, 10], None)])         # another kind of income
+def test_foreign_tax_above_the_bulgarian_one_can_count_for_the_country(year, companies, alone, together):
+    """Bulgaria takes 5%. The form has a row for each company, so the app starts with that limit. The law sets it for each country."""
+    change = [("dividend_limit", sum(together) - sum(alone))] if together else []
+    assert Engine(load_rules(year), RATES).choices["dividend_limit"] == "company"
+    for chosen, due, points in (("company", alone, change), ("country", together or alone, [(n, -x) for n, x in change])):
+        r = paid_by(*companies, chosen=chosen, year=year)
+        assert [d["due"] for d in r.dividends] == due and r.totals["dividend_tax_due"] == sum(due)
+        assert [(p["name"], p["tax_change"]) for p in r.open_points if p["name"] == "dividend_limit"] == points
+
+
+def test_the_treaty_limits_each_payment_and_not_the_year():
+    """Germany may take 15 of the first 100 and got nothing of the second. 10 of the 15 cover the 5% on both, so 5 are left for the 20 on the other company."""
+    paid = [pay_of("DE", 0, 100, 30), pay_of("DE", 0, 100, 0), pay_of("DE", 1, 400, 0)]
+    for chosen, due in (("company", [0, 20]), ("country", [0, 15])):
+        assert [d["due"] for d in run(dividends=paid, choices={"dividend_limit": chosen}).dividends] == due
+
+
+@pytest.mark.parametrize("country, records, due, asks", [
+    ("DE", [(0, 100, 30), (0, -40, -4), (1, 400, 0)], [0, 20], 1),                      # if the 40 were part of the first payment, 9 of the 26 count, and if they weren't, 15
+    ("DE", [(1, 400, 0), (0, 0, -15), (0, 100, 30)], [20, 0], 1),
+    ("DE", [(0, 100, 30), (0, -40, 0), (1, 400, 0)], [0, 20], 1),                       # only a dividend below zero
+    ("DE", [(0, 100, 30), (0, 50, -4), (1, 400, 0)], [0, 20], 1),                       # only a tax below zero
+    ("DE", [(0, 100, 10), (0, 0, 5), (1, 400, 0)], [0, 20], 1),                         # a tax without a dividend
+    ("DE", [(0, 100, 30), (0, 0, -28), (1, 400, 0)], [3, 20], 0),                       # 2 are left of the tax, less than the 5% on the 100
+    ("DE", [(0, 100, 30), (0, -40, -4)], [0], 0),                                       # no other company
+    ("DE", [(0, 100, 30), (0, -40, -4), (1, 100, 30), (2, 100, 0)], [0, 0, 0], 0),      # 15 of the second one's tax count, enough for it and for the third
+    ("DE", [(0, 100, 0), (0, -40, 0), (1, 100, 30)], [0, 0], 0),                        # and enough for a corrected one that owes 3
+    ("GB", [(0, 100, 30), (0, -40, -4), (1, 400, 0)], [0, 20], 0),                      # the treaty allows 5, which is the Bulgarian tax
+    ("IE", [(0, 100, 25), (1, 200, -10)], [0, 10], 0),                                  # 10 given back: nothing is left of the 10 that count
+    ("AU", [(0, 100, 30), (0, -40, -4), (1, 400, 0)], [0, 0], 0)])                      # no treaty, so all 26 count: 3 and 20
+def test_a_corrected_dividend_covers_no_other_company(country, records, due, asks):
+    """A statement can take back one payment and pay another in one row, so what the treaty allows for each of them isn't known."""
+    paid = [pay_of(country, n, gross, tax) for n, gross, tax in records]
+    asked = lambda r: len([q for q in r.questions if "was corrected later" in q.text])
+    r = run(dividends=paid, choices={"dividend_limit": "country"})
+    assert [d["due"] for d in r.dividends] == due and asked(r) == asks and asked(run(dividends=paid, choices={"dividend_limit": "company"})) == 0
+
+
+def test_what_a_country_took_is_added_up_from_the_rounded_rows():
+    """5.63 USD at 1.25 are 4.504 euro, so 4.50 in each of three rows. 80 euro each have 4.00 of Bulgarian tax, so 3 x 0.50 are left for the 40.00 on the last one."""
+    r = run(dividends=[replace(pay_of("AU", n, gross, tax), currency="USD") for n, (gross, tax) in enumerate([(100, "5.63")] * 3 + [(1000, 0)])], choices={"dividend_limit": "country"})
+    assert [d["due"] for d in r.dividends] == [0, 0, 0, D("38.50")]
+    assert "AU: 13.50 was paid abroad, and 13.50 of it counts. 12.00 covers the companies that paid it, and 1.50 covers the others." in as_html(r, load_rules(2026))
+
+
+def test_the_draft_says_which_row_uses_the_tax_of_another_company():
+    rows = lambda r: [[c.split(">")[-1] for c in x.split("</td>")[3:10]] for x in as_html(r, load_rules(2026)).split("Appendix 8, part III)</h2>")[1].split("</table>")[0].split("<tr>")[2:]]
+    irish = [("IE", 100, 25), ("IE", 200, 0)]
+    alone, together = paid_by(*irish), paid_by(*irish, chosen="country")
+    # Method, dividend, purchase price, paid abroad, the most that counts (5%), used, due.
+    assert rows(alone) == [["1", "100.00", "", "25.00", "5.00", "5.00", "0.00"], ["3", "200.00", "", "0.00", "0", "0.00", "10.00"]]
+    assert rows(together) == [["1", "100.00", "", "25.00", "5.00", "5.00", "0.00"], ["1", "200.00", "", "0.00", "10.00", "5.00", "5.00"]]
+    assert [("dividend_credit" in d["decision"], "dividend_limit" in d["decision"]) for d in together.dividends] == [(True, False), (False, True)]
+    said = "Ирландия: 25.00 was paid abroad, and 10.00 of it counts by the limit of the tax treaty. 5.00 covers the companies that paid it, and 5.00 covers the others."
+    assert said in as_html(together, load_rules(2026)) and "covers the others" not in as_html(alone, load_rules(2026))
+    assert "covers the others" not in as_html(paid_by(("GB", 100, 15), ("GB", 200, 0), chosen="country"), load_rules(2026))
+    assert "AU: 30.00 was paid abroad, and 30.00 of it counts. 5.00 covers" in as_html(paid_by(("AU", 100, 30), ("AU", 200, 0), chosen="country"), load_rules(2026))
+
+
+def test_the_limits_for_dividends_are_those_in_the_notes():
+    notes = dict(re.findall(r"^\| ([A-Z]{2}) \| [^|]+ \| ([^|]+?) \|", (Path(__file__).parents[1] / "docs/law/treaties.md").read_text("utf-8"), re.M))
+    rows = {t["country"]: t for t in _table("dividend_limits.csv")}
+    own = {t["country"] for t in _table("dividend_treaties.csv")}
+    assert rows.keys() | own == notes.keys() and not rows.keys() & own and {c for c, t in rows.items() if not t["rate"]} == {"US", "RU"}
+    assert {c: t["rate"] for c, t in rows.items() if t["rate"]} == {c: notes[c].split(" to ")[0] for c, t in rows.items() if t["rate"]}
+    assert all(t["url"].startswith("https://kik-info.com/normativna-baza/siddo/0X") for t in rows.values())
 
 
 def test_foreign_tax_that_cannot_be_credited_is_asked_about():

@@ -198,6 +198,12 @@ explain = "Tax already paid abroad is subtracted, but never more than the Bulgar
 quote = "ограничава до сумата на българския данък"
 basis = "law"
 
+[decisions.dividend_limit]
+article = "чл. 76, ал. 3"
+explain = "Tax already paid abroad is subtracted, here also tax of another company from the same country. The law sets the limit for each country and kind of income, and the tax treaties have similar words. But the form has a row for each company and doesn't say if the tax of one also counts for another."
+quote = "се определя за всяка държава и за всеки вид доход поотделно"
+basis = "open"
+
 [decisions.dividend_treaty]
 article = "чл. 75"
 explain = "A tax treaty comes before the law. The treaty with this country has its own rule for dividends, quoted below."
@@ -325,6 +331,16 @@ url = "https://kik-info.com/forum/index.php?topic=14879.0"
 [[choices.interest_credit.sources]]
 says = "FinOro subtracts up to 10% and says that NAP has not confirmed the part above the treaty rate"
 url = "https://finoro.bg/help/ibkr-danachna-deklaracia"
+
+[choices.dividend_limit]
+title = "Foreign tax on dividends from one country"
+cautious = "company"
+alternative = "country"
+options = { "company" = "covers only the tax on the same company, like the rows of the form", "country" = "also covers other companies from that country, by the words of the law" }
+
+[[choices.dividend_limit.sources]]
+says = "Innovires gives each company its own row and its own credit"
+url = "https://www.innovires.com/blog/dividenti-chuzhdi-kompanii-etf-deklarirane.html"
 
 [choices.malta_dividends]
 title = "Tax that Malta took from dividends"

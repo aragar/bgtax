@@ -169,6 +169,11 @@ def figures(result, rules, held=YEAR_END):
             [[e(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "",
               *(["", "", "", ""] if d["method"] == "2" else [abroad(d), d["allowed_credit"], d["credit"], d["due"]]),     # by the notes of the form
               _why(rules, d["decision"]) + (_treaty(d["treaty"]) if d["treaty"] else "")] for d in result.dividends])]
+    for c in result.shared_credit:
+        out.append(f"<p>{e(c['country'])}: {c['paid']} was paid abroad, and {c['counts']} of it counts{' by the limit of the tax treaty' if c['counts'] < c['paid'] else ''}. "
+                   f"{c['own']} covers the companies that paid it, and {c['moved']} covers the others.</p>")
+    if result.shared_credit:
+        out.append("<p><small>So a row can use more credit than was paid abroad for it. The form doesn't say how to show this, and nobody has checked if NAP's site accepts it.</small></p>")
     out += [f"<h2>Foreign holdings on {held} (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
             [[e(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"]])] for h in result.holdings])]
     return "".join(out)

@@ -73,8 +73,9 @@ Which purchases are then left for Appendix 8, part I, neither the law nor the in
 ## Dividends (Appendix 8)
 
 - Method code: 1 for any tax credit, 2 for exemption with progression, 3 when no method applies.
-- The credit columns (9 to 12) are filled in with a credit method. The credit is per row. ЗДДФЛ чл. 76, ал. 3 says „за всяка държава и за всеки вид доход поотделно“, but only for countries without a treaty.
+- The credit columns (9 to 12) are filled in with a credit method. The form has a row for each payer, and each row has its own limit.
 - With code 3 the instructions keep columns 9 to 12 for a credit too, but the tax still has to go in column 12, because the total adds it up. So the draft shows it there and says to leave column 9 empty.
+- *Open:* if tax above the limit of one company also counts for another company from the same country. ЗДДФЛ чл. 76, ал. 3 sets the limit „за всяка държава и за всеки вид доход поотделно“, for countries without a treaty. The [treaties](treaties.md) use similar words. Appendix 9, for interest, has a row for each country, but Appendix 8 has one for each payer and its instructions don't mention this. No NAP text was found on 2026-12-31, and [Innovires](https://www.innovires.com/blog/dividenti-chuzhdi-kompanii-etf-deklarirane.html) gives each payer its own credit. The app starts with a limit for each company, which gives more tax, and shows the other reading (choice `dividend_limit`).
 - Proof of the foreign tax is attached. It is not needed with exemption with progression.
 
 *Open:* the code when a treaty gives a credit but no tax was withheld. The app uses 3. The instructions would also allow 1 with a credit of zero. The tax is the same.

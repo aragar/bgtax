@@ -98,6 +98,7 @@ class Return:
     income: list = field(default_factory=list)
     dividends: list = field(default_factory=list)
     credits: list = field(default_factory=list)      # foreign tax on interest, per country (Appendix 9)
+    shared_credit: list = field(default_factory=list)      # foreign tax on dividends that covers other companies from the same country
     liquidation_cost: dict = field(default_factory=dict)   # security -> purchase price set against liquidation shares
     fund_dividends: list = field(default_factory=list)
     holdings: list = field(default_factory=list)
@@ -850,6 +851,7 @@ class Engine:
 
     def _dividends(self, records, out):
         rate, rows, treaties = Decimal(self.rules["dividend_tax_rate"]), {}, {t["country"]: t for t in _table("dividend_treaties.csv")}
+        limits, shares = {t["country"]: t["rate"] for t in _table("dividend_limits.csv")}, {}         # what other companies from the country can use, by row
         for x in withheld.asked(records.dividends):
             d = next(d for d in records.dividends if d.symbol == x.symbol and d.after_tax)
             how = f". The file shows no foreign tax. Compare this with the {d.platform} app. If some was withheld, enter it, and if there was none, enter 0" if d.says_none else \
@@ -861,11 +863,17 @@ class Engine:
             out.unknown_tax[q.id] = x
         for d in [*records.dividends, *out.fund_dividends]:
             share, treaty = d.liquidating and self.choices["liquidating_payment"] == "liquidation", treaties.get(d.isin[:2])
-            row = rows.setdefault((d.isin or d.symbol, share or bool(treaty and d.liquidating)), dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
+            key = d.isin or d.symbol, share or bool(treaty and d.liquidating)
+            row = rows.setdefault(key, dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
                                   code="8142" if share else "8141", cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True,
                                   treaty=treaty))
-            row["gross"] += self.money(d.gross, d.currency, d.paid)
-            row["foreign_tax"] += self.money(d.tax, d.currency, d.paid)
+            gross, tax = self.money(d.gross, d.currency, d.paid), self.money(d.tax, d.currency, d.paid)
+            row["gross"], row["foreign_tax"] = row["gross"] + gross, row["foreign_tax"] + tax
+            limit = limits.get(d.isin[:2])                              # none without a treaty, and "" where the table says that others can't use the tax
+            if d.isin and not d.isin.startswith("X") and limit != "" and not treaty:
+                x = shares.setdefault(key, dict(country=d.isin[:2], counts=ZERO, most=ZERO, corrected=False))
+                most = tax if limit is None else gross * Decimal(limit) / 100
+                x["counts"], x["most"], x["corrected"] = x["counts"] + min(tax, most), x["most"] + most, x["corrected"] or limit is not None and (gross <= 0 or tax < 0)
             row["tax_known"] &= not d.after_tax
             if d.liquidating and "liquidating_payment" not in row["decision"]:
                 row["decision"].append("liquidating_payment")
@@ -878,6 +886,33 @@ class Engine:
             row["credit"] = cents(max(min(row["allowed_credit"], row["foreign_tax"]), ZERO))
             row["due"] = due - row["credit"]
             out.dividends.append(row)
+        if self.choices["dividend_limit"] == "country":
+            self._limit_by_country({k: x for k, x in shares.items() if rows[k]["tax_known"] and "liquidating_payment" not in rows[k]["decision"]}, rows, out)
+
+    @staticmethod
+    def _limit_by_country(shares, rows, out):
+        """What one company's country took above the Bulgarian tax also covers the tax on the other companies from there."""
+        for country in dict.fromkeys(x["country"] for x in shares.values()):
+            here = [(rows[k], x) for k, x in shares.items() if x["country"] == country]
+            own, counts, unsure = sum(row["credit"] for row, _ in here), ZERO, []
+            for row, x in here:
+                if x["corrected"]:                  # which payment was corrected isn't known, so it gives nothing to others
+                    counts += min(row["foreign_tax"], row["credit"])
+                    if min(row["foreign_tax"], cents(x["most"])) > row["credit"]:
+                        unsure.append(row)
+                else:
+                    counts += cents(x["counts"])
+            left = counts - own
+            for row, _ in here:
+                if (used := min(left, row["due"])) > 0:
+                    left -= used
+                    row["method"], row["allowed_credit"], row["decision"][1] = "1", row["credit"] + row["due"], "dividend_limit"
+                    row["credit"], row["due"] = row["credit"] + used, row["due"] - used
+            if (moved := sum(row["credit"] for row, _ in here) - own) > 0:
+                out.shared_credit.append(dict(country=here[0][0]["country"] if here[0][0]["country"] != "?" else country, paid=sum(row["foreign_tax"] for row, _ in here), counts=counts, own=own, moved=moved))
+            if any(row["due"] for row, _ in here):
+                out.questions += [Question("foreign tax", f"{row['payer']}: a dividend or the foreign tax on it was corrected later, so the app can't tell how much of the tax on each payment "
+                                           "the tax treaty allows. Here the tax covers only the dividends of the same company, so the tax in the draft may be too high.", row["source"]) for row in unsure]
 
     def _by_treaty(self, row, due, out):
         """(method, allowed credit, Bulgarian tax) of dividends from a country whose treaty doesn't let you simply subtract its tax."""
