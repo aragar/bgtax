@@ -343,7 +343,7 @@ def test_the_file_in_a_browser(tab):
     tab.get_by_role("button", name="All pages").click()
     assert done.count() == 1 and "Appendix 6" in done.inner_text()
     tab.reload()
-    assert done.count() == 1                                    # it remembers
+    tab.wait_for_function("document.querySelectorAll('.sheet.ok').length == 1")                                    # it remembers
     kept = tab.evaluate("JSON.stringify(localStorage)")
     assert "212.40" not in kept and "6" in kept                    # but not the figures
     tab.file.write_text(guide.as_html(draft(more=dict(income=[Income("iuvo", "606", D(1), "EUR", "iuvo.pdf")])), load_rules(2026)), "utf-8")

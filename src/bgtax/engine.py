@@ -227,7 +227,8 @@ class Engine:
                         out.open_points.append(dict(name=name, chosen=used[name], other=other, tax_change=None))
                         continue
                     # How a sale is matched also changes the list of shares left, but that has a question of its own.
-                    if other_run.totals != out.totals or name != "lots" and other_run.holdings != out.holdings or name in ("payment_divided", "used_option") and self._deduct_otherwise(out, other_run):
+                    if other_run.totals != out.totals or name != "lots" and other_run.holdings != out.holdings or name in ("payment_divided", "used_option") and self._deduct_otherwise(out, other_run) \
+                            or name == "own_health_credit" and other_run.credits != out.credits:             # Appendix 9 shows the limit, also if the tax stays the same
                         found = dict(name=name, chosen=used[name], other=other, tax_change=tax(other_run) - tax(out))         # None if it isn't known
                         if name == "shares_left":
                             found["lists"] = self._lists({used[name]: out.holdings, other: other_run.holdings})

@@ -253,6 +253,13 @@ def test_own_health_contributions_lower_the_credit_too():
     assert (without.credits[0]["credit"], without.totals["left_to_pay"]) == (10, 30) and "own_health_credit" not in [p["name"] for p in without.open_points]
 
 
+def test_the_split_of_own_health_contributions_shows_without_a_change_in_tax():
+    """5 withheld of the interest of 100 are below both limits, 6 and 9. The tax is 36 less 5 either way, but Appendix 9 has the limit in column 9."""
+    income = [Income("P2P", "603", D(100), "EUR", "p", tax=D(5), taxed=D(100), country="LV"), Income("Other", "603", D(300), "EUR", "o")]
+    r = run(choices={"own_health_credit": "abroad"}, income=income, own_health=dict(income_final="40"))
+    assert (r.totals["left_to_pay"], r.credits[0]["bulgarian_tax"], [(p["other"], p["tax_change"]) for p in r.open_points if p["name"] == "own_health_credit"]) == (31, 6, [("share", 0)])
+
+
 def test_own_health_contributions_and_two_countries():
     """Latvia: 100 with 10 withheld. Estonia: 300 with 30. Lithuania withheld nothing, so its 50 takes no part. 80 of contributions are 20% of the 400: 80 and 240 are taxed, so 8 and 24 can be subtracted."""
     income = [Income("P2P", "603", D(x), "EUR", "p", tax=D(tax), taxed=D(x), country=c) for x, tax, c in ((100, 10, "LV"), (300, 30, "EE"), (50, 0, "LT"))]
