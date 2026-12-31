@@ -179,6 +179,11 @@ def asked(r, topic="earlier years"):
 BUY, SELL = trade(10, -100, date(2024, 5, 6)), trade(-4, 90, date(2026, 5, 6))
 
 
+def test_a_number_of_shares_after_a_split_with_thirds():
+    """A whole number stays as it is, without zeros at the end. A real part of a share keeps eight digits."""
+    assert [str(history.rounded(D(x))) for x in ("100", "4.9999999999", "100.00000001", "0.123456789")] == ["100", "5", "100", "0.12345679"]
+
+
 def test_a_purchase_in_two_documents_counts_once():
     more = trade(5, -80, date(2025, 2, 3))
     whole = Records(earlier=[replace(BUY, source="all"), replace(more, source="all")], trades=[SELL], holdings=[owned(11)])
@@ -270,10 +275,10 @@ def test_purchases_that_you_entered_next_to_the_saved_file():
     r = run(Records(trades=[SELL], holdings=[owned(6)]), typed=typed, listed=listed)
     assert r.totals["cost"] == 32 and not asked(r, "holding")
     assert asked(r) == ["saved.csv says what was left of all your purchases when 2026 began, so the draft doesn't count these lines of typed.csv: TST of 2023-05-08, TST of 2024-05-06, OTH of 2023-06-08. "
-                        "If they are in an earlier return, delete them from your file. If one is new, add what was left of it to saved.csv."]
+                        "saved.csv has TST of 2024-05-06 too, but with another number or another price. Check which one is right. If they are in an earlier return, delete them from your file. If one is new, add what was left of it to saved.csv."]
     r = run(Records(trades=[SELL], holdings=[owned(7)]), separate=typed[:1], typed=[bought(1, 20, date(2026, 1, 5))], listed=listed)
     assert r.totals["cost"] == cents(D(100) / 11 * 4) and [h["acquired"].year for h in r.holdings] == [2024, 2026]
-    assert len(asked(r)) == 1 and "these lines of typed.csv: TST of 2023-05-08." in asked(r)[0]
+    assert len(asked(r)) == 1 and "these lines of typed.csv: TST of 2023-05-08. If they are" in asked(r)[0]
 
 
 @pytest.mark.parametrize("typed, saved, known", [

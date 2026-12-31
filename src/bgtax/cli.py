@@ -296,7 +296,8 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
 
         went = amundi.gone(merge, records.plans)
         found = merge(went)
-        amundi.finish(found, profile["year"], went, bool(listed and listed[0] == profile["year"]) or any(day.year == profile["year"] - 1 for day, *_ in records.plans))
+        amundi.finish(found, profile["year"], went, bool(listed and listed[0] == profile["year"]) or any(day.year == profile["year"] - 1 for day, *_ in records.plans),
+                      amundi.before([records, *parts], entered, listed, profile["year"]))
         return found, went
 
     def join():

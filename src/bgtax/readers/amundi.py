@@ -12,6 +12,7 @@ from .ocr import MARK
 from .pdf import UnreadableStatement
 
 SYMBOL = "AMUNDI"
+PAYOUT = ("date", "units", "amount", "currency", "plan", "payslip")
 NAMELESS = f"{SYMBOL} {SYMBOL}"         # a payout of units whose purchase you typed in without the name of the plan
 AMOUNT = r"\+ (\d[\d ,.\u00a0\u202f]*\d)"
 OWNED_ON = re.compile(r"^Detailed account situation as ?of (\d\d)/(\d\d)/(\d{4})$", re.M)
@@ -132,6 +133,8 @@ def payouts(rows, year, source):
     """Units that were paid out, as you entered them. The fund takes them back, so each payout is a sale, unless the employer paid it with the salary and taxed it there."""
     r = Records()
     for p in rows if isinstance(rows, list) else [rows]:
+        if isinstance(p, dict) and (other := [k for k in p if k not in PAYOUT]):
+            raise ValueError(f"{source}: the app doesn't know {', '.join(other)} in a payout. It knows {', '.join(PAYOUT)}")
         try:
             taxed = p.get("payslip")
             if taxed and "amount" not in p:              # then only the units matter
@@ -224,8 +227,20 @@ def together(parts, entered, listed):
     in_list = {x.symbol for x in lots[-1]} if listed else set()
     if in_list and SYMBOL not in in_list and (days := {t.traded for p in parts for t in [*p.earlier, *p.trades] if t.bought_back and t.symbol == SYMBOL and t.traded.year < listed[0]}):
         parts[0].questions.append(Question("earlier years", f"{listed[1]} says what was left when {listed[0]} began, so the draft doesn't take off the units paid out on {', '.join(map(str, sorted(days)))} again. "
-                                           "If the return it comes from was made without that payout, make that return again with it, or this one lists too many units.", listed[1]))
+                                           "If the return it comes from was made without that payout, make that return again with it, or this one lists too many units. If it was made with it, you can delete that payout here.", listed[1]))
     return entered, listed
+
+
+def before(parts, entered, listed, year):
+    """The payouts of earlier years: those that the draft takes off because no saved list did, if a purchase of the plan is on file. And [(payout, what can go if all is right)] for those whose gain
+    can be missing in the return of their own year. history.merge asks about a plan that the list has."""
+    bought = {x.symbol for p in parts for x in p.lots} | {x.symbol for _, *found in entered for rows in found for x in rows}
+    paid = [t for p in parts for t in [*p.earlier, *p.trades] if t.bought_back and t.traded.year < year]
+    reported = {(t.symbol, t.traded, t.quantity) for p in parts for t in p.trades if t.bought_back}
+    in_list, over = {x.symbol for x in listed[2] if ours(x.symbol)} if listed else set(), lambda t: bool(listed) and t.traded.year < listed[0]
+    return ([t for t in paid if t.symbol in bought and not over(t)],
+            [(t, "" if not over(t) else "If so, you can leave out that payout here, together with the older reports and purchases of these units." if t.symbol in bought else "If so, you can delete that payout here.")
+             for t in paid if not t.in_payslip and (t.symbol, t.traded, t.quantity) not in reported and not (over(t) and in_list and t.symbol in {*in_list, SYMBOL})])
 
 
 def _paid_from(t, lots, known, owned, listed):
@@ -307,8 +322,9 @@ def gone(merge, plans):
     return paid
 
 
-def finish(records, year, went=(), begun=False):
-    """The plan's units owned at the end of the year: those that the yearly statement lists, or else every subscription on file, typed ones included, less every payout. went: what gone() found. begun: if it's known what the year began with."""
+def finish(records, year, went=(), begun=False, older=((), ())):
+    """The plan's units owned at the end of the year: those that the yearly statement lists, or else every subscription on file, typed ones included, less every payout.
+    went: what gone() found. begun: if it's known what the year began with. older: what before() found."""
     end = date(year, 12, 31)
     lots = [x for x in records.lots if ours(x.symbol) and x.since <= end]          # the engine asks about a later one
     seen = {}
@@ -317,6 +333,10 @@ def finish(records, year, went=(), begun=False):
         if ref.startswith("O-") and seen.setdefault(ref, file) != file:
             raise UnreadableStatement(f"Amundi transaction {ref} is in both {seen[ref]} and {file}. Keep one of them in the profile")
     paid, left = [t for t in [*records.earlier, *records.trades] if t.bought_back], _left(records, end)
+    for unsure, then in sorted({(t.in_payslip is None, then) for t, then in older[1]}):
+        missed = [t for t, x in older[1] if (t.in_payslip is None, x) == (unsure, then)]
+        records.questions.append(Question("amundi", f"The gain from the units paid out on {', '.join(sorted({str(t.traded) for t in missed}))} isn't in this draft. It belongs in the return of the year in which they were paid out. "
+                                          f"Check that it was there{', or that your employer taxed it with your salary' * unsure}. {then}".rstrip(), missed[0].source))
     records.names |= {symbol: _name(symbol) for symbol in [*left, *(t.symbol for t in paid)]}
     statements = {day.year: (file, dict(rows)) for day, file, rows in records.plans}
     file, shown = statements.get(year, ("Amundi subscriptions", left))
@@ -368,6 +388,11 @@ def finish(records, year, went=(), begun=False):
     says = (f"The list of what you owned on {owned} and the subscriptions after it" if owned else "The subscriptions") + f" add up to {total.normalize():f} Amundi units: {_listed((x.acquired, x.quantity) for x in lots)}. "
     if owned:
         says += "Payouts before that can be spread over all subscriptions, so compare only the total. "
+    whole = {t.symbol for t in [*older[0], *went]} - symbols
+    if named := sorted(whole - {SYMBOL}):
+        says += f"All units of {' and '.join(named)} were gone before {year}, so they aren't in this sum. "
+    if SYMBOL in whole:
+        says += f"All units that you typed in as {SYMBOL} were gone before {year}, so they aren't in this sum. "
     if paid:
         says += f"Paid out: {_listed((str(t.traded) + ' or before' * t.unseen, -t.quantity) for t in paid)}. That leaves {f'{left.normalize():f}' if left else 'none'}. "
     records.questions.append(Question("amundi", says + mixed + alone + "Confirm on the Amundi site that this is what you owned on 31 December, or add the yearly account statement once it's there. If more units were paid out, enter each payout under payouts in profile.toml: "

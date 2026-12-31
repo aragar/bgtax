@@ -167,7 +167,7 @@ filed_lines = {"Акции 1" = "TST", "Акции 2" = "DE000TEST001", "Дял�
 
 Amundi's subscription reports show what you subscribed, not what was paid out. Its yearly account statement lists the units of each plan on 31 December. Add it next to the reports, also with `type = "amundi"`. The app then compares the two. If they agree, there is nothing to type in. If units are gone, it takes them off the list and asks only if your employer taxed the gain with your salary. If you answer Yes, you're done, unless you also bought units of that plan in the same year. Then it asks for the day too, because the average price of the others depends on it. If No, enter that payout under `[[payouts]]`, or on the page under "Employee plan payouts". With the statement of the year before under `earlier_documents`, or among your files on the page, the app knows in which year the units went.
 
-Without a yearly statement, the units stay on the list of shares until you enter each payout, also one from a year before. The draft then shows the units of each subscription and asks.
+Without a yearly statement, the units stay on the list of shares until you enter each payout, also one from a year before. The gain of such an older payout belongs in the return of its own year, so this draft leaves it out and says so. The draft then shows the units of each subscription and asks.
 
 Each plan counts as a security of its own, because each has its own price per unit. So a payout is set against what the units of that plan cost. The app takes the name of the plan from the reports. If you type in a purchase, write the name after `AMUNDI`, such as `AMUNDI PLAN A 2021`. For a payout of units whose purchase you typed in as `AMUNDI` alone, `plan` is `AMUNDI` too.
 
@@ -177,7 +177,7 @@ If you got shares instead of money, the amount is what they were worth on that d
 
 **Was it taxed with your salary?** Some employers get the money from the fund, pay it with your salary and tax the gain there. Look for it in your payslips. With `payslip = true`, or "Yes" on the page, the units leave the list of shares and nothing is taxed again. With `payslip = false` the payout is a sale. As long as you don't say it, the draft counts it as a sale, shows the tax both ways and asks.
 
-For a payout that you got yourself: the fund takes back the units and pays for them, so it is a sale: code 508, less the purchase price, and since 2024 less 10% of the gain for costs. The exemption for funds covers only those that are offered to the public, and an employee fund isn't. The points under `[choices]`, such as `lots`, apply to it like to any other sale. The file `Покупки за <year>.csv` then lists what is left.
+For a payout that you got yourself: the fund takes back the units and pays for them, so it is a sale: code 508, less the purchase price, and since 2024 less 10% of the gain for costs. If tax was taken off abroad, enter the amount before it. The app gives no credit for that tax. The exemption for funds covers only those that are offered to the public, and an employee fund isn't. The points under `[choices]`, such as `lots`, apply to it like to any other sale. The file `Покупки за <year>.csv` then lists what is left.
 
 ## Sales that are tax-free for another reason
 

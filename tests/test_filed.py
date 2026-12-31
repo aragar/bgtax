@@ -383,6 +383,7 @@ def test_a_payout_of_an_earlier_year_is_not_taken_off_the_line(tmp_path):
     (tmp_path / "profile.toml").write_text(text + paid() + 'plan = "PLANA"\n' + paid(day="2025-05-05", units="4", amount="200") + 'plan = "PLANA"\n', "utf-8")
     r = confirm(cli.load(tmp_path, tmp_path / "profile.toml"), line1="AMUNDI PLANA")
     assert [(h["quantity"], round(h["cost_base"], 2)) for h in r.holdings if h["symbol"] == "AMUNDI PLANA"] == [(12, D("665.45"))] and "A sale of AMUNDI PLANA from before 2026 is on file" in asked(r)[0]
+    assert [q.text.split(". ")[0] for q in r.questions if "gain from" in q.text] == ["The gain from the units paid out on 2025-05-05 isn't in this draft"]           # it doesn't say that they leave the list
     (tmp_path / "p.csv").write_text("symbol,acquired,quantity,cost,currency\nAMUNDI PLANA,2021-06-15,26,1300,EUR\n", "utf-8")
     pdfs.pdf(tmp_path / "return.pdf", pdfs.lines(filed(("Дялове", "Франция", 25, "15.06.2021", "1220.00", "2386.11")), step=8))
     r = confirm(cli.load(tmp_path, tmp_path / "profile.toml"), line1="AMUNDI PLANA")                 # all 26 are on file, so the line has 3 too many

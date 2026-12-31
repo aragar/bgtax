@@ -258,7 +258,7 @@ def no_trace(quantity):
 
 
 def rounded(quantity):
-    return round(no_trace(quantity), 8)
+    return no_trace(round(quantity, 8))
 
 
 def _by(places):
@@ -469,6 +469,16 @@ def _explains(left, own, engine, bought):
     return not engine.hides_purchases if other is None else not other
 
 
+def _gone(own, bought):
+    """How many shares the lines of the file lack themselves, compared with what was bought on their days. A purchase that the file doesn't have at all isn't counted, because it can be one that the return didn't know."""
+    gone = ZERO
+    for x in _by_day(own):
+        there = [y.quantity for y in bought if x.acquired in _days(y)]
+        if not any(abs(x.quantity - q) <= Decimal("0.001") for q in [*there, *(sum(there) - q for q in there)]):          # then a whole purchase of that day is missing
+            gone += max(sum(there) - x.quantity, ZERO)
+    return gone
+
+
 def _same_number(left, own):
     return abs(sum((x[2] for x in left), ZERO) - sum((x.quantity for x in own), ZERO)) <= Decimal("0.001")
 
@@ -646,9 +656,15 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                     questions.append(Question(TOPIC, f"{name} has {total.normalize():f} {symbol}, but the older documents leave {held.normalize():f}. The draft uses {name}. "
                                               "Check if a purchase, a sale or an older statement is missing."
                                               + (" If you deleted lines with older purchases from your own file, that can explain it." if engine.oldest_first and 0 < total - held <= sold and not dearer else ""), name))
-            if (paid := sorted({f"{t.traded}{' or before' * t.unseen}" for t in old if t.bought_back and t.traded < begin and key(t) == security})) and asked == len(questions):
+            payouts, documented = [t for t in old if t.bought_back and t.traded < begin and key(t) == security], bought(security, *extra)
+            fits = _same_number(together[security], own)
+            if payouts and asked == len(questions) and not (fits and _gone(own, documented) >= -sum(t.quantity for t in payouts) - Decimal("0.001")):          # a list without a payout can fit too, if its purchase was left out as well
+                paid = sorted({f"{t.traded}{' or before' * t.unseen}" for t in payouts})
+                seen, older = any(t.unseen for t in payouts), any(min(_days(x)) <= t.traded for x in documented for t in payouts)
                 questions.append(Question(TOPIC, f"{name} says what was left when {start} began, so the draft doesn't take off the units paid out on {', '.join(paid)} again. "
-                                          "If the return it comes from was made without that payout, make that return again with it, or this one lists too many units.", name))
+                                          "If the return it comes from was made without that payout, make that return again with it, or this one lists too many units."
+                                          + " If it was made with it, you can delete that payout here." * (not older)
+                                          + " If it was made with it, you can leave out that payout here, together with the older reports and purchases of these units." * (not seen and older and fits), name))
             if unknown or asked == len(questions):
                 for x, (number, price) in ((x, found) for x, found in _no_parts(own, bought(security)) if found[0] != 0 and _no_part(x, bought(security, *extra))):
                     questions.append(Question(TOPIC, (f"{name} has {x.quantity.normalize():f} {symbol} bought on {x.acquired}, but the older documents show only {number.normalize():f}. " if price is None else
@@ -686,9 +702,11 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
         if listed:                          # the saved file is complete for the time before
             lines = [(_after(x, past, key), x) for x in [*rows, *separate] if x.acquired < begin]
             lacks = _not_saved([now for now, _ in lines if key(now) not in explained and not by_itself(key(now))], listed[2], key)
+            there, says = {(key(x), x.acquired) for x in listed[2]}, lambda rows: ", ".join(f"{x.symbol} of {x.acquired}" for x in rows)
+            other = [x for now, x in lines if any(now is y for y in lacks) and (key(now), now.acquired) in there]
             if lacks := [x for now, x in lines if any(now is y for y in lacks)]:
                 questions.append(Question(TOPIC, f"{listed[1]} says what was left of all your purchases when {listed[0]} began, so the draft doesn't count these lines of {file}: "
-                                          f"{', '.join(f'{x.symbol} of {x.acquired}' for x in lacks)}. If they are in an earlier return, delete them from your file. "
+                                          f"{says(lacks)}. " + f"{listed[1]} has {says(other)} too, but with another number or another price. Check which one is right. " * bool(other) + "If they are in an earlier return, delete them from your file. "
                                           f"If one is new, add what was left of it to {listed[1]}.", file))
             rows, separate = ([x for x in found if x.acquired >= begin] for found in (rows, separate))
         groups, new, seen = defaultdict(list), [], apart.copy()

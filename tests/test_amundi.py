@@ -8,7 +8,7 @@ import pytest
 
 import pdfs
 import samples
-from bgtax import cli, report, screen
+from bgtax import cli, history, report, screen
 from bgtax.engine import Engine, load_rules
 from bgtax.model import Lot
 from bgtax.rates import Rates
@@ -97,6 +97,13 @@ def case(folder, payouts="", units=UNITS, year=2026, more=""):
     return cli.load(folder, folder / "profile.toml")
 
 
+def choose(c, **choices):
+    """As on the review screen: the files are put together again with the new choice."""
+    c.review["choices"].update(choices)
+    c.join()
+    return c
+
+
 def asked(result, *topics):
     return [q.text for q in result.questions if q.topic in topics]
 
@@ -113,7 +120,7 @@ def test_units_that_were_paid_out_leave_the_list(tmp_path):
                     "Confirm on the Amundi site that this is what you owned on 31 December, or add the yearly account statement once it's there. "
                     "If more units were paid out, enter each payout under payouts in profile.toml: the day, the units, the amount and if it was taxed with your salary. The units are listed as those of a French fund."]
     assert {q.topic for q in r.questions} == {"amundi"} and not r.if_exempt
-    c.review["choices"]["lots"] = "fifo"
+    choose(c, lots="fifo")
     r = c.draft()
     assert r.sales[0].cost == 500 and [(h["acquired"], h["quantity"], h["cost"]) for h in r.holdings] == [(date(2022, 6, 14), 12, 720)]
 
@@ -182,7 +189,94 @@ def test_the_next_year_starts_with_what_a_payout_left(tmp_path):
         r = c.draft()
         assert [(s.proceeds, round(s.cost, 2)) for s in r.sales] == [(900, D("665.45"))] and not r.holdings and not asked(r, "missing purchase", "holding")
         assert "That leaves none." in asked(r, "amundi")[0] and "French fund" not in asked(r, "amundi")[0]
-    assert not asked(r, "earlier years")
+        # With the subscriptions on file it's clear that the list counted the payout: 22 - 10 = 12, and they can deduct less than was paid for them. Without them only you can know.
+        about = [q for q in asked(r, "earlier years") if "paid out on 2025-06-10 again" in q]
+        assert [q.endswith("or this one lists too many units. If it was made with it, you can delete that payout here.") for q in about] == [True] * (not units)
+    assert not asked(case(tmp_path / "b", paid(units="12", amount="900"), "", more='earlier = ["../out/2026"]').draft(), "earlier years")          # deleted
+
+
+def after_a_list(folder, units, before, lots, payouts, now, left="oldest", n=0):
+    """What the draft of 2026 asks about the payout of 10 units in 2025, or of 4, if the list was made with these `units` and the payouts `before`. All purchases are typed in now."""
+    c = case(folder / f"a{n}", before, units, 2025)
+    choose(c, lots=lots, shares_left=left)
+    c.write(folder / f"out{n}")
+    c = case(folder / f"b{n}", payouts, more=f'earlier = ["../out{n}/2026"]')
+    choose(c, lots=now)
+    return [q for q in asked(c.draft(), "earlier years") if "paid out on 2025-06-10 again" in q]
+
+
+@pytest.mark.parametrize("now", ["average", "fifo"])
+@pytest.mark.parametrize("units, lots, left", [("4", "average", "oldest"), ("4", "average", "spread"), ("4", "fifo", "oldest"), ("10", "average", "oldest"), ("10", "average", "spread")])
+def test_a_payout_that_the_saved_list_shows_is_not_asked_about(tmp_path, units, lots, left, now):
+    """4 of the 10 units of 2021: the list has 6 of them, or less of every purchase. All 10 of them: the list is what the same choice gives again. With another choice now it isn't, and it can have been made without those units and their payout."""
+    payout = paid("2025-06-10", units, "650")
+    assert len(after_a_list(tmp_path, UNITS, payout, lots, payout, now, left)) == ((units, left, now) == ("10", "oldest", "fifo"))
+
+
+@pytest.mark.parametrize("now, asks", [("average", True), ("fifo", False)])
+def test_a_list_that_can_have_been_made_without_the_payout(tmp_path, now, asks):
+    """A list with the payout of all 10 units of 2021 and one without them and without the payout both have 12 units of 2022. So the draft asks.
+    Not with the oldest first now: then the list is exactly what the purchases and the payout on file leave, as if an older statement showed it."""
+    whole, only = paid("2025-06-10"), "AMUNDI,2022-06-14,12,720,EUR,two\n"
+    for n, (units, before, lots) in enumerate(((UNITS, whole, "fifo"), (only, "", "fifo"), (only, "", "average"))):
+        says = after_a_list(tmp_path, units, before, lots, whole, now, n=n)
+        assert [q.endswith("If it was made with it, you can leave out that payout here, together with the older reports and purchases of these units.") for q in says] == [True] * asks
+
+
+def test_a_list_that_shows_only_one_of_two_payouts(tmp_path):
+    """The return of 2025 had the 4 units paid out in 2024, but not the 5 units of 2023 and their payout in 2025. 27 - 9 are the 18 units of its list, but only 4 of the 9 are missing in its lines."""
+    first, second, three = paid("2024-06-10", "4", "260"), paid("2025-06-10", "5", "330"), "AMUNDI,2023-06-13,5,300,EUR,three\n"
+    again = lambda r: [q.split("paid out on ")[1].split(" again")[0] for q in asked(r, "earlier years") if "paid out on" in q]
+    for n, (before, units, asks) in enumerate(((first, UNITS, ["2024-06-10, 2025-06-10"]), (first + second, UNITS + three, []))):
+        c = case(tmp_path / f"a{n}", before, units, 2025)
+        choose(c, lots="average", shares_left="spread")
+        c.write(tmp_path / f"out{n}")
+        for now in ("average", "fifo"):
+            c = case(tmp_path / f"b{n}", first + second, UNITS + three, more=f'earlier = ["../out{n}/2026"]')
+            choose(c, lots=now)
+            assert again(c.draft()) == asks
+
+
+@pytest.mark.parametrize("on_one_day, left, asks", [((6, 4), 6, True), ((6, 4), 4, True), ((3, 3, 4), 7, True), ((3, 3, 4), 4, True), ((10,), 6, False), ((6, 4), 5, False)])
+def test_what_the_lines_of_a_list_show(on_one_day, left, asks):
+    """Units bought on one day, and those that the list has of them. If one of the purchases is all that is missing, the return can have left it out."""
+    lots = lambda *units: [Lot("AMUNDI", date(2021, 6, 15), D(q), D(q) * 50, "EUR", "one") for q in units]
+    assert history._gone(lots(left), lots(*on_one_day)) == (0 if asks else sum(on_one_day) - left)
+
+
+def test_units_that_a_statement_no_longer_lists_next_to_a_saved_list(tmp_path):
+    """Nobody entered that payout, so there is nothing to leave out. The return of 2025 didn't have the 10 units of 2021."""
+    one_plan = "AMUNDI PLANA,2021-06-15,10,500,EUR,one\nAMUNDI PLANA,2022-06-14,12,720,EUR,two\n"
+    case(tmp_path / "a", "", one_plan.splitlines()[1] + "\n", 2025).write(tmp_path / "out")
+    r = with_statements(tmp_path / "b", {2025: {"PLANA": "12"}}, "", one_plan, more='earlier = ["../out/2026"]').draft()
+    about, = [q for q in asked(r, "earlier years") if "paid out on" in q]
+    assert "2025-12-31 or before again" in about and about.endswith("or this one lists too many units.")
+
+
+def test_a_list_changed_by_hand_next_to_a_payout(tmp_path):
+    """The list was made without the payout of 4, and somebody wrote 2 instead of 12 units. 10 units are missing in that line, but 22 - 4 aren't 12, so nothing shows that the 4 were counted."""
+    case(tmp_path / "a", year=2025).write(tmp_path / "out")
+    saved = tmp_path / "out/2026/Покупки за 2026.csv"
+    text = saved.read_text("utf-8")
+    assert text.count(",12,") == 1
+    saved.write_text(text.replace(",12,", ",2,"), "utf-8")
+    says, = asked(case(tmp_path / "b", paid("2025-06-10", "4", "260"), more='earlier = ["../out/2026"]').draft(), "earlier years")
+    assert "units paid out on 2025-06-10 again" in says
+
+
+def test_a_list_that_lacks_a_payout_and_its_purchase_of_the_same_size(tmp_path):
+    """The list has 22 units. 5 more were subscribed and paid out, and the return of 2025 knew nothing of that. 22 + 5 - 5 are 22 again."""
+    case(tmp_path / "a", year=2025).write(tmp_path / "out")
+    r = case(tmp_path / "b", paid("2025-06-10", "5", "330"), "AMUNDI,2020-06-15,5,200,EUR,zero\n" + UNITS, more='earlier = ["../out/2026"]').draft()
+    assert [q for q in asked(r, "earlier years") if "paid out on 2025-06-10 again" in q] and sum(h["quantity"] for h in r.holdings) == 22
+
+
+def test_a_payout_that_only_a_later_purchase_goes_with(tmp_path):
+    """The list of 2025 counted the payout: 10 - 4 = 6, and 5 were bought after it. Only those 5 are on file, so nothing shows if the 4 were counted."""
+    case(tmp_path / "a", paid("2025-06-10", "4", "260"), "AMUNDI,2021-06-15,10,500,EUR,one\nAMUNDI,2025-09-15,5,300,EUR,two\n", 2025).write(tmp_path / "out")
+    r = case(tmp_path / "b", paid("2025-06-10", "4", "260"), "AMUNDI,2025-09-15,5,300,EUR,two\n", more='earlier = ["../out/2026"]').draft()
+    says, = asked(r, "earlier years")
+    assert "units paid out on 2025-06-10 again" in says and says.endswith("you can delete that payout here.") and sum(h["quantity"] for h in r.holdings) == 11
 
 
 def test_a_payout_of_an_earlier_year_lowers_what_is_left(tmp_path):
@@ -192,7 +286,55 @@ def test_a_payout_of_an_earlier_year_lowers_what_is_left(tmp_path):
     for folder, payouts, units, more in (("a", old + new, UNITS, ""), ("b", new, "", 'earlier = ["../2025"]\nopening_purchases = "../2025/p.csv"'), ("c", old + new, UNITS, 'earlier = ["../2025"]')):
         r = case(tmp_path / folder, payouts, units, more=more).draft()
         assert [(s.quantity, round(s.cost, 2)) for s in r.sales] == [(2, D("110.91"))] and sum(h["quantity"] for h in r.holdings) == 10     # 1220 / 22 x 2
-        assert {q.topic for q in r.questions} == {"amundi"}
+        # Only in the first folder it is new: the profile of 2025 doesn't have it.
+        assert {q.topic for q in r.questions} == {"amundi"} and [q.startswith("The gain from the units paid out on 2025-06-10 isn't in this draft. ") for q in asked(r, "amundi")] == ([True, False] if folder == "a" else [False])
+
+
+@pytest.mark.parametrize("payslip, says", [("false", "Check that it was there."), ("", "Check that it was there, or that your employer taxed it with your salary."), ("true", None)])
+def test_the_gain_of_a_payout_of_an_earlier_year(tmp_path, payslip, says):
+    """Entered only now. Some units can be left, or none, or a yearly statement shows them."""
+    old, text = paid("2025-06-10", payslip=payslip), "It belongs in the return of the year in which they were paid out. "
+    plan = 'plan = "PLAN A 2021"\n'
+    for c, left in ((case(tmp_path / "a", old), 12), (case(tmp_path / "b", old, "AMUNDI,2021-06-15,10,500,EUR,one\n"), 0), (with_statements(tmp_path / "c", {2026: {"PLANA2022": "12"}}, old + plan), 12)):
+        r = c.draft()
+        found = [q[q.index("It belongs"):] for q in asked(r, "amundi") if q.startswith("The gain from the units paid out on 2025-06-10 isn't in this draft. ")]
+        assert found == ([text + says] if says else []) and not r.sales and sum(h["quantity"] for h in r.holdings) == left
+
+
+def test_two_older_payouts_of_which_you_know_only_one(tmp_path):
+    r = case(tmp_path, paid("2025-06-10", "1", "60") + paid("2025-06-11", "1", "60", payslip="") + paid("2024-06-11", "1", "60")).draft()
+    assert [q for q in asked(r, "amundi") if "gain" in q] == [
+        f"The gain from the units paid out on {days} isn't in this draft. It belongs in the return of the year in which they were paid out. Check that it was there{more}."
+        for days, more in (("2024-06-11, 2025-06-10", ""), ("2025-06-11", ", or that your employer taxed it with your salary"))]
+
+
+def test_an_older_payout_of_a_plan_that_the_saved_list_lacks(tmp_path):
+    """The return of 2025 knew nothing of the plan of 2021 or its payout, or it had both. The list is the same: 12 units of 2022."""
+    old, only = paid("2025-06-10") + 'plan = "PLAN A 2021"\n', PLANS.splitlines()[1] + "\n"
+    for n, (units, before) in enumerate(((only, ""), (PLANS, old))):
+        case(tmp_path / f"a{n}", before, units, 2025).write(tmp_path / f"out{n}")
+        for now, then in (("", "delete that payout here."), (only, "delete that payout here."), (PLANS, "leave out that payout here, together with the older reports and purchases of these units.")):
+            r = case(tmp_path / "b", old, now, more=f'earlier = ["../out{n}/2026"]').draft()
+            says, = [q for q in asked(r, "amundi") if "gain" in q]
+            assert says.endswith(f"Check that it was there. If so, you can {then}") and listed(r) == [("PLAN A 2022", 2022, 12, 720)]
+            assert "gone before" not in "".join(asked(r, "amundi"))              # the sum starts from the list
+        assert not [q for q in asked(case(tmp_path / "b", "", only, more=f'earlier = ["../out{n}/2026"]').draft(), "amundi") if "gain" in q]
+
+
+def test_a_plan_that_was_paid_out_in_full_in_an_earlier_year(tmp_path):
+    """Its 10 units are not in the sum of 12, and the question says why."""
+    says = lambda r: [q for q in asked(r, "amundi") if q.startswith("The subscriptions")][0]
+    r = case(tmp_path / "c", paid("2025-06-10") + 'plan = "AMUNDI"\n', PLANS.replace("AMUNDI PLAN A 2021", "AMUNDI")).draft()
+    assert "All units that you typed in as AMUNDI were gone before 2026, so they aren't in this sum." in says(r)
+    r = case(tmp_path / "d", paid("2025-06-10", "4") + 'plan = "PLAN A 2021"\n', PLANS).draft()              # 6 are left
+    assert "gone before" not in says(r) and "add up to 22 Amundi units" in says(r)
+    r = case(tmp_path / "e", paid("2025-06-10", "4") + 'plan = "PLAN B"\n', PLANS).draft()                   # no purchase of it is on file
+    assert "gone before" not in says(r)
+    r = case(tmp_path / "a", paid("2025-06-10", payslip="true") + 'plan = "PLAN A 2021"\n', PLANS).draft()
+    says, = asked(r, "amundi")
+    assert says.startswith("The subscriptions add up to 12 Amundi units: 12 of 2022-06-14. All units of AMUNDI PLAN A 2021 were gone before 2026, so they aren't in this sum. Confirm")
+    r = with_statements(tmp_path / "b", {2025: {"PLANA2022": "12"}}).draft()          # nobody entered a payout, but the statement of 2025 no longer lists them
+    assert "All units of AMUNDI PLAN A 2021 were gone before 2026" in asked(r, "amundi")[0] and listed(r) == [("PLAN A 2022", 2022, 12, 720)]
 
 
 def test_a_payout_that_the_saved_list_does_not_know(tmp_path):
@@ -200,10 +342,10 @@ def test_a_payout_that_the_saved_list_does_not_know(tmp_path):
     folder, _ = case(tmp_path / "a", year=2025).write(tmp_path / "out")
     for units in ("", UNITS):
         r = case(tmp_path / "b", paid("2025-06-10"), units, more='earlier = ["../out/2026"]').draft()
-        assert sum(h["quantity"] for h in r.holdings) == 22 and len(asked(r, "earlier years")) == 1
+        assert sum(h["quantity"] for h in r.holdings) == 22 and [q.endswith("or this one lists too many units.") for q in asked(r, "earlier years")] == [bool(units)]          # by the purchases on file it's wrong
     r = case(tmp_path / "b", paid("2025-06-10") + paid(units="1"), "", more='earlier = ["../out/2026"]').draft()
     assert asked(r, "earlier years") == ["Покупки за 2026.csv says what was left when 2026 began, so the draft doesn't take off the units paid out on 2025-06-10 again. If the return it comes from was "
-                                        "made without that payout, make that return again with it, or this one lists too many units."]
+                                        "made without that payout, make that return again with it, or this one lists too many units. If it was made with it, you can delete that payout here."]
 
 
 def test_a_payout_after_the_saved_list(tmp_path):
@@ -228,7 +370,7 @@ def test_the_question_after_a_saved_list(tmp_path):
     """10 of 22 units were paid out in 2025. A list saved with a part of every purchase has 5.4545 of 2021, which isn't what the site shows."""
     for how, left in (("spread", "5.4545 of 2021-06-15 and 6.5455 of 2022-06-14"), ("oldest", "12 of 2022-06-14")):
         c = case(tmp_path / how, paid("2025-06-10"), year=2025)
-        c.review["choices"]["shares_left"] = how
+        choose(c, shares_left=how)
         c.write(tmp_path / how / "out")
         says, = asked(case(tmp_path / f"after {how}", units="", more=f'earlier = ["../{how}/out/2026"]').draft(), "amundi")
         assert says.startswith(f"The list of what you owned on 2025-12-31 and the subscriptions after it add up to 12 Amundi units: {left}. "
@@ -317,7 +459,8 @@ def test_more_units_paid_out_than_subscribed(tmp_path):
 
 @pytest.mark.parametrize("payout, says", [(paid("2027-01-04"), "2027-01-04 is after 2026"), (paid(units="0"), "more than zero"), (paid(amount="-5"), "more than zero"), (paid(units="NaN"), "more than zero"),
                                           (paid(amount="1 000"), "needs a date"), ('[[payouts]]\ndate = 2026-06-10\nunits = 1\namount = 5\n', "a currency"), (paid('"June"'), "needs a date"),
-                                          ('payouts = "10 units"\n', "needs a date"), (paid(currency="eur"), "2026-06-10 must be a code such as EUR"), (paid(currency=""), "such as EUR")])
+                                          ('payouts = "10 units"\n', "needs a date"), (paid(currency="eur"), "2026-06-10 must be a code such as EUR"), (paid(currency=""), "such as EUR"),
+                                          (paid() + "tax = 10\n", "doesn't know tax in a payout. It knows date, units, amount, currency, plan, payslip")])
 def test_a_payout_that_is_not_clear_is_refused(tmp_path, payout, says):
     with pytest.raises(ValueError, match=says):
         case(tmp_path, payout)
@@ -583,8 +726,9 @@ def test_a_payout_from_before_the_saved_list(tmp_path):
     saved = 'earlier = ["../out/2026"]'
     for payout, units, asks in ((paid("2025-06-10"), "", 1), (paid("2025-06-10"), PLANS, 0), (old, "", 0), (old, PLANS, 0), (paid("2025-06-10", "50", "900"), "", 1)):
         r = case(tmp_path / "b", payout, units, more=saved).draft()
-        assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and len(r.questions) == 1 + asks, payout
-        assert sum("doesn't take off the units paid out on 2025-06-10 again" in q for q in asked(r, "earlier years")) == asks          # only the list is on file, so nothing tells if it knew the payout
+        assert listed(r) == [("PLAN A 2022", 2022, 12, 720)] and len(r.questions) == 1 + asks + (not asks), payout          # or else one about its gain
+        about = [q for q in asked(r, "earlier years") if "doesn't take off the units paid out on 2025-06-10 again" in q]          # only the list is on file, so nothing tells if it knew the payout
+        assert [q.endswith("If it was made with it, you can delete that payout here.") for q in about] == [True] * asks
     case(tmp_path / "a", "", PLANS, 2025).write(tmp_path / "out2")              # this return was made without the payout
     with pytest.raises(ValueError, match="can be from|no plan lost so many"):
         case(tmp_path / "b", paid("2025-06-10"), PLANS, more='earlier = ["../out2/2026"]')

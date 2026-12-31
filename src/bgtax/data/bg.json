@@ -2158,7 +2158,21 @@
   "One to check.": "За проверка.",
   "what you got is interest (603), and what you paid isn't deducted": "полученото е лихва (603), а платеното не се приспада",
   "It can be the terms of the bond, and the confirmation of the sale, with its market, for example.": "Може да са например условията на облигацията и потвърждението на продажбата с посочен пазар.",
-  "That can be too little.": "Те може да са занижени."
+  "That can be too little.": "Те може да са занижени.",
+  "If it was made with it, you can delete that payout here.": "Ако е направена с него, можете да изтриете това изплащане тук.",
+  "It belongs in the return of the year in which they were paid out.": "Мястото ѝ е в декларацията за годината, в която са изплатени.",
+  "Check that it was there.": "Проверете дали е била там.",
+  "Check that it was there, or that your employer taxed it with your salary.": "Проверете дали е била там или дали работодателят ви я е обложил със заплатата.",
+  "All units of {who} were gone before {n}, so they aren't in this sum.": "Всички дялове от {who} са изчезнали преди {n} г., затова не са в този сбор.",
+  "the app doesn't know {who} in a payout.": "приложението не познава {who} в изплащане.",
+  "It knows {who}": "Познава {who}",
+  "{file} has {who} too, but with another number or another price.": "{file} също съдържа {who}, но с друг брой или друга цена.",
+  "The gain from the units paid out on {d} isn't in this draft.": "Печалбата от дяловете, изплатени на {d}, не е в тази чернова.",
+  "The gain from the units paid out on {d}, {t} isn't in this draft.": "Печалбата от дяловете, изплатени на {d}, {t}, не е в тази чернова.",
+  "If so, you can delete that payout here.": "Ако е така, можете да изтриете това изплащане тук.",
+  "If it was made with it, you can leave out that payout here, together with the older reports and purchases of these units.": "Ако е направена с него, можете да пропуснете това изплащане тук, заедно с по-старите отчети и покупки на тези дялове.",
+  "All units that you typed in as {a} were gone before {n}, so they aren't in this sum.": "Всички дялове, които сте въвели като {a}, са изчезнали преди {n} г., затова не са в този сбор.",
+  "If so, you can leave out that payout here, together with the older reports and purchases of these units.": "Ако е така, можете да пропуснете това изплащане тук, заедно с по-старите отчети и покупки на тези дялове."
  },
  "values": {
   "{t} and {t1}": "{t} и {t1}",
