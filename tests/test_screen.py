@@ -112,7 +112,7 @@ def test_the_lines_say_where_the_tax_comes_from(tmp_path):
     assert inside == {"Salary": [], "Interest": [("A &amp; B", "", "200.00")], "Dividends": [("One &lt;Inc&gt;", "40.00 received, 1.00 paid abroad", "1.00")],
                       "Sales": [("Gains", "", "+160.00"), ("Losses", "", "−30.00"), ("10% off for costs", "", "−13.00"), ("Taxed", "", "117.00"),
                                 ("FREE", "3 in 1 sale, tax-free", "+500.00"), ("ONE", "6 in 2 sales", "+100.00"), ("TWO", "3 in 1 sale", "+60.00"), ("BAD", "3 in 1 sale, taxed until confirmed", "−30.00")]}
-    assert sums == [("Tax on interest paid abroad", "", "−8.00"), ("Withheld by your employer", "", "−90.00"), ("5% off, if you file and pay by 31 March", "", "−1.69"), ("Rounding", "", "−0.01"), ("To pay", "", "33.00 EUR")]
+    assert sums == [("Tax on interest paid abroad", "", "−8.00"), ("Withheld by your employer", "", "−90.00"), ("5% off", "if you file online and pay by 31 March, and owe nothing else", "−1.69"), ("Rounding", "", "−0.01"), ("To pay", "", "33.00 EUR")]
 
 
 @given(returns())
@@ -124,6 +124,8 @@ def test_the_lines_add_up_to_what_is_to_be_paid(made):
     assert all(abs(number(x[2])) < 2 for x in sums if x[0] == "Rounding")
     if "Sales" in kinds:
         gains, losses = (number(x[2]) for x in inside["Sales"][:2])
+        *made, taxed = (number(x[2]) for x in inside["Sales"][:[x[0] for x in inside["Sales"]].index("Taxed") + 1])
+        assert sum(made) == taxed
         assert abs(gains + losses - sum(number(value) for _, says, value in inside["Sales"][4:] if says and "tax-free" not in says)) < D("0.5")
 
 

@@ -182,3 +182,18 @@ def test_a_capital_loss_is_asked_about_and_the_total_still_matches():
     assert (seen["matches"], seen["differs"], seen["unread"]) == (1, [], []) and ["a loss that the app asks about", ["2.4. Capital loss 2.00"]] in seen["left"]
     seen = card("crowdestor/01-numbered")
     assert (seen["matches"], seen["differs"]) == (1, []) and ["zero", ["2.4. Capital loss 0.00"]] in seen["left"]
+
+
+def test_a_note_that_comes_later_opens_a_closed_card(tab):  # noqa: F811
+    """Two reports for the same days: the first was read well and closed again, so the note has to open it and change its tag."""
+    tab.get_by_label("Income year").select_option("2025")
+    send = lambda name, text: tab.locator("#statements").set_input_files([{"name": name, "mimeType": "application/pdf", "buffer": pdf(text)}])
+    send("z.pdf", FILES["iuvo.pdf"])
+    tab.get_by_text("All read").wait_for(timeout=90000)
+    tab.locator("#wait").wait_for(state="hidden")
+    for _ in range(2):
+        tab.locator("details.read > summary").click()
+    assert tab.locator("details.read").get_attribute("open") is None
+    send("a.pdf", FILES["iuvo.pdf"] + "\n")
+    tab.locator("details.read.bad[open]", has_text="z.pdf").wait_for(timeout=60000)
+    assert tab.locator("details.read .tag").first.inner_text() == "Check" and tab.locator("details.read", has_text="z.pdf").get_by_text("same days").is_visible() and not tab.errors

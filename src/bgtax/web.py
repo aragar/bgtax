@@ -30,7 +30,7 @@ USES = {   # what a person can have used: (name, the files it needs, whether a s
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("extra", "Add purchases"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("extra", "Add purchases"), "filed return": ("extra", "Add purchases"), "picture": ("extra", "Add purchases"),
-       "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"),
+       "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets of your sales below, choose XETA and see the tax change."
 ANSWERS, PURCHASES = "Отговори {}.json", "purchases.csv"
@@ -263,6 +263,8 @@ class Session:
             for t, what in USES.get(key, ("", {}, False))[1].items():
                 if t not in types and t not in EXTRA and not any(c in types and t in replaced + optional for c, (_, replaced, optional) in CSV.items()):
                     ask("missing file", f"{USES[key][0]}: the {what} for {case.rules['year']} is missing.")
+        if "other" in s["used"] and not s["income"]:                  # only a draft from before the page started with the files has it
+            ask("other", "You used something the app can't read. Add its income by hand.")
         for name, f in s["files"].items():
             if not f["type"]:
                 ask("not_recognised", f"{name}: {f['why'] or 'not used'}.", name)

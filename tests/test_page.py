@@ -270,13 +270,20 @@ def test_the_files_say_what_was_used(tab):
     tab.get_by_text("Continue from an earlier draft").click()
     tab.locator("#answers").set_input_files([{"name": "a.json", "mimeType": "application/json", "buffer": json.dumps({"year": 2025, "used": ["ibkr", "iuvo", "other"]}).encode()}])
     missing.nth(2).wait_for(timeout=15000)
-    assert needed.get_by_role("button", name="I didn't use it").count() == 2
+    assert needed.get_by_role("button", name="I didn't use").count() == 2
     put(tab, "iuvo.pdf")
     assert missing.count() == 2
     remove("iuvo.pdf")
     missing.nth(2).wait_for()
-    needed.get_by_role("button", name="I didn't use it").first.click()
-    assert missing.count() == 1 and needed.get_by_text("Yearly tax report").is_visible() and not tab.errors
+    needed.get_by_role("button", name="I didn't use").first.click()
+    assert missing.count() == 1 and needed.get_by_text("Yearly tax report").is_visible()
+    put(tab, "activity.pdf")
+    remove("activity.pdf")
+    needed.get_by_text("Activity Statement").wait_for(state="detached")          # it was said not to be used, so nothing is missing
+    assert missing.count() == 1
+    tab.get_by_role("button", name="Tax", exact=True).click()
+    tab.get_by_text("You used something the app can't read. Add its income by hand.").wait_for(state="attached", timeout=60000)      # ticked in the earlier draft
+    assert not tab.errors
 
 
 def test_the_salary_is_asked_until_the_person_says_there_was_none(tab):
@@ -284,13 +291,13 @@ def test_the_salary_is_asked_until_the_person_says_there_was_none(tab):
     tab.get_by_text("No salary is entered").first.wait_for(timeout=90000, state="attached")
     tab.get_by_role("button", name="Other", exact=True).click()
     tab.get_by_label("Taxable income").fill("1000")
-    tab.get_by_label("I had none in").check()
+    tab.get_by_label("I had no salary in").check()
     assert not tab.get_by_label("Taxable income").is_visible()
     tab.get_by_role("button", name="Tax", exact=True).click()
     tab.locator("#result h1").wait_for(timeout=60000)
     assert "No salary is entered" not in tab.locator("#result").text_content() and tab.locator("#result h1").inner_text() == "0 EUR"
     tab.get_by_role("button", name="Other", exact=True).click()
-    tab.get_by_label("I had none in").uncheck()
+    tab.get_by_label("I had no salary in").uncheck()
     tab.get_by_role("button", name="Tax", exact=True).click()
     tab.locator("#result h1", has_text="95 EUR").wait_for(timeout=60000)
     assert not tab.errors

@@ -57,7 +57,7 @@ const example = async () => {
     progress("Opening the example", .5);
     const r = await ask("example");
     if (r.error) { await ask("leave"); return problem(r.error); }
-    own = {entered: JSON.stringify(S), changed};
+    own = {entered: JSON.stringify(S), changed, before}; before = [];
     Object.assign(S, JSON.parse(EMPTY), r.ok); shown = {}; stale = true; changed = false;
     await check();
   });
@@ -67,7 +67,7 @@ const leave = async () => {
   if (busy || !own) return;
   const mine = own;
   own = null; shown = {}; ask("leave");             // the worker takes one call after the other
-  Object.assign(S, JSON.parse(mine.entered)); changed = mine.changed; stale = true;
+  Object.assign(S, JSON.parse(mine.entered)); changed = mine.changed; before = mine.before; stale = true;
   $("result").replaceChildren(); go("files");
 };
 const touched = () => { stale = changed = true; };
@@ -80,10 +80,11 @@ $("answers").onchange = async (ev) => {
     const got = JSON.parse(await ev.target.files[0].text()), rows = (k) => (Array.isArray(got[k]) ? got[k] : []).map(r => Object.fromEntries(ROWS[k].map(f => [f.key, String(r[f.key] ?? "")])));
     if (got.example) { ev.target.value = ""; return problem("That file belongs to the example, not to your own draft."); }
     if (!YEARS.includes(got.year)) throw 0;
-    Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
+    Object.assign(S, {year: got.year, used: got.used.filter(k => k in USES || k === "salary" || k === "other"), salary: {taxable: got.salary?.taxable, tax_withheld: got.salary?.tax_withheld},
       purchases: rows("purchases"), payouts: rows("payouts"), income: rows("income"), isins: rows("isins"), review: got.review ?? {}});
+    before = [...S.used];
     for (const f of Object.values(S.files)) uses(f.kind ?? f.type);
-    before = [...S.used]; touched(); draw(); recheck();
+    touched(); draw(); recheck();
   } catch { problem('That is not an "Отговори" file from this app.'); }
   ev.target.value = "";
 };
@@ -98,21 +99,23 @@ const recheck = async () => { if (Object.values(S.files).some(f => f.kind)) { aw
 const day = (text) => new Date(text).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
 const days = (first, last) => `${first.slice(0, 4) === last.slice(0, 4) ? day(first).slice(0, -5) : day(first)} to ${day(last)}`;
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
-let shown = {};                            // the cards that the person opened or closed
+let shown = {}, ways = {};                 // the cards that the person opened or closed, and what was wrong then. The guides that are open
 const guide = (type) => {                 // only where the platform itself describes the way
   if (!GUIDES[type]) return [];
   const [steps, help] = GUIDES[type];
-  return [make("details", {className: "way"}, make("summary", {textContent: "Where to find it"}), make("ol", {}, ...steps.map(s => make("li", {textContent: s.replace("{year}", S.year)}))),
-    make("a", {href: help, target: "_blank", rel: "noopener", textContent: "The platform's own help"}))];
+  const way = make("details", {className: "way", open: !!ways[type]}, make("summary", {textContent: "Where to find it"}), make("ol", {}, ...steps.map(s => make("li", {textContent: s.replace("{year}", S.year)}))),
+    make("a", {href: help, target: "_blank", rel: "noopener", textContent: "The platform's own help"}));
+  way.ontoggle = () => { ways[type] = way.open; };
+  return [way];
 };
 const drawCard = (name) => {
-  const {card: c, notes = []} = S.files[name], bad = c?.unread.length || c?.differs.length;
+  const {card: c, notes = []} = S.files[name], bad = c?.unread.length || c?.differs.length || notes.length, wrong = JSON.stringify([c?.unread, c?.differs, notes]);
   if (!c) return make("div", {className: "read bad"}, make("header", {}, make("div", {}, make("b", {textContent: name})), make("span", {className: "tag no", textContent: "Not used"})), make("p", {textContent: S.files[name].why}), ...copyButton(name), removeButton(name));
   const left = c.left.reduce((n, [, rows]) => n + rows.length, 0), line = (text) => make("p", {textContent: text});
   const counts = c.read.filter(([what]) => /^\d/.test(what)), brief = counts.length ? counts.map(([what]) => what.replace(" ", "\u00a0")).join(", ") : c.read.slice(0, 1).map(([what, sums]) => `${what} ${sums[0] ?? ""}`)[0];
-  const card = make("details", {className: "read" + (bad ? " bad" : ""), open: shown[name] ?? !!(bad || notes.length)},
+  const card = make("details", {className: "read" + (bad ? " bad" : ""), open: shown[name]?.wrong === wrong ? shown[name].open : !!bad},
     make("summary", {}, make("div", {}, make("b", {textContent: name}), make("small", {textContent: [c.first && days(c.first, c.last), c.account && `account …${c.account}`].filter(Boolean).join(", ")}), make("small", {textContent: brief})),
-      make("span", {className: "tag" + (bad ? " no" : ""), textContent: c.unread.length ? plural(c.unread.length, "row") + " not read" : c.differs.length ? "Total differs" : c.rows ? "All read" : "Read"})),
+      make("span", {className: "tag" + (bad ? " no" : ""), textContent: c.unread.length ? plural(c.unread.length, "row") + " not read" : c.differs.length ? "Total differs" : notes.length ? "Check" : c.rows ? "All read" : "Read"})),
     c.read.length ? make("dl", {}, ...c.read.flatMap(([what, sums]) => [make("dt", {textContent: what}), make("dd", {textContent: sums.join("\n")})])) : line("Nothing to declare was found in it."),
     ...(c.unread.length ? [line(c.unread.length === 1 ? "This is not in your draft:" : "These are not in your draft:"), make("pre", {textContent: c.unread.join("\n")})] : []),
     ...c.differs.map(([what, read, printed]) => line(`${what}: the app read ${read}, the statement says ${printed}.`)),
@@ -120,7 +123,7 @@ const drawCard = (name) => {
     ...notes.map(line),
     ...(left ? [make("details", {}, make("summary", {textContent: plural(left, "row") + " left out"}), ...c.left.flatMap(([why, rows]) => [make("h4", {textContent: why[0].toUpperCase() + why.slice(1)}), make("pre", {textContent: rows.join("\n")})]))] : []),
     removeButton(name));
-  card.firstChild.onclick = () => { shown[name] = !card.open; };      // stays as the person left it when the list is drawn again
+  card.firstChild.onclick = () => { shown[name] = {open: !card.open, wrong}; };      // stays as the person left it when the list is drawn again
   return card;
 };
 const has = (type) => Object.values(S.files).some(f => f.type === type);
@@ -141,16 +144,19 @@ const safeCopy = (name, keep = false) => run(async () => {
   progress("Making the copy", .5);
   const r = await ask("report", [name, S.files[name].kind ?? null, S.year, keep]);
   if (r.error) { $("copy").close(); return problem(r.error); }
-  copied = name; $("keep").checked = keep; $("heads").hidden = !r.ok.headings; $("headings").textContent = r.ok.headings; $("copied").textContent = SEND;
+  copied = name; $("keep").checked = keep; $("keep").disabled = false; $("heads").hidden = !r.ok.headings; $("headings").textContent = r.ok.headings; $("copied").textContent = SEND;
   $("copytext").value = r.ok.text;
   $("same").textContent = !r.ok.known ? r.ok.headings ? "" : "If a hidden word is a heading, type it back." : r.ok.same ? "✓ The copy fails in the same way, so it shows the problem." : "The copy fails in another way, because its amounts are invented. It still shows the layout. Say in the report what the app told you.";
   if (!$("copy").open) $("copy").showModal(); $("copytext").scrollTop = 0;
 });
+$("copytext").oninput = () => { $("keep").disabled = true; };       // a new copy would lose what the person changed
 $("keep").onchange = (ev) => safeCopy(copied, ev.target.checked);
 $("copyopen").onclick = (ev) => {         // at once, because a browser lets a page copy only while the click lasts
+  if (busy) return ev.preventDefault();   // the copy is being made again
   let text = $("copytext").value, done = false;
   if (text.length > 60000) text = text.slice(0, 60000).replace(/\n.*$/, "\nThe rest is too long for a report.");      // a report takes 65536 signs
-  const put = (e) => { e.clipboardData.setData("text/plain", `~~~~~~\n${text.trimEnd()}\n~~~~~~\n`); e.preventDefault(); done = true; };       // as it is, not as headings, links or names of people
+  const fence = "~".repeat(Math.max(5, ...(text.match(/~+/g) ?? []).map(x => x.length)) + 1);
+  const put = (e) => { e.clipboardData.setData("text/plain", `${fence}\n${text.trimEnd()}\n${fence}\n`); e.preventDefault(); done = true; };       // as it is, not as headings, links or names of people
   document.addEventListener("copy", put);
   $("copytext").select(); document.execCommand("copy"); document.removeEventListener("copy", put);
   $("copied").textContent = done ? "✓ Copied. Paste it under \"Invented example\" and send the form. Until you do, nothing is sent." : "This browser didn't let the page copy it. Copy the text yourself, or save it.";
@@ -172,7 +178,7 @@ const drawFiles = () => {
   if ($("platforms").dataset.year !== String(S.year)) { $("platforms").dataset.year = S.year; drawPlatforms(); }
   const files = Object.entries(S.files), out = needs().map(n => {
     const mine = files.filter(([, f]) => f.type === n.type), refused = files.filter(([, f]) => !f.type && f.kind === n.type);
-    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), " ", n.what + (n.optional && !mine.length ? `. ${EXTRA[n.type] ?? "Shows where each sale was made, which can lower the tax"}` : "")), ...(mine.length ? [] : [make("span", {className: "tag no", textContent: n.optional ? "Worth adding" : "Missing"}), ...(n.unused ? [make("button", {type: "button", textContent: "I didn't use it", onclick: () => { S.used = S.used.filter(k => k !== n.unused); touched(); draw(); }})] : []), ...guide(n.type)]),
+    return make("div", {className: "need"}, make("div", {}, make("b", {textContent: n.name}), " ", n.what + (n.optional && !mine.length ? `. ${EXTRA[n.type] ?? "Shows where each sale was made, which can lower the tax"}` : "")), ...(mine.length ? [] : [make("span", {className: "tag no", textContent: n.optional ? "Worth adding" : "Missing"}), ...(n.unused ? [make("button", {type: "button", textContent: "I didn't use it", ariaLabel: `I didn't use ${n.name}`, onclick: () => { S.used = S.used.filter(k => k !== n.unused); before = before.filter(k => k !== n.unused); touched(); draw(); $("statements").focus({preventScroll: true}); }})] : []), ...guide(n.type)]),
       ...[...mine, ...refused].map(([name]) => drawCard(name)));
   });
   const shown = needs().map(n => n.type), more = files.filter(([, f]) => f.type && !shown.includes(f.type));

@@ -253,7 +253,10 @@ def _came_from(case, result):
     loans = [g for g in result.platform_gains if g["gains"] or g["losses"]]
     if sold or loans:
         cost_rate = Decimal(case.rules["sale_cost_rate"])
-        made = [("Gains", signed(t["gains"])), ("Losses", signed(-t["losses"]))] + ([(f"{cost_rate:.0%} off for costs", signed(-t["sale_costs"]))] if cost_rate else []) + [("<b>Taxed</b>", f"<b>{t['taxable_sales']:,}</b>")]
+        made = [("Gains", signed(t["gains"])), ("Losses", signed(-t["losses"]))] + ([(f"{cost_rate:.0%} off for costs", signed(-t["sale_costs"]))] if cost_rate else []) 
+        if over := t["taxable_sales"] - t["gains"] + t["losses"] + t["sale_costs"]:
+            made.append(("A loss doesn't lower other tax", signed(over)))
+        made.append(("<b>Taxed</b>", f"<b>{t['taxable_sales']:,}</b>"))
         rows = [(ZERO if status == "not counted" else sum(x.result for x in its), its[-1].symbol, f"{sum(abs(x.quantity) for x in its).normalize():,f} in {len(its)} sale{'s' if len(its) > 1 else ''}" + SOLD[status]) for (_, status), its in sold.items()]
         rows += [(g["gains"] - g["losses"], g["platform"], "sold loans") for g in loans]
         kinds.append(("Sales", t["taxable_sales"], "taxed", cents(t["taxable_sales"] * rate), added(made) + "<h4>Gain or loss of each</h4>" + "".join(item(name, says, signed(x)) for x, name, says in sorted(rows, key=lambda r: -abs(r[0])))))
@@ -275,7 +278,8 @@ def _came_from(case, result):
         line = f"<span><h3>{name}</h3><small>{amount:,} {what}</small></span><span class=track><i style='width:{max(1, round(100 * amount / most))}%'></i></span><b>{tax:,}</b>"
         out.append(f"<details class='group kind'><summary class=row>{line}</summary>{inside}</details>" if inside else f"<div class='card kind'><div class=row>{line}</div></div>")
     total = t["due"] + t["dividend_tax_due"]
-    less = [("Tax on interest paid abroad", -t["foreign_credit"]), ("Withheld by your employer", -t["withheld"]), (f"{Decimal(case.rules['discount_rate']):.0%} off, if you file and pay by 31 March", -t["discount"])]
+    less = [("Tax on interest paid abroad", -t["foreign_credit"]), ("Withheld by your employer", -t["withheld"]), 
+            (("The highest discount" if t["discount"] == Decimal(case.rules["discount_cap"]) else f"{Decimal(case.rules['discount_rate']):.0%} off") + "<br><small>if you file online and pay by 31 March, and owe nothing else</small>", -t["discount"])]
     less = [x for x in less if x[1]]
     if rounding := total - sum(k[3] for k in kinds) - sum(x for _, x in less):
         less.append(("Rounding", rounding))

@@ -183,25 +183,32 @@ def test_a_table_the_app_does_not_know(tmp_path):
         for keep in (False, True):
             r = s.report(name, None, 2025, keep)
             assert r["headings"].replace(";", ",").rstrip(",") == "Operation,Settled on,Loyalty prize,Currency" and not r["known"]
-            assert ("Loyalty" in r["text"]) == keep and not re.search("Testova|Ivana|Тестова|1234.56|03-14|77.10", r["text"]) and len(r["text"].splitlines()) == 5 + 4
+            assert ("Loyalty" in r["text"]) == keep and not re.search("Testova|Ivana|Тестова|1234.56|03-14|77.10", r["text"]) and len(r["text"].splitlines()) == 5 + keep + 4
     for data in (b"\x89PNG\r\n\x1a\n" + bytes(range(256)), b"\xd0\xcf\x11\xe0,,\x00\n,,\x00", b"a letter, to someone\nwith nothing in it", b""):
         assert not s.add("x", data)["text"]
 
 
-@pytest.mark.parametrize("row", ["Ivana,Testova,Sofia,1000", "Ivana,Testova", "a@example.com,Name,Town", "Name,,,"])
+@pytest.mark.parametrize("row", ["Ivana,Testova,Sofia,1000", "Ivana,Testova", "a@example.com,Name,Town,Day", "Name,,,", "Ivana Testova,Sofia,Bulgaria"])
 def test_what_is_not_a_row_of_headings(row):
-    assert mask.headings(f"{row}\n1,2,3,4\n") is None and mask.headings("One,Two,Three\nfour,five,six\n") is None
+    assert mask.headings(f"{row}\n1,2,3,4\n5,6,7,8\n") is None and mask.headings("One,Two,Three\nfour,five,six\nten,ten,ten\n") is None
+
+
+def test_the_row_with_the_owner_is_not_offered_as_headings():
+    rows = "Statement,Data,Account Holder,Ivana Testova\nStatement,Data,Account,U12\nStatement,Data,Period,2026\nDate,Kind,Security,Amount\n2026-01-02,Buy,TST,\"1,234.56\"\n2026-01-03,Buy,TST,5\n"
+    assert mask.headings(rows) == (3, "Date,Kind,Security,Amount")
+    report, _ = mask.copy(rows, None, 2026, keep=3)
+    assert "Testova" not in report and "The row of headings is as in the file." in report
 
 
 def test_only_the_first_rows_of_an_unknown_statement():
     text = "A,B,C\n" + "".join(f"{n},{n},{n}\n" for n in range(1000, 1500))
     report, _ = mask.copy(text, None, 2025, keep=0)
-    assert "first 200 rows" in report and len(report.splitlines()) == 5 + 1 + 199 + 1 and "A,B,C" in report.splitlines()
+    assert "first 200 rows" in report and len(report.splitlines()) == 6 + 1 + 199 + 1 and "A,B,C" in report.splitlines()
 
 
 def test_a_report_in_a_few_taps(tab):  # noqa: F811
     """The person reads the copy, and one button copies it and opens the form. Nothing of it is in the address, and the page itself sends nothing."""
-    tab.locator("#statements").set_input_files([{"name": "Testova.csv", "mimeType": "text/csv", "buffer": UNKNOWN.encode()}])
+    tab.locator("#statements").set_input_files([{"name": "Testova.csv", "mimeType": "text/csv", "buffer": (UNKNOWN + "~~~~~~\n").encode()}])
     tab.get_by_role("button", name="Report this file").click(timeout=90000)
     tab.locator("#copy").wait_for()
     shown = tab.locator("#copytext").input_value()
@@ -215,5 +222,5 @@ def test_a_report_in_a_few_taps(tab):  # noqa: F811
     with tab.context.expect_page() as opened:
         tab.get_by_role("link", name="Copy and report").click()
     assert opened.value.url == "https://github.com/aragar/bgtax/issues/new?template=problem.yml"
-    assert tab.evaluate("window.got") == f"~~~~~~\n{shown.rstrip()}\n~~~~~~\n" and "Copied" in tab.locator("#copied").inner_text()
+    assert tab.evaluate("window.got") == f"~~~~~~~\n{shown.rstrip()}\n~~~~~~~\n" and "Copied" in tab.locator("#copied").inner_text()
     assert not tab.errors and all(m == "GET" and u.startswith(("http://127.0.0.1:", "blob:http://127.0.0.1:")) for m, u in tab.asked)

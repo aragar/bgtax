@@ -3,6 +3,7 @@
 Only words from the lists here stay. Every other word, number and date is replaced by an invented one of the same shape, so a word that
 nobody thought of is hidden and not leaked.
 """
+import csv
 import re
 import secrets
 import traceback
@@ -191,14 +192,18 @@ def table(data):
 
 
 def headings(text):
-    """(its place, the row) of what looks like the headings of a table: three words or more, no figure, and a row with figures and as many cells after it."""
-    rows = text.splitlines()[:MOST]
-    for n, (row, after) in enumerate(zip(rows, rows[1:])):
-        for sep in ",;\t":
-            cells = [c.strip(' "') for c in row.split(sep)]
-            if sum(map(bool, cells)) > 2 and not re.search(r"\d|@", row) and after.count(sep) >= row.count(sep) and re.search(r"\d", after):
-                return n, row
-    return None
+    """(its place, the row) of what looks like the headings of a table: three words or more and no figure, above the longest run of rows with as many
+    cells and figures in them. A row that shares a word with the next one is not it: it can say whose account this is."""
+    rows, best = text.splitlines()[:MOST], (1, None)
+    for sep in ",;\t":
+        cells = [[c.strip() for c in next(csv.reader([row], delimiter=sep), [])] for row in rows]
+        for n, row in enumerate(cells[:-1]):
+            if sum(map(bool, row)) < 3 or re.search(r"\d|@", rows[n]) or set(filter(None, row)) & set(cells[n + 1]):
+                continue
+            run = next((k for k, other in enumerate(cells[n + 1:]) if len(other) != len(row) or not any(re.search(r"\d", c) for c in other)), len(cells) - n - 1)
+            if run > best[0]:
+                best = run, (n, rows[n])
+    return best[1]
 
 
 def copy(text, kind, year, read=None, version="", tries=5, keep=None):
@@ -218,5 +223,5 @@ def copy(text, kind, year, read=None, version="", tries=5, keep=None):
         new = "\n".join(rows[n] if n == keep else row for n, row in enumerate(new.splitlines()))
     said = f"{now[1]} ({now[0]})" if same else f"at {was[0]}" if was else "The app reads it" if read else "The app doesn't know this statement"
     head = [f"bgtax {version}".strip(), f"Statement: {kind or 'unknown'}, income year {year}", f"Problem: {said}",
-            "Every name, number and date below is invented. Words that the app doesn't know are replaced by random letters."] + [f"These are the first {MOST} rows."] * cut
+            "Every name, number and date below is invented. Words that the app doesn't know are replaced by random letters."] + ["The row of headings is as in the file."] * (keep is not None) + [f"These are the first {MOST} rows."] * cut
     return "\n".join(head) + "\n\n" + new.strip() + "\n", same
