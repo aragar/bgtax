@@ -1,4 +1,5 @@
 """The safe copy for a report: nothing of the person is left in it, and the layout is. Every name and number here is invented."""
+import csv
 import io
 import re
 import tomllib
@@ -98,7 +99,108 @@ def test_the_layout_stays():
     assert copy != text and "Interest income 100.00" not in copy and "2026-01-01 - 2026-12-31" in copy
 
 
-@pytest.mark.parametrize("name", [n for n, _, refused in samples.layouts() if not refused and not n.startswith(("ibkr-csv/", "revolut-excel/", "revolut-profit-loss/", "trading212/", "etoro/", "return/"))])         # the page makes no copy of a CSV or of a filed return
+TABLES = [n for n, *_ in samples.layouts() if n.split("/")[0] in mask.TABLES]
+WORDS = "Currency Summary", "Currency", "DataDiscriminator", "Asset Category", "Type", "Listing Exch", "Code", "Action", "Country", "Long / Short", "Asset type"        # columns with words of the platform
+
+
+@pytest.mark.parametrize("name", TABLES)
+def test_the_copy_of_a_table(name):
+    """Its headings and the kind of each row stay, and nothing else that isn't zero or the first or last day of the year."""
+    text, kind = samples.text(name), name.split("/")[0]
+    copy = mask.Mask(2026).table(text, kind)
+    assert recognise.kind(copy) == recognise.kind(text) and recognise.is_csv(copy) == recognise.is_csv(text)
+    hidden = [r for r in re.findall(r"[A-Z]{2}[A-Z0-9]{2,7}TEST[0-9]{1,3}|Test \w+|\d[\d,]*\.\d\d+|TST\w*", text) if re.search("[1-9A-Z]", r)]
+    assert hidden and not [x for x in hidden if re.search(rf"(?<![\w.,]){re.escape(x)}(?![\w.,])", copy) and len(re.sub(r"\D", "", x)) > 3]
+    rows, now = (list(csv.reader(t.lstrip("\ufeff").splitlines())) for t in (text, copy))
+    heads, words_of = [], {*WORDS} - ({"Action"} if kind == "etoro" else set())           # eToro writes the name of the share there
+    for row, new in zip([r for r in rows if r[:1] != ["Account Information"] or r[1] == "Header"], now):
+        heads = row if row == new and set(row) & set(WORDS) else heads
+        assert [c for c, h in zip(new, heads) if h in words_of] == [c for c, h in zip(row, heads) if h in words_of]
+    if kind != "ibkr-csv":              # of that one, parts are left out
+        assert [len(r) for r in rows] == [len(r) for r in now] and [[bool(c) for c in r] for r in rows] == [[bool(c) for c in r] for r in now]
+
+
+@pytest.mark.parametrize("name", [n for n in TABLES if "/9" in n and n != "etoro/92-sheets-that-differ"])           # its invented numbers can fit by chance
+def test_the_copy_of_a_table_shows_the_problem(name):
+    text, kind = samples.text(name), name.split("/")[0]
+    for _ in range(3):
+        report, same = mask.copy(text, kind, 2026, cli.READERS[kind])
+        assert same and "Every name, number and date below is invented." in report
+
+
+CELLS = {
+    "ibkr-csv": ["Account Information,Data,Name,{}", "Account Information,Data,{},x", "Statement,Data,BrokerAddress,{}", "Statement,Data,{},x", "Trades,Data,Order,Stocks,USD,{},5", "Trades,Data,Order,Stocks,USD,TST,{}", "Notes,Data,{}", "{},Data,x,y",
+                 "Transfers,Data,Stocks,EUR,TST,2026-03-17,FOP,In,{},x", "Dividends,Data,USD,2026-10-13,{},8", "{},x", "{}"],
+    "trading212": ["Deposit,2026-01-02 10:00:00,,,{}", "Deposit,2026-01-02 10:00:00,,,,,,,,,,,,{}", "Deposit,{},", "Deposit,2026-01-02 10:00:00,{}", "Deposit,2026-01-02 10:00:00,,{}"],
+    "revolut-excel": ["2026-02-03T09:00:00.000000Z,{},BUY - MARKET,1", "{},TST,SELL - MARKET,1", "2026-02-03T09:00:00.000000Z,TST,DIVIDEND,{}"],
+    "revolut-profit-loss": ["2026-03-02,{},Example", "2026-03-02,TST,{}", "{}", "2026-03-02,TST,Example,{}"],
+    "etoro": ["02/02/2026 09:00:00,Deposit,{},5", "{},Deposit,x", "Sheet,Account Summary\nName,{},", "Sheet,Account Summary\nUsername,{},", "Sheet,Account Summary\nDate Created,{},"],
+}
+
+
+@pytest.mark.parametrize("kind, cell", [(kind, cell) for kind, cells in CELLS.items() for cell in cells])
+def test_nothing_private_is_left_in_a_table(kind, cell):
+    """Wherever it stands, and as one cell or as several."""
+    text = samples.text("ibkr-csv/02-one-account" if kind == "ibkr-csv" else next(n for n in TABLES if n.startswith(f"{kind}/01"))).rstrip("\n") + "\n"
+    rows = len(mask.Mask(2026).table(text, kind).splitlines())
+    for value in (v for values in PRIVATE.values() for v in values):
+        for written in (value, f'"{value}"'):
+            for _ in range(5):                          # random letters can make up the word again, but not every time
+                after = "\n".join(mask.Mask(2026).table(text + cell.format(written) + "\n", kind).splitlines()[rows:])
+                left = [w for w in words(value) if len(w) > 3 and w in words(after) and w not in words(cell)]
+                if not left:
+                    break
+            assert not left, (value, after)
+
+
+def test_what_a_table_says_about_its_owner_is_left_out():
+    text = samples.text("ibkr-csv/02-one-account") + "Loyalty,Header,Field Name,Field Value\nLoyalty,Data,Name,Ivana Testova\n"
+    copy = mask.Mask(2026).table(text, "ibkr-csv").splitlines()
+    assert "Ivana" in text and [x for x in copy if x.startswith(("Account Information", "Loyalty"))] == ["Account Information,Header,Field Name,Field Value", "Loyalty,Header,Field Name,Field Value"]
+    assert "Statement,Data,BrokerName,Interactive Brokers Ireland Limited" in copy and any("Delisted (" in x for x in copy)            # the company decides which tax was withheld
+    assert mask.Mask(2026).table("Sheet,Account Summary\nCurrency,USD/EUR,\nCurrency,Testova,", "etoro").splitlines()[1] == "Currency,USD/EUR," and "Testova" not in mask.Mask(2026).table("Sheet,Account Summary\nCurrency,Testova,", "etoro")
+
+
+@pytest.mark.parametrize("kind, head, row", [
+    ("ibkr-csv", "Statement,Header,Field Name,Field Value", "Statement,Data,BrokerAddress,{}"), ("ibkr-csv", "Trades,Header,Asset Category,Symbol,Quantity", "Trades,Data,Stocks,{},1"),
+    ("trading212", "Action,Time,Ticker", "Deposit,2026-02-02 10:00:00,{}"), ("etoro", "Sheet,Account Summary", "Name,{},")])
+def test_a_name_that_is_also_a_word_of_the_platform_is_hidden(kind, head, row):
+    for name in ("Dividends", "Interest", "Withdrawals"):
+        assert name not in mask.Mask(2026).table(f"{head}\n{row.format(name)}", kind).splitlines()[1]
+
+
+def test_signs_of_the_file_itself_do_no_harm():
+    """A mark at its start that no one sees, and the time zone of a day."""
+    text = samples.text("ibkr-csv/02-one-account")
+    assert "Statement,Data,BrokerName,Interactive Brokers Ireland Limited\n" in mask.Mask(2026).table("\ufeff" + text, "ibkr-csv")
+    assert re.fullmatch(r"2026-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", mask.Mask(2026).text("2026-02-03T09:00:00.123456Z"))
+    assert re.match(r"\w+\(\w+\) Split \d for \d+ \(", mask.Mask(2026).text("TST(US0000TEST43) Split 1 for 10 (TST, TEST ONE, US0000TEST43)"))
+
+
+def test_a_hidden_day_with_strokes_is_a_day_in_either_order():
+    for _ in range(50):
+        a, b, _year = map(int, mask.Mask(2026).text("23/05/2026").split("/"))
+        assert a <= 12 and b <= 12
+
+
+def test_the_page_offers_a_copy_of_a_table(tmp_path):
+    s = web.Session(tmp_path)
+    for name in ("ibkr-csv/90-trades-missing", "trading212/91-new-tax-column", "revolut-profit-loss/90-does-not-add-up", "revolut-excel/91-unknown-row"):
+        got = s.add("Ivana Testova.csv", samples.text(name).encode())
+        assert (got["type"], got["text"]) == (name.split("/")[0], True)
+        r = s.report("Ivana Testova.csv", got["type"], 2026)
+        assert r["same"] and r["known"] and not r["headings"] and "Testova" not in r["text"]
+    book = openpyxl.Workbook()
+    for row in csv.reader(samples.text("revolut-excel/91-unknown-row").splitlines()):
+        book.active.append(row)
+    book.save(tmp_path / "x.xlsx")
+    got = s.add("b.xlsx", (tmp_path / "x.xlsx").read_bytes())
+    assert (got["type"], got["text"]) == ("revolut-excel", True) and s.report("b.xlsx", "revolut-excel", 2026)["same"]
+    saved = s.add("Покупки за 2025.csv", b"symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency,source,platform\n")
+    assert (saved["type"], saved["text"]) == (recognise.LIST, False)            # the app made that one itself
+
+
+@pytest.mark.parametrize("name", [n for n, _, refused in samples.layouts() if not refused and n not in TABLES and not n.startswith("return/")])         # tables are above, and the page makes no copy of a filed return
 def test_the_copy_is_still_the_same_type_of_statement(name):
     text = samples.text(name)
     assert recognise.kind(mask.Mask(2026).text(text)) == recognise.kind(text)
@@ -217,6 +319,19 @@ def test_only_the_first_rows_of_an_unknown_statement():
     text = "A,B,C\n" + "".join(f"{n},{n},{n}\n" for n in range(1000, 1500))
     report, _ = mask.copy(text, None, 2025, keep=0)
     assert "first 200 rows" in report and len(report.splitlines()) == 6 + 1 + 199 + 1 and "A,B,C" in report.splitlines()
+
+
+
+def test_a_csv_that_cannot_be_read_can_be_reported(tab):  # noqa: F811
+    tab.get_by_label("Income year").select_option("2026")
+    text = samples.text("ibkr-csv/90-trades-missing").replace("Statement,Data,Title", "Statement,Data,BrokerAddress,Ivana Testova\nStatement,Data,Title", 1)
+    assert "Testova" in text
+    tab.locator("#statements").set_input_files([{"name": "Testova.csv", "mimeType": "text/csv", "buffer": text.encode()}])
+    tab.get_by_role("button", name="Report this file").click(timeout=90000)
+    tab.locator("#copy").wait_for()
+    shown = tab.locator("#copytext").input_value()
+    assert "Testova" not in shown and "Statement,Data,BrokerAddress," in shown and fits(tab) and "same way" in tab.locator("#same").inner_text()
+    assert not tab.locator("#heads").is_visible() and not tab.errors
 
 
 def test_a_report_in_a_few_taps(tab):  # noqa: F811

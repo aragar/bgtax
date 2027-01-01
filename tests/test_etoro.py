@@ -348,7 +348,7 @@ def test_a_file_in_another_language(tmp_path):
 
 def test_the_page(session, tmp_path):  # noqa: F811
     seen = session.add("a.xlsx", excel(tmp_path / "a.xlsx", ONE).read_bytes())
-    assert (seen["type"], seen["why"], seen["text"]) == (KIND, "", False)
+    assert (seen["type"], seen["why"], seen["text"]) == (KIND, "", True)
     card = session.check(json.dumps({"a.xlsx": KIND}), 2026)["a.xlsx"]["card"]
     assert card["read"] == [("3 purchases", ["1,400.00 USD"]), ("2 sales", ["177.00 USD"]), ("1 dividend", ["1.00 USD"]), ("Tax taken from dividends", ["0.15 USD"]), ("Interest", ["1.10 USD"])]
     assert (card["first"], card["last"]) == ("2026-02-02", "2026-12-31") and not card["unread"]

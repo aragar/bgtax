@@ -451,7 +451,7 @@ def test_an_excel_file_that_can_not_be_read(tmp_path):
 
 def test_files_from_the_page(session, tmp_path):  # noqa: F811
     seen = session.add("a.xlsx", excel(tmp_path / "a.xlsx", ONE).read_bytes())
-    assert (seen["type"], seen["why"], seen["text"]) == (KIND, "", False)
+    assert (seen["type"], seen["why"], seen["text"]) == (KIND, "", True)
     assert session.add("b.plain", b"\xef\xbb\xbf" + ONE.encode())["type"] == KIND and recognise.kind(YEARS) == recognise.kind(ASKED) == KIND
     assert "another program saved" in session.add("c.csv", ONE.replace(",", ";").encode())["why"]
     assert session.add("d.xlsx", excel(tmp_path / "d.xlsx", "Some,Table\n1,2\n").read_bytes())["why"] == "Not a statement the app knows"

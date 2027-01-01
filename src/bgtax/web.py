@@ -181,15 +181,15 @@ class Session:
                 text = office_text(self._path(name))
                 if recognise.tax_free(text):
                     return found | {"why": f"This is {recognise.ONLY_TAX_FREE}"}
-                found["type"], found["text"] = recognise.kind(text), not is_sheet(self._path(name))
-                found["text"] = found["text"] or not found["type"]
+                found["type"] = recognise.kind(text)
+                found["text"] = not is_sheet(self._path(name)) or found["type"] in (None, *mask.TABLES)
             except cli.UnreadableStatement:
                 pass
             return found | {"why": "" if found["type"] else "Not a statement the app knows"}
         if b"%PDF" not in data[:1024]:               # a phone can rename or relabel a file, so only what is in it counts
             start = data[:5000].decode("utf-8-sig", "ignore")
             if recognise.is_csv(start) and recognise.kind(start):
-                return found | {"type": recognise.kind(start)}
+                return found | {"type": recognise.kind(start), "text": recognise.kind(start) in mask.TABLES}
             if other := recognise.other(start):
                 return found | {"why": f"This is {other}"}
             if mask.table(data):

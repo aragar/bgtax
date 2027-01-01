@@ -4,14 +4,16 @@ Only words from the lists here stay. Every other word, number and date is replac
 nobody thought of is hidden and not leaked.
 """
 import csv
+import io
 import re
 import secrets
 import traceback
 import unicodedata
 from datetime import date
 
-from .readers import ibkr
+from .readers import ibkr, ibkr_csv
 from .readers.pdf import UnreadableStatement
+from .recognise import SHEET
 
 MONTHS = ibkr.MONTHS
 # Without NOK and HKD, which are also symbols of shares. The others are hidden where the symbol of a share stands.
@@ -33,7 +35,7 @@ Flexible Cash Funds Statement|Flexible Cash Funds|Total Earned Interest|Opening 
 Total Fees|Service Fee Charged|Interest PAID|Interest Reinvested|Mintos Marketplace|Reporting year|Account statement|had the following account balance|Smart Cash|Direct bonds|Notes backed by
 In the period from|the investor received the below interest payments from investments|the investor received the following interest|the investor received the below capital gains
 the investor received the following capital gains|the investor received the below other income|the investor received the following other income|the investor has the below expenses
-Amounts below have been written-off|the following investments were classified as bad debt|Classified as bad debt|Deposits & Withdrawals|Please see Annex|See Annex|see Annex|See detailed information in Annex
+Amounts below have been written-off|the following investments were classified as bad debt|Classified as bad debt|Deposits & Withdrawals|Please see Annex|See Annex|see Annex|See detailed information in Annex|Income from Sells
 For Claims details|For Interest earned from investments in Claims detailed information|Interest earned from investments in Claims|From investments in|The amounts in the table above|This statement is prepared
 Go & Grow|Bonus income received on Bondora account|Grand Total|Income statement for period|Tax report for the year ended|Gross income for period|Deductions for period|Earned interest|Earned bonuses
 Earned income from bonuses|Total earned income|Taxes withheld|The interest, received from currently closed loans|Principal write-offs|Fees paid|Net income|Net profit|Total account value|Invested funds|Uninvested funds
@@ -69,9 +71,16 @@ _PHRASES = "|".join(re.escape(p).replace("\\ ", r"\s+") for p in sorted(PHRASES,
 FORM = (r"(?<!\w)(?:СЛУЖЕБНА БЕЛЕЖКА|ДАННИ ЗА РАБОТОДАТЕЛЯ|НАИМЕНОВАНИЕ|ЗДДФЛ|ЕГН|ЕИК|ЛНЧ|НАП|КСО|ЗЗО|(?:чл|ал)\. \d\d?|(?:код|ред|колона|и/или) \d{1,3}|\d\d?(?= х|(?: ?%| декември| януари)(?!\w)))(?![\w])"
         r"|^\d\.\d (?:\| )?10[13](?!\S)|^3 (?:\| )?102(?!\S)")            # the numbers of its articles, rows and codes
 KEPT = re.compile("|".join([rf"(?<!\w)(?:{_PHRASES})(?!\w)", FORM,
-                            r"(?<=Annex No\.)\s?\d(?!\d)|(?<=Annex )No(?=\.)", rf"(?<!\w){UNIT}(?=\s?-?\d)|(?<=\d)\s?{UNIT}|(?<=\d )(?:Buy|Sell)(?= [€$£U]\S*\d)|(?<=:\d\d )GMT(?= )"]))
+                            r"(?<=Annex No\.)\s?\d(?!\d)|(?<=Annex )No(?=\.)", rf"(?<!\w){UNIT}(?=\s?-?\d)|(?<=\d)\s?{UNIT}|(?<=\d )(?:Buy|Sell)(?= [€$£U]\S*\d)|(?<=:\d\d )GMT(?= )",
+                            r"(?<=\d{4}-\d\d-\d\d)T(?=\d\d:\d\d:)|(?:(?<=:\d\d)|(?<=:\d\d\.\d{3})|(?<=:\d\d\.\d{6}))(?:Z|\+00:00)$|(?<=\) )Split(?= \d+ for \d)|(?<=Split \d )for(?= \d)|(?<=\) )(?:Delisted|Spinoff|Merged|Tendered|Stock Dividend)\b"]))
 # Words that stay only at their place in a row that has a date and a time.
 AT = re.compile(r"^.*\d{4}-\d\d-\d\d, \d\d:\d\d:\d\d (?:\d{4}-\d\d-\d\d )?\S+ (BUY|SELL) -?\d|^\d\d \w+ \d{4} \d\d:\d\d:\d\d GMT \S+ (Dividend) \S*\d|^(Dividends|Interest)\t[A-Z]{3}\t\d{4}-\d\d-\d\d\t")
+# Statements that are a table, and their columns with nothing but words of the platform. Those stay, and so do the headings.
+TABLES = {
+    "ibkr-csv": ("Currency Summary", "Currency", "DataDiscriminator", "Asset Category", "Type", "Listing Exch", "Code"),
+    "trading212": ("Action",), "revolut-excel": ("Type", "Currency"), "revolut-profit-loss": ("Currency", "Country"), "etoro": ("Long / Short", "Type", "Asset type"),
+}
+NAMED = "Symbol", "Underlying", "Ticker", "Account", "Xfer Company", "Xfer Account"         # never a word of the platform, even if it looks like one
 PARTS = re.compile(rf"(?P<day>{DAY})|(?P<time>\b\d\d:\d\d(?::\d\d)?\b)|(?P<number>\d+(?: \d{{3}}(?!\d)|[,.]\d+)*)(?![^\W_])|(?P<word>[^\W_]+)", re.S)
 
 
@@ -131,7 +140,7 @@ class Mask:
         if text in self.known:
             return self.known[text]
         while True:
-            new = date(self.year if year == self.year else self.year - 1, 1 + self.pick(12), 1 + self.pick(28))
+            new = date(self.year if year == self.year else self.year - 1, 1 + self.pick(12), 1 + self.pick(12 if sep == "/" else 28))          # 5/12 is a day in either order
             month = MONTHS[new.month - 1] if name in MONTHS else MONTHS[new.month - 1][:3]
             first, second = (new.year, new.month) if len(a) == 4 and a.isdigit() else (month, new.day) if a == name else (new.day, month) if name else (new.month, new.day) if sep == "/" else (new.day, new.month)
             fit = lambda x, old: x if isinstance(x, str) else f"{x:0{2 if len(old) == 2 else 1}d}"
@@ -170,13 +179,41 @@ class Mask:
             out += [self._plain(part, known), line[a:b]]
         return "".join(out)
 
+    def table(self, text, kind):
+        """A statement that is a table, cell by cell. Of a part that the app doesn't read, such as the one about the owner, only the headings stay."""
+        out, part, heads = io.StringIO(), "", {}
+        write, by_part = csv.writer(out, lineterminator="\n").writerow, kind == "ibkr-csv"
+        for row in csv.reader(text.lstrip("\ufeff").splitlines()):
+            if by_part or row[:1] == [SHEET]:
+                part = row[not by_part] if len(row) > 1 else ""
+            if row[:1] == [SHEET] or (row[1:2] == ["Header"] if by_part else re.match(r"Date\b|Action$|Position ID$", "".join(row[:1])) and part != "Account Summary" and not re.search(r"\d", "".join(row))):
+                heads[part] = row
+                write(row)
+                continue
+            if by_part and part not in ibkr_csv.COLUMNS:
+                continue
+            names = heads.get(part, [])
+            write(self._cell(cell, name, row, part, kind) if n > 1 or not (by_part and names) else cell for n, (cell, name) in enumerate(zip(row, [*names, *[""] * len(row)])))
+        return out.getvalue()
+
+    def _cell(self, cell, name, row, part, kind):
+        owner = part == "Account Summary"
+        if (name in TABLES[kind] or name.startswith("Currency (")) and not re.search(r"\d", cell) or owner and (cell is row[0] or row[0] == "Currency" and {*cell.split("/")} <= {*CODES}) or name == "Field Value" and row[2] in ("BrokerName", "Title") \
+                or name == "Field Name" and cell in ("BrokerName", "BrokerAddress", "Title", "Period", "WhenGenerated"):
+            return cell
+        if name in NAMED or owner or name == "Field Value" and row[2] != "Period":
+            return self._plain(self._clean(cell), False)
+        return self.text(cell)
+
     def text(self, text):
+        return "".join(self.line(line) for line in self._clean(text).splitlines(True))
+
+    def _clean(self, text):
         def plain(c):               # letters in circles are letters
             if unicodedata.category(c)[0] == "S" and " LETTER " in unicodedata.name(c, "") + " " and unicodedata.normalize("NFKC", c) == c:
                 return "x"
             return unicodedata.normalize("NFKC", c) if unicodedata.category(c)[0] in "LNS" else c
-        text = "".join(c for c in "".join(map(plain, unicodedata.normalize("NFC", text))) if unicodedata.category(c) not in ("Mn", "Cf", "Co", "Cn"))
-        return "".join(self.line(line) for line in text.splitlines(True))
+        return "".join(c for c in "".join(map(plain, unicodedata.normalize("NFC", text))) if unicodedata.category(c) not in ("Mn", "Cf", "Co", "Cn"))
 
 
 def _fails(read, text, year):
@@ -224,7 +261,7 @@ def copy(text, kind, year, read=None, version="", tries=5, keep=None):
         text = "\n".join(rows[:MOST])
     was = read and _fails(read, text, year)
     for _ in range(tries):
-        new = Mask(year).text(text)
+        new = Mask(year).table(text, kind) if kind in TABLES else Mask(year).text(text)
         now = read and _fails(read, new, year)
         if not was or now and now[0] == was[0]:
             break
