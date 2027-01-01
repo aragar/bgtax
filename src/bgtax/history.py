@@ -11,7 +11,7 @@ from decimal import Decimal
 from itertools import groupby, islice
 
 from . import copies
-from .model import TIMED, Lot, Question, Records, Split, Trade, cents
+from .model import COIN, TIMED, Lot, Question, Records, Split, Trade, cents
 from .rates import MissingRate
 from .securities import Securities
 
@@ -450,6 +450,17 @@ def _bought(rows):
     return [x for x in rows if isinstance(x, Lot) or isinstance(x, Trade) and x.quantity > 0 and x.role != "close"]
 
 
+def _more_than_bought(coins, typed):
+    """Sales of coins that their purchases don't cover, with only the missing part as the quantity. On one day, the purchases count first."""
+    held, out = defaultdict(lambda: ZERO), []
+    for _, _, x in sorted([(x.acquired, 0, x) for x in typed] + [(t.traded, t.quantity < 0, t) for t in coins], key=lambda x: x[:2]):
+        held[x.symbol] += x.quantity
+        if held[x.symbol] < 0:
+            out += [replace(x, quantity=held[x.symbol])] * (not same(held[x.symbol], ZERO))
+            held[x.symbol] = ZERO
+    return out
+
+
 def _paid(x):
     return x.cost if isinstance(x, Lot) else -x.amount
 
@@ -640,7 +651,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     trades, lots = defaultdict(lambda: defaultdict(list)), defaultdict(list)       # platform -> document -> trades, and document -> purchases
     for n, p in enumerate([records, *parts]):
         for t in [*p.earlier, *(p.trades if n else [])]:
-            if t.traded < new_year:
+            if t.traded < new_year and t.kind != "crypto":
                 trades[t.platform][n, t.source].append(t)
         for x in p.lots:
             lots[n, _file(x.source)].append(x)
@@ -770,13 +781,18 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
         old, lots = [t for t in old if key(t) not in used] + [t for t in traded if key(t) in used], lots + [x for x in rows if key(x) not in used]
 
     # A purchase that you entered and a document shows as well counts once. The document decides.
+    coins = defaultdict(list)           # their file has every row since the first one, so no other document and no saved list says what the year starts with
+    for t in records.earlier:
+        if t.kind == "crypto":
+            coins[t.source].append(t)
+    coins = _once([*coins.values()], lambda t: (t.symbol, t.traded, t.quantity, t.amount, t.currency, t.reward), lambda t: t.traded, questions)
     known = defaultdict(list)
-    for x in _bought([*lots, *old, *records.trades]):
+    for x in _bought([*lots, *old, *records.trades, *coins]):
         known[key(x)].append(x)
     apart, row = Counter(), lambda x: (key(x), x.acquired, x.quantity, x.cost, x.currency)
     for file, rows, separate in entered:
         if listed:                          # the saved file is complete for the time before
-            lines = [(_after(x, past, key), x) for x in [*rows, *separate] if x.acquired < begin]
+            lines = [(_after(x, past, key), x) for x in [*rows, *separate] if x.acquired < begin and not x.symbol.endswith(COIN)]
             lacks = _not_saved([now for now, _ in lines if key(now) not in explained and not by_itself(key(now))], listed[2], key)
             there, says = {(key(x), x.acquired) for x in listed[2]}, lambda rows: ", ".join(f"{x.symbol} of {x.acquired}" for x in rows)
             other = [x for now, x in lines if any(now is y for y in lacks) and (key(now), now.acquired) in there]
@@ -784,7 +800,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                 questions.append(Question(TOPIC, f"{listed[1]} says what was left of all your purchases when {listed[0]} began, so the draft doesn't count these lines of {file}: "
                                           f"{says(lacks)}. " + f"{listed[1]} has {says(other)} too, but with another number or another price. Check which one is right. " * bool(other) + "If they are in an earlier return, delete them from your file. "
                                           f"If one is new, add what was left of it to {listed[1]}.", file))
-            rows, separate = ([x for x in found if x.acquired >= begin] for found in (rows, separate))
+            rows, separate = ([x for x in found if x.acquired >= begin or x.symbol.endswith(COIN)] for found in (rows, separate))
         groups, new, seen = defaultdict(list), [], apart.copy()
         for x in separate:                  # a copy of the file can be in another folder as well
             if seen[row(x)] > 0:
@@ -812,7 +828,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
 
     over = defaultdict(list)
     needed = open_at(old, lots, splits, key, new_year, over, in_own_shares([*old, *records.trades], lots, splits, key)[0], whole_day=True)
-    records.oversold += [t for found in over.values() for t in found if not listed or t.traded >= begin]
+    records.oversold += [t for found in over.values() for t in found if not listed or t.traded >= begin] + _more_than_bought(coins, [x for x in lots if x.symbol.endswith(COIN)])
     keep = {id(x) for _, rows, _ in needed.values() for x in rows}
     # A purchase that counts for an earlier sale only with the day of settlement: the engine needs all of that security, because the choice can change.
     sooner = {key(x) for x, _ in owned_sooner([*old, *records.trades], lots, splits, key)[1]}
@@ -822,7 +838,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
     # What an option cost can count in the price of the shares that it was used for.
     used = options_for([t for t in old if id(t) in keep], old)
     keep |= {id(x) for x in [*old, *lots] if key(x) in used}
-    records.earlier = [t for t in old if id(t) in keep]
+    records.earlier = coins + [t for t in old if id(t) in keep]
     records.lots = [x for x in lots if x.acquired >= new_year or id(x) in keep]
     records.splits = [s for s in splits if s.day >= new_year or id(s) in keep]
     questions += on_the_day(trades, records.splits, key, [s for _, s in printed], {k: v for p in [records, *parts] for k, v in p.accounts.items()}, {id(t) for t in [*records.earlier, *records.trades]})

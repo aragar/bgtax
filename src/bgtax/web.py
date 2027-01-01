@@ -19,6 +19,7 @@ USES = {   # what a person can have used: (name, the files it needs, whether a s
     "employer": ("Your employer", {"certificate": "Certificate of your income (служебна бележка)"}, False),
     "ibkr": ("Interactive Brokers", {"ibkr-activity": "Activity Statement", "ibkr-trades": "Trade Confirmation Report"}, False),
     "revolut": ("Revolut investing or robo-advisor", {"revolut-securities": "Account Statement", "revolut-profit-loss": "Profit and loss statement as a CSV"}, False),
+    "crypto": ("Revolut crypto", {"revolut-crypto": "Account statement for crypto as an Excel file, for all time"}, False),
     "trading212": ("Trading 212", {"trading212": "History as a CSV, from 1 January to 31 December"}, False),
     "etoro": ("eToro", {"etoro": "Account Statement as an Excel file, from the day you opened the account to 31 December"}, False),
     "flexible": ("Revolut Flexible Cash", {"revolut-flexible-cash": "Flexible Cash Funds Statement"}, False),
@@ -32,7 +33,7 @@ USES = {   # what a person can have used: (name, the files it needs, whether a s
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
 }
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("files", "Add older statements"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payout day": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("files", "Add older statements"), "filed return": ("files", "Add older statements"), "picture": ("extra", "Add purchases"),
-       "corporate action": ("extra", "Add purchases"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "reliefs": ("extra", "Add reliefs"), **dict.fromkeys(("own health", "own health, sales", "own health, income"), ("extra", "Check what you entered")), "other": ("extra", "Add income"),
+       "corporate action": ("extra", "Add purchases"), "crypto": ("extra", "Add what is missing"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "reliefs": ("extra", "Add reliefs"), **dict.fromkeys(("own health", "own health, sales", "own health, income"), ("extra", "Check what you entered")), "other": ("extra", "Add income"),
        "missing file": ("files", "Add files"), "missing days": ("files", "Add files"), "not_recognised": ("files", "Check the files")}
 EXAMPLE = "Try it: open Markets to confirm below, press Use and see the tax change."
 ANSWERS, PURCHASES, WITHOUT = "Отговори {}.json", "purchases.csv", "You went on without it"
@@ -92,6 +93,7 @@ GUIDES = {   # the way to each file: (steps, the help page that they are from). 
     "revolut-securities": (["In the Revolut app open Invest, then More, then Documents.", "Choose the account, then Account statement.", "Take the PDF, for a period that ends on 31 December {year}. It can start in an earlier year."], IN_REVOLUT),
     "revolut-profit-loss": (["In the Revolut app open Invest, then More, then Documents.", "Choose the account, then Profit and loss statement.", "Choose 1 January to 31 December {year}, as a CSV."], IN_REVOLUT),
     "revolut-flexible-cash": (["In the Revolut app tap your profile icon, then Documents & statements.", "Open Savings & Funds and choose the account.", "Choose 1 January to 31 December {year}."], IN_REVOLUT),
+    "revolut-crypto": (["In the Revolut app, in English, open Crypto, then More, then Documents.", "Choose Account statement, and Excel.", "Choose all time, or from your first purchase to 31 December {year}, and press Generate."], "https://help.revolut.com/en-BG/help/profile-and-plan/managing-my-account/cryptocurrency-statement/"),
     "trading212": (["In Trading 212 open the menu ☰, then History.", "Tap the export button.", "Choose 1 January to 31 December {year} and all kinds of data."], "https://helpcentre.trading212.com/hc/en-us/articles/360016898917-Can-I-export-the-trading-data-from-my-account"),
     "mintos": (["Log in, click the profile icon at the top right and choose Reports.", "Download the tax report for {year}. It is usually there from March.", "Until then, choose Statement there and download it as a CSV in English, for 1 January to 31 December {year}."], "https://help.mintos.com/hc/en-us/articles/43210112798225-When-will-my-2025-tax-report-be-available"),
     "bondora": (["Log in to Go & Grow and open the Reports page.", "Choose 1 January to 31 December {year} and generate the Tax Report."], "https://goandgrow.eu/en/blog/everything-need-tax-season-one-place/"),

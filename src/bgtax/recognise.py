@@ -6,8 +6,9 @@ HISTORY = r"\ufeff?\"?Action\"?{0}\"?Time(?: \(UTC\))?\"?[,;\t]"         # and t
 OPERATIONS = r"\ufeff?\"?Date\"?{0}\"?Ticker\"?{0}\"?Type\"?{0}"           # and that of Revolut's account statement as an Excel file or a CSV
 PURCHASES = r"\ufeff?symbol{0}isin{0}acquired{0}quantity{0}cost{0}currency{0}deductible"           # and that of the list that the app saves for the next year
 PAYMENTS = r"(?=[^\r\n]*Transaction ID:?\"?{0})(?=[^\r\n]*Turnover\"?{0})(?=[^\r\n]*Payment Type)\ufeff?\"?(?:Date|Transaction ID)"          # and that of Mintos's account statement
-SAVED = "|".join(x.format(r"[;\t]") for x in (HISTORY, OPERATIONS, PURCHASES, PAYMENTS))
-HISTORY, OPERATIONS, PURCHASES, PAYMENTS = (x.format(",") for x in (HISTORY, OPERATIONS, PURCHASES, PAYMENTS))
+COINS = r"\ufeff?\"?Symbol\"?{0}\"?Type\"?{0}\"?Quantity\"?{0}\"?Price\"?{0}\"?Value\"?{0}"           # and that of Revolut's account statement for crypto
+SAVED = "|".join(x.format(r"[;\t]") for x in (HISTORY, OPERATIONS, PURCHASES, PAYMENTS, COINS))
+HISTORY, OPERATIONS, PURCHASES, PAYMENTS, COINS = (x.format(",") for x in (HISTORY, OPERATIONS, PURCHASES, PAYMENTS, COINS))
 LIST = "saved-list"
 SHEET, BOOK = "Sheet", {"Closed Positions", "Account Activity"}           # what stands before the name of each sheet in the text of an Excel file with several, and the sheets by which that of eToro is known
 SIGNS = {
@@ -24,6 +25,7 @@ SIGNS = {
     "revolut-flexible-cash": r"Flexible Cash Funds Statement",
     "revolut-securities": r"Account Statement[\s\S]*(?:Portfolio breakdown|Revolut Securities)",
     "revolut-excel": rf"^{OPERATIONS}",
+    "revolut-crypto": rf"^{COINS}",
     "revolut-profit-loss": rf"^{PROFIT_LOSS},",
     "trading212": rf"^{HISTORY}",
     "mintos-csv": rf"^{PAYMENTS}",
@@ -40,7 +42,7 @@ ONLY_TAX_FREE = "an employer's certificate of tax-free income (необлага�
 
 def is_csv(text):
     """If a file starts like a CSV that the app reads."""
-    return bool(re.match(rf"\ufeff?Statement,Header,|{PROFIT_LOSS},|{HISTORY}|{OPERATIONS}|{PURCHASES}|{PAYMENTS}", text))
+    return bool(re.match(rf"\ufeff?Statement,Header,|{PROFIT_LOSS},|{HISTORY}|{OPERATIONS}|{PURCHASES}|{PAYMENTS}|{COINS}", text))
 
 
 def other(text):

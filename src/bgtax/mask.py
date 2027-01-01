@@ -70,7 +70,7 @@ WORDS |= set("""а авансов авансово ако ал бележка в
 работодателя работоспособност разлика размер регис регистъра ред реда ряващото с само самоосигу сбора сборът се сл след следва следващата служебен служебна служебната сметка собствено стаж сума сумата
 суми сумите т такова това трудови трудово търа уверение увреждания удържана удържани удържания указания фамилно физическото х ч че чл чрез чужбина януари""".split())
 
-DAY = rf"(?<![\d./-])(?:\d{{4}}-\d\d-\d\d|(?<!\d,)(?:\d\d?(?P<sep>[./])\d\d?(?P=sep)\d{{4}}|(?:{'|'.join(MONTHS)}) \d\d?,? \d{{4}}|\d\d? (?:Sept|{'|'.join(MONTHS)}|{'|'.join(m[:3] for m in MONTHS)}) \d{{4}}))(?![\d/-])"
+DAY = rf"(?<![\d./-])(?:\d{{4}}-\d\d-\d\d|(?<!\d,)(?:\d\d?(?P<sep>[./])\d\d?(?P=sep)\d{{4}}|(?:{'|'.join(MONTHS)}|{'|'.join(m[:3] for m in MONTHS)}) \d\d?,? \d{{4}}|\d\d? (?:Sept|{'|'.join(MONTHS)}|{'|'.join(m[:3] for m in MONTHS)}) \d{{4}}))(?![\d/-])"
 _PHRASES = "|".join(re.escape(p).replace("\\ ", r"\s+") for p in sorted(PHRASES, key=len, reverse=True))
 FORM = (r"(?<!\w)(?:СЛУЖЕБНА БЕЛЕЖКА|ДАННИ ЗА РАБОТОДАТЕЛЯ|НАИМЕНОВАНИЕ|ЗДДФЛ|ЕГН|ЕИК|ЛНЧ|НАП|КСО|ЗЗО|(?:чл|ал)\. \d\d?|(?:код|ред|колона|и/или) \d{1,3}|\d\d?(?= х|(?: ?%| декември| януари)(?!\w)))(?![\w])"
         r"|^\d\.\d (?:\| )?10[13](?!\S)|^3 (?:\| )?102(?!\S)")            # the numbers of its articles, rows and codes
@@ -82,10 +82,10 @@ AT = re.compile(r"^.*\d{4}-\d\d-\d\d, \d\d:\d\d:\d\d (?:\d{4}-\d\d-\d\d )?\S+ (B
 # Statements that are a table, and their columns with nothing but words of the platform. Those stay, and so do the headings.
 TABLES = {
     "ibkr-csv": ("Currency Summary", "Currency", "DataDiscriminator", "Asset Category", "Type", "Listing Exch", "Code"),
-    "trading212": ("Action",), "mintos-csv": ("Currency", "Payment Type"), "revolut-excel": ("Type", "Currency"), "revolut-profit-loss": ("Currency", "Country"), "etoro": ("Long / Short", "Type", "Asset type"),
+    "trading212": ("Action",), "mintos-csv": ("Currency", "Payment Type"), "revolut-excel": ("Type", "Currency"), "revolut-crypto": ("Type",), "revolut-profit-loss": ("Currency", "Country"), "etoro": ("Long / Short", "Type", "Asset type"),
 }
 NAMED = "Symbol", "Underlying", "Ticker", "Account", "Xfer Company", "Xfer Account"         # never a word of the platform, even if it looks like one
-PARTS = re.compile(rf"(?P<day>{DAY})|(?P<time>\b\d\d:\d\d(?::\d\d)?\b)|(?P<number>\d+(?: \d{{3}}(?!\d)|[,.]\d+)*)(?![^\W_])|(?P<word>[^\W_]+)", re.S)
+PARTS = re.compile(rf"(?P<day>{DAY})|(?P<half>\b\d\d?:\d\d:\d\d(?P<noon>\s?[AP]M)\b)|(?P<time>\b\d\d:\d\d(?::\d\d)?\b)|(?P<number>\d+(?: \d{{3}}(?!\d)|[,.]\d+)*)(?![^\W_])|(?P<word>[^\W_]+)", re.S)
 
 
 def _listed(word):
@@ -97,7 +97,7 @@ class Mask:
     """Replaces the same word by the same invented one everywhere, so that a symbol still fits the rows that belong to it."""
 
     def __init__(self, year, pick=secrets.randbelow):
-        self.year, self.pick, self.known = year, pick, {}        # drawn again each time, a number on every page could be worked out from what it never becomes
+        self.year, self.pick, self.known, self.short = year, pick, {}, False        # drawn again each time, a number on every page could be worked out from what it never becomes
 
     def _other(self, char):
         if char.isnumeric():
@@ -123,7 +123,8 @@ class Mask:
             return text                      # nothing is still nothing
         figures = re.sub(r"\D", "", text)
         if len(figures) < 4:                 # short ones say nothing by themselves, and can become themselves for the same reason
-            return "".join(str(self.pick(10)) if c.isdigit() else c for c in text)
+            new = "".join(str(self.pick(10)) if c.isdigit() else c for c in text)
+            return new if re.search("[1-9]", new) else re.sub(r"\d(?=\D*$)", str(1 + self.pick(9)), new)           # and something is never nothing
         if figures in self.known:
             new = iter(self.known[figures])
             return "".join(next(new) if c.isdigit() else c for c in text)
@@ -145,7 +146,7 @@ class Mask:
             return self.known[text]
         while True:
             new = date(self.year if year == self.year else self.year - 1, 1 + self.pick(12), 1 + self.pick(12 if sep == "/" else 28))          # 5/12 is a day in either order
-            month = MONTHS[new.month - 1] if name in MONTHS else MONTHS[new.month - 1][:3]
+            month = MONTHS[new.month - 1] if name in MONTHS and not self.short else MONTHS[new.month - 1][:3]
             first, second = (new.year, new.month) if len(a) == 4 and a.isdigit() else (month, new.day) if a == name else (new.day, month) if name else (new.month, new.day) if sep == "/" else (new.day, new.month)
             fit = lambda x, old: x if isinstance(x, str) else f"{x:0{2 if len(old) == 2 else 1}d}"
             out = f"{fit(first, a)}{sep}{fit(second, b)}{sep2}{fit(new.day, c) if first == new.year else new.year}"
@@ -157,6 +158,8 @@ class Mask:
         def new(m):
             if m["day"]:
                 return self._day(m["day"])
+            if m["half"]:
+                return f"{1 + self.pick(12)}:{self.pick(60):02d}:{self.pick(60):02d}{m['noon']}"
             if m["time"]:
                 return ":".join(f"{self.pick(24 if not i else 60):02d}" for i in range(len(m["time"].split(":"))))
             if m["number"]:
@@ -186,11 +189,12 @@ class Mask:
     def table(self, text, kind):
         """A statement that is a table, cell by cell. Of a part that the app doesn't read, such as the one about the owner, only the headings stay."""
         out, part, heads = io.StringIO(), "", {}
+        self.short = not re.search("|".join(m for m in MONTHS if m != "May"), text)         # May is both a whole name and a short one
         write, by_part = csv.writer(out, lineterminator="\n").writerow, kind == "ibkr-csv"
         for row in csv.reader(text.lstrip("\ufeff").splitlines()):
             if by_part or row[:1] == [SHEET]:
                 part = row[not by_part] if len(row) > 1 else ""
-            if row[:1] == [SHEET] or (row[1:2] == ["Header"] if by_part else re.match(r"Date\b|Action$|Position ID$", "".join(row[:1])) and part != "Account Summary" and not re.search(r"\d", "".join(row))):
+            if row[:1] == [SHEET] or (row[1:2] == ["Header"] if by_part else re.match(r"Date\b|Action$|Position ID$|Symbol$", "".join(row[:1])) and part != "Account Summary" and not re.search(r"\d", "".join(row))):
                 heads[part] = row
                 write(row)
                 continue

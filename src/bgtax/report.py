@@ -10,6 +10,8 @@ from .model import cents
 LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax_base"),
           ("cost", "Appendix 5, table 2, code 508: purchase price", "lots"),
           ("gains", "Appendix 5, table 2, code 508: gains", "sales_tax_base"), ("losses", "Appendix 5, table 2, code 508: losses", "sales_tax_base"),
+          ("crypto_price", "Appendix 5, table 2, code 5082: sale price", "crypto"), ("crypto_cost", "Appendix 5, table 2, code 5082: purchase price", "lots"),
+          ("crypto_gains", "Appendix 5, table 2, code 5082: gains", "crypto"), ("crypto_losses", "Appendix 5, table 2, code 5082: losses", "crypto"),
           ("net_sales", "Appendix 5, table 2: gains minus losses", "sales_tax_base"), ("sale_costs", "Appendix 5, table 2: costs, {rate} of gains minus losses", "sales_tax_base"),
           ("taxable_sales", "Appendix 5, table 2: taxable income", "sales_tax_base"),
           ("sales_health", "Appendix 5, part II: your own health contributions", "own_health"),
@@ -21,7 +23,7 @@ LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax
           ("withheld", "Tax already withheld by the employer", None),
           ("left_to_pay", "Left to pay", "tax_rate"), ("discount", "Discount", "discount"), ("due", "To pay", "discount"), ("due_late", "To pay without the discount", "discount"),
           ("dividend_tax_due", "Appendix 8, part III: tax on dividends", "dividend_credit")]
-RELIEFS = {"reliefs": "reliefs", "after_reliefs": "reliefs", "without_cash": "without_cash", "sales_health": "sales_health", "income_health": "income_health", "601": "601"}       # these lines are shown only if there is such an amount
+RELIEFS = {"reliefs": "reliefs", "after_reliefs": "reliefs", "without_cash": "without_cash", "sales_health": "sales_health", "income_health": "income_health", "601": "601", **dict.fromkeys(("crypto_price", "crypto_cost", "crypto_gains", "crypto_losses"), "crypto_price")}       # these lines are shown only if there is such an amount
 
 MARKS = {   # a draft that can't be filed says so everywhere, also in the name of its folder and files: (title, what it means)
     "example": ("Example, not a return", "All the data in it is invented."),

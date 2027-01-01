@@ -10,15 +10,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from .model import Gain, Income, Question, Records, Trade
-from .readers import etoro, mintos_csv, revolut_excel, trading212
+from .readers import etoro, mintos_csv, revolut_crypto, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement
 
 NUMBER = {"ibkr": r"^Account (U\S*\d)$", "iuvo": r"Investor ID:? ([^\s)]*\d[^\s)]*)", "mintos": r"^Investor ID: (\S*\d\S*)", "robocash": r"^Account ID: (\S*\d\S*)",
           "revolut-flexible-cash": r"Account Number (\S*\d\S*)"}
 CENTS = Decimal("0.05")          # a trade in several parts is rounded more than once
-MARKS = {"revolut-excel": revolut_excel.marks, "trading212": trading212.marks, "etoro": etoro.marks, "mintos-csv": mintos_csv.marks}          # two of these files are of one account if they have a row in common
+MARKS = {"revolut-excel": revolut_excel.marks, "revolut-crypto": revolut_crypto.marks, "trading212": trading212.marks, "etoro": etoro.marks, "mintos-csv": mintos_csv.marks}          # two of these files are of one account if they have a row in common
 BOOKED = 10          # brokers can book the same split some days apart
-DATED = ("ibkr", "revolut-securities", "revolut-excel", "revolut-profit-loss", "trading212", "etoro", "mintos-csv")            # they list each trade and payment. The others print only totals
+DATED = ("ibkr", "revolut-securities", "revolut-excel", "revolut-crypto", "revolut-profit-loss", "trading212", "etoro", "mintos-csv")            # they list each trade and payment. The others print only totals
 
 
 def account(kind, text):

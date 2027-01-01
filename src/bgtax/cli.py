@@ -19,13 +19,13 @@ from . import bonds, compare, copies, example, filed, guide, history, phone, rea
 from .engine import COUNTRY, FREE, Engine, asks_market, load_rules, named_markets, place_id
 from .model import APPENDIX_6, OPEN_INCOME, Income, Lot, Question, Records
 from .rates import MissingRate, Rates
-from .readers import amundi, certificate, etoro, ibkr, ibkr_csv, loans, mintos_csv, p2p, revolut, revolut_excel, trading212
+from .readers import amundi, certificate, etoro, ibkr, ibkr_csv, loans, mintos_csv, p2p, revolut, revolut_crypto, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement, text_of
 
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos, "mintos-csv": mintos_csv.statement,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
            "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
-           "revolut-securities": revolut.statement, "revolut-excel": revolut_excel.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "etoro": etoro.statement, "amundi": amundi.transactions, "certificate": certificate.certificate, filed.TYPE: filed.read}
+           "revolut-securities": revolut.statement, "revolut-excel": revolut_excel.statement, "revolut-crypto": revolut_crypto.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "etoro": etoro.statement, "amundi": amundi.transactions, "certificate": certificate.certificate, filed.TYPE: filed.read}
 
 
 def rows(path):

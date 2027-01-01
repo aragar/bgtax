@@ -387,7 +387,7 @@ def fits(page):
 def test_the_way_to_a_file_comes_from_the_platform_itself():
     """Every guide is for a file that the page asks for, names the year, and links to a page of that platform."""
     asked = {t: name for name, files, _ in web.USES.values() for t in files}
-    sites = {"Interactive Brokers": "interactivebrokers", "Revolut investing or robo-advisor": "revolut", "Revolut Flexible Cash": "revolut", "Bondora Go & Grow": "goandgrow", "Robocash": "robo.cash"}
+    sites = {"Interactive Brokers": "interactivebrokers", "Revolut investing or robo-advisor": "revolut", "Revolut Flexible Cash": "revolut", "Revolut crypto": "revolut", "Bondora Go & Grow": "goandgrow", "Robocash": "robo.cash"}
     for kind, (steps, url) in web.GUIDES.items():
         site = sites.get(asked[kind], asked[kind].lower().replace(" ", ""))
         assert re.match(rf"https://[\w.]*{re.escape(site)}", url) and "{year}" in " ".join(steps) and not re.search(r"\d{4}", " ".join(steps)), kind

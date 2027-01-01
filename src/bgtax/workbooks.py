@@ -17,15 +17,16 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from .engine import COUNTRY, FREE, HOME, load_rules
 from .history import LIST
+from .model import COIN
 from .readers.pdf import is_sheet
 
 NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_{dividend}", "ibkr-csv": "IBKR_EN_EUR_508_{dividend}", "iuvo": "P2P_iuvo_{cur}_603_508_606",
          "mintos": "P2P_mintos_EUR", "mintos-csv": "P2P_mintos_EUR", "bondora": "P2P_bondora_EUR", "robocash": "P2P_robocash_EUR_603", "lendermarket": "P2P_lendermarket_EUR_603_606",
          "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603_508_606",
          "amundi": "Amundi_EN_8{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_{fund}",
-         "revolut-securities": "Revolut_Securities_{year}_508_{dividend}", "revolut-excel": "Revolut_Securities_{year}_508_{dividend}", "revolut-profit-loss": "Revolut_Securities_PnL_{year}_{dividend}",
+         "revolut-securities": "Revolut_Securities_{year}_508_{dividend}", "revolut-excel": "Revolut_Securities_{year}_508_{dividend}", "revolut-profit-loss": "Revolut_Securities_PnL_{year}_{dividend}", "revolut-crypto": "Revolut_Crypto_{year}_5082_606",
          "trading212": "Trading212_{year}_508_{dividend}", "etoro": "eToro_{year}_508_{dividend}", "certificate": ""}
-TABLES = "ibkr-csv", "revolut-excel", "revolut-profit-loss", "trading212", "etoro", "mintos-csv"
+TABLES = "ibkr-csv", "revolut-excel", "revolut-profit-loss", "revolut-crypto", "trading212", "etoro", "mintos-csv"
 BOLD, FILL = Font(bold=True), PatternFill("solid", fgColor="D9E6F2")
 FOR_NAP = "Приложение 8 за НАП {}.xlsx"
 MONEY, DATE = "#,##0.00", 'dd.mm.yyyy "г."'
@@ -98,7 +99,7 @@ def sales(result, rates, names):
     sheets = {c: _rate_sheet(s, c, rates, result.year, base) for c in sorted({x.currency for x in result.sales} - {base, "EUR", "BGN"})}
     groups = defaultdict(list)
     for x in result.sales:
-        kind = {"option": "Опции", "bond": "Облигации"}.get(x.kind, "Акции")
+        kind = {"option": "Опции", "bond": "Облигации", "crypto": "Криптоактиви"}.get(x.kind, "Акции")
         by_you = 4 if x.unproven else 3 if x.status == "exempt" and {*FREE} & {*x.decisions} else 0
         groups[by_you or {"taxable": 0, "doubtful": 1, "exempt": 2, "not counted": 5}[x.status], kind, x.currency].append(x)
     notes = {0: "", 1: " (непотвърдени)", 2: " (необлагаеми, регулиран пазар или пазар за растеж)", 3: " (необлагаеми, отбелязани от вас)", 4: " (необлагаеми, отбелязани от вас БЕЗ ДОКАЗАТЕЛСТВО)", 5: " (не се отчитат)"}
@@ -116,7 +117,7 @@ def sales(result, rates, names):
             rows = [(-x.quantity, x.day, x.amount, x.currency)] + [(m["quantity"], m["day"], -m["amount"], m["currency"]) for m in x.matches]
             for n, (quantity, day, amount, cur) in enumerate(rows):
                 s.put(r, 2, name)
-                s.put(r, 3, quantity, "#,##0.####")
+                s.put(r, 3, quantity, "#,##0.########" if x.kind == "crypto" else "#,##0.####")
                 s.put(r, 4, day or "средна цена", DATE)
                 s.put(r, 5, amount, f'#,##0.00 "{cur}"')
                 _rate(s, r, 6, f"D{r}", day, cur, base, rates, sheets)
@@ -344,5 +345,5 @@ def write_year(out, documents, result, records, rates, replace=False, mark="", s
     with open(folder / left, "w", encoding="utf-8-sig", newline="") as f:
         rows = csv.DictWriter(f, ["symbol", "isin", "acquired", "quantity", "cost", "currency", "deductible", "deductible_currency", "source", "platform", "broker", "now_at", *["interest", "deductible_interest"] * any(x["interest"] or x["deductible_interest"] for x in result.purchases_left)], extrasaction="ignore")         # only a bond has interest that came with its price
         rows.writeheader()
-        rows.writerows(result.purchases_left)
+        rows.writerows(x for x in result.purchases_left if not x["symbol"].endswith(COIN))           # a file of coins is always for all time
     return folder

@@ -65,6 +65,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/loans.py` | Lendermarket, PeerBerry, Crowdestor | `test_loans.py`, `test_statements.py` |
 | `readers/revolut.py` | Revolut Securities, and the foreign tax in its profit and loss statement | `test_revolut.py`, `test_profit_loss.py`, `test_statements.py` |
 | `readers/revolut_excel.py` | the account statement of Revolut Securities as an Excel file or a CSV | `test_revolut_excel.py`, `test_statements.py` |
+| `readers/revolut_crypto.py` | the account statement of Revolut for crypto | `test_crypto.py`, `test_statements.py` |
 | `readers/trading212.py` | the history of Trading 212 | `test_trading212.py`, `test_statements.py` |
 | `readers/certificate.py` | an employer's certificate of income (служебна бележка). It counts only if the form's own sums are right | `test_salary.py`, `test_statements.py` |
 | `readers/etoro.py` | the account statement of eToro, an Excel file with several sheets | `test_etoro.py`, `test_statements.py` |

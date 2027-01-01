@@ -121,6 +121,30 @@ explain = "All gains of the year minus all losses. Then 10% is taken off as cost
 quote = "намалена със сумата от реализираните през годината загуби"
 basis = "law"
 
+[decisions.crypto]
+article = "чл. 33, ал. 3"
+explain = "Crypto is taxed together with shares, so a loss on one of them lowers a gain on the other. In the form it has a row of its own, with code 5082. By a public summary of NAP's answer it isn't a financial instrument, so no market makes its sale tax-free."
+quote = "други финансови активи, включително криптоактиви"
+basis = "law"
+
+[decisions.staking]
+article = "чл. 35 и чл. 11, ал. 1, т. 3"
+explain = "Coins that you get for staking are income on the day when you get them, at the market price of that day. A public summary of NAP's answer calls it interest, and the law doesn't name it. The tax is the same under both codes."
+quote = "получаването на престацията"
+basis = "open"
+
+[decisions.free_coins]
+article = "чл. 35, т. 6"
+explain = "Coins that you got for nothing, for example for a lesson or a quiz, count as other income on the day when you got them. No text of NAP was found that says how they are taxed."
+quote = "всички други източници, които не са изрично посочени"
+basis = "open"
+
+[decisions.reward_price]
+article = "чл. 33, ал. 6, т. 3"
+explain = "Some of these coins were a reward, so you paid nothing for them. The law doesn't say if the value that was taxed when you got them counts as their price. If it doesn't, the same value is taxed twice."
+quote = "нула - когато няма документално доказана цена на придобиване"
+basis = "open"
+
 [decisions.lots]
 article = "чл. 33, ал. 4"
 explain = "The shares sold are matched to the actual purchase. Interactive Brokers sells the oldest first unless you chose otherwise. If it can't be proven, the average price applies."
@@ -516,6 +540,44 @@ options = { "none" = "not subtracted", "credit" = "subtracted, up to the Bulgari
 [[choices.malta_dividends.sources]]
 says = "NAP taxes a dividend from Malta with 5% and says that the treaty doesn't change this. The public summary of its answer doesn't mention tax that Malta took"
 url = "https://kik-info.com/stanovishta-na-nap/ad7e841aa9b3d40a0a781eec020d269c"
+
+[choices.staking]
+title = "Coins that you got for staking"
+cautious = "606"
+alternative = "603"
+options = { "606" = "other income (606)", "603" = "interest (603)" }
+
+[[choices.staking.sources]]
+says = "FinOro puts staking under 606, and interest for lending coins under 603"
+url = "https://finoro.bg/help/kripto-danaci"
+
+[[choices.staking.sources]]
+says = "By the public summary of an answer, NAP calls it income from interest, taxed under чл. 35. It doesn't name the code"
+url = "https://kik-info.com/stanovishta-na-nap/9fc916fd222d60c060654689f5571dee"
+
+[choices.free_coins]
+title = "Coins that you got for nothing"
+cautious = "606"
+alternative = "sale"
+options = { "606" = "other income when you got them (606)", "sale" = "taxed only when you sell them, with a purchase price of zero" }
+
+[[choices.free_coins.sources]]
+says = "FinOro puts coins for lessons and tasks under 606. It says that NAP hasn't confirmed this for coins that you did nothing for"
+url = "https://finoro.bg/help/kripto-danaci"
+
+[choices.reward_price]
+title = "Purchase price of coins that you got as a reward"
+cautious = "zero"
+alternative = "value"
+options = { "zero" = "zero", "value" = "the value that was taxed when you got them" }
+
+[[choices.reward_price.sources]]
+says = "FinOro takes the value that was taxed, so that it isn't taxed twice. It says that this is its own reading"
+url = "https://finoro.bg/help/kripto-danaci"
+
+[[choices.reward_price.sources]]
+says = "redtapepayments takes that value too"
+url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
 
 [choices.late_fees]
 title = "Late fees from borrowers"

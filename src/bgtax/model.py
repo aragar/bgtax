@@ -6,6 +6,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 TIMED = 10**6
+COIN = " (crypto)"           # after the symbol of a coin, because a share can have the same one. It also tells a purchase of coins that you typed in
 CENT = Decimal("0.01")
 
 
@@ -17,7 +18,7 @@ def cents(x):
 class Trade:
     platform: str
     symbol: str
-    kind: str            # "stock", "option" or "bond"
+    kind: str            # "stock", "option", "bond" or "crypto"
     traded: date
     settled: date
     venue: str           # execution venue as printed, "" when none
@@ -45,6 +46,7 @@ class Trade:
     sold_on: str = ""       # the market that you entered, because the statement doesn't show it
     local: date | None = None   # the day in Bulgaria at the time that the statement prints, if it is another one than `traded`
     account: int = 0     # which account of its document, if that covers several. The codes in `role` are about what one account had
+    reward: str = ""     # of coins that you got without buying them: "staking" or "free_coins". `amount` is their value on that day
 
     @property
     def market(self):
@@ -83,7 +85,7 @@ class Lot:
 
 
 APPENDIX_6 = "601", "603", "606"         # the codes of penalties, interest and other income in Appendix 6 that the app knows
-OPEN_INCOME = "late_fee", "accrued", "paid_out", "fund", "notes", "bond"         # what one of your choices decides
+OPEN_INCOME = "late_fee", "accrued", "paid_out", "fund", "notes", "bond", "staking", "free_coins"         # what one of your choices decides
 
 
 @dataclass(frozen=True)

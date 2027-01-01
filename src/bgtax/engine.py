@@ -11,7 +11,7 @@ from itertools import groupby
 
 from . import listed, salary, withheld
 from .history import CLOSE, TOPIC, by_codes, in_cash, in_order, in_own_shares, last_purchases, no_trace, on_one_day, open_at, owned_sooner, rounded, same
-from .model import APPENDIX_6, TIMED, Dividend, Income, Lot, Question, cents
+from .model import APPENDIX_6, COIN, TIMED, Dividend, Income, Lot, Question, cents
 from .rates import MissingRate
 from .securities import Securities, registered
 
@@ -48,6 +48,11 @@ def look_in(covered, platform, year):
     while (name, year) in covered:
         year -= 1
     return f"Look in the {f'{name} ' if name else ''}statements of {year} and earlier, and add them as earlier documents."
+
+
+def came_from_elsewhere(symbol):
+    """The same for a coin. Its file has every purchase since the first one, so none of an older file is missing."""
+    return f"If you got them from somewhere else, enter that purchase with the symbol {symbol}."
 
 
 def plain(x):
@@ -169,6 +174,8 @@ def venue_status(trade, answers, register=None):
         return "taxable", "The employee fund paid out these units. Only a fund that is offered to the public is exempt"
     if trade.kind == "bond":
         return "taxable", "Of all bonds, only government bonds are on the list of exempt instruments"
+    if trade.kind == "crypto":
+        return "taxable", "Crypto is not on the list of exempt instruments"
     if trade.kind != "stock":
         return "taxable", "Options are not on the list of exempt instruments"
     venue = _venue(trade.market, trade.platform)
@@ -357,7 +364,7 @@ class Engine:
         if t.delisted:
             status, reason = ("not counted", "The shares were removed without a payment. That is neither a sale nor an exchange") \
                 if self.choices["delisted"] == "no_loss" else ("taxable", "Counted as a sale for nothing")
-        return status, reason, ("delisted" if t.delisted else "fund_payout" if t.bought_back else "used_option" if used else "bond_repaid" if t.repaid else
+        return status, reason, ("delisted" if t.delisted else "fund_payout" if t.bought_back else "used_option" if used else "bond_repaid" if t.repaid else "crypto" if t.kind == "crypto" else
                                 {"taxable": "taxable_market", "not counted": "expired_option"}.get(status) or
                                 EXEMPT_MARKETS[markets()[deciding(t, self.answers, self.register)[0]]["status"] if status == "exempt" else "regulated"])
 
@@ -492,6 +499,8 @@ class Engine:
         if self.choices["bond_accrued"] == "price":
             records = replace(records, **{years: [replace(t, amount=t.amount + t.interest) if t.interest else t for t in getattr(records, years)] for years in ("earlier", "trades")},
                               lots=[self._with_interest(x) for x in records.lots])
+        if free := [kind for kind in ("staking", "free_coins") if self.choices.get("reward_price") == "zero" or self.choices.get(kind) == "sale"]:         # coins that weren't taxed when you got them have no price either
+            records = replace(records, **{years: [replace(t, amount=ZERO) if t.reward in free else t for t in getattr(records, years)] for years in ("earlier", "trades")})
         # security -> [day, quantity left, cost per unit, currency, source, what a unit may still deduct if that differs, the day since when it was owned, broker]
         book = defaultdict(list)
         earlier = {id(t) for t in records.earlier}      # they change what is owned, but belong to the returns of their own years
@@ -838,6 +847,7 @@ class Engine:
                 heirs[sale_id(t)][1].update(x[4] for x in typed)
             entered = [(x, x[1]) for x in lots if not x[8:]]
             bought_later = order(t) < last_bought.get((key(t), since), ())
+            with_rewards = any(x[8:] and x[8].reward for x in lots)
             decisions = ["sale_date", "currency", "cost_rate", "commissions", "lots"] + ["same_day"] * (bought_later and self.choices["lots"] == "average" and not inherited)
             average = (stock[1] + later[1]) / (stock[0] + later[0]) if stock[0] else ZERO
             if self.choices["lots"] == "average":
@@ -936,7 +946,7 @@ class Engine:
                                                       f"the interest at its end from the prices of the purchases in that file. That can be too little. Work it out by hand: what you got at the end, less the average price in {t.currency}.", t.source))
                 if above > 0:
                     self._on_bond(t, above, currency, self.money(above, currency, day), "bond_repaid", out)
-            decisions += ["used_option"] * bool(more)
+            decisions += ["used_option"] * bool(more) + ["reward_price"] * with_rewards
             sale = line(t, -t.quantity, self.money(t.amount, t.currency, day) - more, status, reason, rule, decisions, sources, cost, matches, amount=(self.money(t.amount, t.currency, day) - more, self.rules["currency"]) if more else None)
             if t.bought_back and " " in t.symbol:           # the name of the plan is known
                 sale.decisions.append("fund_plan")
@@ -1004,7 +1014,7 @@ class Engine:
         for security, (left, sources, platform, symbol, bought_later) in missing.items():
             sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open" and not t.in_payslip), ZERO)
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "
-                                          + "What you bought later on the day of a sale doesn't count for it. " * bought_later + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
+                                          + "What you bought later on the day of a sale doesn't count for it. " * bought_later + (came_from_elsewhere(symbol) if symbol.endswith(COIN) else look_in(records.covered, platform, self.rules["year"])), ", ".join(sorted(sources))))
         for venue in sorted({(s.venue, s.reason, s.type_fits) for s in out.sales if s.status == "doubtful" and "fund_payout" not in s.decisions}):
             its = [s for s in out.sales if (s.venue, s.reason, s.type_fits) == venue]
             shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in its}))
@@ -1088,7 +1098,7 @@ class Engine:
             on_file, owned = sum((x[1] for x in book.get(security, [])), ZERO), sum((x.quantity for x in records.holdings if key(x) == security), ZERO)
             # If the statements confirm the shares left, or that none is left, no older one was still there, and the later purchases have the right price.
             confirmed = not found[0].bought_back and (security in listed or {t.platform for t in [*found, *used]} <= {*records.lists_owned})
-            if confirmed and same(on_file, owned) or not (used or security in listed or on_file or found[0].bought_back):
+            if confirmed and same(on_file, owned) or not (used or security in listed or on_file and not found[0].symbol.endswith(COIN) or found[0].bought_back):           # coins are in no list, so only the price of a sale can be wrong
                 continue
             sold, both = defaultdict(lambda: ZERO), " and ".join
             for t in found:
@@ -1097,10 +1107,10 @@ class Engine:
             priced = unsure or [key.symbol[security]]
             wrong = "the units and their purchase price in the draft are wrong" if found[0].bought_back else f"the purchase price {f'of {both(priced)} ' * (priced != [*sold])}in the draft is wrong"
             out.questions.append(Question("missing purchase", f"{both(f'{plain(q)} {x}' for x, q in sold.items())}, sold by {max(t.traded for t in found)}, have no purchase on file. If you still owned older {both(sold)} after that, {wrong}. "
-                                          f"{look_in(records.covered, None if found[0].bought_back else found[0].platform, self.rules['year'])}", ", ".join(sorted({t.source for t in found}))))
+                                          + (came_from_elsewhere(found[0].symbol) if found[0].symbol.endswith(COIN) else look_in(records.covered, None if found[0].bought_back else found[0].platform, self.rules["year"])), ", ".join(sorted({t.source for t in found}))))
             out.unsure_price += unsure
         unlisted = {key(t) for t in [*records.trades, *records.earlier] if t.kind != "stock"} | {key(b) for b in records.bonds}           # the list of the form is for shares
-        rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | unlisted]
+        rest = [f"{plain(sum((x[1] for x in lots), ZERO))} {key.symbol.get(security, security)}" for security, lots in book.items() if not same(sum((x[1] for x in lots), ZERO), ZERO) and security not in listed | unlisted and not key.symbol.get(security, "").endswith(COIN)]
         if rest:
             out.questions.append(Question("holding", f"By the purchases on file you still own {', '.join(sorted(rest))}, but no statement lists them on 31 December, so the list of shares leaves them out. "
                                           "Add a statement that shows what you owned, or the missing sale."))
@@ -1178,6 +1188,13 @@ class Engine:
                     out.notes.append(Question("note_interest", f"{plain(i.amount)} {i.currency} of interest on Notes from {i.platform}: tax-free, as you chose{kept}", i.source))
                     continue
                 code, decision = "603", "note_interest"
+            elif code == "staking":
+                code, decision = self.choices["staking"], "staking"
+            elif code == "free_coins":
+                if self.choices["free_coins"] == "sale":
+                    out.notes.append(Question("free_coins", f"{plain(i.amount)} {i.currency} of coins that you got for nothing from {i.platform}. Only their sale is taxed, as you chose, with a purchase price of zero", i.source))
+                    continue
+                code, decision = "606", "free_coins"
             if i.on is None and i.currency not in ("EUR", "BGN"):
                 out.questions.append(Question("rate", f"{i.platform}: income in {i.currency} has no date, so the "
                                               "rate of 31 December is used.", i.source))
@@ -1347,14 +1364,16 @@ class Engine:
     def _totals(self, out, statuses):
         r = self.rules
         sales = [s for s in out.sales if s.status in statuses]
-        gains = cents(sum((s.result for s in sales if s.result > 0), ZERO) + sum((g["gains"] for g in out.platform_gains), ZERO))
-        losses = cents(-sum((s.result for s in sales if s.result < 0), ZERO) + sum((g["losses"] for g in out.platform_gains), ZERO))
-        net = max(gains - losses, ZERO)
+        t = {}
+        # Each code has a row of its own in the form. Platforms that report only yearly gains and losses enter them as sale price and purchase price.
+        for names, its, loans in ((("sale_price", "cost", "gains", "losses"), [s for s in sales if s.kind != "crypto"], out.platform_gains), (("crypto_price", "crypto_cost", "crypto_gains", "crypto_losses"), [s for s in sales if s.kind == "crypto"], [])):
+            more, less = (sum((g[k] for g in loans), ZERO) for k in ("gains", "losses"))
+            row = sum((s.proceeds for s in its), more), sum((s.cost for s in its), less), sum((s.result for s in its if s.result > 0), more), sum((-s.result for s in its if s.result < 0), less)
+            t |= zip(names, map(cents, row), strict=True)
+        t["all_gains"], t["all_losses"] = t["gains"] + t["crypto_gains"], t["losses"] + t["crypto_losses"]
+        net = max(t["all_gains"] - t["all_losses"], ZERO)
         costs = cents(net * Decimal(r["sale_cost_rate"]))
-        # Platforms that report only yearly gains and losses enter them as sale price and purchase price.
-        t = dict(sale_price=cents(sum((s.proceeds for s in sales), ZERO) + sum((g["gains"] for g in out.platform_gains), ZERO)),
-                 cost=cents(sum((s.cost for s in sales), ZERO) + sum((g["losses"] for g in out.platform_gains), ZERO)),
-                 gains=gains, losses=losses, net_sales=cents(net), sale_costs=costs, taxable_sales=net - costs)
+        t |= dict(net_sales=cents(net), sale_costs=costs, taxable_sales=net - costs)
         for code in APPENDIX_6:
             t[code] = cents(sum((i["amount"] for i in out.income if i["code"] == code), ZERO))
         t["other_income"] = sum(t[code] for code in APPENDIX_6)

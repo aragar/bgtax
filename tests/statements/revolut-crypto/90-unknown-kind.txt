@@ -1,0 +1,3 @@
+Symbol,Type,Quantity,Price,Value,Fees,Date
+AAQ,Buy,2,"€1,000.00","€2,000.00",€20.00,"Nov 3, 2025, 9:15:00 AM"
+AAQ,Payment,0.5,"€1,100.00",€550.00,€0.00,"Mar 5, 2026, 11:20:00 AM"

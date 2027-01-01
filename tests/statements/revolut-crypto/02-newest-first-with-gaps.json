@@ -1,0 +1,29 @@
+{
+  "layout": "the newest row first, in pounds, with rewards without a value, coins that were sent and received, a value with the fee in it, and sales around New Year",
+  "year": 2026,
+  "trades": [
+    {"platform": "Revolut crypto", "symbol": "ZZT (crypto)", "kind": "crypto", "traded": "2026-03-02", "settled": "2026-03-02", "venue": "", "quantity": "100", "amount": "-101.3", "currency": "GBP"},
+    {"platform": "Revolut crypto", "symbol": "ZZT (crypto)", "kind": "crypto", "traded": "2026-08-06", "settled": "2026-08-06", "venue": "", "quantity": "3", "amount": "-3.6", "currency": "GBP", "reward": "staking"},
+    {"platform": "Revolut crypto", "symbol": "ZZT (crypto)", "kind": "crypto", "traded": "2026-09-06", "settled": "2026-09-06", "venue": "", "quantity": "2", "amount": "-2.6", "currency": "GBP", "reward": "staking"},
+    {"platform": "Revolut crypto", "symbol": "ZZT (crypto)", "kind": "crypto", "traded": "2026-10-06", "settled": "2026-10-06", "venue": "", "quantity": "0.5", "amount": "0", "currency": "EUR", "reward": "staking"},
+    {"platform": "Revolut crypto", "symbol": "ZZT (crypto)", "kind": "crypto", "traded": "2026-11-06", "settled": "2026-11-06", "venue": "", "quantity": "0.75", "amount": "0", "currency": "EUR", "reward": "staking"},
+    {"platform": "Revolut crypto", "symbol": "AAQ (crypto)", "kind": "crypto", "traded": "2026-12-31", "settled": "2026-12-31", "venue": "", "quantity": "-0.0005", "amount": "31", "currency": "GBP"}
+  ],
+  "earlier": [
+    {"platform": "Revolut crypto", "symbol": "AAQ (crypto)", "kind": "crypto", "traded": "2025-05-05", "settled": "2025-05-05", "venue": "", "quantity": "0.0123", "amount": "-590.4", "currency": "GBP"}
+  ],
+  "income": [
+    {"platform": "Revolut crypto", "code": "staking", "amount": "3.6", "currency": "GBP", "on": "2026-08-06"},
+    {"platform": "Revolut crypto", "code": "staking", "amount": "2.6", "currency": "GBP", "on": "2026-09-06"}
+  ],
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions"]},
+    {"topic": "period", "says": ["Its first row is of 2025-05-05 and its last one up to the end of 2026 is of 2026-12-31. Check"]},
+    {"topic": "crypto", "says": ["1 row of ZZT with a value that isn't quantity x price. The draft uses the value"]},
+    {"topic": "crypto", "says": ["doesn't show what these rewards were worth: 1.25 ZZT. They are income"]},
+    {"topic": "crypto", "says": ["You sent 0.002 AAQ in 2026. The draft doesn't count that as a sale"]},
+    {"topic": "crypto", "says": ["You received 0.004 AAQ, 40 ZZT, and the file", "each year with the symbol AAQ (crypto). Otherwise"]},
+    {"topic": "crypto", "says": ["which time zone its times are", "Sell 0.0005 AAQ (2026-12-31, 23:40), Sell 0.00025 AAQ (2027-01-01, 01:15). The draft"]},
+    {"topic": "fees", "says": ["charged 3.11 GBP in fees"]}
+  ]
+}

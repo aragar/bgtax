@@ -62,7 +62,7 @@ APPENDICES = {
 TAXED, SHARES = {"sales", "income", "credits", "salary", "reliefs"}, {"sales", "dividends", "holdings"}
 TOPICS = {
     **dict.fromkeys(("market", "market report", "tax-free", "payslip", "currency_conversion"), {"sales"}),
-    **dict.fromkeys(("loan prices", "write-offs", "bond"), {"sales", "income"}),
+    **dict.fromkeys(("loan prices", "write-offs", "bond", "crypto"), {"sales", "income"}),
     **dict.fromkeys(("rate", "mintos"), {"sales", "income", "credits"}),
     **dict.fromkeys(("interest", "interest paid", "interest correction"), {"income", "credits"}),
     **dict.fromkeys(("other income", "dividend kind"), {"sales", "income", "dividends"}),
@@ -157,10 +157,13 @@ def pages(result, rules, mark=""):
         notes = [f"Columns 3 and 4 are yours: {', '.join(dict.fromkeys(g['platform'] for g in loans))} shows only the gains and losses from sold loans, not their prices. Add up from its list of transactions what you got for them, and what you paid for them."
                  + f" Then add your shares: sold for {money(prices[0])}, bought for {money(prices[1])}." * (any(prices) and not waits.get("sales"))] if loans else []
         total = lambda value: Fill("", YOURS) if loans else s(value)
-        out.append(Page("5", "Appendix 5", APPENDICES["5"], "Sales of shares and loans", [
+        coins = any(s.kind == "crypto" for s in sold if s not in loans)
+        others = not coins or loans or any(s.kind != "crypto" for s in sold)
+        out.append(Page("5", "Appendix 5", APPENDICES["5"], "Sales of shares and loans" if not coins else "Sales of shares, loans and crypto" if others else "Sales of crypto", [
             Table("Част І, Таблица 2", ["№", "Код", "Общ размер на продажните цени при продажба или замяна на финансови активи", "Общ размер на цените на придобиване на финансовите активи от к. 3", "Реализирани през годината печалби …", "Реализирани през годината загуби …"], ["1", "2", "3", "4", "5", "6"], [
-                ["1", "508", total(t["sale_price"]), total(t["cost"]), s(t["gains"]), s(t["losses"])],
-                ["4", ("Обща сума за годината …", 3), s(t["gains"], SUM), s(t["losses"], SUM)],
+                *[["1", "508", total(t["sale_price"]), total(t["cost"]), s(t["gains"]), s(t["losses"])]] * bool(others),
+                *[["2", "5082", s(t["crypto_price"]), s(t["crypto_cost"]), s(t["crypto_gains"]), s(t["crypto_losses"])]] * coins,
+                ["4", ("Обща сума за годината …", 3), s(t["all_gains"], SUM), s(t["all_losses"], SUM)],
                 ["5", ("Разлика между сумата на ред 4 в колона 5 и колона 6 (ако сумата е отрицателна величина, се вписва нула)", 3), (s(t["net_sales"], SUM), 2)],
                 ["6", (f"Разходи за дейността ({costs:.0%} от ред 5)".replace("%", " на сто"), 3), (s(t["sale_costs"], SUM), 2)],
                 ["7", ("Облагаем доход за имуществото по Таблица 2 (ред 5 – ред 6)", 3), (s(t["taxable_sales"], SUM), 2)]], notes),

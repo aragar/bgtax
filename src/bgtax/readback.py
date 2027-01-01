@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from . import copies
 from .model import Records, cents
-from .readers import certificate, etoro, ibkr, ibkr_csv, loans, mintos_csv, p2p, revolut, revolut_excel, trading212
+from .readers import certificate, etoro, ibkr, ibkr_csv, loans, mintos_csv, p2p, revolut, revolut_crypto, revolut_excel, trading212
 from .readers.pdf import number
 
 ZERO = Decimal(0)
@@ -63,8 +63,8 @@ def _day(text):
 
 def period(kind, text):
     """The first and last day that the statement says it covers, or None."""
-    if kind in ("return", "trading212", "mintos-csv", "certificate"):
-        return None             # one is about the year before, two don't say it, and the last is always for a whole year
+    if kind in ("return", "trading212", "mintos-csv", "revolut-crypto", "certificate"):
+        return None             # one is about the year before, three don't say it, and the last is always for a whole year
     if kind == "etoro":
         return etoro.about(etoro.sheets(text))[:2]
     if kind == "bondora":
@@ -294,6 +294,14 @@ def _operations(text, year, found):
             SPLIT if kind == "split" and (row["Ticker"], time.date()) not in splits else asked if kind in ("dividend", "coupon") and row.money("Total Amount", row["Currency"])[0] <= 0 else kinds.get(kind, READ)
 
 
+def _coins(text, year):
+    """(row, what it is) in Revolut's account statement for crypto."""
+    kinds = {"moved": "coins that you staked or took back", "sent": "asked about in your draft", "received": "asked about in your draft", "": UNKNOWN}
+    for time, row in revolut_crypto.table(text):
+        kind = revolut_crypto.what(row)
+        yield ",".join(v for v in row.values() if v), f"after {year}" if time.year > year else f"before {year}" if time.year < year and kind != "received" else kinds.get(kind, READ)
+
+
 def _sum(rows):
     out = {}
     for amount, currency in rows:
@@ -306,9 +314,10 @@ def _read(kind, found, year):
     out = []
     many = lambda n, one, more=None: f"{n} {one if n == 1 else more or one + 's'}"
     for name, rows in (("purchase", [t for t in found.trades if t.kind == "stock" and t.quantity > 0]), ("sale", [t for t in found.trades if t.kind == "stock" and t.quantity < 0 and not t.delisted]),
-                       ("option trade", [t for t in found.trades if t.kind == "option"]), ("bond trade", [t for t in found.trades if t.kind == "bond"])):
+                       ("option trade", [t for t in found.trades if t.kind == "option"]), ("bond trade", [t for t in found.trades if t.kind == "bond"]),
+                       ("purchase of crypto", [t for t in found.trades if t.kind == "crypto" and t.quantity > 0 and not t.reward]), ("sale of crypto", [t for t in found.trades if t.kind == "crypto" and t.quantity < 0])):
         if rows:
-            out.append((many(len(rows), name), _sum((abs(t.amount), t.currency) for t in rows) or ["0.00"]))
+            out.append((many(len(rows), name, {"purchase of crypto": "purchases of crypto", "sale of crypto": "sales of crypto"}.get(name)), _sum((abs(t.amount), t.currency) for t in rows) or ["0.00"]))
     if found.lots:
         out.append((many(len(found.lots), "purchase"), _sum((x.cost, x.currency) for x in found.lots)))
     if found.filed:
@@ -323,7 +332,7 @@ def _read(kind, found, year):
             out.append(("Tax taken from dividends", taxed))
     if found.withheld:
         out.append((f"Foreign tax on {many(len(found.withheld), 'dividend')}", _sum((x.tax, x.currency) for x in found.withheld) or ["0.00"]))
-    names = {"603": "Interest", "notes": "Interest on Notes", "late_fee": "Late payment fees", "accrued": "Interest added", "paid_out": "Interest paid out", "bond": "Interest on bonds", "bond_price": "Interest in the price of bonds, less what you paid", "fund": "Interest", "606": "Bonuses and other income"}
+    names = {"603": "Interest", "notes": "Interest on Notes", "late_fee": "Late payment fees", "accrued": "Interest added", "paid_out": "Interest paid out", "bond": "Interest on bonds", "bond_price": "Interest in the price of bonds, less what you paid", "fund": "Interest", "606": "Bonuses and other income", "staking": "Rewards for staking", "free_coins": "Coins that you got for nothing"}
     for code, name in names.items():
         if rows := [(i.amount, i.currency) for i in found.income if i.code == code]:
             out.append((name, _sum(rows) or [f"0.00 {rows[0][1]}"]))
@@ -422,7 +431,7 @@ def card(kind, text, found, year, pictures=(), before=False):
     """Everything that the page shows about one file. before: it is of an earlier year, so only what it says about shares counts."""
     text = ibkr.plain(text) if kind.startswith("ibkr-") else text
     rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
-                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _sheets(text, year, found) if kind == "etoro" else _operations(text, year, found) if kind == "revolut-excel" else _mintos(text) if kind == "mintos" else _payments(text, year) if kind == "mintos-csv" else _rows(kind, text) if kind in RULES else [])
+                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _sheets(text, year, found) if kind == "etoro" else _operations(text, year, found) if kind == "revolut-excel" else _coins(text, year) if kind == "revolut-crypto" else _mintos(text) if kind == "mintos" else _payments(text, year) if kind == "mintos-csv" else _rows(kind, text) if kind in RULES else [])
     left = {}
     for row, what in rows:
         if what not in (READ, UNKNOWN):

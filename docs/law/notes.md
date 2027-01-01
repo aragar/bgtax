@@ -214,7 +214,7 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 
 ## Crypto (issue 49)
 
-"Summary" means a public summary of a NAP answer on kik-info.com. The full texts are for subscribers. The app has no rules for crypto yet.
+"Summary" means a public summary of a NAP answer on kik-info.com. The full texts are for subscribers.
 
 **Settled**
 
@@ -240,6 +240,8 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 | Coins that always cost about a dollar or a euro | Crypto, so changing them into money is a sale. Or money | No text of NAP. § 1, т. 63 sends to the Crypto Markets Act for what a crypto asset is. Red Tape and FinOro count them as crypto |
 | Which market price | Any provable one | The law names no source, and BNB has no rates for coins. A statement that shows the value in money settles it |
 | A coin that is replaced by a new one | A swap, or only a new name | Nothing found |
+
+*App:* it has the rules for 2025 and 2026, and reads Revolut's crypto statement. Staking starts with 606, coins for nothing with 606 on the day you get them, and both cost zero when you sell them. Each can be switched. It asks about coins that were sent or received. A swap of one coin for another and a fee paid in coins aren't in the descriptions of that file, so such a row stops the reading.
 
 Since 2026 crypto platforms report each user's yearly totals to NAP, the first time by 30 June 2027 ([news](https://kik-info.com/novini/novini-i-akcenti/Kripto-sdelkite-ot-2026-g-se-dokladvat-v.208518.php) on State Gazette 85/2026).
 

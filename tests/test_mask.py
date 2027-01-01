@@ -129,11 +129,17 @@ def test_the_copy_of_a_table_shows_the_problem(name):
         assert same and "Every name, number and date below is invented." in report
 
 
+def test_something_is_never_nothing():
+    """A quantity of 2 that became 0 would be refused, so the copy would show another problem."""
+    assert all(re.search("[1-9]", mask.Mask(2026).text("for 2 pieces")) for _ in range(100)) and "0.00" in mask.Mask(2026).text("for 0.00 EUR")
+
+
 CELLS = {
     "ibkr-csv": ["Account Information,Data,Name,{}", "Account Information,Data,{},x", "Statement,Data,BrokerAddress,{}", "Statement,Data,{},x", "Trades,Data,Order,Stocks,USD,{},5", "Trades,Data,Order,Stocks,USD,TST,{}", "Notes,Data,{}", "{},Data,x,y",
                  "Transfers,Data,Stocks,EUR,TST,2026-03-17,FOP,In,{},x", "Dividends,Data,USD,2026-10-13,{},8", "{},x", "{}"],
     "trading212": ["Deposit,2026-01-02 10:00:00,,,{}", "Deposit,2026-01-02 10:00:00,,,,,,,,,,,,{}", "Deposit,{},", "Deposit,2026-01-02 10:00:00,{}", "Deposit,2026-01-02 10:00:00,,{}"],
     "revolut-excel": ["2026-02-03T09:00:00.000000Z,{},BUY - MARKET,1", "{},TST,SELL - MARKET,1", "2026-02-03T09:00:00.000000Z,TST,DIVIDEND,{}"],
+    "revolut-crypto": ['{},Buy,1,€2.00,€2.00,€0.00,"Jan 2, 2026, 9:00:00 AM"', "AAQ,Buy,1,€2.00,€2.00,€0.00,{}", "AAQ,Buy,1,{},€2.00", "{}"],
     "revolut-profit-loss": ["2026-03-02,{},Example", "2026-03-02,TST,{}", "{}", "2026-03-02,TST,Example,{}"],
     "etoro": ["02/02/2026 09:00:00,Deposit,{},5", "{},Deposit,x", "Sheet,Account Summary\nName,{},", "Sheet,Account Summary\nUsername,{},", "Sheet,Account Summary\nDate Created,{},"],
 }

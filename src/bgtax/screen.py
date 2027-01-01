@@ -34,6 +34,7 @@ GROUPS = {   # question topic: (title, what to do)
     "market": ("Markets to confirm", "A sale is tax-free only on a regulated market or a growth market."),
     "tax-free": ("Sales you marked as tax-free", "Write down what proves it."),
     "market report": ("Trade Confirmation Report", "It can lower the tax."),
+    "crypto": ("Crypto", "Your file doesn't say all that the tax depends on."),
     "transfer": ("Shares moved between accounts", "Moving them is not a sale."),
     "copy": ("Files that show the same", "They count once."),
     "two accounts": ("Two files of one platform", "Both count. That is right only for two accounts."),
@@ -412,8 +413,8 @@ def _came_from(case, result):
     loans = [g for g in result.platform_gains if g["gains"] or g["losses"]]
     if sold or loans:
         cost_rate = Decimal(case.rules["sale_cost_rate"])
-        made = [("Gains", signed(t["gains"])), ("Losses", signed(-t["losses"]))] + ([(f"{cost_rate:.0%} off for costs", signed(-t["sale_costs"]))] if cost_rate else [])
-        if over := t["taxable_sales"] - t["gains"] + t["losses"] + t["sale_costs"]:
+        made = [("Gains", signed(t["all_gains"])), ("Losses", signed(-t["all_losses"]))] + ([(f"{cost_rate:.0%} off for costs", signed(-t["sale_costs"]))] if cost_rate else [])
+        if over := t["taxable_sales"] - t["all_gains"] + t["all_losses"] + t["sale_costs"]:
             made.append(("A loss doesn't lower other tax", signed(over)))
         made.append(("<b>Taxed</b>", f"<b>{t['taxable_sales']:,}</b>"))
         rows = [(ZERO if status == "not counted" else sum(x.result for x in its), its[-1].symbol, f"{sum(abs(x.quantity) for x in its).normalize():,f} in {len(its)} sale{'s' if len(its) > 1 else ''}" + SOLD[status]) for (_, status), its in sold.items()]

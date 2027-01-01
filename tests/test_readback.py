@@ -24,7 +24,7 @@ UNREAD = {"ibkr-activity/13-dividends-corrected": (["2026-09-15 Dividends: Somet
 def test_nothing_is_called_unread_in_a_statement_that_is_read_in_full(name):
     c = card(name, year=2025 if name.startswith("return/") else 2026)
     assert (c["unread"], c["differs"]) == UNREAD.get(name, ([], []))
-    assert bool(c["first"]) == (not name.startswith(("amundi", "return/", "revolut-excel/", "revolut-profit-loss/", "trading212/", "mintos-csv/", "certificate/"))) and (c["read"] or name.endswith("-empty"))
+    assert bool(c["first"]) == (not name.startswith(("amundi", "return/", "revolut-excel/", "revolut-crypto/", "revolut-profit-loss/", "trading212/", "mintos-csv/", "certificate/"))) and (c["read"] or name.endswith("-empty"))
 
 
 def test_the_card_of_a_yearly_statement_of_an_employee_plan():
