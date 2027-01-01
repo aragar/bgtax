@@ -31,6 +31,12 @@ def test_links_between_files_work():
     assert not [(p.name, link) for p in pages for link in re.findall(r"\]\((?!https?:|#|mailto:)([^)#]+)", p.read_text("utf-8")) if not (p.parent / link).exists()]
 
 
+def test_every_year_links_its_official_form():
+    notes = (ROOT / "docs" / "law" / "README.md").read_text("utf-8")
+    linked = re.findall(r"^\| (\d{4}) \| \[№ ЗМФ-\d+ of [^]]+\]\(https://\S+\) \| issue \d+ of ", notes, re.M)
+    assert linked == [p.stem for p in sorted((ROOT / "src" / "bgtax" / "rules").glob("*.toml"))]
+
+
 def test_the_picture_shows_what_the_app_works_out(tmp_path):
     """The statement in the README's picture goes through the app, and the draft next to it has to show the same rows and figures."""
     texts = re.findall(r"<text[^>]*>([^<]+)</text>", (ROOT / "docs" / "example.svg").read_text("utf-8"))
