@@ -610,7 +610,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
         everything = open_at(old, [*lots, *extra, *only_there], splits, key, begin, whole_day=engine.choices["same_day"] == "date")
         over = {key(_after(t, past, key)) for found in over.values() for t in found}
         payments = [d for p in parts for d in p.dividends if d.paid < begin]
-        leaves = lambda more, payments: _left(engine, key, [x for x in [*lots, *more] if x.acquired < begin], [t for t in old if t.traded < begin], past, payments)
+        leaves = lambda more, payments, sold=old: _left(engine, key, [x for x in [*lots, *more] if x.acquired < begin], [t for t in sold if t.traded < begin], past, payments)
         (alone, _), (together, short) = (leaves(more, payments) for more in ([], [*extra, *only_there]))
         bought = lambda security, *more: [_after(x, past, key) for x in [*became[security], *(x for x in more if key(_after(x, past, key)) == security)]]
         explained = {security for security in {*listed_lots, *shown, *together, *(key(_after(x, past, key)) for x in extra)} if _explains(together[security], listed_lots.get(security, []), engine, bought(security, *extra, *only_there))}
@@ -627,6 +627,9 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
             in_documents = lambda rows: [x for x in rows if not any(x is y for y in [*extra, *only_there])]
             unknown = [x for x in in_documents([x for x, *_ in together[security]]) if not _days(x) & days]
             used_up = [x for x in in_documents(_bought(everything.get(security, (ZERO, []))[1])) if not _days(x) & days] if engine.hides_purchases else []
+            payouts = [t for t in old if t.bought_back and t.traded < begin and key(t) == security]
+            paid_on = ", ".join(sorted({f"{t.traded}{' or before' * t.unseen}" for t in payouts}))
+            taxed = {t.in_payslip for t in payouts}
             asked, other = len(questions), None
             # With the same number of shares, nothing was left when an older sale had no purchase on file. So what the purchases since then can deduct doesn't depend on that sale.
             if (by_itself(security) or security not in unsaved) and not any(key(x) == security for x in only_there) \
@@ -643,7 +646,8 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
             elif not unknown and security not in over and not _same_list(together[security], own) and days <= {d for x in became[security] for d in _days(x)}:
                 held, dearer = sum((x[2] for x in alone[security]), ZERO), False
                 listed_on = next((f for f in LISTED_ON if days <= {f(*x[:2]) for x in alone[security]}), lambda x, day: day if day in days else min(_days(x) & days, default=None))
-                for day in sorted(days):
+                without_payouts = payouts and _same_list(leaves([], payments, [t for t in old if not t.bought_back])[0][security], own)        # then the prices fit too
+                for day in sorted(days) if not without_payouts else ():
                     here, there = [x for x in own if x.acquired == day], [x for x in alone[security] if day == listed_on(*x[:2])]
                     (q, paid), (left, cost) = ((sum(x[0] for x in found), sum(x[1] for x in found)) for found in ([(x.quantity, x.cost) for x in here], [x[2:4] for x in there]))
                     near = left and any(abs(x - paid) <= max(paid / 100, Decimal("0.05")) for x in (cost / left * q, cost))     # a split that no document shows leaves the whole price as it was
@@ -654,15 +658,18 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                 if abs(held - total) > Decimal("0.0001"):
                     sold = -sum((t.quantity for t in old if t.quantity < 0 and t.traded < begin and key(t) == security), ZERO)
                     questions.append(Question(TOPIC, f"{name} has {total.normalize():f} {symbol}, but the older documents leave {held.normalize():f}. The draft uses {name}. "
-                                              "Check if a purchase, a sale or an older statement is missing."
-                                              + (" If you deleted lines with older purchases from your own file, that can explain it." if engine.oldest_first and 0 < total - held <= sold and not dearer else ""), name))
-            payouts, documented = [t for t in old if t.bought_back and t.traded < begin and key(t) == security], bought(security, *extra)
+                                              + (f"If the return it comes from was made without the units paid out on {paid_on}, make that return again with them, or this one lists too many units."
+                                                 + " The gain belongs in the return of the year in which they were paid out." * (taxed == {False}) + " The gain belongs in the return of the year in which they were paid out, unless your employer taxed it with your salary." * (taxed not in ({True}, {False}))
+                                                 + " If that isn't it, check if a purchase, a sale or an older statement is missing."
+                                                 if payouts and total > held else "Check if a purchase, a sale or an older statement is missing.")
+                                              + (" If you deleted lines with older purchases from your own file, that can explain it." if engine.oldest_first and 0 < total - held <= sold and not dearer and not payouts else ""), name))
+            documented = bought(security, *extra)
             fits = _same_number(together[security], own)
             if payouts and asked == len(questions) and not (fits and _gone(own, documented) >= -sum(t.quantity for t in payouts) - Decimal("0.001")):          # a list without a payout can fit too, if its purchase was left out as well
-                paid = sorted({f"{t.traded}{' or before' * t.unseen}" for t in payouts})
                 seen, older = any(t.unseen for t in payouts), any(min(_days(x)) <= t.traded for x in documented for t in payouts)
-                questions.append(Question(TOPIC, f"{name} says what was left when {start} began, so the draft doesn't take off the units paid out on {', '.join(paid)} again. "
+                questions.append(Question(TOPIC, f"{name} says what was left when {start} began, so the draft doesn't take off the units paid out on {paid_on} again. "
                                           "If the return it comes from was made without that payout, make that return again with it, or this one lists too many units."
+                                          + " The gain belongs in the return of the year in which they were paid out." * (taxed == {False}) + " The gain belongs in the return of the year in which they were paid out, unless your employer taxed it with your salary." * (taxed not in ({True}, {False}))
                                           + " If it was made with it, you can delete that payout here." * (not older)
                                           + " If it was made with it, you can leave out that payout here, together with the older reports and purchases of these units." * (not seen and older and fits), name))
             if unknown or asked == len(questions):

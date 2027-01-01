@@ -2210,7 +2210,13 @@
   "If nothing was published, give it the rate of the day before": "Ако не е публикуван курс, впишете този от предния ден",
   "Your file with exchange rates has none for {cur} on {d}, but the BNB published one.": "Във вашия файл с валутни курсове няма курс за {cur} на {d}, а БНБ е публикувала такъв.",
   "Add it": "Добавете го",
-  "{file}: {q} on {d} belongs in the return for {n}, not {n1}": "{file}: {q} от {d} е за декларацията за {n}, а не за {n1}"
+  "{file}: {q} on {d} belongs in the return for {n}, not {n1}": "{file}: {q} от {d} е за декларацията за {n}, а не за {n1}",
+  "If the return it comes from was made without the units paid out on {d}, make that return again with them, or this one lists too many units.": "Ако декларацията, от която идва, е направена без дяловете, изплатени на {d}, направете я отново с тях, иначе тази изброява твърде много дялове.",
+  "If the return it comes from was made without the units paid out on {d} or before, make that return again with them, or this one lists too many units.": "Ако декларацията, от която идва, е направена без дяловете, изплатени на {d} или преди това, направете я отново с тях, иначе тази изброява твърде много дялове.",
+  "If the return it comes from was made without the units paid out on {d}, {t}, make that return again with them, or this one lists too many units.": "Ако декларацията, от която идва, е направена без дяловете, изплатени на {d}, {t}, направете я отново с тях, иначе тази изброява твърде много дялове.",
+  "The gain belongs in the return of the year in which they were paid out.": "Мястото на печалбата е в декларацията за годината, в която са изплатени.",
+  "The gain belongs in the return of the year in which they were paid out, unless your employer taxed it with your salary.": "Мястото на печалбата е в декларацията за годината, в която са изплатени, освен ако работодателят ви я е обложил със заплатата.",
+  "If that isn't it, check if a purchase, a sale or an older statement is missing.": "Ако не е това, проверете дали не липсва покупка, продажба или по-старо извлечение."
  },
  "values": {
   "{t} and {t1}": "{t} и {t1}",
