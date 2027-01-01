@@ -42,11 +42,11 @@ The Minister of Finance approves the form by an order, and the State Gazette pub
 
 - The links open a free copy of the orders, without the forms. The PDF of the same issue is on the [site of the State Gazette](https://dv.parliament.bg/DVWeb/broeveList.faces). [NAP's page](https://nra.bg/wps/portal/nra/documents/documents_priority/0db5e77f-4b35-419e-85ce-99927af497fb) has the newest form.
 - The orders give numbers: 2001 is the main form, 2011 Appendix 1, 2021 Appendix 2, 2031 Appendix 3, 2041 Appendix 4, 2051 Appendix 5, 2061 Appendix 6, 2071 Appendix 7, 2081 Appendix 8, 2091 Appendix 9, 2010 Appendix 10, 2020 Appendix 11, 2030 Appendix 12 and 2013 Appendix 13. The orders for 2023 and 2026 also name 2001в, which isn't in the list of parts that the form for 2025 prints.
+- On 1 January 2027 the form for 2026 was read in that PDF (issue 116, pages 41 to 69) and compared with the app: the main form and Appendices 5, 8, 10, 11 and 13. Every text of them that the app shows or quotes is there word for word.
 - A search through all 118 issues of 2026 found no other order about this form. So for 2026 Appendices 1, 2, 4, 6, 9 and 12 should be the ones of 2025. This follows from the orders, NAP doesn't say it. On 31 December 2026 its site still showed Appendices 1, 4, 6 and 9 for 2025.
 
 ## Not found or not settled
 
-- NAP has published the form for 2026. Compared with the app on 31 December 2026: Part IV of the main form with its limits and the example for rounding, table 2 of Appendix 5, the columns of Parts I and III of Appendix 8 with their codes, and the words that the rules quote. Still to compare: Appendices 10 and 11, which are new for 2026, and the rest of the instructions of Appendix 8.
 - The full texts of newer NAP rulings on kik-info.com are for subscribers. Only their public summaries were read, and the notes say so.
 - NAP's position on the treaty with Russia (see the treaties page) was not found.
 

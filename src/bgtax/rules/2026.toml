@@ -13,10 +13,10 @@ lent_in_year = "5112.92"  # 10 000 leva
 lent_in_all = "20451.68"  # 40 000 leva, for this year and the five before it
 law = "https://lex.bg/laws/ldoc/2135538631"
 law_checked = "2026-12-29"
-form = "2026. Appendices 10 and 11 are still to be compared with it"
+form = "2026"
 guide = true  # guide.py was compared with this form
 shares_from_file = true  # NAP's site took the list of Appendix 8, Part I, from an Excel file for 2025. Nobody has seen yet if it still does
-guide_older = ["10"]     # the appendices that guide.py still takes from the form for the year before. 1, 6 and 9 aren't new for 2026
+reliefs_at_work = true    # Appendix 10 begins with a table for the reliefs that the employer used in full. Nobody has compared that table for 2025
 
 [decisions.currency]
 article = "чл. 10, ал. 3"

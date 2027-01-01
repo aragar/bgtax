@@ -71,7 +71,7 @@ def test_a_new_investor_without_a_salary(draft):
     assert t["gains"] == 3300 and t["losses"] == 0
     assert t["taxable_sales"] == 2970               # less 10% costs
     assert t["base"] == 2970 and t["tax"] == 297
-    assert t["discount"] == D("14.85") and t["due"] == 282          # 282.15. Rounding down is still to be compared with the official form
+    assert t["discount"] == D("14.85") and t["due"] == 282          # 282.15, and the example in the form rounds down
     # ABC: 80.00 with 8.00 withheld, 5% is 4.00 and all of it is credited. DEF: 40.00 with nothing withheld, so 2.00 is due.
     assert sorted(D(str(d["due"])) for d in made["dividends"]) == [0, 2] and t["dividend_tax_due"] == 2
     assert {d["payer"]: (d["gross"], d["foreign_tax"], d["credit"]) for d in made["dividends"]} == {

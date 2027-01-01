@@ -176,7 +176,7 @@ def test_money_back():
 def test_reliefs():
     result = draft(reliefs={"amount": "1000", "paid_without_cash": True})
     page = next(p for p in guide.pages(result, load_rules(2026)) if p.key == "10")
-    assert shown(result)["10"] == {(0, 0): [("1000.00", SUM)]} and "from your own papers" in page.yours[0] and "Part X" in page.yours[1]
+    assert shown(result)["10"] == {(0, 0): [("1000.00", SUM)]} and ["from your own papers" in page.yours[0], "used a relief in full" in page.yours[1], page.yours[2]] == [True, True, "Part X, for paying without cash."]
     assert [v for (v, _), in shown(result)["total"].values()][:5] == ["21815.45", "1000.00", "20815.45", "2081.55", "20.82"]
 
 
@@ -301,10 +301,19 @@ def test_only_for_a_form_that_somebody_compared():
 
 
 def test_an_appendix_from_the_form_of_the_year_before_says_so():
-    html = guide.body(draft(reliefs={"amount": "1000"}), load_rules(2026))
-    assert {"Appendix 1", "Appendix 6", "Appendix 10"} <= set(re.findall(r"<h2>(Appendix \d+)</h2>", html))       # 1 and 6 aren't new for 2026
+    made, rules = draft(reliefs={"amount": "1000"}), load_rules(2026)
+    assert "This is the form for" not in guide.body(made, rules)
+    html = guide.body(made, rules | {"guide_older": ["10"]})
+    assert {"Appendix 1", "Appendix 6", "Appendix 10"} <= set(re.findall(r"<h2>(Appendix \d+)</h2>", html))
     assert re.findall(r"This is the form for 2025. Nobody has compared it with (Appendix \d+) for 2026 yet", html) == ["Appendix 10"] and html.count("<small>From the form for 2025</small>") == 1
     assert "This is the form for" not in guide.body(draft(2025), load_rules(2025))
+
+
+def test_a_relief_that_the_employer_used_in_full_is_ticked():
+    says = "If your main employer already used a relief in full, tick it in the table at the top"
+    assert says in guide.body(draft(reliefs={"amount": "1000"}), load_rules(2026))
+    assert says not in guide.body(draft(reliefs={"amount": "0", "paid_without_cash": True}), load_rules(2026))         # that one is only in the return
+    assert says not in guide.body(draft(2025, reliefs={"amount": "1000"}), load_rules(2025))                            # nobody has compared that table for 2025
 
 
 def test_a_name_in_a_statement_stays_text():

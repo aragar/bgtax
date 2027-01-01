@@ -211,7 +211,8 @@ def pages(result, rules, mark=""):
     if t["reliefs"] or t["without_cash"]:
         out.append(Page("10", "Appendix 10", APPENDICES["10"], "Tax reliefs", [
             Table("The sum that row 2 of Part IV takes from here", ["Rows", "Amount"], [], [["Row 11 of Part IX, column 4, and row 1 of Part XI", fill("reliefs", money(t["reliefs"]), SUM)]], lang="en")] if t["reliefs"] else [],
-            ["Each relief, from your own papers. The rows must add up to the sum here."] * bool(t["reliefs"]) + ["Part X, for paying without cash."] * bool(t["without_cash"]), ("reliefs",)))
+            ["Each relief, from your own papers. The rows must add up to the sum here."] * bool(t["reliefs"])
+            + ["If your main employer already used a relief in full, tick it in the table at the top, and fill in only its row of Part IX."] * bool(t["reliefs"] and rules.get("reliefs_at_work")) + ["Part X, for paying without cash."] * bool(t["without_cash"]), ("reliefs",)))
 
     unsure = lambda p: p.key == "8" and not p.parts             # only what the app doesn't list
     ticks = Page("ticks", "Main form, Part III", "", "Tick the appendices that you need", [
