@@ -16,7 +16,7 @@ import pytest
 
 import pdfs
 import samples
-from bgtax import cli, example, recognise, screen, web
+from bgtax import cli, example, recognise, screen, web, words
 from bgtax.engine import segments
 from bgtax.rates import Rates
 from tools import build_page
@@ -192,6 +192,41 @@ def test_a_wrong_entry_is_refused(session, change):
     assert "error" in json.loads(web.call(session, "draft", json.dumps(state(session.files, **change))))
 
 
+TYPED = {"platform": "Bank", "code": "603", "amount": "1000", "currency": "EUR", "date": ""}
+
+
+def typed(session, **change):
+    """The answer of the page if this is all that the person entered."""
+    return json.loads(web.call(session, "draft", json.dumps({"year": 2026, "used": [], "files": {}, "salary": {}, "purchases": [], "income": [], "isins": [], "review": {}} | change)))
+
+
+@pytest.mark.parametrize("more, credit, left", [({}, 0, 100), ({"tax": "", "country": "IE"}, 0, 100), ({"tax": "30", "country": "IE"}, 30, 70), ({"tax": "200", "country": "IE"}, 100, 0)])
+def test_foreign_tax_on_typed_income(session, more, credit, left):
+    """10% of 1,000 is 100, less the tax that Ireland withheld, up to that 100."""
+    assert "error" not in typed(session, income=[TYPED | more])
+    assert [session.case.draft().totals[k] for k in ("603", "tax", "foreign_credit", "left_to_pay")] == [1000, 100, credit, left]
+    assert {code for code, _ in web.about(2026)["countries"]} & {"IE", "BG"} == {"IE"}          # tax withheld in Bulgaria isn't foreign
+
+
+def test_a_penalty_can_be_typed(session):
+    assert "error" not in typed(session, income=[TYPED | {"code": "601"}]) and session.case.draft().totals["601"] == 1000
+
+
+@pytest.mark.parametrize("change, says", [
+    ({"income": [TYPED | {"tax": "30"}]}, "Income from Bank: choose the country that withheld the tax"),
+    ({"income": [TYPED | {"tax": "1000.01", "country": "IE"}]}, "Income from Bank: the tax withheld abroad is more than the amount before tax"),
+    ({"income": [TYPED | {"tax": "x", "country": "IE"}]}, "Income from Bank, tax withheld abroad: enter an amount, such as 1234.56"),
+    ({"income": [TYPED | {"code": "604"}]}, "Income needs the code 601, 603 or 606"),
+    ({"isins": [{"symbol": "TST", "isin": " "}]}, "Missing ISINs: enter the ISIN of TST, or remove the line"),
+    ({"isins": [{"symbol": "", "isin": "de000test001"}]}, "Missing ISINs: enter the symbol of DE000TEST001, or remove the line")])
+def test_what_is_missing_in_a_typed_line(session, change, says):
+    assert typed(session, **change)["error"] == says and words.bulgarian(says) not in (None, says)
+
+
+def test_an_empty_line_for_an_isin_changes_nothing(session):
+    assert "error" not in typed(session, isins=[{"symbol": " ", "isin": ""}, {"symbol": "TST", "isin": "de000test001"}]) and session.case.profile["isins"] == {"TST": "DE000TEST001"}
+
+
 def test_two_yearly_reports_are_refused(session):
     session.files["again.pdf"] = session.add("again.pdf", pdf(FILES["iuvo.pdf"]))
     assert "keep only one" in json.loads(web.call(session, "draft", json.dumps(state(session.files))))["error"]
@@ -249,7 +284,7 @@ def test_a_sale_that_you_marked_stays_marked(session):
 def test_the_page_never_names_what_only_the_installed_app_has(session, tmp_path, monkeypatch):
     """A sale without its purchase, a share without an ISIN, no salary, and a choice that is not the advisable one."""
     session.files["mintos.pdf"] = session.add("mintos.pdf", pdf("Mintos Marketplace\n" + samples.text("mintos/01-with-income").replace("2026", "2025").replace("5% 5.00 95.00 95.00", "10% 10.00 90.00 90.00")))
-    asked = json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "mintos", "salary"], income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2025-02-08"}], isins=[{"symbol": "AAA", "isin": ""}]))
+    asked = json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "mintos", "salary"], income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2025-02-08"}]))
     session.draft(asked)
     isin = next(q for q in session.case.draft().questions if q.topic in ("isin", "employment"))
     after = session.act(json.dumps({"action": "settle", "id": isin.id, "note": "done"}))
@@ -566,6 +601,23 @@ def test_own_health_insurance_on_the_page(tab):
     due(76)
     other()
     assert field.is_visible() and field.input_value() == "200" and not tab.errors
+
+
+def test_foreign_tax_on_typed_income_on_the_page(tab):
+    """Interest of 1,000, and 30 of it was withheld in Ireland: 70 of tax, 66.50 with the discount, and the form takes full euro."""
+    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.get_by_label("I had no salary").check()
+    tab.get_by_role("button", name="Add income").click()
+    for label, value in (("Platform", "P2P"), ("Amount before tax", "1000"), ("Tax withheld abroad", "30")):
+        tab.locator("#income").get_by_label(label).fill(value)
+    tab.get_by_role("button", name="Work out the tax").click()
+    tab.get_by_text("Income from P2P: choose the country that withheld the tax").wait_for(timeout=90000)
+    tab.get_by_role("button", name="Other", exact=True).click()
+    tab.locator("#income").get_by_label("In which country?").select_option("IE")
+    assert fits(tab)
+    tab.get_by_role("button", name="Work out the tax").click()
+    tab.locator("#result h1", has_text="66 EUR").wait_for(timeout=90000)
+    assert not tab.errors
 
 
 def test_statements_of_earlier_years_on_the_page(tab, tmp_path):

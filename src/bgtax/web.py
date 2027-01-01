@@ -72,8 +72,8 @@ if sys.platform == "emscripten":
     stand_ins()
 
 from . import __version__, cli, example, filed, guide, history, mask, readback, recognise, report, screen, workbooks  # noqa: E402
-from .engine import COUNTRY, FREE, load_rules, named_markets, renamed  # noqa: E402
-from .model import Question, Records  # noqa: E402
+from .engine import COUNTRY, FREE, HOME, load_rules, named_markets, renamed  # noqa: E402
+from .model import APPENDIX_6, Question, Records  # noqa: E402
 from .readers.pdf import is_sheet, office_text  # noqa: E402
 
 CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",)),
@@ -101,7 +101,7 @@ GUIDES = {   # the way to each file: (steps, the help page that they are from). 
 
 
 def about(year):
-    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "csv": {k: {"what": w, "replaces": r, "optional": o} for k, (w, r, o) in CSV.items()}, "extra": EXTRA, "guides": GUIDES, "form": load_rules(year)["form"]}
+    return {"uses": {k: {"name": n, "files": f} for k, (n, f, _) in USES.items()}, "csv": {k: {"what": w, "replaces": r, "optional": o} for k, (w, r, o) in CSV.items()}, "extra": EXTRA, "guides": GUIDES, "countries": [[code, f"{name} ({code})"] for code, name in sorted(COUNTRY.items(), key=lambda x: x[1]) if code != HOME], "form": load_rules(year)["form"]}
 
 
 def _amount(value, what):
@@ -112,6 +112,28 @@ def _amount(value, what):
     if number is None or not number.is_finite() or number < 0:
         raise ValueError(f"{what}: enter an amount, such as 1234.56")
     return number
+
+
+def _income(r):
+    """One line of income that was typed in, as profile.toml has it."""
+    name, amount = r["platform"].strip() or "Other", _amount(r["amount"], "Income")
+    tax, country = _amount(r.get("tax") or 0, f"Income from {name}, tax withheld abroad"), r.get("country") or ""
+    if str(r["code"]) not in APPENDIX_6:
+        raise ValueError("Income needs the code 601, 603 or 606")
+    if tax > amount:
+        raise ValueError(f"Income from {name}: the tax withheld abroad is more than the amount before tax")
+    if tax and not country:
+        raise ValueError(f"Income from {name}: choose the country that withheld the tax")
+    return ({"platform": name, "code": str(r["code"]), "amount": str(amount), "currency": r["currency"], "source": "entered by you"} | ({"date": date.fromisoformat(r["date"])} if r.get("date") else {})
+            | ({"tax": str(tax)} if tax else {}) | ({"country": country} if country else {}))
+
+
+def _isin(r):
+    """One line under Missing ISINs. Half a line would change nothing, so it has to be finished."""
+    symbol, isin = r["symbol"].strip(), r["isin"].strip().upper()
+    if bool(symbol) != bool(isin):
+        raise ValueError(f"Missing ISINs: enter the ISIN of {symbol}, or remove the line" if symbol else f"Missing ISINs: enter the symbol of {isin}, or remove the line")
+    return symbol, isin
 
 
 def _wants(kind, found):
@@ -309,15 +331,12 @@ class Session:
                 table.writeheader()
                 table.writerows(typed)
             profile["opening_purchases"] = PURCHASES
-        profile["manual_income"] = [{"platform": r["platform"].strip() or "Other", "code": str(r["code"]), "amount": str(_amount(r["amount"], "Income")), "currency": r["currency"],
-                                     "source": "entered by you"} | ({"date": date.fromisoformat(r["date"])} if r.get("date") else {}) for r in s["income"]]
-        if any(i["code"] not in ("603", "606") for i in profile["manual_income"]):
-            raise ValueError("Income needs the code 603 or 606")
+        profile["manual_income"] = [_income(r) for r in s["income"]]
         profile["payouts"] = [{k: r.get(k) for k in ("date", "currency", "plan")} | {k: str(_amount(r.get(k), f"Payout, {k}")) for k in ("units", "amount") if k == "units" or r.get(k) or r.get("payslip") != "yes"}
                               | ({"payslip": r["payslip"] == "yes"} if r.get("payslip") else {}) for r in s.get("payouts", [])]
         if any(r.get("payslip") not in (None, "", "yes", "no") for r in s.get("payouts", [])):
             raise ValueError("Payout: say if it was taxed with your salary, yes or no")
-        profile["isins"] = {r["symbol"].strip(): r["isin"].strip().upper() for r in s["isins"] if r["symbol"].strip() and r["isin"].strip()}
+        profile["isins"] = {symbol: isin for symbol, isin in map(_isin, s["isins"]) if symbol}
         return profile, types
 
     def draft(self, state):

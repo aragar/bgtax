@@ -325,7 +325,6 @@
   "Payout, units": "Изплащане, дялове",
   "Payout, amount": "Изплащане, сума",
   "Payout: say if it was taxed with your salary, yes or no": "Изплащане: посочете дали е обложено със заплатата, да или не",
-  "Income needs the code 603 or 606": "За дохода трябва код 603 или 606",
   "There are {n} {t} files. Each covers the whole year, so keep only one": "Има {n} файла от {t}. Всеки покрива цялата година, затова оставете само един",
   "Missing purchases": "Липсващи покупки",
   "Until you add them, their cost counts as zero.": "Докато не ги добавите, цената на придобиване се брои за нула.",
@@ -2267,7 +2266,18 @@
   "in a list of purchases": "в списък с покупки",
   "owned at the end of the year": "притежавани в края на годината",
   "{a} at an unknown platform": "{a} при неизвестна платформа",
-  "{n} {cur} on {d}": "{n} {cur} на {d}"
+  "{n} {cur} on {d}": "{n} {cur} на {d}",
+  "Penalty (601)": "Неустойка (601)",
+  "Amount before tax": "Сума преди данъка",
+  "Tax withheld abroad": "Данък, удържан в чужбина",
+  "In which country?": "В коя държава?",
+  "None": "Няма",
+  "Income needs the code 601, 603 or 606": "За дохода трябва код 601, 603 или 606",
+  "Income from {a}, tax withheld abroad": "Доход от {a}, данък, удържан в чужбина",
+  "Income from {a}: the tax withheld abroad is more than the amount before tax": "Доход от {a}: данъкът, удържан в чужбина, е по-голям от сумата преди данъка",
+  "Income from {a}: choose the country that withheld the tax": "Доход от {a}: изберете държавата, която е удържала данъка",
+  "Missing ISINs: enter the ISIN of {a}, or remove the line": "Липсващи ISIN: въведете ISIN на {a} или премахнете реда",
+  "Missing ISINs: enter the symbol of {a}, or remove the line": "Липсващи ISIN: въведете символа на {a} или премахнете реда"
  },
  "values": {
   "{t} and {t1}": "{t} и {t1}",

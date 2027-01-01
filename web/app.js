@@ -1,7 +1,7 @@
 {
 const $ = (id) => document.getElementById(id), all = (q, at = document) => [...at.querySelectorAll(q)];
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, GUIDES = /*guides*/{}, PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
+const YEARS = /*years*/[2026], USES = /*uses*/{}, CSV = /*csv*/{}, EXTRA = /*extra*/{}, GUIDES = /*guides*/{}, COUNTRIES = /*countries*/[], PYODIDE = new URL(/*pyodide*/"pyodide/", document.baseURI).href, PACKAGES = new URL("packages.json", document.baseURI).href, RUNTIME = /*runtime*/"", WORKER = /*worker*/"";
 const STEPS = {files: "Files", extra: "Other", result: "Tax", form: "Form"}, MONEY = ["EUR", "BGN", "USD", "GBP", "CHF", "PLN", "SEK", "NOK", "DKK", "CZK", "CAD", "AUD", "HKD", "JPY"];
 const S = {year: YEARS[0], used: ["salary"], files: {}, salary: {}, reliefs: {}, health: {}, purchases: [], payouts: [], income: [], isins: [], without: [], review: {}};        // without: the files that the person goes on without
 const EMPTY = JSON.stringify(S);
@@ -295,7 +295,8 @@ const ROWS = {
     {key: "broker", label: "Broker", list: "brokers"}],
   payouts: [{key: "date", label: "Paid out on", type: "date"}, {key: "units", label: "Units", ...num}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY},
     {key: "payslip", label: "Taxed with your salary?", options: [["", "I don't know yet"], ["yes", "Yes"], ["no", "No"]]}, {key: "plan", label: "Plan, if you have several"}],
-  income: [{key: "platform", label: "Platform"}, {key: "code", label: "Kind", options: [["603", "Interest (603)"], ["606", "Other (606)"]]}, {key: "amount", label: "Amount", ...num}, {key: "currency", label: "Currency", options: MONEY}, {key: "date", label: "Date, if not in euro", type: "date"}],
+  income: [{key: "platform", label: "Platform"}, {key: "code", label: "Kind", options: [["603", "Interest (603)"], ["601", "Penalty (601)"], ["606", "Other (606)"]]}, {key: "amount", label: "Amount before tax", ...num}, {key: "currency", label: "Currency", options: MONEY}, {key: "date", label: "Date, if not in euro", type: "date"},
+    {key: "tax", label: "Tax withheld abroad", ...num}, {key: "country", label: "In which country?", options: [["", "None"], ...COUNTRIES]}],
   isins: [{key: "symbol", label: "Symbol"}, {key: "isin", label: "ISIN"}],
 };
 const drawRows = (k) => $(k).replaceChildren(...S[k].map((row, i) => make("div", {className: "entry"}, ...ROWS[k].map(({key, label, options, list, ...props}) => {
