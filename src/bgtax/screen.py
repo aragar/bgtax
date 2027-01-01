@@ -61,11 +61,11 @@ main{max-width:880px;margin:auto;padding:0 16px 64px}h1,h2,h3,p{margin:0}h2{font
 .top h1{font-size:30px;line-height:1.1}.top form{margin-left:auto}.left{flex:1 1 90px;color:var(--soft);font-size:14px}
 .mark{display:block;width:fit-content;background:var(--wait);color:var(--bg);border-radius:6px;padding:1px 10px;font-size:14px}mark{background:var(--wait);color:var(--bg);border-radius:4px;padding:0 5px}.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
 button,input,select,textarea{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;max-width:100%}
-button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(--on);border-color:transparent}:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
+button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(--on);border-color:transparent}::placeholder{color:var(--soft);opacity:1}:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
 .msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--go)}.warn{border-color:var(--wait)}small,.soft{color:var(--soft);font-size:14px}
 .row{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:12px;align-items:center;padding:7px 0;font-variant-numeric:tabular-nums}
 .card,details.group{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px 16px}
-summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
+summary{cursor:pointer;padding:6px 0}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px;padding:0}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
 .q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1;padding:8px 10px}.q input[name=proof]{flex:1 1 200px}.q textarea{flex:1 1 100%}.q ol{margin:0;padding-left:20px}
 .answers{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.q .answers form{margin:0}.answers summary{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600;width:fit-content;list-style:none}
 .answers button,.answers summary{min-width:72px;text-align:center}.answers [open]{flex-basis:100%}.answers [open]>summary{border:2px solid var(--go)}.answers p{margin:8px 0}.answers details form{display:inline-flex}

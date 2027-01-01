@@ -83,8 +83,8 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `report.py` | writes the draft | `test_engine.py`, `test_whole_return.py` |
 | `guide.py` | NAP's form with the figures in it, page by page | `test_guide.py` |
 | `workbooks.py` | the year folder, its Excel workbooks and the list of shares for NAP's site | `test_workbooks.py`, `test_guide.py` |
-| `screen.py` | the review screen in the browser | `test_screen.py`, `test_browser.py` |
-| `web.py` | the same app inside a web page, whose own files are in `web/` | `test_page.py` |
+| `screen.py` | the review screen in the browser | `test_screen.py`, `test_browser.py`, `test_readable.py` |
+| `web.py` | the same app inside a web page, whose own files are in `web/` | `test_page.py`, `test_readable.py` |
 | `words.py` | the page's texts in Bulgarian, from the pairs in `data/bg.json` | `test_words.py` |
 | `recognise.py` | says what type of statement a file is, for the page | `test_page.py` |
 | `example.py` | the invented return that people can try on the page | `test_example.py` |
