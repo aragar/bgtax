@@ -51,6 +51,7 @@ Interest received Currency Amount Withholding tax Amount after tax|Income type C
 Investment instrument Availability date Quantity Price Amount|Investmentinstrument Availabilitydate Quantity Price Amount|SUBSCRIPTION FOR CAPITAL INCREASE|SUBSCRIPTIONFOR CAPITALINCREASE|CREDIT / SUBSCRIPTION|SUMMARY REPORT|SUMMARYREPORT|Amundi Group|Reference number of this transaction|All amounts are in
 Treasury Bills|TBILL MATURITY|Bond Maturity FOR|PER BOND|Bond Coupon Payment|Bond Interest Paid and Received|Purchase Accrued Interest|Sold Accrued Interest|Sales Accrued Interest
 """.strip().replace("\n", "|").split("|")]
+PHRASES += ["ISIN:", "(Loan"]          # what stands before the numbers of a loan in the CSV of Mintos
 PHRASES += [f"{kind} - Held with Interactive Brokers (U.K.) Limited carried by{company}" for kind in ibkr.KINDS for company in (" Interactive Brokers LLC", "")]
 
 # Single words stay only in a row that has no other words, so next to a name they are hidden too. Words that are also usual surnames are left out.
@@ -81,7 +82,7 @@ AT = re.compile(r"^.*\d{4}-\d\d-\d\d, \d\d:\d\d:\d\d (?:\d{4}-\d\d-\d\d )?\S+ (B
 # Statements that are a table, and their columns with nothing but words of the platform. Those stay, and so do the headings.
 TABLES = {
     "ibkr-csv": ("Currency Summary", "Currency", "DataDiscriminator", "Asset Category", "Type", "Listing Exch", "Code"),
-    "trading212": ("Action",), "revolut-excel": ("Type", "Currency"), "revolut-profit-loss": ("Currency", "Country"), "etoro": ("Long / Short", "Type", "Asset type"),
+    "trading212": ("Action",), "mintos-csv": ("Currency", "Payment Type"), "revolut-excel": ("Type", "Currency"), "revolut-profit-loss": ("Currency", "Country"), "etoro": ("Long / Short", "Type", "Asset type"),
 }
 NAMED = "Symbol", "Underlying", "Ticker", "Account", "Xfer Company", "Xfer Account"         # never a word of the platform, even if it looks like one
 PARTS = re.compile(rf"(?P<day>{DAY})|(?P<time>\b\d\d:\d\d(?::\d\d)?\b)|(?P<number>\d+(?: \d{{3}}(?!\d)|[,.]\d+)*)(?![^\W_])|(?P<word>[^\W_]+)", re.S)

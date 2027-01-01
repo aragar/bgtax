@@ -72,7 +72,7 @@ def test_a_file_under_another_name_changes_nothing(draft, name):
 @pytest.mark.parametrize("name", [n for n in SAMPLES if not n.startswith("amundi/")])
 def test_the_same_statement_downloaded_again(draft, name):
     kind, text = name.split("/")[0], samples.text(name)
-    other = "Made again on another day\n" + text if kind not in ("revolut-excel", "revolut-profit-loss", "trading212") else text + "\n"            # it has nothing but tables
+    other = "Made again on another day\n" + text if kind not in ("revolut-excel", "revolut-profit-loss", "trading212", "mintos-csv") else text + "\n"            # it has nothing but tables
     one, two = draft({"a.pdf": (kind, text)}), draft({"a.pdf": (kind, text), "b.pdf": (kind, other)})
     assert two.totals == one.totals and shares(two) == shares(one)
     assert topics(two) == ["copy"]

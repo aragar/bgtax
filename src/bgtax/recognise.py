@@ -5,8 +5,9 @@ PROFIT_LOSS = r"\ufeff?\s*(?:\"?(?:Income from Sells|Other income & fees)\"?[,;\
 HISTORY = r"\ufeff?\"?Action\"?{0}\"?Time(?: \(UTC\))?\"?[,;\t]"         # and that of the CSV from Trading 212
 OPERATIONS = r"\ufeff?\"?Date\"?{0}\"?Ticker\"?{0}\"?Type\"?{0}"           # and that of Revolut's account statement as an Excel file or a CSV
 PURCHASES = r"\ufeff?symbol{0}isin{0}acquired{0}quantity{0}cost{0}currency{0}deductible"           # and that of the list that the app saves for the next year
-SAVED = "|".join(x.format(r"[;\t]") for x in (HISTORY, OPERATIONS, PURCHASES))
-HISTORY, OPERATIONS, PURCHASES = HISTORY.format(","), OPERATIONS.format(","), PURCHASES.format(",")
+PAYMENTS = r"(?=[^\r\n]*Transaction ID:?\"?{0})(?=[^\r\n]*Turnover\"?{0})(?=[^\r\n]*Payment Type)\ufeff?\"?(?:Date|Transaction ID)"          # and that of Mintos's account statement
+SAVED = "|".join(x.format(r"[;\t]") for x in (HISTORY, OPERATIONS, PURCHASES, PAYMENTS))
+HISTORY, OPERATIONS, PURCHASES, PAYMENTS = (x.format(",") for x in (HISTORY, OPERATIONS, PURCHASES, PAYMENTS))
 LIST = "saved-list"
 SHEET, BOOK = "Sheet", {"Closed Positions", "Account Activity"}           # what stands before the name of each sheet in the text of an Excel file with several, and the sheets by which that of eToro is known
 SIGNS = {
@@ -25,6 +26,7 @@ SIGNS = {
     "revolut-excel": rf"^{OPERATIONS}",
     "revolut-profit-loss": rf"^{PROFIT_LOSS},",
     "trading212": rf"^{HISTORY}",
+    "mintos-csv": rf"^{PAYMENTS}",
     "etoro": rf"(?m)^{SHEET},Account Activity$",
     LIST: rf"^{PURCHASES}",
     "return": r"ГОДИШНА ДАНЪЧНА ДЕКЛАРАЦИЯ[\s\S]*Данъчна година >> \d \d \d \d",
@@ -38,7 +40,7 @@ ONLY_TAX_FREE = "an employer's certificate of tax-free income (необлага�
 
 def is_csv(text):
     """If a file starts like a CSV that the app reads."""
-    return bool(re.match(rf"\ufeff?Statement,Header,|{PROFIT_LOSS},|{HISTORY}|{OPERATIONS}|{PURCHASES}", text))
+    return bool(re.match(rf"\ufeff?Statement,Header,|{PROFIT_LOSS},|{HISTORY}|{OPERATIONS}|{PURCHASES}|{PAYMENTS}", text))
 
 
 def other(text):

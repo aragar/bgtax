@@ -20,12 +20,12 @@ from .history import LIST
 from .readers.pdf import is_sheet
 
 NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_{dividend}", "ibkr-csv": "IBKR_EN_EUR_508_{dividend}", "iuvo": "P2P_iuvo_{cur}_603_508_606",
-         "mintos": "P2P_mintos_EUR", "bondora": "P2P_bondora_EUR", "robocash": "P2P_robocash_EUR_603", "lendermarket": "P2P_lendermarket_EUR_603_606",
+         "mintos": "P2P_mintos_EUR", "mintos-csv": "P2P_mintos_EUR", "bondora": "P2P_bondora_EUR", "robocash": "P2P_robocash_EUR_603", "lendermarket": "P2P_lendermarket_EUR_603_606",
          "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603_508_606",
          "amundi": "Amundi_EN_8{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_{fund}",
          "revolut-securities": "Revolut_Securities_{year}_508_{dividend}", "revolut-excel": "Revolut_Securities_{year}_508_{dividend}", "revolut-profit-loss": "Revolut_Securities_PnL_{year}_{dividend}",
          "trading212": "Trading212_{year}_508_{dividend}", "etoro": "eToro_{year}_508_{dividend}", "certificate": ""}
-TABLES = "ibkr-csv", "revolut-excel", "revolut-profit-loss", "trading212", "etoro"
+TABLES = "ibkr-csv", "revolut-excel", "revolut-profit-loss", "trading212", "etoro", "mintos-csv"
 BOLD, FILL = Font(bold=True), PatternFill("solid", fgColor="D9E6F2")
 FOR_NAP = "Приложение 8 за НАП {}.xlsx"
 MONEY, DATE = "#,##0.00", 'dd.mm.yyyy "г."'

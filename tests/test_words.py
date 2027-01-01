@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from bgtax import recognise, report, screen, web, words
+from bgtax import cli, recognise, report, screen, web, words
 from bgtax.engine import FREE, markets
+from bgtax.readers import mintos_csv
 from test_page import FILES, fits, pdf, state, tab  # noqa: F401
 
 ROOT = Path(__file__).parent.parent
@@ -83,7 +84,7 @@ def test_every_text_of_the_page_has_a_pair():
     texts = Texts((ROOT / "web/index.html").read_text("utf-8")).found
     assert len(texts) > 40 and not missing(texts)
     said = [x for value in (web.USES, web.CSV, web.GUIDES) for x in _strings(value)] + [f"{x}. You don't need it." for x in web.EXTRA.values()]
-    assert len(said) > 40 and not missing(x.replace("{year}", "2026") for x in said if not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)+", x))
+    assert len(said) > 40 and not missing(x.replace("{year}", "2026") for x in said if x not in cli.READERS)
     assert not missing(x for pair in screen.GROUPS.values() for x in pair)
 
 
@@ -124,6 +125,7 @@ ELSEWHERE = {"compare", "mask", "ocr", "example", "workbooks", "__main__"}
 # The same in the other files: about the settings file, the command line and the review screen of the installed app, the words of a statement, and the downloaded files, which stay in English.
 # A few are never said that way, because two choices in one sentence always go together, or are cut in another place than their pair.
 NOT_SHOWN = {
+    *mintos_csv.INTEREST, *(name for names in mintos_csv.KINDS.values() for name in names),          # words in the file
     "A sale under tax_free needs …", "Add it, or purchases and sales of those years are missing.", "Add them, or purchases and sales of that year are missing.",
     "Also saves “…”, NAP's form with these figures in it", "Also saves “…”, NAP's form with these figures in it, and “…”, your list of shares for NAP's site", "Applies to the Secondary Market transactions.",
     "Business capital loss", "Campaign rewards and bonuses", "Early withdraw fees iuvoSAVE", "Secondary market fees", "Counted as taxable until the market segment is confirmed.…", "Counted as taxable until you say where that was.…", "Counted as taxable.…", "Currency conversion fee", "Currency conversion from amount",

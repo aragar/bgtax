@@ -1,0 +1,3 @@
+Date,"Transaction ID:",Details,Turnover,Balance,Currency,"Payment Type"
+"2026-01-05 09:00:00",TEST-01,"Deposits",1000.0000000000000000,1000.0000000000000000,EUR,"Deposits"
+"2026-02-05 08:00:00",TEST-02,"ISIN: LVX000TEST01 (Loan 70000001-01) Invented payment",4.0000000000000000,1004.0000000000000000,EUR,"Invented payment"

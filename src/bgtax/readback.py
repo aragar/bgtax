@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from . import copies
 from .model import Records, cents
-from .readers import certificate, etoro, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
+from .readers import certificate, etoro, ibkr, ibkr_csv, loans, mintos_csv, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import number
 
 ZERO = Decimal(0)
@@ -63,8 +63,8 @@ def _day(text):
 
 def period(kind, text):
     """The first and last day that the statement says it covers, or None."""
-    if kind in ("return", "trading212", "certificate"):
-        return None             # one is about the year before, one doesn't say it, and the last is always for a whole year
+    if kind in ("return", "trading212", "mintos-csv", "certificate"):
+        return None             # one is about the year before, two don't say it, and the last is always for a whole year
     if kind == "etoro":
         return etoro.about(etoro.sheets(text))[:2]
     if kind == "bondora":
@@ -260,6 +260,13 @@ def _history(text, year, found):
             asked if kind == "split" and (row["Ticker"], time.date()) not in splits or kind in ("dividend", "interest") and trading212.money(row, "Total")[0] < 0 else kinds.get(kind, READ)
 
 
+def _payments(text, year):
+    """(row, what it is) in the account statement of Mintos as a CSV."""
+    kinds = {"moved": MOVED, "lent": "money that you lent or got back", **dict.fromkeys(("traded", "price"), "loans that you bought or sold before their end"), "other": "asked about in your draft", "fee": FEE, "": UNKNOWN}
+    for day, row in mintos_csv.table(text):
+        yield ",".join(v for v in row.values() if v), f"{'after' if day.year > year else 'before'} {year}" if day.year != year else kinds.get(mintos_csv.what(row), READ)
+
+
 def _sheets(text, year, found):
     """(row, what it is) in the sheets Account Activity and Dividends of eToro. A third one, Closed Positions, has the same sales again."""
     asked, parts = "asked about in your draft", etoro.sheets(text)
@@ -415,7 +422,7 @@ def card(kind, text, found, year, pictures=(), before=False):
     """Everything that the page shows about one file. before: it is of an earlier year, so only what it says about shares counts."""
     text = ibkr.plain(text) if kind.startswith("ibkr-") else text
     rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
-                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _sheets(text, year, found) if kind == "etoro" else _operations(text, year, found) if kind == "revolut-excel" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
+                else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _sheets(text, year, found) if kind == "etoro" else _operations(text, year, found) if kind == "revolut-excel" else _mintos(text) if kind == "mintos" else _payments(text, year) if kind == "mintos-csv" else _rows(kind, text) if kind in RULES else [])
     left = {}
     for row, what in rows:
         if what not in (READ, UNKNOWN):

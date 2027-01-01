@@ -77,7 +77,8 @@ from .model import APPENDIX_6, Question, Records  # noqa: E402
 from .readers.pdf import is_sheet, office_text  # noqa: E402
 
 CSV = {"ibkr-csv": ("Activity Statement as a CSV", ("ibkr-activity",), ("ibkr-trades",)),
-       "revolut-excel": ("Account Statement as an Excel file or a CSV", ("revolut-securities",), ())}      # what it replaces, and what is then optional
+       "revolut-excel": ("Account Statement as an Excel file or a CSV", ("revolut-securities",), ()),
+       "mintos-csv": ("Account statement as a CSV, until the tax report is there", ("mintos",), ())}      # what it replaces, and what is then optional
 
 
 EXTRA = {"revolut-profit-loss": "It shows the foreign tax on your dividends, so you don't have to type it in. The app knows this file only from public examples, so compare one tax with the Revolut app"}      # files that nobody has to add, and what each is good for
@@ -92,7 +93,7 @@ GUIDES = {   # the way to each file: (steps, the help page that they are from). 
     "revolut-profit-loss": (["In the Revolut app open Invest, then More, then Documents.", "Choose the account, then Profit and loss statement.", "Choose 1 January to 31 December {year}, as a CSV."], IN_REVOLUT),
     "revolut-flexible-cash": (["In the Revolut app tap your profile icon, then Documents & statements.", "Open Savings & Funds and choose the account.", "Choose 1 January to 31 December {year}."], IN_REVOLUT),
     "trading212": (["In Trading 212 open the menu ☰, then History.", "Tap the export button.", "Choose 1 January to 31 December {year} and all kinds of data."], "https://helpcentre.trading212.com/hc/en-us/articles/360016898917-Can-I-export-the-trading-data-from-my-account"),
-    "mintos": (["Log in, click the profile icon at the top right and choose Reports.", "Download the tax report for {year}. It is usually there from March."], "https://help.mintos.com/hc/en-us/articles/43210112798225-When-will-my-2025-tax-report-be-available"),
+    "mintos": (["Log in, click the profile icon at the top right and choose Reports.", "Download the tax report for {year}. It is usually there from March.", "Until then, choose Statement there and download it as a CSV in English, for 1 January to 31 December {year}."], "https://help.mintos.com/hc/en-us/articles/43210112798225-When-will-my-2025-tax-report-be-available"),
     "bondora": (["Log in to Go & Grow and open the Reports page.", "Choose 1 January to 31 December {year} and generate the Tax Report."], "https://goandgrow.eu/en/blog/everything-need-tax-season-one-place/"),
     "robocash": (["Log in and open the account statement page.", "Under Statement type choose Tax report.", "Choose 1 January to 31 December {year}."], "https://robo.cash/questions/25/96"),
     "lendermarket": (["Log in and click your initials at the top right.", "Choose Tax Report, for 1 January to 31 December {year}."], "https://lendermarket.com/faq/"),

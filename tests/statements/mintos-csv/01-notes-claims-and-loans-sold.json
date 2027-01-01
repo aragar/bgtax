@@ -1,0 +1,76 @@
+{
+ "layout": "Notes with 5% withheld, one tax for interest and a late fee together, a claim without tax, a bonus, two loans sold and a fee",
+ "year": 2026,
+ "lent": [
+  [
+   "Mintos",
+   "sample.txt"
+  ]
+ ],
+ "income": [
+  {
+   "platform": "Mintos",
+   "code": "notes",
+   "amount": "7",
+   "currency": "EUR",
+   "tax": "0.35",
+   "taxed": "7",
+   "country": "LV"
+  },
+  {
+   "platform": "Mintos",
+   "code": "603",
+   "amount": "2.5",
+   "currency": "EUR",
+   "country": "LV"
+  },
+  {
+   "platform": "Mintos",
+   "code": "late_fee",
+   "amount": "1",
+   "currency": "EUR",
+   "tax": "0.05",
+   "taxed": "1"
+  },
+  {
+   "platform": "Mintos",
+   "code": "606",
+   "amount": "5",
+   "currency": "EUR"
+  }
+ ],
+ "gains": [
+  {
+   "platform": "Mintos",
+   "gains": "0.6",
+   "losses": "0.45",
+   "currency": "EUR"
+  }
+ ],
+ "questions": [
+  {
+   "topic": "new file",
+   "says": [
+    "yearly tax report"
+   ]
+  },
+  {
+   "topic": "period",
+   "says": [
+    "first row is of 2026-01-05 and its last of 2026-12-30"
+   ]
+  },
+  {
+   "topic": "mintos",
+   "says": [
+    "gains or losses"
+   ]
+  },
+  {
+   "topic": "fees",
+   "says": [
+    "charged 0.35 EUR"
+   ]
+  }
+ ]
+}

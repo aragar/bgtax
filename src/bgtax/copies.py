@@ -10,15 +10,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from .model import Gain, Income, Question, Records, Trade
-from .readers import etoro, revolut_excel, trading212
+from .readers import etoro, mintos_csv, revolut_excel, trading212
 from .readers.pdf import UnreadableStatement
 
 NUMBER = {"ibkr": r"^Account (U\S*\d)$", "iuvo": r"Investor ID:? ([^\s)]*\d[^\s)]*)", "mintos": r"^Investor ID: (\S*\d\S*)", "robocash": r"^Account ID: (\S*\d\S*)",
           "revolut-flexible-cash": r"Account Number (\S*\d\S*)"}
 CENTS = Decimal("0.05")          # a trade in several parts is rounded more than once
-MARKS = {"revolut-excel": revolut_excel.marks, "trading212": trading212.marks, "etoro": etoro.marks}          # two of these files are of one account if they have a row in common
+MARKS = {"revolut-excel": revolut_excel.marks, "trading212": trading212.marks, "etoro": etoro.marks, "mintos-csv": mintos_csv.marks}          # two of these files are of one account if they have a row in common
 BOOKED = 10          # brokers can book the same split some days apart
-DATED = ("ibkr", "revolut-securities", "revolut-excel", "revolut-profit-loss", "trading212", "etoro")            # they list each trade and payment. The others print only totals
+DATED = ("ibkr", "revolut-securities", "revolut-excel", "revolut-profit-loss", "trading212", "etoro", "mintos-csv")            # they list each trade and payment. The others print only totals
 
 
 def account(kind, text):
@@ -180,6 +180,23 @@ def pdf_first(parts):
     return questions
 
 
+def report_first(parts):
+    """The yearly tax report of Mintos and the CSV of its payments show the same income, so only the report counts, and both are compared. parts: [(type, name, Records)]"""
+    reports, files = ([x for x in parts if x[0] == kind] for kind in ("mintos", "mintos-csv"))
+    if not reports or not files:
+        return
+    names = lambda those: ", ".join(name for _, name, _ in those)
+    incomes = lambda those: [i for *_, found in those for i in found.income]
+    one, two = ([sum(i.amount for i in incomes(those) if i.code != "606"), sum(i.tax for i in incomes(those))] for those in (reports, files))
+    other = sorted({i.currency for i in incomes(files)} - {"EUR"})
+    wrong = [says for says, a, b in ((f"interest {one[0]} or {two[0]} EUR", one[0], two[0]), (f"tax withheld {one[1]} or {two[1]} EUR", one[1], two[1])) if abs(a - b) > CENTS]
+    says = (f"The file also has payments in {', '.join(other)}, so the app didn't compare them." if other else "They show the same interest and the same tax withheld." if not wrong else
+            f"They don't show the same: {', '.join(wrong)}. Check which one is right.")
+    for _, _, found in files:
+        found.income, found.gains, found.lent, found.questions = [], [], [], []
+    files[0][2].questions.append(Question("copy", f"{names(reports)} and {names(files)} are both from Mintos, so the draft counts only what the tax report shows. {says}", files[0][1]))
+
+
 def once(files, year):
     """The records of all statements together. files: [(type, name, text, Records)]."""
     kept, out = [], Records()
@@ -220,6 +237,7 @@ def once(files, year):
                         "If they are one account, keep only the file that covers the whole year, or the newer one." + (f" Both files show: {_list(both)}." if both else ""))
             kept.append([kind, name, text, found, mine])
     markets([(kind, name, found, number) for kind, name, _, found, number in kept])
+    report_first([(kind, name, found) for kind, name, _, found, _ in kept])
     for *_, found, number in kept:
         out.add(replace(found, accounts=dict.fromkeys(found.accounts, number)))
     return out

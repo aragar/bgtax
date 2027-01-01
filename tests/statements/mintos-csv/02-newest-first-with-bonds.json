@@ -1,0 +1,115 @@
+{
+ "layout": "the newest row first, a row of the year before, bonds, loans bought, tax given back, tax without interest, and another currency",
+ "year": 2026,
+ "lent": [
+  [
+   "Mintos",
+   "sample.txt"
+  ]
+ ],
+ "income": [
+  {
+   "platform": "Mintos",
+   "code": "603",
+   "amount": "8",
+   "currency": "GBP",
+   "on": "2026-09-01",
+   "country": "LV"
+  },
+  {
+   "platform": "Mintos",
+   "code": "603",
+   "amount": "12",
+   "currency": "GBP",
+   "on": "2026-08-03",
+   "country": "LV"
+  },
+  {
+   "platform": "Mintos",
+   "code": "notes",
+   "amount": "2",
+   "currency": "EUR",
+   "tax": "0.1",
+   "taxed": "2",
+   "country": "LV"
+  },
+  {
+   "platform": "Mintos",
+   "code": "603",
+   "amount": "3",
+   "currency": "EUR",
+   "country": "LV"
+  },
+  {
+   "platform": "Mintos",
+   "code": "603",
+   "amount": "6",
+   "currency": "EUR",
+   "tax": "0.3",
+   "taxed": "6",
+   "country": "LV"
+  },
+  {
+   "platform": "Mintos",
+   "code": "606",
+   "amount": "0.4",
+   "currency": "EUR"
+  }
+ ],
+ "questions": [
+  {
+   "topic": "new file",
+   "says": [
+    "yearly tax report"
+   ]
+  },
+  {
+   "topic": "period",
+   "says": [
+    "first row is of 2025-12-30 and its last of 2026-09-01"
+   ]
+  },
+  {
+   "topic": "foreign tax",
+   "says": [
+    "gave back 0.30 EUR"
+   ]
+  },
+  {
+   "topic": "foreign tax",
+   "says": [
+    "withheld 0.07 EUR"
+   ]
+  },
+  {
+   "topic": "mintos",
+   "says": [
+    "6.00 EUR of interest from bonds"
+   ]
+  },
+  {
+   "topic": "mintos",
+   "says": [
+    "3.00 EUR of interest from real estate"
+   ]
+  },
+  {
+   "topic": "mintos",
+   "says": [
+    "for 0.80 EUR less"
+   ]
+  },
+  {
+   "topic": "mintos",
+   "says": [
+    "shows 0.25 EUR of discounts or premiums"
+   ]
+  },
+  {
+   "topic": "mintos",
+   "says": [
+    "shows 0.40 EUR of other income"
+   ]
+  }
+ ]
+}
