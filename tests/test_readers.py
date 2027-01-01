@@ -7,8 +7,9 @@ from decimal import Decimal as D
 import pytest
 
 import samples
+from bgtax import cli
 from bgtax.engine import Engine, load_rules
-from bgtax.model import Income, Lot
+from bgtax.model import Dividend, Income, Lot, Records
 from bgtax.rates import Rates
 from bgtax.readers import ibkr, p2p
 from bgtax.readers.pdf import UnreadableStatement, number, text_of
@@ -385,6 +386,21 @@ def test_iuvo_with_the_amounts_in_two_currencies():
     assert both != IUVO and p2p.iuvo(both, 2026, "i").income == p2p.iuvo(IUVO, 2026, "i").income
     with pytest.raises(UnreadableStatement):       # the first column has no currency, so it could be the other one
         p2p.iuvo(re.sub(r"(-?[\d.]+) EUR$", r"9.99 \1 EUR", IUVO, flags=re.M), 2026, "i")
+
+
+@pytest.mark.parametrize("kind, sample, line, says", [
+    ("ibkr-trades", "01-order-and-executions", "Stocks\nEUR\n", "TST on 2026-03-02"),
+    ("ibkr-activity", "05-delisted", "Stocks\nEUR\n", "TST")])
+def test_a_statement_that_lost_the_line_with_its_currency(monkeypatch, kind, sample, line, says):
+    """The reader has no currency for what follows. That is said at once, with the file, and not later as a missing exchange rate."""
+    text = samples.text(f"{kind}/{sample}")
+    assert line in text and cli.read({"type": kind}, None, 2026, "a.pdf", lambda *_: text)
+    with pytest.raises(UnreadableStatement, match=re.escape(f"a.pdf: the app can't find the currency of {says}") + "$"):
+        cli.read({"type": kind}, None, 2026, "a.pdf", lambda *_: text.replace(line, "Stocks\n", 1))
+    for lost, its in ((dict(income=[Income("Loans", "603", D(1), "", "a.pdf")]), "Loans"), (dict(dividends=[Dividend("TST", "", "Test", date(2026, 5, 6), D(1), D(0), None, "a.pdf")]), "TST on 2026-05-06")):
+        monkeypatch.setitem(cli.READERS, kind, lambda *_, lost=lost: Records(**lost))
+        with pytest.raises(UnreadableStatement, match=f"the currency of {its}$"):
+            cli.read({"type": kind}, None, 2026, "a.pdf", lambda *_: text)
 
 
 @pytest.mark.parametrize("content", [b"plain text", b"", b"{\\rtf1 text}", b"\xd0\xcf\x11\xe0old", b"%PDF-1.4\nbroken"])

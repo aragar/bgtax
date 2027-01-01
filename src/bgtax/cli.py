@@ -78,6 +78,9 @@ def read(doc, path, year, source, text_for=text_for, mark=""):
         found = Records()            # the purchases can be typed in, see the question below
     else:
         raise UnreadableStatement(f"{path.name} has no readable text. It is a picture.")
+    if lacks := next((x for its in vars(found).values() if isinstance(its, list) for x in its if not getattr(x, "currency", True)), None):
+        day = next((day for k in ("traded", "paid", "on", "acquired") if (day := getattr(lacks, k, None))), "")
+        raise UnreadableStatement(f"{source}: the app can't find the currency of {getattr(lacks, 'symbol', '') or lacks.platform}" + f" on {day}" * bool(day))
     if pictures:
         how = (f' Install the "pictures" part of the app to read it, or enter its purchases under '
                f'opening_purchases with the symbol "{amundi.SYMBOL}" and the name of the plan after it.') if doc["type"] == "amundi" else ""

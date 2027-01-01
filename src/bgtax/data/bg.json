@@ -1947,6 +1947,8 @@
   "Total income not found": "Не е намерен ред Total income",
   "Save it as a PDF": "Запазете го като PDF",
   "Taxed interest in another currency can't be read yet": "Обложени лихви в друга валута още не могат да се прочетат",
+  "The app can't find the currency of {who} on {day}.": "Приложението не намира валутата на {who} от {day}.",
+  "The app can't find the currency of {who}.": "Приложението не намира валутата на {who}.",
   "The app can't find row {n}.": "Приложението не намира ред {n}.",
   "The app can't find row {n} and {n1}.": "Приложението не намира ред {n} и {n1}.",
   "The app can't find the income with code 101.": "Приложението не намира дохода с код 101.",
