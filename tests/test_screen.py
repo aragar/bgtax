@@ -372,7 +372,7 @@ def test_a_choice_asks_the_questions_about_older_years_again(tmp_path):
 
 def test_a_question_about_what_you_typed_in_has_its_own_heading():
     questions = [Question("typed day", "one"), Question("amundi", "two")]
-    html = screen._questions(SimpleNamespace(questions=questions, unknown_tax={}, unproven={}), web.ADD)
+    html = screen._questions(SimpleNamespace(questions=questions, unknown_tax={}, unproven={}, unknown_market={}), web.ADD)
     assert re.findall(r"<h3>(.*?)</h3>.*?<button type=button data-step=(\w+)>(.*?)</button>", html) == [("Purchases that you typed in", "extra", "Add purchases"), ("Employee plan", "extra", "Add a payout")]
 
 

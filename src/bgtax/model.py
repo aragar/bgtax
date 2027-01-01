@@ -42,6 +42,11 @@ class Trade:
 
     interest: Decimal = Decimal(0)      # of a bond: the interest that came with the price, above zero if you got it. `amount` doesn't include it
     repaid: bool = False    # a bond that was paid back at its end
+    sold_on: str = ""       # the market that you entered, because the statement doesn't show it
+
+    @property
+    def market(self):
+        return self.sold_on or self.venue
 
     @property
     def link(self):

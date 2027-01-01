@@ -33,6 +33,11 @@ isin = "DE000TEST001"
 venue = "IBIS"
 segment = "XETA"                     # a segment of another market is refused
 
+[[sold_on]]                          # only if the statement doesn't show where you sold the share, and you know it. See "If the statement doesn't show the market"
+isin = "DE000TEST001"
+platform = "Trading 212"
+market = "Xetra"                     # one of the names on the review screen, or "Outside a market"
+
 [[manual_income]]
 platform = "Example"
 code = 603                           # interest. Or 606 for other income, and 601 for penalties
@@ -252,6 +257,14 @@ A few listings reach the register only weeks after they began, and the app can't
 The app doesn't open the register itself. The link holds the ISINs of these shares and today's date, so ESMA's site sees them when you click it, and nothing else about your return. If the site is slow and shows an error, open the link again. In Firefox, click Raw Data before you copy.
 
 To pick a segment without the link, find the ISIN in the register (FIRDS) and compare all of the exchange's segments in it. Pick one only if all that list the share on the day of the sale are tax-free, or all are taxed. Your answer counts for every sale of the share on that market, so pick none if that changed between two sales.
+
+### If the statement doesn't show the market
+
+Some statements don't show where a share was sold, or only a code that names no market, such as EUDARK at Interactive Brokers. The draft then taxes these sales and asks. Brokers in the EU have to name the place in their confirmation of each sale, so look there, or ask your broker. Pick the market next to the share on the review screen, or enter it under `sold_on`. ESMA's register then decides, as for the other sales. It also shows if it is a share or a fund, where the statement doesn't say so.
+
+If the place was the broker itself, or a trading facility that is no regulated or growth market, pick "Outside a market". The sale then stays taxed, without a question.
+
+Your answer counts for every sale of the share at that platform whose market isn't shown. If they weren't all on the same market, leave it open.
 
 ## Fill in NAP's form
 

@@ -7,8 +7,8 @@ Interactive Brokers,AEB,Euronext Amsterdam,mixed,XAMS XAMC,
 Interactive Brokers,SBF,Euronext Paris,mixed,XPAR XPMC ALXP XMLI,
 Interactive Brokers,FWB,Frankfurt Stock Exchange,mixed,FRAA FRAU FRAS FRAW FRAB FRAV,
 Interactive Brokers,SWB,Stuttgart Stock Exchange,mixed,STUA STUC STUE STUB STUD STUF,
-Interactive Brokers,BVME,Borsa Italiana,mixed,MTAA ETFP MIVX EXGM MTAH BGEM ETLX,"MTAH opens at 18:00 in Milan. In the time that the statement prints, New York, that is never before 12:00. Leave MTAH out only if you made all your sales of the share on this market before that hour"
-Interactive Brokers,BVME.ETF,Borsa Italiana,mixed,MTAA ETFP MIVX EXGM MTAH BGEM ETLX,"MTAH opens at 18:00 in Milan. In the time that the statement prints, New York, that is never before 12:00. Leave MTAH out only if you made all your sales of the share on this market before that hour"
+Interactive Brokers,BVME,Borsa Italiana,mixed,MTAA ETFP MIVX EXGM MTAH BGEM ETLX,"MTAH opens at 18:00 in Milan. In the time that the statement prints, New York, that is never before 12:00. Leave MTAH out only if you made all your sales of the share on this market before that hour. If one was later, they all stay taxed, because one answer counts for all of them"
+Interactive Brokers,BVME.ETF,Borsa Italiana,mixed,MTAA ETFP MIVX EXGM MTAH BGEM ETLX,"MTAH opens at 18:00 in Milan. In the time that the statement prints, New York, that is never before 12:00. Leave MTAH out only if you made all your sales of the share on this market before that hour. If one was later, they all stay taxed, because one answer counts for all of them"
 Interactive Brokers,BM,Bolsa de Madrid,mixed,XMAD XBAR XBIL DMAD GROW MABX SCLE XLAT,
 Interactive Brokers,BVL,Euronext Lisbon,mixed,XLIS ALXL ENXL,
 Interactive Brokers,ENEXT.BE,Euronext Brussels,mixed,XBRU ALXB MLXB TNLB VPXB,
@@ -27,3 +27,6 @@ Interactive Brokers,BUX,Budapest Stock Exchange,mixed,XBUD BETA XTND,
 Interactive Brokers,EUDARK,Dark venue used by IBKR's router,unknown,,Not in IBKR's public exchange list. The actual venue is not disclosed on the statement
 Interactive Brokers,EUIBSILP,IBKR systematic internaliser,not_regulated,,A systematic internaliser is not a regulated market
 Interactive Brokers,EUREX,Eurex,mixed,,Options are not covered by the exemption
+,Borsa Italiana,Borsa Italiana,mixed,MTAA ETFP MIVX EXGM MTAH BGEM ETLX,"MTAH opens at 18:00 in Milan. Leave MTAH out only if you made all your sales of the share on this market before that hour. If one was later, they all stay taxed, because one answer counts for all of them"
+,Tradegate,Tradegate,mixed,XGRM XGAT,
+,Outside a market,Outside a market,not_regulated,,"You said that it wasn't sold on a market"

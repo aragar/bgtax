@@ -43,7 +43,7 @@ def case(tmp_path):
 
 
 def dividends(case):
-    return [(d.symbol, d.gross, d.tax, d.after_tax) for d in case.with_tax().dividends]
+    return [(d.symbol, d.gross, d.tax, d.after_tax) for d in case.completed().dividends]
 
 
 def asked(case):

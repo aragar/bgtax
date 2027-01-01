@@ -50,7 +50,7 @@ def test_the_link_asks_only_about_these_shares_and_their_segments():
 
 def test_the_page_is_read_also_with_words_around_it():
     got = listed.read("Pretty-print\n" + shown(("XETA", "2015-05-04"), ("XETB", "2010-01-04", "2015-05-03", "Terminated"), ("XETU", "", "", "Cancelled"), isins=(ONE, TWO)) + "\n", READ)
-    assert got == {ONE: {"read": "2026-12-20", "asked": XETRA, "found": [["XETA", "2015-05-04", ""], ["XETB", "2010-01-04", "2015-05-03"]]}, TWO: {"read": "2026-12-20", "asked": XETRA, "found": []}}
+    assert got == {ONE: {"read": "2026-12-20", "asked": XETRA, "found": [["XETA", "2015-05-04", ""], ["XETB", "2010-01-04", "2015-05-03"]], "kinds": []}, TWO: {"read": "2026-12-20", "asked": XETRA, "found": [], "kinds": []}}
 
 
 @pytest.mark.parametrize("text", [

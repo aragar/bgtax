@@ -17,6 +17,7 @@ from .securities import Securities, registered
 
 ZERO = Decimal(0)
 EXEMPT_TYPES = {"COMMON", "ETF"}
+EXEMPT_KINDS = {"ES", "EP", "CI", "CE"}         # the same in ESMA's register, by the first two letters of its code (ISO 10962): common and preferred shares, standard funds and ETFs
 # Sales that are tax-free for a reason that no statement shows, so you mark them. Each has a rule in the file of the year: (its name, what you say, what can prove it, where it has to be sold: on an exempt market, on none, or anywhere)
 FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to the public in the EU or the EEA took its units back", "the confirmation of the fund, and its prospectus", "none"),
         "tender_offer": ("Tender offer", "Sold in a tender offer in the EU or the EEA", "the offer, and the confirmation of your broker", "none"),
@@ -24,6 +25,7 @@ FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to t
         "government_bond": ("Government bond", "A government bond, sold on a regulated or growth market in the EU or the EEA", "the terms of the bond, and the confirmation of the sale, with its market", "exempt"),
         "inherited": ("Inherited", "You inherited all of what was sold", "the certificate of heirs or the will", "any")}
 NO_PROOF = "You haven't said what proves it"
+LOOK_UP = " From 7 days after the sale, open ESMA's register on the review screen and paste what it shows, or look it up yourself and enter the segment under market_segments."
 IN_SHARES = "The option was used, and its premium counts in the price of the shares"
 EXEMPT_MARKETS = {"regulated": "exempt_market", "growth": "growth_market"}      # the kinds in mics.csv, and the rule for each
 
@@ -79,8 +81,9 @@ class Sale:
     isin: str = ""
     security: str = ""          # see securities.py
     listed: object = None       # the segments on which ESMA's register listed it that day. None: not looked up yet
-    type_fits: bool = True      # if a market can make this type of security tax-free
+    type_fits: bool = True      # if a market can make this type of security tax-free, as far as it's known
     unproven: bool = False      # tax-free only because you marked it, without saying what proves it
+    platform: str = ""
 
     @property
     def result(self):
@@ -113,6 +116,7 @@ class Return:
     short_left: list = field(default_factory=list)          # (sale, shares still to buy back, security)
     no_purchase: dict = field(default_factory=dict)         # symbol -> shares whose sale is taxed in full, because no purchase is on file
     unknown_tax: dict = field(default_factory=dict)         # id of the question -> withheld.Asked
+    unknown_market: dict = field(default_factory=dict)      # id of the question -> {place_id: (symbol, days)} of the sales whose market you can enter
     unproven: dict = field(default_factory=dict)            # id of the question -> (sale, reason, what was sold) that you marked as tax-free without saying what proves it
     unproven_tax: Decimal = ZERO                            # how much higher the tax is without these marks
     certificates: list = field(default_factory=list)        # the rows of the certificates that the salary comes from
@@ -120,9 +124,21 @@ class Return:
     unsure_price: list = field(default_factory=list)        # symbols sold this year whose older purchases are missing, so that the price is not certain
 
 
+def _venue(venue, platform=None):
+    """A market by the code that the platform prints, or by the name that you picked for it. The rows without a platform are only for what you pick."""
+    rows = _table("venues.csv")
+    return next((v for v in rows if v["code"] == venue and (platform is None or v["platform"] in (platform, ""))), None) or next((v for v in rows if v["name"] == venue), None)
+
+
 def segments(venue):
     """The segments that a sale on this market can be on, tax-free or not, as venues.csv lists them."""
-    return next((v["segments"].split() for v in _table("venues.csv") if v["code"] == venue), [])
+    return (_venue(venue) or {"segments": ""})["segments"].split()
+
+
+def named_markets():
+    """Where you can say that a sale was made, if the statement doesn't show it."""
+    rows = _table("venues.csv")
+    return [*sorted({v["name"] for v in rows if v["segments"]}, key=str.lower), *(v["code"] for v in rows if not v["platform"] and not v["segments"])]
 
 
 def markets():
@@ -132,8 +148,16 @@ def markets():
 
 def deciding(trade, answers, register):
     """The segments that decide about a sale: the one you picked, or all on which ESMA's register listed the share that day."""
-    picked = answers.get((trade.isin, trade.venue))
-    return [picked] if picked else [*(listed.on(register, trade.isin, segments(trade.venue), trade.traded) or {})]
+    picked = answers.get((trade.isin, trade.market))
+    return [picked] if picked else [*(listed.on(register, trade.isin, segments(trade.market), trade.traded) or {})]
+
+
+def fits(trade, register):
+    """If a market can make this type of security tax-free. None: the statement doesn't say the type, and ESMA's register doesn't or wasn't asked."""
+    if trade.sec_type:
+        return trade.sec_type in EXEMPT_TYPES
+    kinds = {*register.get(trade.isin, {}).get("kinds", [])}
+    return kinds <= EXEMPT_KINDS if kinds else None
 
 
 def venue_status(trade, answers, register={}):
@@ -146,14 +170,14 @@ def venue_status(trade, answers, register={}):
         return "taxable", "Of all bonds, only government bonds are on the list of exempt instruments"
     if trade.kind != "stock":
         return "taxable", "Options are not on the list of exempt instruments"
-    venue = next((v for v in _table("venues.csv") if v["platform"] == trade.platform and v["code"] == trade.venue), None)
+    venue = _venue(trade.market, trade.platform)
     if venue is None:
-        if not trade.isin or trade.currency != "USD" or not trade.venue and not trade.isin.startswith("US"):           # funds and shares from elsewhere are traded in dollars in the EU too
-            return "doubtful", f"Venue {trade.venue} is not known to the app" if trade.venue else "The statement doesn't show the market"
-        return "taxable", f"{trade.venue or 'No venue'}: US dollar trade outside the EU venues the app knows"
+        if not trade.isin or trade.currency != "USD" or not trade.market and not trade.isin.startswith("US"):           # funds and shares from elsewhere are traded in dollars in the EU too
+            return "doubtful", f"Venue {trade.market} is not known to the app" if trade.market else "The statement doesn't show the market"
+        return "taxable", f"{trade.market or 'No venue'}: US dollar trade outside the EU venues the app knows"
     if venue["status"] == "not_regulated":
         return "taxable", venue["note"]
-    mic, own = answers.get((trade.isin, trade.venue)), segments(trade.venue)
+    mic, own = answers.get((trade.isin, trade.market)), segments(trade.market)
     if mic and mic not in own:
         return "doubtful", f"{mic} is not a segment of {venue['name']}. " + (f"The app knows {', '.join(own)}" if own else "The app knows no segment of it")
     seen = listed.on(register, trade.isin, own, trade.traded)
@@ -161,20 +185,32 @@ def venue_status(trade, answers, register={}):
         return "doubtful", f"You picked {mic}, but on the day of the sale ESMA's register listed it on {', '.join(seen) or 'no segment of this market'}"
     if not mic and seen and not any(seen.values()):
         return "doubtful", f"{venue['name']}: ESMA's register gives more than one first day for {', '.join(seen)}, and this sale was between them"
-    counts, is_free = deciding(trade, answers, register), lambda m: markets()[m]["status"] in EXEMPT_MARKETS
-    if counts and trade.sec_type in EXEMPT_TYPES:
+    counts, is_free, its_type = deciding(trade, answers, register), lambda m: markets()[m]["status"] in EXEMPT_MARKETS, fits(trade, register)
+    if counts and its_type:
         for m in counts:
             if markets()[m]["since"] > str(trade.traded):
                 return "doubtful", f"{m} is in ESMA's register only since {markets()[m]['since']}, and this sale was before that"
         if len({is_free(m) for m in counts}) == 1:
-            return ("exempt" if is_free(counts[0]) else "taxable"), f"{', '.join(counts)}: {' and '.join([*{markets()[m]['status']: markets()[m]['name'] for m in reversed(counts)}.values()][::-1])}" + ("" if mic else f". By ESMA's register, read on {register[trade.isin]['read']}")
-    if trade.sec_type not in EXEMPT_TYPES:
-        return "doubtful", f"The app has not confirmed that type {trade.sec_type or 'not printed'} can be exempt"
+            return ("exempt" if is_free(counts[0]) else "taxable"), f"{', '.join(counts)}: {' and '.join([*{markets()[m]['status']: markets()[m]['name'] for m in reversed(counts)}.values()][::-1])}" + ("" if mic else f". By ESMA's register, read on {register[trade.isin]['read']}") + f". You entered {trade.sold_on} as the market" * bool(trade.sold_on)
+    if its_type is False:
+        return "doubtful", f"The app has not confirmed that type {trade.sec_type or ' and '.join(register[trade.isin]['kinds'])} can be exempt"
     if seen == {}:
         return "doubtful", f"{venue['name']}: on the day of the sale, ESMA's register listed it on none of the segments that the app knows"
+    if its_type is None and counts:
+        return "doubtful", "Neither the statement nor ESMA's register says if it is a share or a fund" if seen else "The statement doesn't say if it is a share or a fund. ESMA's register shows it"
     kinds = [f"{what} on {', '.join(some)}" for what, some in (("tax-free", [m for m in seen or own if is_free(m)]), ("taxed", [m for m in seen or own if not is_free(m)])) if some]
     both = "on the day of the sale, ESMA's register listed it on both kinds, " if seen else ""
     return "doubtful", f"{venue['name']}: {'. '.join(x for x in (both + ' and '.join(kinds), venue['note']) if x)}"
+
+
+def place_id(sale):
+    """The sales of one share at one platform, for the market that you enter."""
+    return f"{sale.isin}|{sale.platform}"
+
+
+def asks_market(trade):
+    """If only you can say where this sale was made: the statement shows no market, or a code that doesn't name one."""
+    return trade.kind == "stock" and trade.quantity < 0 and bool(trade.isin) and not trade.bought_back and trade.sec_type in ("", *EXEMPT_TYPES) and not segments(trade.market) and venue_status(trade, {})[0] == "doubtful"
 
 
 def renamed(rules, name, value):
@@ -314,7 +350,7 @@ class Engine:
             return unmarked
         status, reason, _ = unmarked
         _, says, _, where = FREE[free]
-        heir, bond, on_sale = free == "inherited", free == "government_bond", t.venue in {v["code"] for v in _table("venues.csv")}
+        heir, bond, on_sale = free == "inherited", free == "government_bond", bool(_venue(t.market))
         market = venue_status(replace(t, sec_type="COMMON", kind="stock" if bond else t.kind), self.answers, self.register)
         against = next((why for wrong, why in (
             (opened, "You sold them short, so they weren't yours"),
@@ -324,12 +360,12 @@ class Engine:
             (status == "not counted", reason),
             (status == "exempt" and not heir, "The sale is tax-free already, because of its market"),
             (heir and mixed, f"The purchase price of an earlier sale already counts some of the {t.symbol} that you entered, and the app can't tell which of them you inherited"),
-            (where == "none" and t.venue and (status == "taxable" or segments(t.venue)), f"The statement shows that you sold them on the market {t.venue}"),
+            (where == "none" and (segments(t.market) or t.venue and not t.sold_on and status == "taxable"), f"{'You entered' if t.sold_on else 'The statement shows'} that you sold them on the market {t.market}"),
             (bond and t.kind != "bond", "The statement doesn't call it a bond"),
             (bond and t.repaid, "It was paid back at its end, not sold on a market"),
             (not bond and where != "any" and status == "taxable" and (where == "exempt" or t.kind != "stock"), reason),
             (not bond and where == "exempt" and t.sec_type not in ("", "RIGHT"), f"The statement shows another type of security: {t.sec_type}"),
-            (where == "exempt" and (market[0] != "exempt" if (t.isin, t.venue) in self.answers else market[0] == "taxable" and (bond and on_sale or deciding(t, self.answers, self.register))), market[1])) if wrong), "")
+            (where == "exempt" and (market[0] != "exempt" if (t.isin, t.market) in self.answers else market[0] == "taxable" and (bond and on_sale or deciding(t, self.answers, self.register))), market[1])) if wrong), "")
         marks.setdefault((sale_id(t), against), [ZERO, t, free, proof, before])[0] -= t.quantity
         return unmarked if against else ("exempt", f"You marked it: {says}. {f'Proof: {proof}' if proof else NO_PROOF}", free)
 
@@ -644,9 +680,9 @@ class Engine:
         def line(t, quantity, proceeds, status, reason, rule, decisions, sources, cost=ZERO, matches=(), amount=None):
             """A sale of the draft. `amount`: the proceeds with their currency, if they aren't what the statement prints."""
             amount, currency = amount or (t.amount if quantity == -t.quantity else t.amount * quantity / -t.quantity, t.currency)
-            sale = Sale(t.symbol, day_of(t), t.venue, quantity, proceeds, cost, status, [*decisions, rule], sorted(sources), reason, amount, currency, t.kind, list(matches), t.isin, key(t), listed.on(self.register, t.isin, segments(t.venue), t.traded), t.sec_type in EXEMPT_TYPES,
-                        rule in FREE and not self.marked(t)[1])
-            made.append(((key(t), t.symbol, t.traded, t.venue, status, reason if rule in FREE or status == "not counted" else ""), sale))         # what you marked says its own proof
+            sale = Sale(t.symbol, day_of(t), t.market, quantity, proceeds, cost, status, [*decisions, rule], sorted(sources), reason, amount, currency, t.kind, list(matches), t.isin, key(t), listed.on(self.register, t.isin, segments(t.market), t.traded), fits(t, self.register) is not False,
+                        rule in FREE and not self.marked(t)[1], t.platform)
+            made.append(((key(t), t.symbol, t.traded, t.market, t.platform * (bool(t.sold_on) or status == "doubtful" and not segments(t.market)), status, reason if rule in FREE or status == "not counted" else ""), sale))         # what you marked says its own proof
             return sale
 
         def apart(sale, t, quantity, status, reason, rule, decisions=("sale_date", "currency")):
@@ -942,17 +978,26 @@ class Engine:
             sold = sum((-t.quantity for t in records.trades if key(t) == security and t.quantity < 0 and t.role != "open" and not t.in_payslip), ZERO)
             out.questions.append(Question("missing purchase", f"{plain(left)} of the {plain(sold)} {symbol} sold have no purchase on file. Their cost counts as zero until you add it. "
                                           + "What you bought later on the day of a sale doesn't count for it. " * bought_later + look_in(records.covered, platform, self.rules["year"]), ", ".join(sorted(sources))))
-        for venue in sorted({(s.venue, s.reason) for s in out.sales if s.status == "doubtful" and "fund_payout" not in s.decisions}):
-            its = [s for s in out.sales if (s.venue, s.reason) == venue]
+        for venue in sorted({(s.venue, s.reason, s.type_fits) for s in out.sales if s.status == "doubtful" and "fund_payout" not in s.decisions}):
+            its = [s for s in out.sales if (s.venue, s.reason, s.type_fits) == venue]
             shares = ", ".join(sorted({f"{s.symbol} ({s.isin})" if s.isin else s.symbol for s in its}))
-            fits, how = all(s.type_fits for s in its), ""
-            if fits and segments(venue[0]):
+            how, known, named = "", segments(venue[0]), {}
+            if venue[2]:
                 how = (" Enter its ISIN first, under isins in profile.toml." if not all(s.isin for s in its) else
-                       " From 7 days after the sale, open ESMA's register on the review screen and paste what it shows, or look it up yourself and enter the segment under market_segments." if any(s.listed is None for s in its) else
+                       " If you know where it was, for example from your broker's confirmation of the sale, enter that market under [[sold_on]] in profile.toml." if not known else
+                       LOOK_UP if any(s.listed is None for s in its) else
                        " If you know where it was sold, for example from your broker's confirmation, enter that segment under market_segments." if any(s.listed for s in its) else
                        " Check the ISIN and the market in the statement.")
+                if not known:
+                    for its_id in {place_id(s) for s in its if s.isin}:          # one answer counts for all of these days, also for those of another question
+                        found = [s for s in out.sales if place_id(s) == its_id and s.status == "doubtful" and not segments(s.venue)]
+                        named[its_id] = found[-1].symbol, sorted({s.day for s in found})
             out.questions.append(Question("market", f"{shares}: sold on {venue[0] or 'an unknown venue'}. {venue[1]}. "
-                                          f"Counted as taxable{' until the market segment is confirmed' * fits}.{how}"))
+                                          f"Counted as taxable{'' if not venue[2] else ' until the market segment is confirmed' if known else ' until you say where that was'}.{how}",
+                                          more="Look at your broker's confirmation of the sale. Brokers in the EU have to name the place there (Regulation 2017/565, article 59, paragraph 4). If it isn't there, ask your broker. "
+                                          "It can also be the broker itself, or a trading facility that is no regulated or growth market. Then the sale is taxed, so pick “Outside a market”." if named else ""))
+            if named:
+                out.unknown_market[out.questions[-1].id] = dict(sorted(named.items()))
         self._marks(records, marks, heirs, out)
         still_short = defaultdict(lambda: ZERO)
         for (_, security), found in short.items():

@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import bonds, compare, copies, example, filed, guide, history, phone, readback, report, salary, screen, withheld, workbooks
-from .engine import COUNTRY, FREE, Engine, load_rules
+from .engine import COUNTRY, FREE, Engine, asks_market, load_rules, named_markets, place_id
 from .model import APPENDIX_6, OPEN_INCOME, Income, Lot, Question, Records
 from .rates import MissingRate, Rates
 from .readers import amundi, certificate, etoro, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
@@ -322,7 +322,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
 
     case.join = join
     join()
-    case.with_tax(), case.countries  # stops here if the profile has a foreign tax or a country that can't be right
+    case.completed(), case.countries  # stops here if the profile has a foreign tax, a market or a country that can't be right
     return case
 
 
@@ -335,7 +335,7 @@ class Case:
     rates: Rates
     documents: list
     saved: Path
-    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "free": {}, "register": {}, "not_companies": [], "countries": {}, "settled": {}})
+    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "free": {}, "register": {}, "sold_on": {}, "not_companies": [], "countries": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
     until: date | None = None   # the last day of a statement that ends before a year that is over
@@ -353,6 +353,7 @@ class Case:
         p = self.profile
         answers = {(v["isin"], v["venue"]): v["segment"] for v in p.get("market_segments", [])}
         answers |= {tuple(k.split("|")): v for k, v in self.review["segments"].items()}
+        answers = {k: v for k, v in answers.items() if k[0]}            # without an ISIN it would count for every share that has none
         return Engine(self.rules, self.rates, answers, p.get("employment"), p.get("policy"), p.get("choices", {}) | self.review["choices"], self.free, p.get("reliefs"), self.review["register"], p.get("own_health"), self.review["not_companies"])
 
     @property
@@ -395,14 +396,29 @@ class Case:
             out |= dict.fromkeys(found, code)
         return {its: code for its, code in (out | {r.key.now(its): code for its, code in self.review["countries"].items()}).items() if code}
 
-    def with_tax(self):
-        """The records, with the foreign tax that you entered."""
-        return replace(self.records, dividends=withheld.entered(self.records.dividends, self.profile.get("foreign_tax", {}), self.review["foreign_tax"]))
+    @property
+    def sold_on(self):
+        """{engine.place_id: the market that you entered}, for the sales whose statement doesn't show it."""
+        out, asked = {}, {place_id(t) for t in self.records.trades if asks_market(t)}
+        for x in self.profile.get("sold_on", []):
+            its = f"{x['isin']}|{x['platform']}" if isinstance(x, dict) and {"isin", "platform", "market"} <= {*x} else ""
+            if its not in asked:
+                raise ValueError(f"sold_on, {x['isin']}: no statement of {x['platform']} has a sale of it whose market is not known" if its else "Write [[sold_on]] in two pairs of brackets, each time with isin, platform and market")
+            if x["market"] not in named_markets():
+                raise ValueError(f"sold_on, {x['isin']}: market is one of {', '.join(named_markets())}")
+            out[its] = x["market"]
+        return {its: market for its, market in (out | self.review["sold_on"]).items() if market}
+
+    def completed(self):
+        """The records, with the foreign tax and the markets that you entered."""
+        said = self.sold_on
+        return replace(self.records, trades=[replace(t, sold_on=said[place_id(t)]) if place_id(t) in said and asks_market(t) else t for t in self.records.trades],
+                       dividends=withheld.entered(self.records.dividends, self.profile.get("foreign_tax", {}), self.review["foreign_tax"]))
 
     def draft(self):
         engine = self.engine
         engine.countries = self.countries           # not known yet while the years are being put together
-        result = engine.run(self.with_tax())
+        result = engine.run(self.completed())
         result.settled = [(q, self.review["settled"][q.id]) for q in result.questions if q.id in self.review["settled"]]
         result.questions = [q for q in result.questions if q.id not in self.review["settled"]]
         return result
@@ -413,7 +429,7 @@ class Case:
 
     def write(self, out, replace=False):
         result = self.draft()
-        folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, replace, self.mark, self._says(), self.until, guide.list_for_site(result, self.rules, self.mark))
+        folder = workbooks.write_year(out, self.documents, result, self.completed(), self.rates, replace, self.mark, self._says(), self.until, guide.list_for_site(result, self.rules, self.mark))
         page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
         page.write_text(report.as_html(result, self.rules, self.mark, self.held, self.page), "utf-8")
         if guide.there(self.rules, self.mark):

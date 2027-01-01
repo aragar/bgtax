@@ -12,7 +12,7 @@ from itertools import groupby
 from urllib.parse import parse_qs
 
 from . import example, guide, listed, report, withheld, workbooks
-from .engine import COUNTRY, FREE, ZERO, cents, markets, sale_id, segments, venue_status
+from .engine import COUNTRY, FREE, LOOK_UP, ZERO, asks_market, cents, markets, named_markets, place_id, sale_id, segments, venue_status
 from .filed import NONE
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
@@ -77,7 +77,7 @@ summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;m
 .item{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-variant-numeric:tabular-nums}.item span:first-child{overflow-wrap:anywhere}.item>:last-child{white-space:nowrap;flex:none}.sums{padding:4px 17px}.sums .item:first-child{border:0}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}
 blockquote{margin:4px 0;padding-left:10px;border-left:3px solid var(--line)}a{color:inherit}
-.q form.lines{display:grid;gap:10px}.lines label{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}.lines button{justify-self:start}
+.q form.lines{display:grid;gap:10px}.lines label{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}.lines button{justify-self:start}.day{white-space:nowrap}
 @media(max-width:560px){.lines label{grid-template-columns:1fr}.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}.kind .row{grid-template-columns:1fr auto 10px}}"""
 
 
@@ -131,6 +131,16 @@ def _registered(asked):
     return f"<form method=post class=lines><input type=hidden name=action value=country>{''.join(rows)}<button>Use these</button></form>"
 
 
+def _sold_on(asked, picked={}):
+    """All sales whose market you have to say, in one form. asked: {place_id: (symbol, days)}"""
+    rows = []
+    for its, (symbol, days) in sorted(asked.items(), key=lambda x: (x[1][0], x[0])):
+        options = "".join(f"<option{' selected' * (m == picked.get(its))}{' translate=no' * bool(segments(m))}>{e(m)}</option>" for m in named_markets())
+        rows.append(f"<label><span><b translate=no>{e(symbol)}</b><br><small><span translate=no>{e(its.replace('|', ', '))}</span><br>{', '.join(f'<span class=day>{d}</span>' for d in days)}</small></span>"
+                    f"<select name='{e(its)}' aria-label='{e(symbol)}'><option value=''>Not known</option>{options}</select></label>")
+    return f"<form method=post class=lines><input type=hidden name=action value=sold_on>{''.join(rows)}<button>Use these</button></form>"
+
+
 def _answers(q, words, button):
     """A button for each answer. One that leaves something to do opens and says what, with the button that leads there."""
     out = []
@@ -140,7 +150,7 @@ def _answers(q, words, button):
     return f"<div class=answers>{''.join(out)}</div>"
 
 
-def _questions(result, add=None, same={}, filed=None, look_up=""):
+def _questions(result, add=None, same={}, filed=None, look_up="", too_new=False):
     groups = {}
     words, says = report.on_the_page if add is not None else str, lambda its: f"<small>The statement names {e(COUNTRY[code])}.</small>" if (code := result.other_country.get(its)) in COUNTRY else ""
     for q in result.questions:
@@ -162,10 +172,16 @@ def _questions(result, add=None, same={}, filed=None, look_up=""):
             if q.topic == "country":
                 out.append(f"<div class=q>Choose the country where each company is registered. Appendix 8 asks for it, and for a dividend it can change the tax. <small>{report.noted(q.source)}</small>{report.explained(q, words)}{_registered({its: (*x[:3], '', says(its)) for its, x in result.no_country.items()})}</div>")
                 continue
+            if q.id in result.unknown_market:
+                several = any(len(days) > 1 for _, days in result.unknown_market[q.id].values())
+                out.append(f"<div class=q>The statement doesn't say where these were sold, so the draft taxes them. If you know the market, choose it.{' One answer counts for all days of a share. Leave it open if they were on different markets.' * several}"
+                           f" <small>{report.noted(q.source)}</small>{report.explained(q, words)}{_sold_on(result.unknown_market[q.id])}</div>")
+                continue
             if q.answers:
                 out.append(f"<div class=q>{e(words(q.text))} <small>{report.noted(q.source)}</small>{_answers(q, words, button)}{report.explained(q, words)}</div>")
                 continue
-            out.append(f"<div class=q>{e(words(q.text))} <small>{report.noted(q.source)}</small>{report.explained(q, words)}" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
+            text = q.text.replace(LOOK_UP, "") if look_up and not too_new else q.text          # the link above says it for all of them
+            out.append(f"<div class=q>{e(words(text))} <small>{report.noted(q.source)}</small>{report.explained(q, words)}" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
                        _share(*pair, "same", "Same share") + _share(*pair, "different", "Different shares") if (pair := same.get(q)) else _form("settle", {"id": q.id},
                        "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled")) + "</div>")
         out.append("</details>")
@@ -213,10 +229,15 @@ def _choices(case, result):
     return "".join(out)
 
 
+def _waiting(result):
+    """The sales that ESMA's register can settle."""
+    return [s for s in result.sales if s.isin and segments(s.venue) and s.kind == "stock" and s.status == "doubtful" and s.listed is None and s.type_fits and "fund_payout" not in s.decisions]
+
+
 def _unread(case, result):
     """{isin: segments} of the shares whose sales wait for ESMA's register, and can be looked up already."""
     on_markets = [s for s in result.sales if s.isin and segments(s.venue) and s.kind == "stock"]
-    waiting = {s.isin for s in on_markets if s.status == "doubtful" and s.listed is None and s.type_fits and s.day + listed.WAIT <= case.today and "fund_payout" not in s.decisions}
+    waiting = {s.isin for s in _waiting(result) if s.day + listed.WAIT <= case.today}
     return {isin: {m for s in on_markets if s.isin == isin for m in segments(s.venue)} for isin in waiting}
 
 
@@ -233,30 +254,30 @@ def _look_up(case, result):
 
 
 def _markets(case, result):
-    """A segment for every sale on a market with segments that the app knows."""
+    """A segment for every sale on a market with segments that the app knows, and the markets that you entered."""
     names = {mic: m["name"] for mic, m in markets().items()}
-    sales = {}
+    sales, chosen, said = {}, case.engine.answers, case.sold_on
     for s in result.sales:
-        if s.isin and segments(s.venue) and s.kind == "stock":
+        if s.isin and (segments(s.venue) and s.type_fits or chosen.get((s.isin, s.venue))) and s.kind == "stock":
             sales.setdefault((s.isin, s.venue), []).append(s)
-    chosen = {(v["isin"], v["venue"]): v["segment"] for v in case.profile.get("market_segments", [])}
-    chosen |= {tuple(k.split("|")): v for k, v in case.review["segments"].items()}
+    entered = {its: ([s.symbol for s in found][-1], sorted({s.day for s in found})) for its in said if (found := [s for s in result.sales if (place_id(s), s.venue) == (its, said[its])])}
     rows = []
     for (isin, venue), its in sorted(sales.items(), key=lambda x: x[0]):
         options = "<option value=''>Not confirmed</option>" + "".join(
             f"<option value={mic}{' selected' if chosen.get((isin, venue)) == mic else ''}>{mic}: {e(names[mic])}</option>" for mic in segments(venue))
-        treated = {"exempt": "tax-free", "taxable": "taxed"}.get(its[0].status, "taxed until confirmed") if len({s.status for s in its}) == 1 else "not all tax-free"
+        ways = {s.status for s in its}
+        treated = {"exempt": "tax-free", "taxable": "taxed"}.get(its[0].status, "taxed until confirmed") if len(ways) == 1 else "not all tax-free" if "exempt" in ways else "taxed"
         seen = sorted({", ".join(s.listed) or "not listed" for s in its if s.listed is not None})
         rows.append(f"<div class=q><b translate=no>{e(its[-1].symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}{'. ESMA: ' * bool(seen)}{' or '.join(seen)}</small>" +
                     _form("segment", {"isin": isin, "venue": venue}, f"<select name=value aria-label='Segment'>{options}</select>", "Use") + "</div>")
-    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows)}</small></summary><p class=soft>Pick a segment only if you know where the share was sold, or looked it up in ESMA's register (FIRDS) yourself: "
-            "if all of these segments that it lists for the day of the sale are tax-free, or all are taxed, pick one of them. It counts for every sale of the share on that market, so pick none if that changed between two sales.</p>" + "".join(rows) + "</details>") if rows else ""
+    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows) or len(entered)}</small></summary><p class=soft>Pick a segment only if you know where the share was sold, or looked it up in ESMA's register (FIRDS) yourself: "
+            "if all of these segments that it lists for the day of the sale are tax-free, or all are taxed, pick one of them. It counts for every sale of the share on that market, so pick none if that changed between two sales.</p>" + "".join(rows) + (f"<div class=q>The markets that you entered:{_sold_on(entered, said)}</div>" if entered else "") + "</details>") if rows or entered else ""
 
 
 def markable(case):
     """{sale_id: what to call it} of each sale that you can mark as tax-free, because no market makes it so."""
     found, answers = {}, case.engine.answers
-    for t in case.records.trades:
+    for t in case.completed().trades:
         if t.quantity < 0 and t.role != "open" and not t.in_payslip and not t.unseen and venue_status(t, answers, case.engine.register)[0] != "exempt":
             found.setdefault(sale_id(t), []).append(t)
     return {k: f"{its[0].symbol}, {-sum(t.quantity for t in its).normalize():f} sold on {its[0].traded}{f' ({where})' if (where := its[0].venue or its[0].platform) else ''}"
@@ -400,7 +421,7 @@ def body(case, result, message, save, where, add=None):
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is {case.rules['choices'][name].get('in_use', 'not the advisable one')}. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + f"<div class=sides><h2>Where the tax comes from</h2><small>Tax, {cur}</small></div>{_came_from(case, result)}"
-            + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed, _look_up(case, result))}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
+            + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed, _look_up(case, result), any(s.day + listed.WAIT > case.today for s in _waiting(result)))}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
             + "<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _funds(case) + _countries(case, result) + _last_return(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
@@ -433,6 +454,8 @@ def apply(case, out, form):
         case.join()                      # some questions about older years depend on it
     elif action == "segment" and get("value") in ["", *segments(get("venue"))]:
         review["segments"][f"{get('isin')}|{get('venue')}"] = get("value")
+    elif action == "sold_on" and (said := {its: form[its][0] for its in {place_id(t) for t in case.records.trades if asks_market(t)} if its in form}) and {*said.values()} <= {"", *named_markets()}:
+        review["sold_on"] |= said
     elif action == "register":
         read = listed.read(get("value"), case.today)
         if not {*read} & {*_unread(case, case.draft())}:

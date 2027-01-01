@@ -133,7 +133,7 @@ def on_the_page(text):
     text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter").replace("add them as earlier documents", "add them to your files").replace(", or add your own rates", "").replace("Keep one of them in the profile", "Keep one of them")
     text = text.replace(", on the review screen or under filed_lines in profile.toml", " on the page").replace(" on the review screen", " on the page")
     text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
-    return re.sub(r" under \[?(?:isins|countries|employment|reliefs|own_health|manual_income|opening_purchases|foreign_tax|payouts)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
+    return re.sub(r" under \[*(?:isins|countries|sold_on|employment|reliefs|own_health|manual_income|opening_purchases|foreign_tax|payouts)\]*(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
 
 
 def as_html(result, rules, mark="", held=YEAR_END, page=False):

@@ -120,3 +120,5 @@ XPRM,Prague Stock Exchange MTF,not_regulated,2018-01-03,2026-12-30
 XBUD,Budapest Stock Exchange,regulated,2002-04-30,2026-12-30
 BETA,"BETa Budapest, open market",not_regulated,2011-10-27,2026-12-30
 XTND,"Xtend Budapest, open market",not_regulated,2010-10-27,2026-12-30
+XGRM,Tradegate regulated market,regulated,2018-01-03,2027-01-01
+XGAT,Tradegate open market,not_regulated,2018-01-03,2027-01-01

@@ -222,7 +222,7 @@ def test_an_answer_from_before_the_form_for_2026_was_out_still_counts(session):
 
 def test_what_esmas_register_shows_is_kept_with_your_answers(session, tmp_path):
     first = session.draft(json.dumps(state(session.files, purchases=BOUGHT)))
-    assert "From 7 days after the sale, open ESMA&#x27;s register on the page and paste what it shows, or look it up yourself and enter the segment below, in Markets of your sales." in first["html"] and "Open ESMA's register for this share</a>" in first["html"]
+    assert "Counted as taxable until the market segment is confirmed. <small>" in first["html"] and "Open ESMA's register for this share</a>" in first["html"]
     isin = re.search(r"isin:\((\w+)\)", first["html"])[1]
     after = session.act(json.dumps({"action": "register", "value": example.register({isin: {*segments("GETTEX"), *segments("IBIS")}}, date.today())}))
     assert after["review"]["register"][isin]["found"] == [["XETA", "2015-05-04", ""]] and "What the register shows" not in after["html"] and "exempt" in {s.status for s in session.case.draft().sales}

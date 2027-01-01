@@ -112,7 +112,7 @@ def test_the_question_says_which_segments_are_tax_free():
     text, = about(run(trades=[sale(-1, 100, "EUDARK")], lots=[lot(1, 40)]), "market")
     assert "The actual venue is not disclosed" in text and "ESMA" not in text
     text, = about(run(trades=[sale(-1, 100, "BVME")], lots=[lot(1, 40)]), "market")
-    assert "taxed on MTAH, BGEM, ETLX. MTAH opens at 18:00 in Milan" in text and "only if you made all your sales of the share on this market before that hour. Counted as taxable" in text
+    assert "taxed on MTAH, BGEM, ETLX. MTAH opens at 18:00 in Milan" in text and "only if you made all your sales of the share on this market before that hour. If one was later, they all stay taxed, because one answer counts for all of them. Counted as taxable" in text
 
 
 @pytest.mark.parametrize("venue,free,taxed", [
@@ -145,7 +145,7 @@ def test_the_register_table_has_a_kind_and_a_day_for_every_segment():
     assert sorted(m["mic"] for m in rows if m["status"] == "growth") == ("ALXB ALXL ALXP DNIS DSME ENAX EXGM FNIS FRAS FRAW FSME GBUL GROW LISE MERK MNIS NSME SPDK SPEU SPFI SPNO SPSD SSME "
                                                                          "WBDP WMTF XEMI XESM XETS XETW XNCO XSAT XZAP").split()
     assert sorted(m["mic"] for m in rows if m["status"] == "regulated") == (
-        "DCSE DHEL DMAD DSTO ESTO ETFP FRAA FRAU MCSE MHEL MIVX MSTO MTAA MUNA MUNC PHEL STUA STUC STUE WBAH WBMA WETP XAMC XAMS XBAR XBIL XBRU XBUD XCSE XEMA XETA XETU XHEL XLIS XLIT XMAD XMSM XOAS XOSL XPAR XPMC "
+        "DCSE DHEL DMAD DSTO ESTO ETFP FRAA FRAU MCSE MHEL MIVX MSTO MTAA MUNA MUNC PHEL STUA STUC STUE WBAH WBMA WETP XAMC XAMS XBAR XBIL XBRU XBUD XCSE XEMA XETA XETU XGRM XHEL XLIS XLIT XMAD XMSM XOAS XOSL XPAR XPMC "
         "XPRA XRIS XSTO XTAL XWAR").split()
     assert all(date.fromisoformat(m["since"]) <= date.fromisoformat(m["checked"]) for m in rows)
 

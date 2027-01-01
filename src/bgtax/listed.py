@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 ADDRESS = "https://registers.esma.europa.eu/solr/esma_registers_firds/select"
-FIELDS = "isin,mic,mrkt_trdng_start_date,mrkt_trdng_trmination_date,status_label,valid_from_date,valid_to_date"
+FIELDS = "isin,mic,gnr_cfi_code,mrkt_trdng_start_date,mrkt_trdng_trmination_date,status_label,valid_from_date,valid_to_date"
 ONLY = "{!terms f=mic method=docValuesTermsFilterPerSegment cost=101 cache=false}"        # looks at the segments of these shares only. A plain filter goes through millions of records, and the register gives up
 AT_ONCE = 50            # shares in one link. With more, the register can take too long
 WAIT = timedelta(7)     # what changes on a market is usually in the register a day or two later
@@ -23,7 +23,9 @@ def link(shares, today):
 
 
 def read(text, today):
-    """What you pasted, as {isin: {"read": day of the link, "asked": segments, "found": [[segment, first day, last day or ""], ...]}}, with the newest record of a segment first."""
+    """What you pasted, as {isin: {"read": day of the link, "asked": segments, "found": [[segment, first day, last day or ""], ...], "kinds": what it is}}, with the newest record of a segment first.
+
+    `kinds`: the first two letters of its codes by ISO 10962, such as ES for a common share. An old record can have none."""
     try:
         got = json.loads(text[text.index("{"):text.rindex("}") + 1])
         head, records = got["responseHeader"], got["response"]["docs"]
@@ -32,7 +34,7 @@ def read(text, today):
         day = min(date.fromisoformat(asked["day"]), today)
         if got["response"]["numFound"] != len(records) or head["status"] != 0 or head.get("partialResults"):
             raise ValueError
-        out, newest = {isin: {"read": str(day), "asked": mics, "found": []} for isin in isins}, {}
+        out, newest = {isin: {"read": str(day), "asked": mics, "found": [], "kinds": sorted({x["gnr_cfi_code"][:2] for x in records if x["isin"] == isin and x.get("gnr_cfi_code")})} for isin in isins}, {}
         for x in sorted(records, key=lambda x: (not x.get("valid_to_date"), x["valid_from_date"]), reverse=True):
             its = newest.setdefault((x["isin"], x["mic"]), x)
             if (its is x) == bool(x.get("valid_to_date")):         # each has one record that is still valid, and the others say until when they were

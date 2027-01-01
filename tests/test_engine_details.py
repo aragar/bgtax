@@ -676,7 +676,6 @@ def test_the_reason_for_a_market():
     assert reason(venue="", currency="USD", isin="US0000TEST01").startswith("No venue: US dollar trade")
     assert reason(venue="", currency="USD") == "The statement doesn't show the market"
     assert reason(venue="IBIS", sec_type="ETC") == "The app has not confirmed that type ETC can be exempt"
-    assert reason(venue="IBIS", sec_type="") == "The app has not confirmed that type not printed can be exempt"
     assert reason(venue="IBIS").startswith("Xetra")
 
 

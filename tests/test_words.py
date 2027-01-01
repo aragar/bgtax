@@ -126,7 +126,7 @@ ELSEWHERE = {"compare", "mask", "ocr", "example", "workbooks", "__main__"}
 NOT_SHOWN = {
     "A sale under tax_free needs …", "Add it, or purchases and sales of those years are missing.", "Add them, or purchases and sales of that year are missing.",
     "Also saves “…”, NAP's form with these figures in it", "Also saves “…”, NAP's form with these figures in it, and “…”, your list of shares for NAP's site", "Applies to the Secondary Market transactions.",
-    "Business capital loss", "Campaign rewards and bonuses", "Counted as taxable until the market segment is confirmed.…", "Counted as taxable.…", "Currency conversion fee", "Currency conversion from amount",
+    "Business capital loss", "Campaign rewards and bonuses", "Counted as taxable until the market segment is confirmed.…", "Counted as taxable until you say where that was.…", "Counted as taxable.…", "Currency conversion fee", "Currency conversion from amount",
     "Currency conversion to amount", "Currency: … is not the code of a currency", "Custom stock distribution", "Delete it from the profile", "Dividends paid by foreign corporations",
     "Dividends paid by us corporations", "Download one that covers the whole year.…", "Draft a Bulgarian personal tax return from statements.", "Draft written to ….", "FX rate at close (USD)",
     "FX rate at open (USD)", "For … it can be …", "French transaction tax", "ISIN: … is not an ISIN", "If it counted the sale with a purchase price of zero, this purchase was never deducted.…",
@@ -142,7 +142,7 @@ NOT_SHOWN = {
     "The law doesn't say.…", "The law only says the date of transfer.…", "The law only says the date of transfer.… So it is in the list of what you own.", "They don't show the same: …; and … more.",
     "Total earned income", "US dollar trade outside the EU venues the app knows", "Under [own_health], write sales_advance, sales_final, income_advance and income_final as sums of 0 or more",
     "Under [reliefs], write amount as a sum of 0 or more, and paid_without_cash as true or false", "Unknown choice … = …", "Unknown choice … = ….", "Unknown document type ….", "Unknown policy ….",
-    "Unsupported rate row: …", "Use cautious or alternative", "Write [[tax_free]] in two pairs of brackets, once for each sale", "Write the symbol as the statement does",
+    "Unsupported rate row: …", "Use cautious or alternative", "Write [[sold_on]] in two pairs of brackets, each time with isin, platform and market", "Write [[tax_free]] in two pairs of brackets, once for each sale", "Write the symbol as the statement does",
     "a dividend or the foreign tax on it was corrected later, so the app can't tell how much of the tax on each payment the tax treaty allows.", "enter an amount, such as 1234.56",
     "on the day of the sale, ESMA's register listed it on none of the segments that the app knows", "partial has to be true or false", "partial is not for the type ….", "payslip of … must be true or false",
     "sold on ….", "the column now_at of … should look like Revolut 5; Interactive Brokers 3", "the … units of …", "your documents show only what was left after foreign tax.",
