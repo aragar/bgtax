@@ -2,7 +2,7 @@ name: Pictures
 # Reads invented picture statements with the real text recognition. It is large, so this runs only when something about it changes.
 on:
   push:
-    paths: [pyproject.toml, "src/bgtax/readers/ocr.py", "src/bgtax/readers/amundi.py", "src/bgtax/readers/pdf.py", "tests/test_pictures.py", ".github/workflows/pictures.yml"]
+    paths: [pyproject.toml, "requirements/*.txt", "src/bgtax/readers/ocr.py", "src/bgtax/readers/amundi.py", "src/bgtax/readers/pdf.py", "tests/test_pictures.py", ".github/workflows/pictures.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,10 +14,11 @@ jobs:
       matrix:
         python: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09      # v5.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1      # v6.3.0
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e ".[dev,pictures]"
+      - run: pip install -r requirements/pictures.txt
+      - run: pip install --no-deps --no-build-isolation -e . && pip check
       - run: python -c "from bgtax.readers import ocr; assert ocr.available()"      # otherwise the tests would be skipped
       - run: python -m pytest -q tests/test_pictures.py

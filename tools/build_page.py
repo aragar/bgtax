@@ -7,6 +7,7 @@ from that address. That is for hosts that don't serve such files, and there the 
 import argparse
 import base64
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,8 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-LIBRARIES = {"pdfplumber": "0.11.11", "pdfminer.six": "20260107", "openpyxl": "3.1.5", "et_xmlfile": "2.0.0"}
+FIXED = dict(re.findall(r"^([\w-]+)==(\S+)", (ROOT / "requirements" / "checks.txt").read_text("utf-8"), re.M))
+LIBRARIES = {name: FIXED[name] for name in ("pdfplumber", "pdfminer-six", "openpyxl", "et-xmlfile")}         # the versions that the checks ran with
 PYODIDE = "314.0.8"
 RUNTIME = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
 POLICY = ("default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self'; "

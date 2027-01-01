@@ -1,0 +1,19 @@
+# Once a month, one pull request for newer libraries and one for newer GitHub actions. Nothing merges by itself: every test has to pass first.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /requirements
+    schedule:
+      interval: monthly
+    labels: []
+    groups:
+      libraries:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: []
+    groups:
+      actions:
+        patterns: ["*"]

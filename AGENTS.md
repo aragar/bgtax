@@ -21,7 +21,7 @@ pytest
 python3 tools/check_private.py --history     # the same check for everything committed so far
 ```
 
-All of this works in a fresh clone, without any settings. `check_private.py` prints nothing when all is well, and lines with `BLOCKED` when it isn't. The browser tests are skipped until you also run `pip install playwright` and have Chrome. Every push to this repository runs the same checks on GitHub. In a fork they run once its owner turns on Actions there.
+All of this works in a fresh clone, without any settings. `check_private.py` prints nothing when all is well, and lines with `BLOCKED` when it isn't. The browser tests are skipped until you also run `pip install playwright` and have Chrome. Every push to this repository runs the same checks on GitHub, with the exact versions in `requirements/checks.txt`. If something passes for you and fails there, install those with `pip install -r requirements/checks.txt`. In a fork they run once its owner turns on Actions there.
 
 If real statements are on the same computer, let the hooks compare every commit with them too:
 

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,11 +7,13 @@ name = "bgtax"
 version = "0.1.0"
 description = "Local app that prepares the Bulgarian annual personal tax return from statements"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = ["pdfplumber>=0.11", "openpyxl>=3.1"]
 
 [project.optional-dependencies]
 dev = ["pytest", "hypothesis>=6.100"]
+checks = ["bgtax[dev]", "playwright", "pytest-xdist", "setuptools>=77.0.3"]      # what GitHub needs to run all tests. requirements/ has the exact versions
 mistakes = ["mutmut>=3.10,<4"]                       # for tools/break_calculation.py
 pictures = ["rapidocr>=3.10,<3.11", "onnxruntime>=1.20"]   # reads Amundi pages saved as pictures
 
