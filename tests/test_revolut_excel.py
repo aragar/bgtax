@@ -476,8 +476,15 @@ def test_the_page_and_the_app_agree(session, tmp_path):  # noqa: F811
     assert (made / "Revolut_Securities_2025_508_8141.csv").exists()
 
 
+def test_coupons():
+    row = "{},{},BOND COUPON,,,USD 19.30,USD,1.16\n"
+    r = read(row.format("2026-07-15T07:00:00.000000Z", "") + row.format("2026-07-16T07:00:00.000000Z", "TSTB") + row.format("2026-12-31T23:10:00.000000Z", "US0000TESTB2"))
+    assert [(i.symbol, i.isin, i.local) for i in r.income] == [("without a ticker", "", None), ("TSTB", "", None), ("US0000TESTB2", "US0000TESTB2", date(2027, 1, 1))]
+
+
 def test_the_card_says_what_is_left_out():
     card = lambda text: {why: len(rows) for why, rows in readback.card(KIND, text, revolut_excel.statement(text, 2026, "t.csv"), 2026)["left"]}
     assert card(YEARS) == {"before 2026": 4, "after 2026": 1, "a correction of the foreign tax": 3}
-    assert card(ASKED) == {"before 2026": 1, "asked about in your draft": 8, readback.SPLIT: 1}
+    assert card(ASKED) == {"before 2026": 1, "asked about in your draft": 7, readback.SPLIT: 1}
+    assert card(samples.text("revolut-excel/04-bonds")) == {"before 2026": 3, "asked about in your draft": 4}
     assert card(HEAD + BUY + SPLIT.format("3.7")) == {readback.SPLIT: 1} and not card(HEAD + BUY + SPLIT.format(4))

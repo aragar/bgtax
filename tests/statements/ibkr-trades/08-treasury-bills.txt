@@ -1,0 +1,23 @@
+Trade Confirmation Report
+January 1, 2026 - December 31, 2026
+Account U00
+Trades
+Stocks - Held with Interactive Brokers (U.K.) Limited carried by Interactive Brokers LLC
+USD
+X000 TSTH 2026-02-10, 10:12:00 2026-02-11 - BUY 10 20.5000 -205.00 -1.00 0.00 LMT O
+X000 TSTH 2026-02-10, 10:12:00 2026-02-11 NASDAQ BUY 10 20.5000 -205.00 -1.00 0.00 LMT O
+Total TSTH (Bought) 10 20.5000 -205.00 -1.00 0.00
+Treasury Bills - Held with Interactive Brokers (U.K.) Limited carried by
+Interactive Brokers LLC
+USD
+X000 000TESTTB 4.10234% 2026-03-11, 16:40:00 2026-03-12 - BUY 7,000 97.8000 -6,846.00 -5.00 0.00 LMT O
+X000 000TESTTB 4.10234% 2026-03-11, 16:40:00 2026-03-12 TRADEWEBG BUY 7,000 97.8000 -6,846.00 -5.00 0.00 LMT O
+Total 000TESTTB 4.10234% (Bought) 7,000 97.8000 -6,846.00 -5.00 0.00
+X000 000TESTTB 4% 2026-06-15, 15:03:00 2026-06-16 - SELL -2,000 99.1000 1,982.00 -5.00 0.00 LMT C
+X000 000TESTTB 4% 2026-06-15, 15:03:00 2026-06-16 TRADEWEBG SELL -2,000 99.1000 1,982.00 -5.00 0.00 LMT C
+Total 000TESTTB 4% (Sold) -2,000 99.1000 1,982.00 -5.00 0.00
+Financial Instrument Information
+Stocks - Held with Interactive Brokers (U.K.) Limited carried by Interactive Brokers LLC
+TSTH TEST HOLDING CO 22350 US0000TESTH9 TSTH NASDAQ 1 COMMON
+Treasury Bills - Held with Interactive Brokers (U.K.) Limited carried by Interactive Brokers LLC
+000TESTTB B 09/10/26 22351 US000TESTTB4 1 2026-09-10

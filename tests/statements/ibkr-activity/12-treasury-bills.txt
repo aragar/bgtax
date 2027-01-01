@@ -1,0 +1,38 @@
+Activity Statement
+January 1, 2026 - December 31, 2026
+Cash Report
+Total Securities Futures
+Base Currency Summary
+Bond Interest Paid and Received 105.00 105.00 0.00
+USD
+Bond Interest Paid and Received 105.00 105.00 0.00
+Withholding Tax -31.50 -31.50 0.00
+Net Trades (Sales) 5,000.00 5,000.00 0.00
+Open Positions
+Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
+Stocks - Held with Interactive Brokers (U.K.) Limited carried by Interactive Brokers LLC
+USD
+TSTH 6 1 20.6000 123.60 26.0000 156.00 32.40
+Total 123.60 156.00 32.40
+Treasury Bills - Held with Interactive Brokers (U.K.) Limited carried by
+Interactive Brokers LLC
+USD
+000TESTTC 3,000 1 98.4500 2,953.50 99.3000 2,979.00 25.50
+Total 2,953.50 2,979.00 25.50
+Forex Balances
+Corporate Actions | Glossary
+Report Date Date/Time Description Quantity Proceeds Value Realized P/L Code
+Treasury Bills - Held with Interactive Brokers (U.K.) Limited carried by Interactive Brokers LLC
+USD
+2026-09-11 2026-09-10, 20:25:00 (US000TESTTB4) TBILL MATURITY (000TESTTB, B 09/10/26, US000TESTTB4) -5,000 5,000.00 0.00 106.43
+Total 5,000.00 0.00 106.43
+Withholding Tax Dividends
+Financial Instrument Information
+Stocks - Held with Interactive Brokers (U.K.) Limited carried by Interactive Brokers LLC
+TSTH TEST HOLDING CO 22350 US0000TESTH9 TSTH NASDAQ 1 COMMON
+Treasury Bills - Held with Interactive Brokers (U.K.) Limited carried by Interactive Brokers LLC
+000TESTTC B 02/18/27 22352 US000TESTTC2 1 2027-02-18
+
+Cash rows
+Withholding Tax	USD	2026-05-15	Bond Coupon Payment (USTST 3 1/2 11/15/34 - US TEST NOTE N/B USTST 3 1/2 11/15/34) - US Tax	-31.50
+Interest	USD	2026-05-15	Bond Coupon Payment (USTST 3 1/2 11/15/34 - US TEST NOTE N/B USTST 3 1/2 11/15/34)	105.00

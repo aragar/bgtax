@@ -1,0 +1,18 @@
+{
+  "layout": "bonds, with their ISIN as the ticker: bought, sold, interest, interest taken back, paid back at the end. Amounts in the newer form, with the currency before them",
+  "year": 2026,
+  "income": [
+    {"platform": "Revolut", "code": "bond", "amount": "41.1", "currency": "EUR", "on": "2026-04-07", "isin": "DE000TESTB01", "symbol": "DE000TESTB01"},
+    {"platform": "Revolut", "code": "bond", "amount": "19.3", "currency": "USD", "on": "2026-07-15", "isin": "US0000TESTB2", "symbol": "US0000TESTB2"},
+    {"platform": "Revolut", "code": "bond", "amount": "41.1", "currency": "EUR", "on": "2026-10-07", "isin": "DE000TESTB01", "symbol": "DE000TESTB01"}
+  ],
+  "questions": [
+    {"topic": "new file", "says": ["only from public descriptions"]},
+    {"topic": "period", "says": ["Its first row is of 2025-03-03"]},
+    {"topic": "bond", "says": ["Row 5: BUY - MARKET on 2026-01-20, US0000TESTB2", "leaves the purchase out", "its price counts when you sell the bond"]},
+    {"topic": "bond", "says": ["Row 7: SELL - MARKET on 2026-06-16, US0000TESTB2", "1003.70 USD", "how much of the amount is interest that came with the price", "Appendix 5, table 2, code 508"]},
+    {"topic": "other income", "says": ["Row 9: BOND COUPON on 2026-07-16, US0000TESTB2, -2.60 USD. The draft leaves it out"]},
+    {"topic": "bond", "says": ["Row 11: BOND REDEMPTION on 2026-10-07, DE000TESTB01", "3000 EUR", "the difference is interest", "with the code 603"]},
+    {"topic": "foreign tax", "says": ["41.10 EUR on 2026-04-07, 19.30 USD on 2026-07-15, 41.10 EUR on 2026-10-07", "declare the amount before that tax"]}
+  ]
+}

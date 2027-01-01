@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date
 
 from ..model import Question, Records, Trade
-from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, in_bulgaria, name_bond, offset, one_name, payments, per_hundred, place, unknown, used
+from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, in_bulgaria, name_bond, offset, one_name, payments, per_hundred, place, plain, unknown, used
 from .pdf import UnreadableStatement, covers, number
 from .table import Row, of_kind
 
@@ -32,7 +32,7 @@ def sections(text, source=""):
         if len(row) > 2 and row[1] == "Header":
             heads[row[0]] = row[2:]
         elif len(row) > 2 and row[1] == "Data" and row[0] in heads:
-            out.setdefault(row[0], []).append(Row(heads[row[0]], row[2:], COLUMNS.get(row[0], ("*",)), source, n, "."))
+            out.setdefault(row[0], []).append(Row(heads[row[0]], [*map(plain, row[2:])], COLUMNS.get(row[0], ("*",)), source, n, "."))
         elif len(row) > 2 and row[0] in COLUMNS and row[1] not in ("Data", "SubTotal", "Total", "Notes", "Disclaimer"):
             raise UnreadableStatement(f"{source}, row {n}: the app doesn't know the kind of row {row[1]!r} in {row[0]}")
     return out
@@ -75,12 +75,12 @@ def statement(text, year, source):
     if not cash:
         raise UnreadableStatement(f"{source}: Cash Report not found")
     for r in parts.get("Financial Instrument Information", []):
-        if r["Asset Category"] == "Bonds" and re.fullmatch(ISIN, r.get("Security ID", "")):
+        if KINDS.get(r["Asset Category"]) == "bond" and re.fullmatch(ISIN, r.get("Security ID", "")):
             name_bond(names, r["Symbol"], r["Security ID"])
         for symbol in r["Symbol"].split(", ") if r["Asset Category"] == "Stocks" else ():
             names[symbol] = (r["Security ID"] if re.fullmatch(ISIN, r.get("Security ID", "")) else "", r["Description"] or symbol, r.get("Type", ""))
     for r in parts.get("Corporate Actions", []):
-        if r["Asset Category"] == "Bonds" and r.amount("Proceeds") and not REPAID.match(f"{r['Description']} -1 1 1 1"):
+        if KINDS.get(r["Asset Category"]) == "bond" and r.amount("Proceeds") and not REPAID.match(f"{r['Description']} -1 1 1 1"):
             raise r.wrong(f"the app doesn't know what happened to this bond, so what you got for it would be missing from the draft: {r['Description']}")
     changes = [f"{r['Asset Category']}\n{r['Currency']}\n{r.day('Report Date', DAY)} {', '.join(map(str, _when(r)))} {r['Description']} " + " ".join(r[k] or "0" for k in ("Quantity", "Proceeds", "Value", "Realized P/L"))
                for r in parts.get("Corporate Actions", []) if CURRENCY.match(r["Currency"])]
@@ -89,7 +89,7 @@ def statement(text, year, source):
     for r in of_kind(parts.get("Open Positions", []), "DataDiscriminator", ("Summary",), ("Lot",)):
         if r["Asset Category"] == "Stocks":
             held[r["Symbol"], r["Currency"]] = held.get((r["Symbol"], r["Currency"]), ZERO) + r.amount("Quantity")
-        elif r["Asset Category"] == "Bonds":
+        elif KINDS.get(r["Asset Category"]) == "bond":
             bonds.append(bond_owned(r["Symbol"], r.amount("Quantity"), r["Currency"], names, source))
         elif KINDS.get(r["Asset Category"]) is None:
             others.add(f"{r['Symbol']} ({r['Asset Category']})")
@@ -110,7 +110,7 @@ def _trades(rows, names, cash, source, repaid=()):
         if KINDS.get(kind) is None:
             raise x.wrong(f"trades of type {kind} are not supported yet")
         quantity, amount = x.amount("Quantity"), x.amount("Proceeds")
-        if kind == "Bonds":
+        if KINDS[kind] == "bond":
             symbol = one_name(symbol)
             per_hundred(symbol, quantity, x.amount("T. Price"), amount, source)
         for c, m in [(cur, amount)] + [(symbol.split(".")[0], quantity)] * (kind == "Forex"):

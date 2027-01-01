@@ -280,11 +280,11 @@ def _sheets(text, year, found):
 def _operations(text, year, found):
     """(row, what it is) in Revolut's account statement as an Excel file or a CSV."""
     asked, splits = "asked about in your draft", {(s.new[1], s.day + timedelta(1)) for s in found.splits}
-    kinds = {"moved": MOVED, "transfer": "shares or money that Revolut moved between its companies", "fee": FEE, "tax": "a correction of the foreign tax", "bond": asked, "shares": asked, "other": asked, "": UNKNOWN}
+    kinds = {"moved": MOVED, "transfer": "shares or money that Revolut moved between its companies", "fee": FEE, "tax": "a correction of the foreign tax", "bond": asked, "repaid": asked, "shares": asked, "other": asked, "": UNKNOWN}
     for time, row in revolut_excel.table(text):
         kind, this = revolut_excel.what(row), time.year
         yield ",".join(v for v in row.values() if v), f"after {year}" if this > year else f"before {year}" if this < year and kind not in ("bought", "sold", "split", "shares", "") else \
-            SPLIT if kind == "split" and (row["Ticker"], time.date()) not in splits else asked if kind == "dividend" and row.money("Total Amount", row["Currency"])[0] <= 0 else kinds.get(kind, READ)
+            SPLIT if kind == "split" and (row["Ticker"], time.date()) not in splits else asked if kind in ("dividend", "coupon") and row.money("Total Amount", row["Currency"])[0] <= 0 else kinds.get(kind, READ)
 
 
 def _sum(rows):
@@ -348,7 +348,7 @@ def _printed(kind, text, found, year):
                 if ibkr.KINDS.get(section) == "option":         # the total can write the name of the option in another way
                     options[currency, m[2]] = options.get((currency, m[2]), ZERO) + number(m[4])
                     continue
-                mine = [t for t in found.trades if t.symbol == (ibkr.one_name(m[1]) if section == "Bonds" else m[1]) and t.currency == currency and (t.quantity > 0) == (m[2] == "Bought")]
+                mine = [t for t in found.trades if t.symbol == (ibkr.one_name(m[1]) if ibkr.KINDS.get(section) == "bond" else m[1]) and t.currency == currency and (t.quantity > 0) == (m[2] == "Bought")]
                 out.append((f"{m[1]}, {m[2].lower()}", sum((t.amount for t in mine), ZERO), number(m[4]), currency))
                 if (shares := sum((t.quantity for t in mine), ZERO)) != number(m[3]):
                     out.append((f"{m[1]}, number {m[2].lower()}", shares, number(m[3]), ""))
@@ -413,6 +413,7 @@ def missing(kind, text, year):
 
 def card(kind, text, found, year, pictures=(), before=False):
     """Everything that the page shows about one file. before: it is of an earlier year, so only what it says about shares counts."""
+    text = ibkr.plain(text) if kind.startswith("ibkr-") else text
     rows = list(_trades(text) if kind == "ibkr-trades" else _activity(text, found) if kind == "ibkr-activity" else _csv(text, found) if kind == "ibkr-csv" else _dated(text, year, found) if kind == "revolut-securities"
                 else _taxes(text, year, found) if kind == "revolut-profit-loss" else _history(text, year, found) if kind == "trading212" else _sheets(text, year, found) if kind == "etoro" else _operations(text, year, found) if kind == "revolut-excel" else _mintos(text) if kind == "mintos" else _rows(kind, text) if kind in RULES else [])
     left = {}

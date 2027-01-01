@@ -1,5 +1,6 @@
 """Interactive Brokers PDF reports: Trade Confirmation Report and Activity Statement."""
 import re
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import ROUND_UP, Decimal
 
@@ -12,7 +13,9 @@ PLATFORM = "Interactive Brokers"
 OFFSET = ", expired or assigned"          # in Trade.used, instead of the shares that changed hands
 KINDS = {"Stocks": "stock", "Equity and Index Options": "option", "Forex": "forex",
          "Bonds": "bond", "Futures": None, "CFDs": None, "Funds": None, "Warrants": None, "Structured Products": None,
-         "Crypto": None, "Mutual Funds": None, "Treasury Bills": None}
+         "Crypto": None, "Mutual Funds": None, "Treasury Bills": "bond"}
+# Some accounts name the company that keeps the securities: `Stocks - Held with … carried by Interactive Brokers LLC`. In a PDF that can take two lines.
+HELD = re.compile(rf"^({'|'.join(KINDS)}) - Held with .+(?:(?<!LLC)\n[^\d\n]*LLC$)?", re.M)
 TRADE = re.compile(rf"^(?P<account>\S+) (?P<sym>.+?) (?P<day>\d{{4}}-\d\d-\d\d)(?:, (?P<time>[\d:]+))? (?:(?P<settle>\d{{4}}-\d\d-\d\d) )?"
                    rf"(?P<venue>\S+) (?P<side>BUY|SELL) (?P<qty>{NUM}) (?P<price>{NUM}) (?P<amount>{NUM}) ")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
@@ -55,6 +58,10 @@ def _trading_year(text, year, title, partial=False):
     raise UnreadableStatement(f"Expected a {title} for the whole of {year}")
 
 
+def plain(text):
+    return HELD.sub(r"\1", text)
+
+
 def _instruments(text):
     """symbol -> (isin, name, type)"""
     part = text.split("Financial Instrument Information", 1)
@@ -63,7 +70,11 @@ def _instruments(text):
     spaced = sorted(set(re.findall(rf"^(?:\S+ )?(\S+ [A-Z]{{1,3}}) (?:\d{{4}}-\d\d-\d\d\b|{NUM}(?: {NUM}){{6}}$)", part[0], re.M)), key=len, reverse=True)
     if len(part) == 2:
         for m in re.finditer(rf"^((?:\S+, )*\S+) (.*?) ?\d+ ({ISIN}) (.*)$", part[1], re.M):
-            if [x for x in part[1][:m.start()].splitlines() if x.strip() in KINDS][-1:] == ["Bonds"]:
+            section = [x.strip() for x in part[1][:m.start()].splitlines() if x.strip() in KINDS][-1:]
+            if section == ["Treasury Bills"]:
+                name_bond(found, m[1], m[3])
+                continue
+            if section == ["Bonds"]:
                 if bond := re.match(r".+? \d\d/\d\d/\d\d\b", m[0]):          # the name ends with the last day of the bond
                     name_bond(found, bond[0], m[3])
                 continue
@@ -87,8 +98,8 @@ def _instruments(text):
 
 
 def one_name(bond):
-    """The name of a bond, written in one way: `TST 4 1/2 06/30/29` and `TST 4.5 06/30/29` are one bond. In a trade the yield can stand after it."""
-    bond = re.sub(r" -?\d+\.\d+%$", "", bond)
+    """The name of a bond, written in one way: `TST 4 1/2 06/30/29` and `TST 4.5 06/30/29` are one bond. In a trade the yield can stand after it, and at a coupon the name of who issued it."""
+    bond = re.sub(r" -?\d+(?:\.\d+)?%$|(?<= \d\d/\d\d/\d\d) - .+$", "", bond)
     return re.sub(r"(\d+) (\d+)/(\d+)(?= \d\d/\d\d/\d\d)", lambda m: str(int(m[1]) + number(m[2]) / int(m[3])), bond)
 
 
@@ -146,6 +157,7 @@ def offset(r, source):
 
 def trades(text, year, source, partial=False):
     """One record per execution, because the venue can differ within an order."""
+    text = plain(text)
     _trading_year(text, year, "Trade Confirmation Report", partial)
     isins, r = _instruments(text), Records()
     r.names = {symbol: i[1] for symbol, i in isins.items() if i[1]}
@@ -165,7 +177,7 @@ def trades(text, year, source, partial=False):
                     conversions.setdefault(currency, []).append(abs(number(m["amount"])))
                 continue
             qty, amount, day, symbol = number(m["qty"]), number(m["amount"]), date.fromisoformat(m["day"]), m["sym"]
-            if kind == "Bonds":
+            if KINDS[kind] == "bond":
                 symbol = one_name(symbol)
                 per_hundred(symbol, qty, number(m["price"]), amount, source)
             book = orders if m["venue"] == "-" else fills
@@ -278,7 +290,8 @@ def _interest(text, cur, net):
     return received, received - net, {what: min(sum(x for x in a if x > 0), -sum(x for x in a if x < 0)) for what, a in credits.items() if max(a) > 0 > min(a)}
 
 
-BOND_ROW = re.compile(r"Bond Coupon Payment \((?P<coupon>.+)\)$|(?P<what>Sold|Bought|Purchased?) Accrued Interest (?P<price>.+)$", re.I)
+BOND_ROW = re.compile(r"Bond Coupon Payment \((?P<coupon>.+)\)$|(?P<what>Sold|Sales?|Bought|Purchased?) Accrued Interest (?P<price>.+)$", re.I)
+COUPON_TAX = re.compile(r"Bond Coupon Payment \((?P<coupon>.+)\) - (?P<country>[A-Z]{2}) Tax$", re.I)
 
 
 def _on_bonds(text, cur, names, total, source):
@@ -291,6 +304,28 @@ def _on_bonds(text, cur, names, total, source):
     back = [x for x in found if x.code == "bond" and x.amount < 0]
     asks = [Question("interest correction", f"{-x.amount} {cur} was taken from you on {x.on} as a coupon of {x.symbol}. The draft doesn't take it off. If it corrects a coupon that you got this year, take it off in Appendix 6 yourself.", source) for x in back]
     return [x for x in found if x not in back], asks
+
+
+def _coupon_tax(coupons, loose):
+    """The coupons with the tax that was withheld from them, and the rows of tax that are left. Tax corrected later belongs to the coupon before it.
+    Tax that isn't a part of a coupon stays for a question."""
+    of, left = {}, []
+    for row in loose or ():
+        m = COUPON_TAX.match(row[1])
+        name = m and one_name(m["coupon"])
+        if day := max((x.on for x in coupons if m and (x.code, x.symbol) == ("bond", name) and x.on <= row[3]), default=None):
+            of.setdefault((name, day), []).append((m["country"].upper(), row))
+        else:
+            left.append(row)
+    for (name, day), its in of.items():
+        mine = [x for x in coupons if (x.code, x.symbol, x.on) == ("bond", name, day)]           # several, if the statement is for several accounts
+        tax, amount = -sum(row[2] for _, row in its), sum(x.amount for x in mine)
+        if 0 < tax < amount and len({country for country, _ in its}) == 1:
+            whole = replace(mine[0], amount=amount, tax=tax, taxed=amount, country=its[0][0])
+            coupons = [whole if x is mine[0] else x for x in coupons if x is mine[0] or x not in mine]
+        else:
+            left += [row for _, row in its]
+    return coupons, left
 
 
 COMPANY = re.compile(r"Interactive Brokers (Ireland|LLC|\(?U\.? ?K|Luxembourg|Central Europe|Canada|Australia|Hong Kong|Singapore|India|Japan)", re.I)
@@ -423,7 +458,7 @@ def _unwrapped(lines):
     return list(out.values())
 
 
-REPAID = re.compile(rf"^\((?P<isin>{ISIN})\) Bond Maturity FOR (?P<cur>[A-Z]{{3}}) (?P<rate>[\d.]+) PER BOND \((?P<sym>[^,]+),.*\) (?P<qty>-{NUM[2:]}) (?P<amount>{NUM}) {NUM} {NUM}", re.I)
+REPAID = re.compile(rf"^\((?P<isin>{ISIN})\) (?:Bond Maturity FOR (?P<cur>[A-Z]{{3}}) (?P<rate>[\d.]+) PER BOND|TBILL Maturity) \((?P<sym>[^,]+),.*\) (?P<qty>-{NUM[2:]}) (?P<amount>{NUM}) {NUM} {NUM}", re.I)
 
 
 def _splits(rows, source):
@@ -513,7 +548,7 @@ def _positions(text, names):
 def _bonds(text, names, source):
     """The bonds owned at the end. Their rows have a column more than those of shares."""
     for kind, currency, line in open_positions(text):
-        if kind == "Bonds" and not line.startswith("Total") and (m := re.match(rf"^(.+?) ({NUM})(?: {NUM}){{6}}(?: [A-Za-z;]+)?$", line)):
+        if KINDS.get(kind) == "bond" and not line.startswith("Total") and (m := re.match(rf"^(.+?) ({NUM})(?: {NUM}){{6}}(?: [A-Za-z;]+)?$", line)):
             yield bond_owned(m[1], number(m[2]), currency, names, source)
 
 
@@ -538,6 +573,7 @@ def bond_owned(symbol, quantity, currency, names, source):
 
 def activity(text, year, source, partial=False):
     """Dividends, interest and holdings. Any other cash line becomes a question."""
+    text = plain(text)
     last = _whole_year(text, year, "Activity Statement", partial)
     names = _instruments(text)
     cash, (found, unread) = _cash_report(text), _positions(text, names)
@@ -576,7 +612,9 @@ def payments(text, names, cash, positions, source):
                 r.questions.append(Question("liquidating payment", f"{d.payer} paid {d.gross} {cur} on {d.paid} as a bonus or liquidating "
                                             "payment. Was the company closing down? If yes, only the part above your purchase price may be "
                                             "taxable. The app counts all of it until you choose.", source))
-        extra = -lines.get("Withholding Tax", 0) - tax
+        coupons, asks = _on_bonds(text, cur, names, lines.get(ON_BONDS, 0), source)
+        coupons, loose = _coupon_tax(coupons, loose)
+        extra = -lines.get("Withholding Tax", 0) - tax - sum(x.tax for x in coupons)
         net = lines.get(INTEREST, 0)
         received, paid, corrected = _interest(text, cur, net) or (max(net, 0), None, {})
         company = COMPANY.search(text)              # the first one named is the one that keeps the account
@@ -605,7 +643,6 @@ def payments(text, names, cash, positions, source):
             r.questions.append(Question("interest correction", "Negative amounts with the same description were taken off the interest received: "
                                         f"{'; '.join(f'{what}, {x} {cur}' for what, x in corrected.items())}. Check that they correct it. If you paid one of them for borrowed "
                                         "money, it can't be deducted: then add that one, as a positive amount, under manual_income in profile.toml.", source))
-        coupons, asks = _on_bonds(text, cur, names, lines.get(ON_BONDS, 0), source)
         r.income += coupons
         r.questions += asks
         for label, amount in lines.items():
@@ -628,8 +665,9 @@ def payments(text, names, cash, positions, source):
                 continue
             if repaid := REPAID.match(m.group(2)):
                 quantity, amount, day = number(repaid["qty"]), number(repaid["amount"]), date.fromisoformat(m.group(1))
-                if repaid["cur"] != currency or abs(-quantity * number(repaid["rate"]) - amount) > number("0.01"):
-                    raise UnreadableStatement(f"{source}: the bond {repaid['sym']} was paid back on {day}, but {amount} {currency} isn't {repaid['rate']} {repaid['cur']} for each of {-quantity}")
+                rate, cur = repaid["rate"] or "1", repaid["cur"] or currency           # of a Treasury Bill the row says neither, but it is paid back at its face value
+                if cur != currency or abs(-quantity * number(rate) - amount) > number("0.01"):
+                    raise UnreadableStatement(f"{source}: the bond {repaid['sym']} was paid back on {day}, but {amount} {currency} isn't {rate} {cur} for each of {-quantity}")
                 r.trades.append(Trade(PLATFORM, one_name(repaid["sym"]), "bond", day, day, "", quantity, amount, currency, source, repaid["isin"], 10**12 + n, role="close", repaid=True))
                 continue
             gone = re.match(rf"^((?:{TICKER})?) ?\(({ISIN})\) .*?Delisted ?\(({TICKER}),.*\) (-{NUM[2:]}) ({NUM}) {NUM} {NUM}", m.group(2), re.I)
@@ -641,7 +679,7 @@ def payments(text, names, cash, positions, source):
                                             "Are you still in the company's share register on 31 December? If yes, add them to "
                                             "Appendix 8, part I.", source))
                 continue
-            if kind == "Bonds":
+            if KINDS.get(kind) == "bond":
                 r.questions.append(Question("corporate action", f"{m.group(1)}: {m.group(2)}. The app doesn't know what happened to this bond, so nothing of it is in the draft. If you got money for it, the tax is too low. Work it out by hand.", source))
                 continue
             changes.append((date.fromisoformat(m.group(1)), m.group(2)))

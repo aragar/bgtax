@@ -10,6 +10,7 @@ import pytest
 
 import samples
 from bgtax import __version__, cli, mask, recognise, web
+from bgtax.readers import ibkr
 from test_page import FILES, fits, pdf, tab  # noqa: F401
 from test_salary import FREE
 
@@ -151,6 +152,15 @@ def test_nothing_private_is_left_in_a_table(kind, cell):
                 if not left:
                     break
             assert not left, (value, after)
+
+
+def test_the_types_of_securities_stay():
+    """Without them the copy of a PDF would fail for another reason."""
+    for name in ("ibkr-activity/10-bonds", "ibkr-activity/12-treasury-bills", "ibkr-trades/08-treasury-bills"):
+        text = samples.text(name)
+        types = lambda t: [x for x in ibkr.plain(t).splitlines() if x in ibkr.KINDS]
+        copy = mask.Mask(2026).text(text)
+        assert types(copy) == types(text) != [] and [copy.count(x) for x in ("TBILL MATURITY", "Bond Maturity FOR")] == [text.count(x) for x in ("TBILL MATURITY", "Bond Maturity FOR")]
 
 
 def test_what_a_table_says_about_its_owner_is_left_out():

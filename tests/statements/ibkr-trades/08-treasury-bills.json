@@ -1,0 +1,10 @@
+{
+ "layout": "Treasury Bills, and types that name the company that keeps the securities, one of them on two lines",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "TSTH", "kind": "stock", "traded": "2026-02-10", "settled": "2026-02-11", "venue": "NASDAQ", "quantity": "10", "amount": "-205", "currency": "USD", "isin": "US0000TESTH9", "sec_type": "COMMON", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "000TESTTB", "kind": "bond", "traded": "2026-03-11", "settled": "2026-03-12", "venue": "TRADEWEBG", "quantity": "7000", "amount": "-6846", "currency": "USD", "isin": "US000TESTTB4", "role": "open"},
+  {"platform": "Interactive Brokers", "symbol": "000TESTTB", "kind": "bond", "traded": "2026-06-15", "settled": "2026-06-16", "venue": "TRADEWEBG", "quantity": "-2000", "amount": "1982", "currency": "USD", "isin": "US000TESTTB4", "role": "close"}
+ ],
+ "names": {"TSTH": "TEST HOLDING CO", "000TESTTB": "000TESTTB"}
+}

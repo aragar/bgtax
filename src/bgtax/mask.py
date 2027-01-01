@@ -48,7 +48,9 @@ Symbol Company ISIN Quantity Price Value % of Portfolio|Date Symbol Type Quantit
 Symbol Date Ex Date Pay Date Quantity Tax Fee Gross Rate Gross Amount Net Amount Code|Portfolio Capital invested Capital withdrawn Withdrawal fees Profit realized Interest accrued Net profit
 Interest received Currency Amount Withholding tax Amount after tax|Income type Currency Amount|Launched on the|Change (€)|Employee shareholding account|Account position|Detailed account situation as of|Your assets by availability date|Investment instrument Quantity Price total|Investmentinstrument Quantity Price total
 Investment instrument Availability date Quantity Price Amount|Investmentinstrument Availabilitydate Quantity Price Amount|SUBSCRIPTION FOR CAPITAL INCREASE|SUBSCRIPTIONFOR CAPITALINCREASE|CREDIT / SUBSCRIPTION|SUMMARY REPORT|SUMMARYREPORT|Amundi Group|Reference number of this transaction|All amounts are in
+Treasury Bills|TBILL MATURITY|Bond Maturity FOR|PER BOND|Bond Coupon Payment|Bond Interest Paid and Received|Purchase Accrued Interest|Sold Accrued Interest|Sales Accrued Interest
 """.strip().replace("\n", "|").split("|")]
+PHRASES += [f"{kind} - Held with Interactive Brokers (U.K.) Limited carried by{company}" for kind in ibkr.KINDS for company in (" Interactive Brokers LLC", "")]
 
 # Single words stay only in a row that has no other words, so next to a name they are hidden too. Words that are also usual surnames are left out.
 WORDS = set("""account accounts accrued acquired actions activity after amount amounts and annex are as asset at available balance balances basis before below bonus bonuses bought broker brokers buy by claims
@@ -71,7 +73,7 @@ _PHRASES = "|".join(re.escape(p).replace("\\ ", r"\s+") for p in sorted(PHRASES,
 FORM = (r"(?<!\w)(?:СЛУЖЕБНА БЕЛЕЖКА|ДАННИ ЗА РАБОТОДАТЕЛЯ|НАИМЕНОВАНИЕ|ЗДДФЛ|ЕГН|ЕИК|ЛНЧ|НАП|КСО|ЗЗО|(?:чл|ал)\. \d\d?|(?:код|ред|колона|и/или) \d{1,3}|\d\d?(?= х|(?: ?%| декември| януари)(?!\w)))(?![\w])"
         r"|^\d\.\d (?:\| )?10[13](?!\S)|^3 (?:\| )?102(?!\S)")            # the numbers of its articles, rows and codes
 KEPT = re.compile("|".join([rf"(?<!\w)(?:{_PHRASES})(?!\w)", FORM,
-                            r"(?<=Annex No\.)\s?\d(?!\d)|(?<=Annex )No(?=\.)", rf"(?<!\w){UNIT}(?=\s?-?\d)|(?<=\d)\s?{UNIT}|(?<=\d )(?:Buy|Sell)(?= [€$£U]\S*\d)|(?<=:\d\d )GMT(?= )",
+                            r"^Bonds$|(?<=Annex No\.)\s?\d(?!\d)|(?<=Annex )No(?=\.)", rf"(?<!\w){UNIT}(?=\s?-?\d)|(?<=\d)\s?{UNIT}|(?<=\d )(?:Buy|Sell)(?= [€$£U]\S*\d)|(?<=:\d\d )GMT(?= )",
                             r"(?<=\d{4}-\d\d-\d\d)T(?=\d\d:\d\d:)|(?:(?<=:\d\d)|(?<=:\d\d\.\d{3})|(?<=:\d\d\.\d{6}))(?:Z|\+00:00)$|(?<=\) )Split(?= \d+ for \d)|(?<=Split \d )for(?= \d)|(?<=\) )(?:Delisted|Spinoff|Merged|Tendered|Stock Dividend)\b"]))
 # Words that stay only at their place in a row that has a date and a time.
 AT = re.compile(r"^.*\d{4}-\d\d-\d\d, \d\d:\d\d:\d\d (?:\d{4}-\d\d-\d\d )?\S+ (BUY|SELL) -?\d|^\d\d \w+ \d{4} \d\d:\d\d:\d\d GMT \S+ (Dividend) \S*\d|^(Dividends|Interest)\t[A-Z]{3}\t\d{4}-\d\d-\d\d\t")

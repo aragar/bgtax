@@ -1107,7 +1107,9 @@ class Engine:
     def _on_bond(self, i, original, currency, amount, decision, out):
         """Interest on a bond, or what you got above its price when it was paid back. i: the Income or the Trade that shows it."""
         if self.choices["bond_interest"] == "exempt" and i.isin[:2] in EEA:
-            out.notes.append(Question("bond_interest", f"{plain(cents(original))} {currency} of interest on the bond {i.symbol}: tax-free, as you chose. Its ISIN starts with {i.isin[:2]}. Check in its terms that it was issued under the law of a country in the EU or the EEA", i.source))
+            tax = i.tax if isinstance(i, Income) else ZERO
+            kept = f". The {plain(tax)} {currency} withheld abroad can't be subtracted then" * bool(tax)
+            out.notes.append(Question("bond_interest", f"{plain(cents(original))} {currency} of interest on the bond {i.symbol}: tax-free, as you chose. Its ISIN starts with {i.isin[:2]}. Check in its terms that it was issued under the law of a country in the EU or the EEA{kept}", i.source))
         else:
             out.income.append(dict(platform=f"{i.platform}, {i.symbol}", code="603", original=original, currency=currency, amount=amount, decision=decision, source=i.source, bond=(i.symbol, i.isin)))
 
@@ -1203,9 +1205,9 @@ class Engine:
         end, rate, rows = date(self.rules["year"], 12, 31), Decimal(self.rules["income_tax_rate"]), {}
         treaties = {t["country"]: t for t in _table("interest_treaties.csv")}
         for i in records.income:
-            if i.code == "notes" and self.choices["note_interest"] == "exempt":
+            if i.code == "notes" and self.choices["note_interest"] == "exempt" or i.code == "bond" and self.choices["bond_interest"] == "exempt" and i.isin[:2] in EEA:
                 continue                            # no Bulgarian tax that it could lower
-            if not i.country or i.code not in ("603", "notes"):
+            if not i.country or i.code not in ("603", "notes", "bond"):
                 if i.tax:
                     out.questions.append(Question("foreign tax", f"{i.platform}: {i.tax} {i.currency} of foreign tax is not credited. The app credits only tax on interest "
                                                   "(603) with a known country.", i.source))

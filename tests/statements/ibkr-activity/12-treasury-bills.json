@@ -1,0 +1,18 @@
+{
+ "layout": "a Treasury Bill that was paid back and one that is still owned, types that name the company that keeps the securities, tax on a coupon",
+ "year": 2026,
+ "trades": [
+  {"platform": "Interactive Brokers", "symbol": "000TESTTB", "kind": "bond", "traded": "2026-09-10", "settled": "2026-09-10", "venue": "", "quantity": "-5000", "amount": "5000", "currency": "USD", "isin": "US000TESTTB4", "role": "close", "repaid": true}
+ ],
+ "income": [
+  {"platform": "Interactive Brokers", "code": "bond", "amount": "105", "currency": "USD", "on": "2026-05-15", "tax": "31.5", "taxed": "105", "country": "US", "symbol": "USTST 3.5 11/15/34"}
+ ],
+ "holdings": [
+  {"symbol": "TSTH", "isin": "US0000TESTH9", "name": "TEST HOLDING CO", "quantity": "6", "currency": "USD"}
+ ],
+ "bonds": [
+  {"symbol": "000TESTTC", "isin": "US000TESTTC2", "name": "000TESTTC", "quantity": "3000", "currency": "USD", "platform": "Interactive Brokers"}
+ ],
+ "lists_owned": ["Interactive Brokers"],
+ "names": {"TSTH": "TEST HOLDING CO", "000TESTTC": "000TESTTC"}
+}

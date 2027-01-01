@@ -286,3 +286,99 @@ def test_interest_that_the_app_does_not_know_is_asked_about():
 def test_a_coupon_that_was_taken_back_is_asked_about():
     r = ibkr_csv.statement(CSV.replace("(DEMCO 4 1/2 06/30/29),675", "(DEMCO 4 1/2 06/30/29),-675").replace("641.95", "-708.05"), 2026, "b.csv")
     assert "675 EUR was taken from you on 2026-06-30 as a coupon" in next(q.text for q in r.questions if q.topic == "interest correction") and 675 not in {abs(i.amount) for i in r.income}
+
+
+BILLS = samples.text("ibkr-csv/05-treasury-bills")
+
+
+@pytest.mark.parametrize("choices, sales, interest, credit", [
+    # At 2 dollars for a euro. Sales: 101 - 4 x 20.50 = 19 of the share, 1,982 - 6,846 x 2/7 = 26 of the bill, 1,928 - 5,730 / 3 = 18 of the bond. 63 / 2 = 31.50, less 10%.
+    # Interest: 5,000 - 6,846 x 5/7 = 110 of the bill at its end, 105 + 70 of coupons, 12.80 that came with the sale. 297.80 / 2.
+    # The USA took 31.50 + 21 = 52.50, in euro 26.25, of coupons worth 87.50. The Bulgarian tax on them is 8.75, so no more than that counts.
+    ({}, "28.35", "148.90", "8.75"),
+    # Within the treaty: 5% of 87.50 = 4.375.
+    ({"interest_credit": "treaty"}, "28.35", "148.90", "4.38"),
+    # (63 + 110) / 2 less 10%, and 187.80 / 2.
+    ({"bond_repaid": "sale"}, "77.85", "93.90", "8.75")])
+def test_treasury_bills_and_the_tax_on_a_coupon(draft, choices, sales, interest, credit):  # noqa: F811
+    r = draft({"b.csv": ("ibkr-csv", BILLS)}, choices=choices)
+    assert tax(r) == (D(sales), D(interest)) and r.totals["foreign_credit"] == D(credit)
+    assert [(c["country"], c["income"], c["foreign_tax"]) for c in r.credits] == [("US", D("87.50"), D("26.25"))]
+    assert not texts(r.questions, "foreign tax") and not texts(r.questions, "missing purchase") and [h["symbol"] for h in r.holdings] == ["TSTH"]
+    assert {x["symbol"]: x["quantity"] for x in r.purchases_left} == {"TSTH": 6, "000TESTTC": 3000, "USTST 3.5 11/15/34": 4000}
+
+
+def test_tax_on_a_coupon_that_is_tax_free():
+    """There is no Bulgarian tax on it that the foreign one could lower."""
+    coupon = replace(paid(100), tax=D(10), taxed=D(100), country="DE")
+    r = run(income=[coupon])
+    assert r.totals["603"] == 100 and r.totals["foreign_credit"] == 10
+    r = run(income=[coupon, paid(200, isin="US0000TESTB2", symbol="USTST")], choices={"bond_interest": "exempt"})
+    assert r.totals["603"] == 200 and r.totals["foreign_credit"] == 0 and "The 10 EUR withheld abroad can't be subtracted then" in texts(r.notes, "bond_interest")[0]
+    (sold,) = texts(run(trades=[bond(1000, -900), replace(bond(-1000, 1000, MAY), repaid=True)], choices={"bond_interest": "exempt"}).notes, "bond_interest")
+    assert sold.startswith("100 EUR of interest") and "withheld" not in sold
+
+
+COUPON = "Bond Coupon Payment (USTST 3 1/2 11/15/34 - US TEST NOTE N/B USTST 3 1/2 11/15/34)"
+TAXES = f"Withholding Tax,Data,USD,2026-11-16,{COUPON} - US Tax,-21,\n"
+
+
+@pytest.mark.parametrize("more, total, taxes, left", [
+    # a part is given back later, and counts for the coupon before it
+    (f"Withholding Tax,Data,USD,2026-06-30,{COUPON} - US Tax,4.5,\n", "-48", {"105": "27", "70": "21"}, ""),
+    (f"Withholding Tax,Data,USD,2026-12-04,{COUPON} - US Tax,21,\n", "-31.5", {"105": "31.5", "70": "0"}, ""),
+    # before the first coupon, from two countries, more than the coupon, and of another bond: not clear, so it's a question and not credited
+    (f"Withholding Tax,Data,USD,2026-02-20,{COUPON} - US Tax,-7,\n", "-59.5", {"105": "31.5", "70": "21"}, "7.00 USD of tax was withheld on something"),
+    (f"Withholding Tax,Data,USD,2026-11-16,{COUPON} - GB Tax,-7,\n", "-59.5", {"105": "31.5", "70": "0"}, "28.00 USD of tax was withheld on something"),
+    (f"Withholding Tax,Data,USD,2026-11-16,{COUPON} - US Tax,-49,\n", "-101.5", {"105": "31.5", "70": "0"}, "70.00 USD of tax was withheld on something"),
+    (f"Withholding Tax,Data,USD,2026-11-16,{COUPON.replace('/34', '/35')} - US Tax,-7,\n", "-59.5", {"105": "31.5", "70": "21"}, "7.00 USD of tax was withheld on something")])
+def test_which_tax_belongs_to_a_coupon(more, total, taxes, left):
+    assert TAXES in BILLS
+    text = BILLS.replace(TAXES, TAXES + more).replace("Withholding Tax,USD,-52.5,-52.5", f"Withholding Tax,USD,{total},{total}").replace("Withholding Tax,Data,Total,,,-52.5", f"Withholding Tax,Data,Total,,,{total}")
+    r = ibkr_csv.statement(text, 2026, "b.csv")
+    assert {str(x.amount): x.tax for x in r.income if x.code == "bond"} == {k: D(v) for k, v in taxes.items()}
+    asked = [q for q in r.questions if q.topic == "foreign tax"]
+    if left:
+        assert len(asked) == 1 and left in asked[0].text and f"{more.split(',')[3]}, {more.split(',')[4]}, {more.split(',')[5]}" in asked[0].more
+    else:
+        assert not asked
+
+
+def test_more_tax_given_back_than_taken():
+    text = BILLS.replace(TAXES, TAXES.replace("-21", "4")).replace("Withholding Tax,USD,-52.5,-52.5", "Withholding Tax,USD,-27.5,-27.5")
+    r = ibkr_csv.statement(text, 2026, "b.csv")
+    assert [x.tax for x in r.income if x.code == "bond"] == [D("31.5"), 0] and "4.00 USD of tax withheld earlier was given back" in texts(r.questions, "foreign tax")[0]
+
+
+def test_a_coupon_of_two_accounts_counts_with_all_of_its_tax():
+    row = f"Interest,Data,USD,2026-11-16,{COUPON},70\n"
+    text = BILLS.replace(row, row + row.replace(",70", ",35")).replace("USD,136.2,136.2", "USD,171.2,171.2").replace(TAXES, TAXES + TAXES.replace("-21", "-10.5")).replace("USD,-52.5,-52.5", "USD,-63,-63")
+    r = ibkr_csv.statement(text, 2026, "b.csv")
+    assert [(x.amount, x.tax, x.taxed) for x in r.income if x.code == "bond"] == [(105, D("31.5"), 105), (105, D("31.5"), 105)] and not texts(r.questions, "foreign tax")
+
+
+@pytest.mark.parametrize("old, new, says", [
+    ('"-5,000","5,000",0,106.43', '"-5,000","4,990",0,96.43', "4990 USD isn't 1 USD for each of 5000"),
+    ("TBILL MATURITY", "TBILL SOMETHING", "doesn't know what happened to this bond")])
+def test_a_treasury_bill_that_does_not_add_up_is_refused(old, new, says):
+    assert BILLS.count(old) == 1
+    with pytest.raises(UnreadableStatement, match=says):
+        ibkr_csv.statement(BILLS.replace(old, new), 2026, "b.csv")
+
+
+def test_an_end_of_a_treasury_bill_that_the_app_does_not_know():
+    text = samples.text("ibkr-activity/12-treasury-bills")
+    r = ibkr.activity(text.replace("TBILL MATURITY", "TBILL SOMETHING"), 2026, "a.pdf")
+    assert "TBILL MATURITY" in text and not r.trades and "what happened to this bond, so nothing of it is in the draft" in texts(r.questions, "corporate action")[0]
+
+
+def test_the_name_of_who_keeps_the_securities_is_no_part_of_their_type():
+    held = "{} - Held with Interactive Brokers (U.K.) Limited carried by{}Interactive Brokers LLC\n"
+    assert ibkr.plain(held.format("Bonds", " ") + held.format("Treasury Bills", "\n") + held.format("Stocks", " ") + "TEST LLC\nFutures - Held\n") == "Bonds\nTreasury Bills\nStocks\nTEST LLC\nFutures - Held\n"
+    assert ibkr.plain("Stocks - Held with Interactive Brokers (U.K.) Limited\nUSD\nTEST LLC\n") == "Stocks\nUSD\nTEST LLC\n"
+
+
+def test_the_same_bills_from_two_pdf_files(draft):  # noqa: F811
+    """The purchase and the sale are in one file, the end of the bill is in the other: 1,982 - 1,956 = 26 and 5,000 - 4,890 = 110, at 2 dollars for a euro. And a coupon of 105."""
+    r = draft({"a.pdf": ("ibkr-activity", samples.text("ibkr-activity/12-treasury-bills")), "t.pdf": ("ibkr-trades", samples.text("ibkr-trades/08-treasury-bills"))})
+    assert tax(r) == (D("11.70"), D("107.50")) and not texts(r.questions, "missing purchase")

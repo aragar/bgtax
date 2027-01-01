@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from ..model import Dividend, Question, Records, Split, Trade
+from ..model import Dividend, Income, Question, Records, Split, Trade
 from .ibkr import ISIN, place
 from .pdf import UnreadableStatement
 from .revolut import PLATFORM, _splits
@@ -22,7 +22,7 @@ BUY, SELL = "bought", "sold"
 KINDS = {
     BUY: r"BUY(?: - [A-Z ]+)?", SELL: r"SELL(?: - [A-Z ]+)?", "split": "STOCK SPLIT", "dividend": "DIVIDEND", "tax": r"DIVIDEND TAX \(CORRECTION\)",
     "moved": r"CASH (?:TOP-UP|WITHDRAWAL)", "transfer": r"TRANSFER FROM REVOLUT .+ TO REVOLUT .+", "fee": r"(?:CUSTODY|ROBO MANAGEMENT) FEE(?: REVERSAL)?|COMMISSION",
-    "shares": r"MERGER - (?:STOCK|CASH)|SPINOFF|POSITION CLOSURE", "other": "RETURN OF CAPITAL|BOND COUPON|REWARD",         # no public description says what these mean for the tax
+    "coupon": "BOND COUPON", "repaid": "BOND REDEMPTION", "shares": r"MERGER - (?:STOCK|CASH)|SPINOFF|POSITION CLOSURE", "other": "RETURN OF CAPITAL|REWARD",         # no public description says what these mean for the tax
 }
 
 
@@ -148,8 +148,15 @@ def statement(text, year, source):
             amount, currency = _money(row, "Total Amount")
             corrected[day, symbol, currency] += amount
         elif kind == "bond":
-            ask("other income", f"{_says(row)}. This looks like a bond, because its ticker is an ISIN. The app doesn't know bonds in this file, so the draft leaves it out. The gain from a sale can be taxable.")
-        elif kind == "other" or _money(row, "Total Amount")[0] <= 0:
+            ask("bond", f"{_says(row)}. This looks like a bond, because its ticker is an ISIN. " + ("The draft leaves the purchase out. Keep what the Revolut app shows about it, because its price counts when you sell the bond or when it's paid back."
+                if re.fullmatch(KINDS[BUY], row["Type"]) else "The draft leaves the sale out, because the file doesn't say how much of the amount is interest that came with the price. Unless it was a government bond, sold on a regulated market or a growth "
+                "market in the EU or the EEA, add what you got and what you had paid to Appendix 5, table 2, code 508."))
+        elif kind == "repaid":
+            ask("bond", f"{_says(row)}. The bond was paid back, and the draft leaves that out. If you got more than you had paid for it, the difference is interest. Add it under manual_income in profile.toml, with the code 603.")
+        elif kind == "coupon" and _money(row, "Total Amount")[0] > 0:
+            amount, currency = _money(row, "Total Amount")
+            r.income.append(Income(PLATFORM, "bond", amount, currency, source, day, symbol if re.fullmatch(ISIN, symbol) else "", symbol=symbol or "without a ticker", local=other_day(time)))
+        elif kind in ("coupon", "other") or _money(row, "Total Amount")[0] <= 0:
             ask("other income", f"{_says(row)}. The draft leaves it out. Check in the Revolut app what it was and if it belongs in your return.")
         else:
             amount, currency = _money(row, "Total Amount")
@@ -169,6 +176,8 @@ def statement(text, year, source):
         ask("isin", f"The file gives no ISIN for {', '.join(unknown)}. Add them under [isins] in profile.toml.")
     if r.trades or r.earlier:
         ask("holding", "The file doesn't list the shares that you own, so the list for Appendix 8, part I leaves them out. The PDF of the same statement has them, so add that too.")
+    if coupons := [f"{x.amount} {x.currency} on {x.on}" for x in r.income]:
+        ask("foreign tax", f"The draft counts the interest on bonds as the file shows it: {', '.join(coupons)}. The file doesn't say if foreign tax was taken off. Look for it in the Revolut app, because you have to declare the amount before that tax.")
     if r.trades:
         ask("settlement date", "This file doesn't show when a trade was settled. The day of the trade is used.")
     if changed := [f"{symbol} by {amount} {currency} on {day}" for (day, symbol, currency), amount in corrected.items() if amount]:              # most come in pairs that cancel each other at once
