@@ -14,6 +14,7 @@ from test_engine_details import APRIL, ISIN, MARCH, MAY, lot, trade
 from test_history import asked, run
 from test_page import pdf
 from test_people import account, orders
+from test_words import Texts, missing
 
 TWO, IB, REV = "US0000TEST02", dict(platform="Interactive Brokers"), dict(platform="Revolut")
 JANUARY, JUNE = date(2026, 1, 5), date(2026, 6, 1)
@@ -36,8 +37,9 @@ PAIR = ("TST at Revolut", ISIN)
 def test_a_ticker_at_another_broker_is_a_question():
     found = lambda: Records(trades=[BOUGHT, SOLD], dividends=[Dividend("TST", ISIN, "Test Company", APRIL, D(1), D(0), "EUR", "x.pdf", platform="Interactive Brokers")])
     price, missing, (text,) = cost(run(found()))
-    assert price == 0 and missing and text == ("TST: are DE000TEST001 (Test Company, EUR, Interactive Brokers, 2026-04-01 to 2026-05-04) and TST at Revolut (EUR, 2026-01-05) the same share? "
-                                               "Two companies can have the same ticker. The draft keeps them apart until you answer, so what you paid for one is not deducted from a sale of the other.")
+    assert price == 0 and missing and text == ("TST: are DE000TEST001 (Test Company, EUR, Interactive Brokers, 2026-04-01 to 2026-05-04) and TST at Revolut (EUR, 2026-01-05) the same share?")
+    (more,) = [q.more for q in run(found()).questions if q.topic == "same ticker"]
+    assert more == "Two companies can have the same ticker. The draft keeps them apart until you answer, so what you paid for one is not deducted from a sale of the other."
     assert cost(run(found(), answers={PAIR: True})) == (450, False, [])
     assert cost(run(found(), answers={PAIR: False})) == (0, True, [])
 
@@ -94,8 +96,10 @@ def test_two_statements_of_one_broker_with_two_isins():
 
 def test_two_isins_one_after_the_other():
     trades = lambda: [trade(10, -450, JANUARY, **IB), trade(-10, 600, MAY, isin=TWO, **IB)]
-    price, missing, (text,) = cost(run(Records(trades=trades())))
-    assert price == 0 and missing and "A share can get a new ISIN, for example after a split, but its ticker can also go to another company." in text
+    r = run(Records(trades=trades()))
+    price, missing, asks = cost(r)
+    (more,) = [q.more for q in r.questions if q.topic == "same ticker"]
+    assert price == 0 and missing and len(asks) == 1 and more.startswith("A share can get a new ISIN, for example after a split, but its ticker can also go to another company. The draft keeps them apart")
     r = run(Records(trades=trades()), answers={(TWO, ISIN): True})
     assert cost(r) == (450, False, []) and r.sales[0].isin == TWO
     split = Split(MARCH, (ISIN, "TST"), (TWO, "TST"), D(1), D(1), D(10), D(10), "account.pdf", ("Interactive Brokers",))
@@ -388,6 +392,17 @@ def test_a_typed_line_that_the_older_documents_and_the_list_show_too():
         listed = (2026, "Покупки за 2026.csv", [replace(lot(20, 100, date(2024, 2, 5), isin=ISIN), platform=platform)])
         r = run(Records(trades=[trade(-20, 300, MAY, isin="", **REV)]), [old], [lot(10, 100, date(2024, 2, 5), isin=ISIN)], listed=listed, answers=answers)
         assert r.totals["cost"] == 100 and not asked(r, "earlier years") and not asked(r, "same ticker")
+
+
+def test_the_two_shares_stand_next_to_each_other_on_the_screen(case, tmp_path):
+    """One short question, what is on file about each, and the reason in a closed line. The page translates its own words, but not the names."""
+    now = case()
+    page = screen.page(now, now.draft(), tmp_path / "out")
+    (group,) = [x for x in page.split("<details class=group>") if x.startswith("<summary><h3>Shares with the same ticker")]
+    assert "AAA: are these the same share?<div class=two><p><b>AAA at Revolut</b><br><small><span translate=no>EUR</span>, <span>2026-03-05 to 2026-03-06</span></small></p><p><b>US0000TEST01</b><br>" \
+           "<small><span translate=no>AAA COMPANY</span>, <span translate=no>EUR</span>, <span translate=no>Interactive Brokers</span>, <span>2026-03-02 to 2026-05-04</span></small></p></div>" in group
+    assert group.count("Two companies can have the same ticker.") == 1 == group.count("<details class=more>") and group.index("<details class=more>") < group.index("Two companies")
+    assert group.count("name=action value=share") == 2 and "value=settle" not in group and not missing(x for x in Texts(group).found if x not in (",", "US0000TEST01", "1"))
 
 
 def test_two_names_can_be_told_apart():

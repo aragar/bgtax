@@ -1255,7 +1255,7 @@ class Engine:
         everything = [*records.dividends, *out.fund_dividends]
         abroad = [d for d in everything if out.place(d) != HOME]
         for x in withheld.asked(abroad):
-            d = next(d for d in abroad if d.symbol == x.symbol and d.after_tax)
+            d = x.first
             how = f". The file shows no foreign tax. Compare this with the {d.platform} app. If some was withheld, enter it, and if there was none, enter 0" if d.says_none else \
                 ", after foreign tax. The Revolut app shows the tax in the details of each dividend. Enter it" if d.isin.startswith("US") else \
                 ". Compare this with the details of each dividend in the Revolut app. If it is what was left after foreign tax, enter that tax, and if there was none, enter 0"

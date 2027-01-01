@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
-from itertools import combinations
+from itertools import chain, combinations
 
 from .model import Lot, Question
 
@@ -149,24 +149,28 @@ class Securities:
     def __call__(self, x):
         return self.of(x.symbol, x.isin, x.platform)
 
-    def says(self, security):
-        """What is on file about it, to tell it from another one."""
+    def about(self, security):
+        """What is on file about it, to tell it from another one: its company, currencies and platforms, and when it was there."""
         found = [row for its in self.root if self._find(its) == security for row in self.rows[its]]
         every = lambda values: list(dict.fromkeys(filter(None, values)))
         symbol = self.symbol[security]
         company = every(getattr(x, "name", "") or getattr(x, "payer", "") for *_, x in found) or every([self.company.get(symbol) if len({*self.tickers[symbol]} & self.isins) == 1 and security in self.isins else ""])
         days = sorted(day for _, day, x in found if day != date.max and not isinstance(x, Lot))
         about = [*[x for x in company if x != symbol][:1], *every(getattr(x, "currency", "") for *_, x in found), *every(p for p, *_ in found if p not in security)]
-        about += [" to ".join(dict.fromkeys(str(day) for day in (days[0], days[-1])))] if days else []
-        about += ["owned at the end of the year"] * any(day == date.max for _, day, _ in found) or ["in a list of purchases"] * (not days)
-        return f"{security} ({', '.join(about)})"
+        when = [" to ".join(dict.fromkeys(str(day) for day in (days[0], days[-1])))] if days else []
+        when += ["owned at the end of the year"] * any(day == date.max for _, day, _ in found) or ["in a list of purchases"] * (not days)
+        return about, when
+
+    def says(self, security):
+        return f"{security} ({', '.join(chain(*self.about(security)))})"
 
     def questions(self):
-        """{question: the two names that it is about, or None if the answer isn't yes or no}"""
+        """{question: the ticker and the two names that it is about, or None if the answer isn't yes or no}"""
         out = {}
         for symbol, one, two in self.open:
             why = "A share can get a new ISIN, for example after a split, but its ticker can also go to another company" if {one, two} <= self.isins else "Two companies can have the same ticker"
-            out[Question("same ticker", f"{symbol}: are {self.says(one)} and {self.says(two)} the same share? {why}. The draft keeps them apart until you answer, so what you paid for one is not deducted from a sale of the other.")] = one, two
+            out[Question("same ticker", f"{symbol}: are {self.says(one)} and {self.says(two)} the same share?",
+                         more=f"{why}. The draft keeps them apart until you answer, so what you paid for one is not deducted from a sale of the other.")] = symbol, one, two
         for symbol, found in self.unclear.items():
             out[Question("same ticker", f"A list of purchases has {symbol}, but {len(found)} shares have that ticker: {' and '.join(map(self.says, found))}. In the list, write {' or '.join(found)} instead of {symbol}. "
                                         "Until then the draft doesn't use these purchases.")] = None

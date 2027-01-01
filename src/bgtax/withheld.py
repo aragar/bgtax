@@ -24,6 +24,7 @@ class Asked(NamedTuple):
     example: str        # how an answer can look
     elsewhere: bool     # not from the USA, so the tax can be zero
     unclear: str        # why the file that has the tax doesn't help, if there is one
+    first: object       # the first of these dividends, as the statement shows it
 
 
 def _doubt(d, row, shown, rates):
@@ -89,7 +90,7 @@ def left(dividends):
 def asked(dividends):
     example = lambda rows: f"10%, {'1.50' if len(rows) == 1 else '1.50 + 2.10' + ' + …' * (len(rows) > 2)} {rows[0].currency} or 0"
     return [Asked(symbol, paid, example(rows), rows[0].isin[:2] not in ("", "US"),
-                  " ".join(dict.fromkeys(d.unclear for d in rows if d.unclear))) for (symbol, paid), rows in left(dividends).items()]
+                  " ".join(dict.fromkeys(d.unclear for d in rows if d.unclear)), rows[0]) for (symbol, paid), rows in left(dividends).items()]
 
 
 def before(symbol, rows, says):

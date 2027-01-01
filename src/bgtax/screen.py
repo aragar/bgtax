@@ -66,7 +66,7 @@ button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(-
 .row{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:12px;align-items:center;padding:7px 0;font-variant-numeric:tabular-nums}
 .card,details.group{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px 16px}
 summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
-.q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1}.q input[name=proof]{flex:1 1 200px}.q textarea{flex:1 1 100%}.q ol{margin:0;padding-left:20px}
+.q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1;padding:8px 10px}.q input[name=proof]{flex:1 1 200px}.q textarea{flex:1 1 100%}.q ol{margin:0;padding-left:20px}
 .answers{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.q .answers form{margin:0}.answers summary{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600;width:fit-content;list-style:none}
 .answers button,.answers summary{min-width:72px;text-align:center}.answers [open]{flex-basis:100%}.answers [open]>summary{border:2px solid var(--go)}.answers p{margin:8px 0}.answers details form{display:inline-flex}
 .pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
@@ -77,6 +77,7 @@ summary{cursor:pointer}.group>summary{display:flex;gap:12px;align-items:center;m
 .item{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-variant-numeric:tabular-nums}.item span:first-child{overflow-wrap:anywhere}.item>:last-child{white-space:nowrap;flex:none}.sums{padding:4px 17px}.sums .item:first-child{border:0}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}
 blockquote{margin:4px 0;padding-left:10px;border-left:3px solid var(--line)}a{color:inherit}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin:10px 0}.two p{border:1px solid var(--line);border-radius:8px;padding:8px 14px;overflow-wrap:anywhere}
 .q form.lines{display:grid;gap:10px}.lines label{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}.lines button{justify-self:start}.day{white-space:nowrap}
 @media(max-width:560px){.lines label{grid-template-columns:1fr}.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}.kind .row{grid-template-columns:1fr auto 10px}}"""
 
@@ -154,8 +155,31 @@ def _answers(q, words, button):
     return f"<div class=answers>{''.join(out)}</div>"
 
 
-def _questions(result, add=None, same={}, filed=None, look_up="", too_new=False):
-    groups = {}
+def _same(symbol, two, key):
+    """Two shares with one ticker, next to each other."""
+    its = [f"<p><b>{e(one)}</b><br><small>{', '.join([*(report.name(x) for x in about), *(f'<span>{e(x)}</span>' for x in when)])}</small></p>" for one in two for about, when in [key.about(one)]]
+    return f"{e(symbol)}: are these the same share?<div class=two>{''.join(its)}</div><div class=answers>{_share(*two, 'same', 'Same share')}{_share(*two, 'different', 'Different shares')}</div>"
+
+
+def _withheld(asked):
+    """All dividends whose foreign tax you have to say. The question stands once for each kind. asked: [(question, withheld.Asked)]"""
+    kinds, out = {}, []
+    for q, x in asked:
+        kinds.setdefault(x.first.platform if x.first.says_none else x.first.isin.startswith("US"), []).append((q, x))
+    for kind, found in kinds.items():
+        says, where = (("How much foreign tax was withheld? The statement shows only what was left.", "The Revolut app shows the tax in the details of each dividend.") if kind is True else
+                       ("Was foreign tax withheld?", "Compare this with the details of each dividend in the Revolut app. If it is what was left after foreign tax, enter that tax. If there was none, enter 0.") if kind is False else
+                       ("Was foreign tax withheld? The file shows none.", f"Compare this with the {kind} app. If some was withheld, enter it. If there was none, enter 0."))
+        add = " Or add Revolut's profit and loss statement as a CSV, which has the tax." if kind in (True, False) and not all(x.unclear for _, x in found) else ""
+        out.append(f"<div class=q>{e(says)}<details class=more><summary>Where to find it</summary><p><small>{e(where)}{e(add)}</small></p></details></div>")
+        for q, x in found:
+            why = f"<details class=more><summary>Why the app still asks</summary><p><small>{e(x.unclear)}</small></p></details>" if x.unclear else ""
+            out.append(f"<div class=q><b translate=no>{e(x.symbol)}</b> <small>{report.noted(q.source)}</small><br>{', '.join(f'<span class=day>{e(paid)}</span>' for paid in x.paid.split(', '))}{_tax(x)}{why}</div>")
+    return "".join(out)
+
+
+def _questions(result, add=None, key=None, filed=None, look_up="", too_new=False):
+    groups, same = {}, key.questions() if key else {}
     words, says = report.on_the_page if add is not None else str, lambda its: f"<small>The statement names {e(COUNTRY[code])}.</small>" if (code := result.other_country.get(its)) in COUNTRY else ""
     for q in result.questions:
         groups.setdefault(GROUPS.get(q.topic, OTHER), []).append(q)
@@ -169,6 +193,9 @@ def _questions(result, add=None, same={}, filed=None, look_up="", too_new=False)
             out.append(_form("foreign_tax", {"dividends": "elsewhere", "value": "0"}, "", "No tax was withheld outside the USA"))
         if found[0].topic == "market":
             out.append(look_up)
+        if found[0].topic == "dividend tax":
+            out.append(_withheld([(q, result.unknown_tax[q.id]) for q in found]))
+            found = []
         for q in found:
             if filed and q == filed.asks:
                 out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{report.noted(q.source)}</small>{_filed(filed)}</div>")
@@ -181,12 +208,15 @@ def _questions(result, add=None, same={}, filed=None, look_up="", too_new=False)
                 out.append(f"<div class=q>The statement doesn't say where these were sold, so the draft taxes them. If you know the market, choose it.{' One answer counts for all days of a share. Leave it open if they were on different markets.' * several}"
                            f" <small>{report.noted(q.source)}</small>{report.explained(q, words)}{_sold_on(result.unknown_market[q.id])}</div>")
                 continue
+            if pair := same.get(q):
+                out.append(f"<div class=q>{_same(pair[0], pair[1:], key)}{report.explained(q, words)}</div>")
+                continue
             if q.answers:
                 out.append(f"<div class=q>{e(words(q.text))} <small>{report.noted(q.source)}</small>{_answers(q, words, button)}{report.explained(q, words)}</div>")
                 continue
             text = q.text.replace(LOOK_UP, "") if look_up and not too_new else q.text          # the link above says it for all of them
-            out.append(f"<div class=q>{e(words(text))} <small>{report.noted(q.source)}</small>{report.explained(q, words)}" + (_tax(result.unknown_tax[q.id]) if q.id in result.unknown_tax else _mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
-                       _share(*pair, "same", "Same share") + _share(*pair, "different", "Different shares") if (pair := same.get(q)) else _form("settle", {"id": q.id},
+            out.append(f"<div class=q>{e(words(text))} <small>{report.noted(q.source)}</small>{report.explained(q, words)}" + (_mark(*result.unproven[q.id][:2], "", "Use") + _form("settle", {"id": q.id, "note": "No proof"}, "", "I have none") if q.id in result.unproven else
+                       _form("settle", {"id": q.id},
                        "<input name=note aria-label='Note, if you want one' placeholder='Note, if you want one'>", "Settled")) + "</div>")
         out.append("</details>")
     return "".join(out)
@@ -427,7 +457,7 @@ def body(case, result, message, save, where, add=None):
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is {case.rules['choices'][name].get('in_use', 'not the advisable one')}. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + f"<div class=sides><h2>Where the tax comes from</h2><small>Tax, {cur}</small></div>{_came_from(case, result)}"
-            + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed, _look_up(case, result), any(s.day + listed.WAIT > case.today for s in _waiting(result)))}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
+            + (f"<h2>To settle</h2>{_questions(result, add, case.records.key, case.filed, _look_up(case, result), any(s.day + listed.WAIT > case.today for s in _waiting(result)))}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
             + "<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _funds(case) + _countries(case, result) + _last_return(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")

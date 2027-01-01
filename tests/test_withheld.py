@@ -11,6 +11,7 @@ import pytest
 import samples
 from bgtax import cli, screen, web, withheld
 from test_page import pdf
+from test_words import Texts, missing
 
 START = "Account Statement\nPeriod 01 Jan 2026 - 31 Dec 2026\n{0} Portfolio breakdown\nSymbol Company ISIN Quantity Price Value % of Portfolio\nAAA Example Company US0000TEST35 2 US$6 US$12 50%\nBBB Example Fund IE000TEST012 2 US$6 US$12 50%\n{0} Transactions\n"
 END = "Revolut Securities Europe UAB\n"
@@ -125,7 +126,7 @@ def test_entering_it_on_the_review_screen(case):
     before = page()
     assert "The tax on dividends can be too high." in before and f"value='{AAA}'" in before and "No tax was withheld outside the USA" not in before
     assert "placeholder='10%, 1.50 + 2.10 USD or 0'" in before and "placeholder='10%, 1.50 USD or 0'" in before
-    assert before.count("placeholder='Note") == before.count("value=settle") and "AAA: 51" in before          # it can't be settled without an answer
+    assert before.count("placeholder='Note") == before.count("value=settle")          # it can't be settled without an answer
     assert send(AAA, " 15% ") == "Saved. AAA: 100.00 USD before tax, with 15.00 USD withheld."
     after = page()
     assert row(c.draft())["credit"] == 2 and "The foreign tax on BBB is not known" in after
@@ -137,6 +138,43 @@ def test_entering_it_on_the_review_screen(case):
     assert row(case().draft())["credit"] == 2 == row(case(more='[foreign_tax]\nAAA = "0"\n').draft())["credit"]       # kept for the next run, and newer than the profile
     changed = case(PAID.replace("US$34", "US$35")).draft()                        # the answer was about other dividends
     assert len(asked(changed)) == 1 and "35 USD" in asked(changed)[0]
+
+
+def group(c):
+    """What the review screen asks about the foreign tax on dividends."""
+    (its,) = [x for x in screen.page(c, c.draft(), c.saved.parent).split("<details class=group>") if x.startswith("<summary><h3>Foreign tax on dividends</h3><span class=count>")]
+    return its
+
+
+def test_the_screen_asks_once_for_all_dividends_of_a_kind(case):
+    """Three US shares and a fund: two short questions, and under each the dividends with a field for each share. Where to find the tax is in a closed line."""
+    own = START.replace("BBB Example", "CCC Third Company US0000TEST43 2 US$6 US$12 50%\nBBB Example").format("USD") + ROW.format("02 Mar", "AAA", "US$51") + ROW.format("02 Jun", "BBB", "US$20") + ROW.format("02 Jun", "AAA", "US$34") + ROW.format("02 Mar", "CCC", "US$8.50") + END
+    html = group(case(own))
+    assert html.count("How much foreign tax was withheld? The statement shows only what was left.") == 1 == html.count("Was foreign tax withheld?") and html.count("<summary>Where to find it</summary>") == 2
+    assert html.index("How much") < html.index(">AAA<") < html.index(">CCC<") < html.index("Was foreign tax") < html.index(">BBB<")
+    assert "<b translate=no>AAA</b> <small><span translate=no>r.pdf</span></small><br><span class=day>51 USD on 2026-03-02</span>, <span class=day>34 USD on 2026-06-02</span><form" in html
+    assert html.count("name=value") == 3 and html.count(" profit and loss statement as a CSV, which has the tax.") == 2 and "profile" not in html and "still asks" not in html
+    assert not missing(x for x in Texts(html).found if x not in (",", "3"))
+
+
+def test_why_the_app_still_asks_next_to_a_file_with_the_tax(case):
+    """The file has no dividend of AAA on these days. So it doesn't help to add that file, and the draft and the screen say why."""
+    c = case()
+    c.records.dividends = [replace(d, unclear="pl.csv shows no dividend of AAA on 2026-03-02.") if d.symbol == "AAA" else d for d in c.records.dividends]
+    html = group(c)
+    first, second = html.split("Was foreign tax withheld?")
+    assert "<summary>Why the app still asks</summary><p><small>pl.csv shows no dividend of AAA on 2026-03-02.</small>" in first and "Or add" not in first and "still asks" not in second and "Or add" in second
+
+
+def test_a_file_that_shows_no_foreign_tax(case):
+    """It has a place for the tax, so the app names the platform to compare with, and no other file."""
+    c = case()
+    c.records.dividends = [replace(d, says_none=True, platform="eToro" if d.symbol == "AAA" else "Trading 212") for d in c.records.dividends]
+    html = group(c)
+    assert html.count("Was foreign tax withheld? The file shows none.") == 2 and "Or add" not in html and "How much" not in html
+    for platform in ("eToro", "Trading 212"):
+        assert html.count(f"Compare this with the {platform} app. If some was withheld, enter it. If there was none, enter 0.") == 1
+    assert not missing(x for x in Texts(html).found if x not in (",", "2"))
 
 
 def test_one_button_for_the_funds_that_paid_no_foreign_tax(case):
@@ -165,7 +203,7 @@ def test_entering_it_on_the_page(tmp_path):
     files = {"r.pdf": s.add("r.pdf", pdf(text))}
     asked = {"year": 2025, "used": ["revolut"], "files": files, "salary": {}, "purchases": [], "income": [], "isins": [], "review": {}}
     html = s.draft(json.dumps(asked))["html"]
-    assert "The tax on dividends can be too high." in html and "details of each dividend. Enter it by hand." in html and "profile" not in html
+    assert "The tax on dividends can be too high." in html and "The Revolut app shows the tax in the details of each dividend." in html and "profile" not in html
     review = s.act(json.dumps({"action": "foreign_tax", "dividends": AAA.replace("2026", "2025"), "value": "15%"}))["review"]
     assert review["foreign_tax"] == {AAA.replace("2026", "2025"): "15%"}
     s.draft(json.dumps(asked | {"review": review}))                               # answers that were saved and opened again

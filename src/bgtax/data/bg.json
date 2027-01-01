@@ -2253,7 +2253,21 @@
   "Look at your broker's confirmation of the sale.": "Погледнете потвърждението на брокера за продажбата.",
   "Look it up": "Вижте в регистъра",
   "“Look it up” opens the public register of companies.": "„Вижте в регистъра“ отваря публичния регистър на дружествата.",
-  "The link holds only the ISIN.": "Връзката съдържа само ISIN."
+  "The link holds only the ISIN.": "Връзката съдържа само ISIN.",
+  "How much foreign tax was withheld?": "Колко данък е удържан в чужбина?",
+  "The statement shows only what was left.": "Извлечението показва само остатъка след него.",
+  "Was foreign tax withheld?": "Удържан ли е данък в чужбина?",
+  "The file shows none.": "Файлът не показва такъв.",
+  "If it is what was left after foreign tax, enter that tax.": "Ако това е остатъкът след данъка в чужбина, въведете този данък.",
+  "If some was withheld, enter it.": "Ако е удържан данък, въведете го.",
+  "If there was none, enter 0.": "Ако не е имало такъв, въведете 0.",
+  "Why the app still asks": "Защо приложението още пита",
+  "{a}: are these the same share?": "{a}: това една и съща акция ли е?",
+  "{d} to {d1}": "от {d} до {d1}",
+  "in a list of purchases": "в списък с покупки",
+  "owned at the end of the year": "притежавани в края на годината",
+  "{a} at an unknown platform": "{a} при неизвестна платформа",
+  "{n} {cur} on {d}": "{n} {cur} на {d}"
  },
  "values": {
   "{t} and {t1}": "{t} и {t1}",

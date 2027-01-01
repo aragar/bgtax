@@ -327,7 +327,7 @@ def test_the_page_and_the_app_agree(session, tmp_path):  # noqa: F811
     text = CSV.replace("2026", "2025")
     session.files = {"h.plain": session.add("h.plain", text.encode())}
     html = session.draft(json.dumps(state(session.files, used=[KIND])))["html"]
-    assert "The file shows no foreign tax. Compare this with the Trading 212 app." in html
+    assert "Was foreign tax withheld? The file shows none." in html and "Compare this with the Trading 212 app." in html
     folder = tmp_path / "in"
     (folder / "profile.toml").write_text(f'year = 2025\nemployment = {{}}\n[[documents]]\ntype = "{KIND}"\nfile = "h.plain"\n')
     app = cli.load(folder, folder / "profile.toml")
