@@ -196,6 +196,15 @@ def test_a_country_that_the_form_can_write_in_another_way_still_gets_a_suggestio
     assert says in asked(c.draft())[0]
 
 
+def test_a_receipt_fits_a_line_of_any_country_but_is_not_picked_by_itself(tmp_path):
+    """Its ISIN is American, and the person can have written the country of the company or the one of the ISIN."""
+    for country in ("САЩ", "Япония"):
+        c = case(tmp_path, filed((country, 10, "31.12.2025", "1.00", "90.00")), {AAA: 10})
+        (tmp_path / "s.csv").write_text((tmp_path / "s.csv").read_text("utf-8").replace("COMMON", "ADR"), "utf-8")
+        c = cli.load(tmp_path, tmp_path / "profile.toml")
+        assert f"Акции 1 (10, {country}) can be AAA0, but no statement says its country." in asked(c.draft())[0]
+
+
 def test_a_line_that_would_count_shares_twice_is_not_used(tmp_path):
     c = case(tmp_path, filed(("САЩ", 10, "31.12.2025", "1.00", "90.00"), ("САЩ", 4, "31.12.2025", "1.00", "30.00")), {AAA: 10})
     r = confirm(c, line1=AAA, line2=AAA)

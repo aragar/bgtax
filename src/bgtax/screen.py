@@ -12,7 +12,7 @@ from itertools import groupby
 from urllib.parse import parse_qs
 
 from . import example, guide, listed, report, withheld, workbooks
-from .engine import FREE, ZERO, cents, markets, sale_id, segments, venue_status
+from .engine import COUNTRY, FREE, ZERO, cents, markets, sale_id, segments, venue_status
 from .filed import NONE
 
 HEADERS = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
@@ -45,6 +45,7 @@ GROUPS = {   # question topic: (title, what to do)
     "employment": ("Salary", "Copy it from your employer's certificate."),
     "reliefs": ("Tax reliefs", "They lower the tax."),
     **dict.fromkeys(("own health", "own health, sales", "own health, income"), ("Your own health insurance", "What you entered lowers the tax.")),
+    "country": ("Where companies are registered", "The documents don't say it."),
     "same ticker": ("Shares with the same ticker", "Say if they are the same share."),
     "loans_given": ("Money you lent", "Above certain sums, the return asks for a list."),
     "missing file": ("Files still missing", "Nothing from them is in the draft."),
@@ -119,6 +120,17 @@ def _filed(filed):
     return f"{compared}<form method=post class=lines><input type=hidden name=action value=filed>{''.join(rows)}{button}</form>"
 
 
+def _places(picked=""):
+    return "<option value=''>Choose</option>" + "".join(f"<option value={code}{' selected' * (code == picked)}>{e(name)} ({code})</option>" for code, name in sorted(COUNTRY.items(), key=lambda x: x[1]))
+
+
+def _registered(asked):
+    """All companies whose country you have to say, in one form. asked: {security: (name, symbol, ISIN, the country that you entered, what the statement says)}"""
+    rows = [f"<label><span translate=no><b>{e(name)}</b><br><small>{e(', '.join(dict.fromkeys(x for x in (symbol, isin) if x and x != name)))}</small></span><select name='{e(its)}' aria-label='{e(name)}'>{_places(code)}</select>{says}</label>"
+            for its, (name, symbol, isin, code, says) in asked.items()]
+    return f"<form method=post class=lines><input type=hidden name=action value=country>{''.join(rows)}<button>Use these</button></form>"
+
+
 def _answers(q, words, button):
     """A button for each answer. One that leaves something to do opens and says what, with the button that leads there."""
     out = []
@@ -130,7 +142,7 @@ def _answers(q, words, button):
 
 def _questions(result, add=None, same={}, filed=None, look_up=""):
     groups = {}
-    words = report.on_the_page if add is not None else str
+    words, says = report.on_the_page if add is not None else str, lambda its: f"<small>The statement names {e(COUNTRY[code])}.</small>" if (code := result.other_country.get(its)) in COUNTRY else ""
     for q in result.questions:
         groups.setdefault(GROUPS.get(q.topic, OTHER), []).append(q)
     out = []
@@ -146,6 +158,9 @@ def _questions(result, add=None, same={}, filed=None, look_up=""):
         for q in found:
             if filed and q == filed.asks:
                 out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{report.noted(q.source)}</small>{_filed(filed)}</div>")
+                continue
+            if q.topic == "country":
+                out.append(f"<div class=q>Choose the country where each company is registered. Appendix 8 asks for it, and for a dividend it can change the tax. <small>{report.noted(q.source)}</small>{report.explained(q, words)}{_registered({its: (*x[:3], '', says(its)) for its, x in result.no_country.items()})}</div>")
                 continue
             if q.answers:
                 out.append(f"<div class=q>{e(words(q.text))} <small>{report.noted(q.source)}</small>{_answers(q, words, button)}{report.explained(q, words)}</div>")
@@ -268,8 +283,9 @@ def _taxed_abroad(case, result):
     typed, rows = case.profile.get("foreign_tax", {}), []
     for x, found in zip(withheld.asked(case.records.dividends), withheld.left(case.records.dividends).values()):
         if x not in result.unknown_tax.values():
-            says = str(case.review["foreign_tax"].get(f"{x.symbol}|{x.paid}", typed.get(x.symbol)))
-            rows.append(f"<div class=q><b translate=no>{e(x.symbol)}</b> {e(withheld.told(x.symbol, found, says))}" + _tax(x, says) + "</div>")
+            if (says := case.review["foreign_tax"].get(f"{x.symbol}|{x.paid}", typed.get(x.symbol))) is None:          # a Bulgarian company: nobody asked
+                continue
+            rows.append(f"<div class=q><b translate=no>{e(x.symbol)}</b> {e(withheld.told(x.symbol, found, str(says)))}" + _tax(x, str(says)) + "</div>")
     return f"<details class=group><summary><h3>Foreign tax on dividends</h3><small>{len(rows)}</small></summary>{''.join(rows)}</details>" if rows else ""
 
 
@@ -292,6 +308,27 @@ def _funds(case):
     row = lambda x, name: f"<div class=q><b translate=no>{e(name)}</b>{' Not on the list' * (x in out)}" + _form("fund", {"fund": x, "value": "" if x in out else "out"}, "", "Put it back on the list" if x in out else "Take it off the list") + "</div>"
     return (f"<details class=group><summary><h3>Funds that aren't companies</h3><small>{len(out)}</small></summary><p class=soft>NAP says that their units don't have to be on the list of shares. The fund's prospectus says what it is. "
             f"A SICAV or a plc is a company. A French FCP or FCPE isn't. If you don't know, leave it on the list. Your tax stays the same. <a href='{e(about['url'])}'>The summary of the ruling.</a></p>{''.join(row(*x) for x in rows.items())}</details>") if rows else ""
+
+
+def _companies(case, result):
+    """{security: a record of it}, for what Appendix 8 lists."""
+    return {case.records.key(x): x for x in [*case.records.dividends, *result.fund_dividends, *(h for h in case.records.holdings if h.quantity > 0)]}
+
+
+def _countries(case, result):
+    """The countries that you entered, to change them, and a way to enter one that no question asks about."""
+    said, rows, others = case.countries, {}, {}
+    for its, x in _companies(case, result).items():
+        name = getattr(x, "payer", "") or getattr(x, "name", "") or x.symbol
+        if its in said:
+            rows[its] = name, x.symbol, x.isin, said[its], ""
+        elif its not in result.no_country:
+            others[its] = f"{name} ({x.symbol})" if name != x.symbol else name
+    form = f"<div class=q>Pick another one to change it, or “Choose” to take it back.{_registered(rows)}</div>" if rows else ""
+    if others:
+        pick = "<option value=''>Company</option>" + "".join(f"<option value='{e(its)}' translate=no>{e(name)}</option>" for its, name in sorted(others.items(), key=lambda x: x[1]))
+        form += "<div class=q>If you own an ADR and its name doesn't say so, enter the country of the company here." + _form("country", {}, f"<select name=company required aria-label='Company'>{pick}</select><select name=code required aria-label='Country'>{_places()}</select>", "Use") + "</div>"
+    return f"<details class=group><summary><h3>Countries you entered</h3><small>{len(rows)}</small></summary>{form}</details>" if form else ""
 
 
 def _last_return(case, result):
@@ -364,7 +401,7 @@ def body(case, result, message, save, where, add=None):
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is {case.rules['choices'][name].get('in_use', 'not the advisable one')}. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + f"<div class=sides><h2>Where the tax comes from</h2><small>Tax, {cur}</small></div>{_came_from(case, result)}"
             + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed, _look_up(case, result))}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
-            + "<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _funds(case) + _last_return(case, result)
+            + "<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _funds(case) + _countries(case, result) + _last_return(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
 
@@ -413,6 +450,8 @@ def apply(case, out, form):
         review["free"][sale] = [get("value"), get("proof").strip()]         # without a reason it takes back a mark in the profile too
     elif action == "fund" and (fund := get("fund")) in {case.records.key(h) for h in case.records.holdings if h.fund}:
         review["not_companies"] = [x for x in review["not_companies"] if case.records.key.now(x) != fund] + [fund] * (get("value") == "out")
+    elif action == "country" and (said := {its: form.get(its, form.get("code"))[0] for its in _companies(case, case.draft()) if its in form or its == get("company") and get("code")}) and {*said.values()} <= {"", *COUNTRY}:
+        review["countries"] |= said
     elif action == "filed" and case.filed and all(get(x.id) in ("", NONE, *case.filed.names) for x in case.filed.lines):
         review["filed"] = {x.id: get(x.id) for x in case.filed.lines if get(x.id)}
         case.join()

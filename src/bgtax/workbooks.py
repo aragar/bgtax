@@ -15,7 +15,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
-from .engine import FREE, load_rules
+from .engine import COUNTRY, FREE, HOME, load_rules
 from .history import LIST
 from .readers.pdf import is_sheet
 
@@ -169,15 +169,15 @@ def _sumifs(col):
     return lambda r, a, b: f"=SUMIFS({col}${a}:{col}${b},$C${a}:$C${b},$K{r},$B${a}:$B${b},$L{r})"
 
 
-def dividends(result, records, rates, country_of):
+def dividends(result, records, rates):
     base, s = result.currency, Sheet("Дивиденти", (33, 12, 14, 12, 11, 13, 13, 13, 4, 15, 33, 14, 16, 18))
-    items = [*records.dividends, *result.fund_dividends]
+    items, country_of = [d for d in [*records.dividends, *result.fund_dividends] if result.place(d) != HOME], lambda d: COUNTRY.get(result.place(d), "?")
     sheets = {c: _rate_sheet(s, c, rates, result.year, base) for c in sorted({d.currency for d in items} - {base, "EUR", "BGN"})}
     s.put(5, 2, "Дивидент").font = BOLD
     s.head(8, 2, ["Компания", "Държава", "Дата", "Дивидент", "Данък", "Курс", base, f"Данък {base}"])
     for r, d in enumerate(sorted(items, key=lambda d: (d.paid, d.payer)), 9):
         s.put(r, 2, d.payer)
-        s.put(r, 3, country_of(d.isin))
+        s.put(r, 3, country_of(d))
         s.put(r, 4, d.paid, DATE)
         s.put(r, 5, d.gross, f'#,##0.00 "{d.currency}"')
         s.put(r, 6, "неизвестен" if d.after_tax else d.tax, f'#,##0.00 "{d.currency}"')
@@ -196,7 +196,7 @@ def dividends(result, records, rates, country_of):
             if d["treaty"]:
                 own[d["country"], d["payer"]] += d["allowed_credit"]
         limit = lambda r, a, b: float(own[k]) if (k := (s.ws.cell(r, 11).value, s.ws.cell(r, 12).value)) in own else f"=M{r}*0.05"
-        _by_country(s, 8, last, {(country_of(d.isin), d.payer) for d in items}, {13: (_sumifs("H"), MONEY), 14: (_sumifs("I"), MONEY), 15: (limit, MONEY)})
+        _by_country(s, 8, last, {(country_of(d), d.payer) for d in items}, {13: (_sumifs("H"), MONEY), 14: (_sumifs("I"), MONEY), 15: (limit, MONEY)})
     return s.book
 
 
@@ -299,12 +299,12 @@ def folder_name(year, mark=""):
     return f"{year + 1} {mark}".strip()
 
 
-def write_year(out, documents, result, records, rates, country_of, replace=False, mark="", says=("", ""), until=None, for_site=False):
+def write_year(out, documents, result, records, rates, replace=False, mark="", says=("", ""), until=None, for_site=False):
     """Create `<out>/<filing year>/`. Nothing that is already there is overwritten unless asked. mark: a word for a draft that can't be filed.
     for_site: also write the list of shares for NAP's site."""
     folder, year = out / folder_name(result.year, mark), result.year
     names = {h.symbol: h.name for h in records.holdings} | records.names
-    books = {"P2P Обобщение.xlsx": p2p(result), f"Дивиденти {year}.xlsx": dividends(result, records, rates, country_of),
+    books = {"P2P Обобщение.xlsx": p2p(result), f"Дивиденти {year}.xlsx": dividends(result, records, rates),
              f"Капиталови Продажби {year}.xlsx": sales(result, rates, names),
              f"Притежавани Акции и Дялове {year}.xlsx": holdings(result, records, rates)}
     for book in books.values() if mark else ():

@@ -10,7 +10,7 @@ from random import Random
 
 import pytest
 
-from bgtax.engine import Engine, country_of, load_rules
+from bgtax.engine import Engine, load_rules
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Question, Records, Split, Trade
 from bgtax.report import as_html
 from bgtax.rates import Rates
@@ -852,6 +852,12 @@ def test_a_statement_with_none_left_is_compared_with_the_purchases():
 
 # Dividends, funds and platforms
 
+def test_the_purchase_price_of_a_liquidated_share_counts_without_an_isin():
+    """Bought for 60, and no document links the ticker to the ISIN of the payment. 5% of 100 - 60 is 2."""
+    r = run(LIQUIDATION, lots=[lot(1, 60)], dividends=[paid(100, liquidating=True)])
+    assert (r.dividends[0]["cost"], r.dividends[0]["due"]) == (60, 2)
+
+
 def test_two_dividends_of_one_company():
     # 60 + 40 gross and 2 + 1 withheld. 5% of 100 is 5, less 3.
     row, = run(dividends=[paid(60, tax=2, isin="US0000TEST01"), paid(40, MAY, 1, isin="US0000TEST01")]).dividends
@@ -859,8 +865,10 @@ def test_two_dividends_of_one_company():
     assert "liquidating_payment" not in row["decision"]
 
 
-def test_the_country_comes_from_the_start_of_the_isin():
-    assert (country_of("US0000TEST01"), country_of("DE000TEST001"), country_of("XX0000TEST01")) == ("САЩ", "Германия", "?")
+@pytest.mark.parametrize("isin, country", [("US0000TEST01", "САЩ"), ("DE000TEST001", "Германия"), ("XX0000TEST01", "?")])
+def test_the_country_comes_from_the_start_of_the_isin(isin, country):
+    r = run(dividends=[paid(60, isin=isin)], lots=[lot(5, 50, isin=isin)], holdings=[Holding("TST", isin, "Test", D(5), "EUR", "s")])
+    assert [x["country"] for x in (*r.dividends, *r.holdings)] == [country] * 2 and [q.topic for q in r.questions] == ["country"] * (country == "?")
 
 
 def test_a_dividend_without_foreign_tax_has_no_credit_to_show():

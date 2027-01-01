@@ -49,7 +49,7 @@ def test_settling_choosing_and_saving(site):
     page = ask()[1]
     # Interest: 10% of 1000 less the 5% for paying early is 95. The fund pays a dividend of 1000, 5% is 50. As interest it would be 100, before those 5%.
     assert ">145 EUR<" in page.replace(".00", "") and "2 left to settle" in page and "<b>P2P" not in page and "you pay 50.00 EUR more" in page
-    assert "are registered: F. Appendix 8 asks for it" in page                  # a dividend needs a country, and nothing says it
+    assert "Choose the country where each company is registered." in page and "<b>F</b>" in page                  # a dividend needs a country, and nothing says it
     assert "<b>Income from Revolut Flexible Cash:</b> the choice in use is not confirmed by NAP." in page
     case = cli.load(folder, folder / "profile.toml")
     for html in (page, report.as_html(case.draft(), case.rules)):         # the text of a source is no link, only the name of its site
@@ -66,6 +66,35 @@ def test_settling_choosing_and_saving(site):
     saved = (folder / "out" / "2027" / "Чернова 2026.html").read_text("utf-8")
     assert "<form" not in saved and "checked &lt;i&gt;" in saved
     assert len(cli.load(folder, folder / "profile.toml").draft().questions) == 0      # kept for the next run
+
+
+def test_the_country_of_a_company_can_be_chosen_changed_and_taken_back(site):
+    """A dividend of 1000 EUR. From Japan it is free of tax here, from Taiwan 5% of it is due."""
+    ask, folder = site
+    row = lambda: cli.load(folder, folder / "profile.toml").draft().dividends[0]
+    part = lambda title: (page := ask()[1])[(i := page.index(f"<h3>{title}")):page.index("</form>", i)]
+    form = part("Where companies are registered")
+    assert form.count("<option") == 250 and "<option value=JP>Япония (JP)</option>" in form and " selected" not in form and "<select name='F'" not in part("Countries you entered")
+    for code, country, due in (("TW", "Тайван", 50), ("JP", "Япония", 0)):
+        assert ask({"action": "country", "F": code})[0] == 303 and (row()["country"], row()["due"]) == (country, due)
+        assert f"<option value={code} selected>" in part("Countries you entered") and "<h3>Where companies are registered" not in ask()[1]
+    for wrong in ({"F": "XX"}, {"G": "JP"}, {}):
+        ask({"action": "country"} | wrong)
+        assert "That change was not understood" in ask()[1] and row()["country"] == "Япония"
+    assert ask({"action": "country", "F": ""})[0] == 303 and row()["country"] == "?" and "<h3>Where companies are registered" in ask()[1]
+
+
+@pytest.mark.parametrize("says, found", [('F = "JP"', "Япония"), ('G = "JP"', "no statement of this year shows it"), ('F = "Japan"', "two letters, such as JP"), ('F = 1', "two letters, such as JP"), ('F = "jp"', "Япония")])
+def test_a_country_in_the_profile(tmp_path, says, found):
+    (tmp_path / "profile.toml").write_text(f"""year = 2026\n[countries]\n{says}\n[[manual_income]]\nplatform = "F"\ncode = "fund"\namount = "1000"\ncurrency = "EUR"\nsource = "s"\n""")
+    if found == "Япония":
+        case = cli.load(tmp_path, tmp_path / "profile.toml")
+        assert case.draft().dividends[0]["country"] == found
+        screen.apply(case, tmp_path, {"action": ["country"], "F": [""]})                # the screen can take it back
+        assert case.draft().dividends[0]["country"] == "?"
+    else:
+        with pytest.raises(ValueError, match=f"countries, .*: .*{found}"):
+            cli.load(tmp_path, tmp_path / "profile.toml")
 
 
 def test_a_fund_that_is_not_a_company_can_be_left_out(site):
@@ -113,6 +142,37 @@ def test_a_fund_at_two_brokers_is_left_out_as_one(tmp_path, order, isin, answers
     assert not case.draft().holdings and shown() == [(fund, "")]
     screen.apply(case, tmp_path, {"action": ["fund"], "fund": [fund], "value": [""]})
     assert [h["quantity"] for h in case.draft().holdings] == [12] and case.review["not_companies"] == []
+
+
+def test_the_country_of_an_adr_that_nothing_marks_can_be_entered(tmp_path):
+    """Its name says only the company, so the draft shows the country of the ISIN. Then it says who entered the other one."""
+    (tmp_path / "profile.toml").write_text("year = 2026\nemployment = {}\nreliefs = {amount = 0}\n")
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    case.records.dividends.append(Dividend("TST", "US0000TEST01", "Example Motors", date(2026, 3, 2), D(100), D(0), "EUR", "d.pdf"))
+    case.records.key = Securities(case.records)
+    draft = lambda: (case.draft().dividends[0]["country"], case.draft().totals["dividend_tax_due"], "you entered it" in report.as_html(case.draft(), case.rules))
+    assert draft() == ("САЩ", 5, False) and "<option value='US0000TEST01' translate=no>Example Motors (TST)</option>" in screen._countries(case, case.draft())
+    screen.apply(case, tmp_path, {"action": ["country"], "company": ["US0000TEST01"], "code": ["JP"]})
+    assert draft() == ("Япония", 0, True) and "<select name=company" not in (again := screen._countries(case, case.draft())) and "<select name='US0000TEST01'" in again
+    for wrong in ({"company": ["US0000TEST02"], "code": ["JP"]}, {"company": ["US0000TEST01"]}, {"company": ["US0000TEST01"], "code": ["XX"]}):
+        with pytest.raises(ValueError, match="not understood"):
+            screen.apply(case, tmp_path, {"action": ["country"]} | wrong)
+
+
+def test_the_country_stays_when_a_share_gets_another_name(tmp_path):
+    """One broker shows no ISIN. Once you say that the two are the same share, the country counts for both, and the next answer replaces it."""
+    (tmp_path / "profile.toml").write_text("year = 2026\nemployment = {}\nreliefs = {amount = 0}\n")
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    case.records.dividends += [Dividend("TST", isin, "Test ADR", date(2026, 3, 2), D(100), D(0), "EUR", "d.pdf", platform=p) for isin, p in (("", "Two"), ("US0000TEST01", "One"))]
+    countries = lambda: {d["country"] for d in case.draft().dividends}
+    case.records.key = Securities(case.records, {("TST at Two", "US0000TEST01"): False})
+    screen.apply(case, tmp_path, {"action": ["country"], "TST at Two": ["TW"], "US0000TEST01": [""]})
+    assert countries() == {"Тайван", "?"}
+    del case.review["countries"]["US0000TEST01"]
+    case.records.key = Securities(case.records, {("TST at Two", "US0000TEST01"): True})
+    assert countries() == {"Тайван"} and screen._countries(case, case.draft()).count("<select") == 1
+    screen.apply(case, tmp_path, {"action": ["country"], "US0000TEST01": ["JP"]})
+    assert countries() == {"Япония"}
 
 
 def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):

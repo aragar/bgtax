@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import bonds, compare, copies, example, filed, guide, history, phone, readback, report, salary, screen, withheld, workbooks
-from .engine import FREE, Engine, country_of, load_rules
+from .engine import COUNTRY, FREE, Engine, load_rules
 from .model import APPENDIX_6, OPEN_INCOME, Income, Lot, Question, Records
 from .rates import MissingRate, Rates
 from .readers import amundi, certificate, etoro, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
@@ -317,7 +317,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
 
     case.join = join
     join()
-    case.with_tax()                  # stops here if the profile has a foreign tax that can't be right
+    case.with_tax(), case.countries  # stops here if the profile has a foreign tax or a country that can't be right
     return case
 
 
@@ -330,7 +330,7 @@ class Case:
     rates: Rates
     documents: list
     saved: Path
-    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "free": {}, "register": {}, "not_companies": [], "settled": {}})
+    review: dict = field(default_factory=lambda: {"choices": {}, "segments": {}, "foreign_tax": {}, "shares": {}, "filed": {}, "free": {}, "register": {}, "not_companies": [], "countries": {}, "settled": {}})
     mark: str = ""               # one of report.MARKS
     held: str = report.YEAR_END  # the day of the list of shares
     until: date | None = None   # the last day of a statement that ends before a year that is over
@@ -377,12 +377,27 @@ class Case:
             said |= {k: says == "same"} if says in ("same", "different") and len(k) == 2 else {}
         return said
 
+    @property
+    def countries(self):
+        """{security: the country that you entered}: in the profile by symbol or ISIN, on the review screen by the name that Securities gives it, "" to take it back."""
+        r, out = self.records, {}
+        known = [(x.symbol, x.isin, r.key(x)) for x in [*r.trades, *r.dividends, *r.holdings]] + [(i.platform, i.isin, r.key.of(i.platform, i.isin)) for i in r.income if i.code == "fund"]
+        for its, code in self.profile.get("countries", {}).items():
+            found, code = {name for symbol, isin, name in known if its in (symbol, isin)}, str(code).upper()
+            if not found or code not in COUNTRY or {out.get(name, code) for name in found} != {code}:
+                raise ValueError(f"countries, {its}: " + ("no statement of this year shows it. Write the symbol or the ISIN as the statement does" if not found else
+                                                          "write the country with two letters, such as JP for Japan" if code not in COUNTRY else "this share is there twice, with two countries"))
+            out |= dict.fromkeys(found, code)
+        return {its: code for its, code in (out | {r.key.now(its): code for its, code in self.review["countries"].items()}).items() if code}
+
     def with_tax(self):
         """The records, with the foreign tax that you entered."""
         return replace(self.records, dividends=withheld.entered(self.records.dividends, self.profile.get("foreign_tax", {}), self.review["foreign_tax"]))
 
     def draft(self):
-        result = self.engine.run(self.with_tax())
+        engine = self.engine
+        engine.countries = self.countries           # not known yet while the years are being put together
+        result = engine.run(self.with_tax())
         result.settled = [(q, self.review["settled"][q.id]) for q in result.questions if q.id in self.review["settled"]]
         result.questions = [q for q in result.questions if q.id not in self.review["settled"]]
         return result
@@ -393,7 +408,7 @@ class Case:
 
     def write(self, out, replace=False):
         result = self.draft()
-        folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, country_of, replace, self.mark, self._says(), self.until, guide.list_for_site(result, self.rules, self.mark))
+        folder = workbooks.write_year(out, self.documents, result, self.with_tax(), self.rates, replace, self.mark, self._says(), self.until, guide.list_for_site(result, self.rules, self.mark))
         page = folder / workbooks.named(f"Чернова {result.year}.html", self.mark)
         page.write_text(report.as_html(result, self.rules, self.mark, self.held, self.page), "utf-8")
         if guide.there(self.rules, self.mark):

@@ -71,7 +71,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `history.py` | what was already owned when the year began, from earlier years | `test_history.py`, `test_splits.py` |
 | `filed.py` | the list of shares in last year's filed return, and which share each line can be | `test_filed.py`, `test_statements.py` |
 | `bonds.py` | which trade in a bond the interest in its price belongs to | `test_bonds.py` |
-| `securities.py` | which tickers and ISINs are the same share, and what to ask if that isn't clear | `test_securities.py` |
+| `securities.py` | which tickers and ISINs are the same share, what to ask if that isn't clear, and where a company is registered | `test_securities.py`, `test_engine.py` |
 | `copies.py` | counts what two statements show once, and tells two accounts apart | `test_copies.py`, `test_splits.py` |
 | `engine.py` | works out the tax | `test_engine.py`, `test_engine_details.py`, `test_tax_free.py`, `test_people.py`, `test_whole_return.py` |
 | `listed.py` | on which market segments a share was listed on the day of a sale: the link to ESMA's register, and what you paste from it | `test_listed.py` |

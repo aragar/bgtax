@@ -133,6 +133,16 @@ SHARE = "TST(DE000TEST001) Cash Dividend USD 1.00 per Share"
 PAID = ("Dividends", "USD", "2026-06-01", SHARE + " (Ordinary Dividend)", "10.00")
 
 
+@pytest.mark.parametrize("isin, kind, taxed, named", [
+    ("US0000TEST01", "COMMON", "US", ""), ("US0000TEST01", "ADR", "US", "?"), ("US0000TEST01", "COMMON", "TW", "TW"), ("US0000TEST01", "ADR", "TW", "TW"), ("US0000TEST01", "ADR", "", "?"),
+    ("IE000TEST001", "COMMON", "GB", "")])            # only an American ISIN is known to be wrong then
+def test_a_receipt_is_known_by_its_type_or_by_the_country_that_taxed_it(isin, kind, taxed, named):
+    share = f"TST({isin}) Cash Dividend USD 1.00 per Share"
+    paid = [("Dividends", "USD", "2026-06-01", share + " (Ordinary Dividend)", "10.00")] + [("Withholding Tax", "USD", "2026-06-01", f"{share} - {taxed} Tax", "-1.00")] * bool(taxed)
+    r = ibkr.activity(rows(*paid).replace("DE000TEST001 TST IBIS 1 COMMON", f"{isin} TST NYSE 1 {kind}"), 2026, "a")
+    assert [(d.isin, d.named) for d in r.dividends] == [(isin, named)] and {h.named for h in r.holdings} == {"?" * (kind == "ADR")}
+
+
 def test_a_corrected_accrual_is_not_a_payment():
     wrong = "TST 2026-05-01 2026-05-02 2026-06-01 10 1.10 0.00 1.00 10.00 8.90 Po\nTST 2026-05-01 2026-05-02 2026-06-01 10 -1.10 0.00 1.00 -10.00 -8.90 Re\n"
     r = ibkr.activity(ACTIVITY.replace("TST 2026-05-01", wrong + "TST 2026-05-01", 1), 2026, "a")
@@ -482,6 +492,17 @@ def test_tax_withheld_from_broker_interest():
     assert [q.split(" was ")[0] for q in read("-15.00", dividend, interest, last_year("15.00"), last_year("-13.00"))[1]] == ["2.00 USD of tax withheld earlier"]       # one dividend, worked out again
     found = read("4.00", dividend, tax("Withholding @ 20% on Credit Interest for Dec-2025", "5.00"))
     assert found[0][1] == 0 and "5.00 USD" in found[1][0] and "given back" in found[1][0] and "-5" not in found[1][0]
+
+
+def test_foreign_tax_without_a_dividend_names_its_rows():
+    """The tax on a dividend of last year can be booked in January. 2 + 1.50 were withheld, and the 1 of another share was given back."""
+    share = lambda isin, day, amount: ("Withholding Tax", "USD", day, f"OLD({isin}) Cash Dividend USD 1.00 per Share - US Tax", amount)
+    text = rows(PAID, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"), share("US0000TEST09", "2026-01-05", "-2.00"), ("Withholding Tax", "USD", "2026-02-06", "Something else", "-1.50"), share("US0000TEST08", "2026-01-07", "1.00"))
+    asked = [q for q in ibkr.activity(text.replace("Withholding Tax -1.00 -0.60 -0.40", "Withholding Tax -3.50 -3.50 0.00"), 2026, "a").questions if q.topic == "foreign tax"]
+    assert [q.text.split(" of tax ")[0] for q in asked] == ["1.00 USD", "3.50 USD"] and not asked[0].more
+    assert asked[1].more.startswith("In the statement: 2026-01-05, OLD(US0000TEST09) Cash Dividend USD 1.00 per Share - US Tax, -2.00; 2026-02-06, Something else, -1.50. If it is the tax on a dividend of last year")
+    missing = ibkr.activity(text.replace("Withholding Tax -1.00 -0.60 -0.40", "Withholding Tax -9.00 -9.00 0.00"), 2026, "a")               # the rows don't add up, so none is named
+    assert all(not q.more for q in missing.questions if q.topic == "foreign tax")
 
 
 def test_tax_on_interest_that_was_taken_back_is_not_credited():

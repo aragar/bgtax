@@ -324,15 +324,14 @@ def _interest_tax(text, cur, total):
 
 
 def _not_placed(loose, months, total):
-    """(tax withheld, tax given back) that belongs to no dividend and no interest here. One can hide the other, because the cash report has only the difference.
+    """(tax withheld, tax given back) that belongs to no dividend and no interest here, and the rows of the first. One can hide the other, because the cash report has only the difference.
     loose: the rows of tax that no dividend took, or None if that isn't known. months: the tax that counts for interest."""
-    sums = {month: -tax for month, (tax, _) in months.items()}
-    for of, what, amount in loose or ():
-        of = m[2].lower() if (m := CREDIT.search(what)) else of
-        sums[of] = sums.get(of, 0) - amount
+    sums, whose = {month: -tax for month, (tax, _) in months.items()}, lambda of, what: m[2].lower() if (m := CREDIT.search(what)) else of
+    for of, what, amount, _ in loose or ():
+        sums[whose(of, what)] = sums.get(whose(of, what), 0) - amount
     if loose is None or sum(sums.values()) != total:
         sums = {None: total}
-    return sum(x for x in sums.values() if x > 0), -sum(x for x in sums.values() if x < 0)
+    return sum(x for x in sums.values() if x > 0), -sum(x for x in sums.values() if x < 0), [f"{day}, {what}, {amount}" for of, what, amount, day in loose or () if sums.get(whose(of, what), 0) > 0]
 
 
 def _paid(text, cur, names, source, lines):
@@ -344,7 +343,7 @@ def _paid(text, cur, names, source, lines):
     taxes = [x for x in rows if x[0] == "Withholding Tax"]
     if sum(x[3] for x in gross) != lines.get("Dividends", 0) or sum(x[3] for x in taxes) != lines.get("Withholding Tax", 0):
         return [], [], None
-    known = {i[0]: (symbol, i[1]) for symbol, i in names.items()}
+    known, other = {i[0]: (symbol, i[1]) for symbol, i in names.items()}, {i[0]: "?" for i in names.values() if i[2] == "ADR"}
 
     # A row can show the 9 characters inside the ISIN (the CUSIP) instead of all 12.
     full = {isin[2:11]: isin for isin in [*known, *re.findall(rf"\(({ISIN})\)", "\n".join(x[2] for x in rows))]}
@@ -370,18 +369,20 @@ def _paid(text, cur, names, source, lines):
         entry = paid.setdefault((isin, same, day), [symbol, Decimal(0), Decimal(0), False])
         entry[1] += amount
         entry[3] |= bool(re.search(r"bonus|liquidat", what, re.I))
-    for _, day, what, amount in taxes:
-        found = security(what)
+    for _, booked, what, amount in taxes:
+        found, day = security(what), booked
         if not found:
-            loose.append((what, what, amount))
+            loose.append((what, what, amount, booked))
             continue
+        if found[0].startswith("US") and (m := re.search(r" - (?!US)([A-Z]{2}) Tax\b", what)):         # an American company is taxed in the USA
+            other[found[0]] = m[1]
         if found[:2] + (day,) not in paid:  # tax corrected later belongs to the payment it was taken from
             day = max((k[2] for k in paid if k[:2] == found[:2] and k[2] <= day), default=None)
         if day:
             paid[found[:2] + (day,)][2] -= amount
         else:
-            loose.append((found[:2], what, amount))
-    return [Dividend(known.get(isin, (symbol,))[0], isin if re.fullmatch(ISIN, isin) else "", known.get(isin, (0, ""))[1] or symbol, day, g, t, cur, source, closing)
+            loose.append((found[:2], what, amount, booked))
+    return [Dividend(known.get(isin, (symbol,))[0], isin if re.fullmatch(ISIN, isin) else "", known.get(isin, (0, ""))[1] or symbol, day, g, t, cur, source, closing, named=other.get(isin, ""))
             for (isin, _, day), (symbol, g, t, closing) in paid.items() if g or t], unread, loose
 
 
@@ -480,7 +481,7 @@ def _accrued(text, cur, names, source):
             rows.append(m)
     posted = {m.group(1, 2, 3, 4) for m in rows if m[7] == "Po"}
     return [Dividend(m[1], names.get(m[1], ("",))[0], names.get(m[1], ("", m[1]))[1] or m[1], date.fromisoformat(m[4]),
-                     -number(m[6]), -number(m[5]), cur, source) for m in rows if m[7] == "Re" and m.group(1, 2, 3, 4) not in posted]
+                     -number(m[6]), -number(m[5]), cur, source, named="?" * (names.get(m[1], ("",) * 3)[2] == "ADR")) for m in rows if m[7] == "Re" and m.group(1, 2, 3, 4) not in posted]
 
 
 NEXT = r"\n(?:Corporate Actions.*|(?=[A-Z])[A-Za-z &/-]*(?:Balances|Trades|Transfers|Summary|Accruals|Information|Interest|Fees|Dividends|Report|Tax|Activity|Withdrawals|Notes|Codes))(?=\n|$)"
@@ -567,12 +568,13 @@ def payments(text, names, cash, positions, source):
         irish = bool(company) and company[1].lower() == "ireland"
         months = _interest_tax(text, cur, lines.get("Withholding Tax", 0)) if irish and paid is not None else {}
         on_interest, taxed = (sum((x[n] for x in months.values()), Decimal(0)) for n in (0, 1))
-        withheld, back = _not_placed(loose, months, extra - on_interest)
+        withheld, back, rows = _not_placed(loose, months, extra - on_interest)
         if back:
             r.questions.append(Question("foreign tax", f"{back:.2f} {cur} of tax withheld earlier was given back. If you subtracted that tax in an earlier return, check if that return is still right.", source))
         if withheld:
             r.questions.append(Question("foreign tax", f"{withheld:.2f} {cur} of tax was withheld on something that the app can't match to a dividend or to interest of this "
-                                        "year. It is not credited, so the tax in the draft may be too high.", source))
+                                        "year. It is not credited, so the tax in the draft may be too high.", source,
+                                        more=f"In the statement: {'; '.join(rows)}. If it is the tax on a dividend of last year, look for that dividend in the statement of last year." * bool(rows)))
         if received:
             r.income.append(Income(PLATFORM, "603", received, cur, source, tax=on_interest, taxed=taxed, country="IE" if irish else ""))
         if paid is None:
@@ -643,7 +645,7 @@ def payments(text, names, cash, positions, source):
                                     "Appendix 9 or the tax treaty allows a credit.", source))
     for symbol, quantity, currency in positions[0]:
         isin, name, sec_type = names.get(symbol, ("", symbol, ""))
-        r.holdings.append(Holding(symbol, isin, name, quantity, currency, source, sec_type in ("ETF", "FUND")))
+        r.holdings.append(Holding(symbol, isin, name, quantity, currency, source, sec_type in ("ETF", "FUND"), named="?" * (sec_type == "ADR")))
     if positions[1]:
         r.lists_owned.append(PLATFORM)
     return r

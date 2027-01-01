@@ -17,6 +17,7 @@ from .model import Filed, Lot, Question, Records, Split, Trade
 from .rates import MissingRate
 from .readers import amundi
 from .readers.pdf import UnreadableStatement
+from .securities import registered
 
 TYPE, TOPIC, NONE = "return", "filed return", "none"
 FIRST = r"Част [IІ] ?[-–] ?Информация за притежаваните към 31 декември"
@@ -131,9 +132,9 @@ def funds(records):
 
 def countries(records, lines):
     """{security: the country of its registration, as the form writes it}. How it writes most countries isn't known, so another name than these counts only if a line has it."""
-    key, out, known = records.key, {}, {"AT", "BG", "CA", "CH", "DE", "ES", "FR", "GB", "ID", "IE", "IT", "JP", "LU", "MT", "NL", "PL", "QA", "SE", "US"}
+    key, place, out, known = records.key, registered(records, records.key)[0], {}, {"AT", "BG", "CA", "CH", "DE", "ES", "FR", "GB", "ID", "IE", "IT", "JP", "LU", "MT", "NL", "PL", "QA", "SE", "US"}
     for x in [*records.trades, *records.dividends, *records.holdings, *records.earlier, *records.lots]:
-        code = x.isin[:2] or getattr(x, "country", "")
+        code = place(x)
         if (name := COUNTRY.get(code)) and (code in known or any(line.country == name for line in lines)):
             out[key(x)] = name
     return out

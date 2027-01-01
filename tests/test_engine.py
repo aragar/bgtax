@@ -1027,6 +1027,59 @@ def test_every_country_has_its_name_and_the_draft_asks_where_the_isin_names_none
     assert [q.source for q in asked] == ["h.pdf, d.pdf, e.pdf, f.pdf"] and "registered: Company 2 (T2), Company 5 (T5), Company 3 (T3), F. Appendix 8" in asked[0].text
 
 
+def test_the_isin_of_a_receipt_does_not_say_where_the_company_is_registered():
+    """A bank in the USA issues an ADR, so its ISIN is American whatever the company is. What the statement shows about it anywhere counts for all of it."""
+    isin, country = "US0000000001", lambda r: {x["country"] for x in (*r.dividends, *r.holdings)}
+    def draft(name="Company 1", said=None, pay=(), held=(), **more):
+        records = Records(dividends=[replace(pay_of("US", 1, 100, 10), payer=name, **dict(pay))], holdings=[Holding("T1", isin, name, D(1), "EUR", "h.pdf", **dict(held))], lots=[replace(lot(1, 10), symbol="T1", isin=isin)], **more)
+        return Engine(load_rules(2026), RATES, countries=said).run(records)
+    for name in ("Company 1", "ADS-TECH Company", "Gdr Company", "T1"):
+        assert country(draft(name)) == {"САЩ"} and not draft(name).questions
+    bought = replace(sale(1, -20, "NYSE", isin=isin, sec_type="ADR"), symbol="T1")
+    for known in (dict(name="Company 1 ADR"), dict(name="COMPANY 1 - SPON ADS"), dict(name="Company 1 (GDR)"), dict(name="Company 1 American Depositary Shares"), dict(held=[("named", "?")]), dict(pay=[("named", "TW")], held=[("named", "?")]), dict(trades=[bought])):
+        r = draft(**known)
+        asked = [q for q in r.questions if q.topic == "country"]
+        assert country(r) == {"?"} and [q.source for q in asked] == ["h.pdf, d.pdf"] and "bank that issued it" in asked[0].more and r.totals["dividend_tax_due"] == 0, known        # 10 paid abroad, 5 due here
+        assert r.other_country == {isin: "TW" if "pay" in known else "?"}
+        for code, its, due in (("TW", "Тайван", 0), ("JP", "Япония", 0), ("QA", "Катар", 5)):                # Qatar had no right to the 10, by the treaty
+            r = draft(**known, said={isin: code})
+            assert country(r) == {its} and not [q for q in r.questions if q.topic == "country"] and (r.dividends[0]["method"], r.totals["dividend_tax_due"]) == ({"TW": "1", "JP": "2", "QA": "3"}[code], due)
+
+
+def test_a_receipt_stays_one_after_a_split_with_a_new_ticker_and_isin():
+    """Only a trade before the split has the type. A ticker that looks like the word is no sign."""
+    before = replace(sale(2, -20, "NYSE", isin="US0000TEST01", sec_type="ADR", day=date(2025, 3, 3)), symbol="OLD")
+    split = Split(date(2026, 2, 2), ("US0000TEST01", "OLD"), ("US0000TEST02", "NEW"), D(1), D(1), D(2), D(2), "s.pdf")
+    r = run(earlier=[before], splits=[split], holdings=[Holding("NEW", "US0000TEST02", "New Company", D(2), "EUR", "h.pdf")])
+    assert [(h["symbol"], h["country"]) for h in r.holdings] == [("NEW", "?")]
+    assert not run(dividends=[replace(pay_of("US", 1, 100, 10), symbol="ADS", payer="ADS")]).questions
+
+
+def test_the_country_that_you_entered_has_its_own_limit():
+    """Germany may take 15 of 100, so 10 of them are left for the 8 on the other German company. The USA may take 10, which would leave 5."""
+    records = Records(dividends=[pay_of("US", 1, 100, 26, named="DE"), pay_of("DE", 2, 160, 0)])
+    due = lambda said: [d["due"] for d in Engine(load_rules(2026), RATES, choices={"dividend_limit": "country"}, countries=said).run(records).dividends]
+    assert due({"US0000000001": "DE"}) == [0, 0] and due({}) == [0, 8]
+
+
+def test_a_bulgarian_company_is_not_in_appendix_8():
+    """It withholds the 5% itself, and the list is for shares abroad. The purchase stays for the next year."""
+    held = [Holding(f"T{n}", f"{c}000000000{n}", f"Company {n}", D(1), "EUR", "h.pdf") for n, c in ((1, "BG"), (2, "DE"))]
+    r = run(dividends=[pay_of("BG", 1, 95, 5), pay_of("DE", 2, 100, 0)], holdings=held, lots=[replace(lot(1, 10), symbol=h.symbol, isin=h.isin) for h in held])
+    assert [x["country"] for x in (*r.dividends, *r.holdings)] == ["Германия"] * 2 and r.totals["dividend_tax_due"] == 5 and not r.questions and {x["symbol"] for x in r.purchases_left} == {"T1", "T2"}
+    assert [(n.topic, n.source, n.text.split(". ")[0]) for n in r.notes] == [("bulgarian_shares", "h.pdf", "1 T1 that you own"), ("bulgarian_dividends", "d.pdf", "95 EUR that T1 paid on 2026-03-02")]
+    r2 = run(dividends=[pay_of("BG", 1, 95, 0, after_tax=True)])                 # nobody has to look up its tax
+    assert not r2.questions and not r2.unknown_tax and len(r2.notes) == 1
+    r3 = run(income=[Income("F", "fund", D(100), "EUR", "f.pdf", DAY, isin=f"{c}0000000001") for c in ("BG", "IE")], choices={"fund_income": "8143"})
+    assert [x["country"] for x in r3.dividends] == ["Ирландия"] and r3.totals["dividend_tax_due"] == 5 and [n.topic for n in r3.notes] == ["bulgarian_dividends"]
+    assert "чл. 65, ал. 2" in (html := as_html(r, load_rules(2026))) and "withholds and pays the 5% tax on its dividends itself" in html
+
+
+def test_a_refund_of_foreign_tax_does_not_raise_the_tax_above_5_percent():
+    r = run(dividends=[pay_of("US", 1, 100, -10)])
+    assert (r.dividends[0]["credit"], r.totals["dividend_tax_due"]) == (0, 5)
+
+
 def paid_by(*companies, chosen="company", year=2026):
     """Dividends of several companies, each as (start of the ISIN, dividend, foreign tax, and anything else that the statement says)."""
     return run(year=year, choices={"dividend_limit": chosen}, dividends=[

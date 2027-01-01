@@ -1,4 +1,5 @@
 """Which symbols and ISINs are one security, and what to ask if the documents don't say it."""
+import re
 from collections import defaultdict
 from datetime import date
 from itertools import combinations
@@ -6,11 +7,29 @@ from itertools import combinations
 from .model import Lot, Question
 
 PLATFORMS = " and "
+RECEIPT = re.compile(r"\b(?:[AG]D[RS]s?(?![-\w])|Deposit[ao]ry\b|DEPOSIT[AO]RY\b)")           # in the name: a bank issued it for shares of another company
 
 
 def name(symbol, isin="", platform=""):
     """What a share is called here: its ISIN, or its ticker on one platform. What you typed in has no platform."""
     return isin or (f"{symbol} at {platform}" if platform else symbol)
+
+
+def registered(records, key, said=None):
+    """A function from a record to the code of the country where its company is registered, "" if the documents don't say it. `said`: {security: the country that you entered}.
+    The ISIN of a receipt starts with the country of the bank that issued it, so it doesn't count. Nor does one where the statement names another country.
+    Also returns {security: that other country, "?" if none is named}."""
+    other = {}
+    for x in [*records.trades, *records.earlier, *records.dividends, *records.holdings]:
+        about = getattr(x, "name", "") or getattr(x, "payer", "")
+        says = getattr(x, "named", "") or "?" * (getattr(x, "sec_type", "") == "ADR" or about != x.symbol and bool(RECEIPT.search(about)))
+        if says and other.get(key(x), "?") == "?":
+            other[key(x)] = says
+    for s in sorted(records.splits, key=lambda s: s.day):           # a split can give it another ticker and ISIN
+        old, new = key.ends(s)
+        if old in other:
+            other.setdefault(new, other[old])
+    return lambda x: (said or {}).get(key(x)) or ("" if key(x) in other else x.isin[:2] or getattr(x, "country", "")), other
 
 
 class Securities:

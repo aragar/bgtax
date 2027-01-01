@@ -13,7 +13,7 @@ from . import listed, salary, withheld
 from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, no_trace, on_one_day, open_at, owned_sooner, rounded, same
 from .model import APPENDIX_6, Dividend, Income, Lot, Question
 from .rates import MissingRate
-from .securities import Securities
+from .securities import Securities, registered
 
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
@@ -34,11 +34,8 @@ def _table(name):
 
 
 EEA = {*"AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IS IT LI LT LU LV MT NL NO PL PT RO SE SI SK".split()}        # by the first two letters of an ISIN
-COUNTRY = {t["code"]: t["name"] for t in _table("countries.csv")}         # in Bulgarian, by the first two letters of an ISIN
-
-
-def country_of(isin):
-    return COUNTRY.get(isin[:2], "?")
+COUNTRY = {t["code"]: t["name"] for t in _table("countries.csv")}         # in Bulgarian, by the code that an ISIN starts with
+HOME = "BG"
 
 
 def look_in(covered, platform, year):
@@ -108,7 +105,9 @@ class Return:
     liquidation_cost: dict = field(default_factory=dict)   # security -> purchase price set against liquidation shares
     fund_dividends: list = field(default_factory=list)
     holdings: list = field(default_factory=list)
-    no_country: dict = field(default_factory=dict)         # symbol -> (name, its sources), where no document says the country
+    no_country: dict = field(default_factory=dict)         # security -> (name, symbol, ISIN, its sources), where the documents don't say the country
+    place: object = None     # this and the next one: see securities.registered
+    other_country: dict = field(default_factory=dict)
     questions: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     settled: list = field(default_factory=list)      # (question, your note)
@@ -194,8 +193,8 @@ def sale_id(trade):
 
 
 class Engine:
-    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None, register=None, own_health=None, not_companies=()):
-        """`not_companies`: the funds that you left out of the list of shares, by the name that Securities gives them. `free`: the sales that you marked as tax-free. It maps their sale_id, or a symbol or ISIN with a day, to a reason of FREE and what proves it. No reason: the mark was taken back."""
+    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None, register=None, own_health=None, not_companies=(), countries=None):
+        """`not_companies`: the funds that you left out of the list of shares, by the name that Securities gives them. `countries`: see securities.registered. `free`: the sales that you marked as tax-free. It maps their sale_id, or a symbol or ISIN with a day, to a reason of FREE and what proves it. No reason: the mark was taken back."""
         self.rules, self.rates = rules, rates
         if policy not in (None, "cautious", "alternative"):
             raise ValueError(f"Unknown policy {policy}. Use cautious or alternative")
@@ -206,7 +205,7 @@ class Engine:
             if v not in options:
                 raise ValueError(f"Unknown choice {k} = {v}" + (f". For {rules['year']} it can be {' or '.join(options)}" if options else ""))
             self.choices[k] = v
-        self.answers, self.free, self.register, self.not_companies = venue_answers or {}, free or {}, register or {}, not_companies
+        self.answers, self.free, self.register, self.not_companies, self.countries = venue_answers or {}, free or {}, register or {}, not_companies, countries or {}
         self.employment, self.reliefs, self.own_health = employment or {}, reliefs or {}, salary.own_health(own_health or {})
 
     def money(self, amount, currency, day):
@@ -409,16 +408,18 @@ class Engine:
 
     def _run(self, records):
         out = Return(self.rules["year"], self.rules["currency"], questions=list(records.questions), notes=list(records.notes), certificates=self.employment.get("certificates", []))
+        key = records.key or Securities(records)
+        out.place, out.other_country = registered(records, key, self.countries)
         self._holdings(records, *self._sales(records, out), out)
         self._other(records, out)
         self._interest_credit(records, out)
-        self._dividends(records, out)
+        self._dividends(records, key, out)
         self._lent(records, out)
         if out.no_country:
-            names = [name if name == symbol else f"{name} ({symbol})" for symbol, (name, _) in out.no_country.items()]
-            out.questions.append(Question("country", f"The documents don't say in which country these are registered: {', '.join(names)}. Appendix 8 asks for it, so write it there yourself. For a dividend it can also change how much "
-                                          "foreign tax counts. If a statement leaves out the ISIN of a share, enter it under [isins] in profile.toml, by its symbol, and the app takes the country from it.",
-                                          ", ".join(dict.fromkeys(source for _, sources in out.no_country.values() for source in sources))))
+            names = [name if name == symbol else f"{name} ({symbol})" for name, symbol, *_ in out.no_country.values()]
+            out.questions.append(Question("country", f"The documents don't say in which country these are registered: {', '.join(names)}. Appendix 8 asks for it, and for a dividend it can change the tax. Enter each one under [countries] in profile.toml.",
+                                          ", ".join(dict.fromkeys(source for *_, sources in out.no_country.values() for source in sources)), more="The ISIN of an ADR or a GDR shows only the country of the bank that issued it, not of the company. "
+                                          "The company's annual report says where it is registered. If it has a Form 20-F, look at the first page."))
         out.totals, out.own_health = self._totals(out, {"taxable", "doubtful"}), self.own_health
         for part, what, income in (("sales", "sales", out.totals["taxable_sales"]), ("income", "interest and other income", out.totals["other_income"])):
             if (given := sum(self.own_health[part])) > income:
@@ -988,9 +989,12 @@ class Engine:
             if key(h) in left_out:
                 out.notes.append(Question("fund_units", f"{plain(owned)} units of {h.symbol}. You said that this fund isn't a company", h.source))
                 continue
-            country = COUNTRY.get(h.isin[:2] or h.country)
+            if out.place(h) == HOME:
+                out.notes.append(Question("bulgarian_shares", f"{plain(owned)} {h.symbol} that you own. The company is registered in Bulgaria, and Appendix 8 is for companies abroad", h.source))
+                continue
+            country = COUNTRY.get(out.place(h))
             if not country:
-                out.no_country.setdefault(h.symbol, (h.name, {}))[1][h.source] = None
+                out.no_country.setdefault(key(h), (h.name, h.symbol, h.isin, {}))[3][h.source] = None
             merged = {}
             for day, quantity, unit, currency, *_ in lots:
                 m = merged.setdefault((day, currency), [ZERO, ZERO])
@@ -1002,7 +1006,7 @@ class Engine:
                 out.holdings.append(dict(symbol=h.symbol, name=h.name, country=country or "?", quantity=no_trace(quantity), acquired=day,
                                          cost=cents(cost), currency=currency,
                                          cost_base=cents(self.money(cost, currency, day)),
-                                         decision="holdings", fund=h.fund, source=h.source))
+                                         decision="holdings", fund=h.fund, source=h.source, entered=key(h) in self.countries))
         oversold = defaultdict(list)
         for t in [*(t for found in lacking.values() for t in found), *(t for t in records.oversold if key(t) not in lacking)]:
             oversold[key.today(key(t), t.traded)].append(t)
@@ -1176,11 +1180,13 @@ class Engine:
                                           f"in {year}, and a part of it wasn't paid back by 31 December. Or more than {in_all:,} {unit} of what you lent since {year - 5} wasn't paid back by then. Count all loans together, also to people you know. "
                                           "If the platform sold you a claim of a lender, NAP calls that a purchase, not a loan. The platform's terms say what you have.", ", ".join(dict.fromkeys(x[1] for x in records.lent))))
 
-    def _dividends(self, records, out):
+    def _dividends(self, records, key, out):
         rate, rows, treaties = Decimal(self.rules["dividend_tax_rate"]), {}, {t["country"]: t for t in _table("dividend_treaties.csv")}
         limits, shares = {t["country"]: t["rate"] for t in _table("dividend_limits.csv")}, {}         # what other companies from the country can use, by row
-        for x in withheld.asked(records.dividends):
-            d = next(d for d in records.dividends if d.symbol == x.symbol and d.after_tax)
+        everything = [*records.dividends, *out.fund_dividends]
+        abroad = [d for d in everything if out.place(d) != HOME]
+        for x in withheld.asked(abroad):
+            d = next(d for d in abroad if d.symbol == x.symbol and d.after_tax)
             how = f". The file shows no foreign tax. Compare this with the {d.platform} app. If some was withheld, enter it, and if there was none, enter 0" if d.says_none else \
                 ", after foreign tax. The Revolut app shows the tax in the details of each dividend. Enter it" if d.isin.startswith("US") else \
                 ". Compare this with the details of each dividend in the Revolut app. If it is what was left after foreign tax, enter that tax, and if there was none, enter 0"
@@ -1188,19 +1194,23 @@ class Engine:
                          + (x.unclear or "Or add Revolut's profit and loss statement as a CSV, which has the tax." * (not d.says_none)), d.source)
             out.questions.append(q)
             out.unknown_tax[q.id] = x
-        for d in [*records.dividends, *out.fund_dividends]:
-            share, treaty = d.liquidating and self.choices["liquidating_payment"] == "liquidation", treaties.get(d.isin[:2])
-            if country_of(d.isin) == "?":
-                out.no_country.setdefault(d.symbol, (d.payer, {}))[1][d.source] = None
-            key = d.isin or d.symbol, share or bool(treaty and d.liquidating)
-            row = rows.setdefault(key, dict(payer=d.payer, country=COUNTRY.get(d.isin[:2], "?"),
+        for d in everything:
+            if out.place(d) == HOME:
+                out.notes.append(Question("bulgarian_dividends", f"{plain(d.gross)} {d.currency} that {d.symbol} paid on {d.paid}. The company is registered in Bulgaria, so it withholds the tax itself", d.source))
+        for d in abroad:
+            place = out.place(d)
+            share, treaty = d.liquidating and self.choices["liquidating_payment"] == "liquidation", treaties.get(place)
+            if place not in COUNTRY:
+                out.no_country.setdefault(key(d), (d.payer, d.symbol, d.isin, {}))[3][d.source] = None
+            its = d.isin or d.symbol, share or bool(treaty and d.liquidating)
+            row = rows.setdefault(its, dict(payer=d.payer, country=COUNTRY.get(place, "?"),
                                   code="8142" if share else self.rules["dividend_code"], cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True,
-                                  treaty=treaty))
+                                  treaty=treaty, entered=key(d) in self.countries))
             gross, tax = self.money(d.gross, d.currency, d.paid), self.money(d.tax, d.currency, d.paid)
             row["gross"], row["foreign_tax"] = row["gross"] + gross, row["foreign_tax"] + tax
-            limit = limits.get(d.isin[:2])                              # none without a treaty, and "" where the table says that others can't use the tax
-            if country_of(d.isin) != "?" and limit != "" and not treaty:
-                x = shares.setdefault(key, dict(country=d.isin[:2], counts=ZERO, most=ZERO, corrected=False))
+            limit = limits.get(place)                                   # none without a treaty, and "" where the table says that others can't use the tax
+            if place in COUNTRY and limit != "" and not treaty:
+                x = shares.setdefault(its, dict(country=place, counts=ZERO, most=ZERO, corrected=False))
                 most = tax if limit is None else gross * Decimal(limit) / 100
                 x["counts"], x["most"], x["corrected"] = x["counts"] + min(tax, most), x["most"] + most, x["corrected"] or limit is not None and (gross <= 0 or tax < 0)
             row["tax_known"] &= not d.after_tax

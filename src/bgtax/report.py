@@ -131,7 +131,7 @@ def on_the_page(text):
     text = text.replace(' Install the "pictures" part of the app to read it, or enter', " Enter").replace("add them as earlier documents", "add them to your files").replace(", or add your own rates", "").replace("Keep one of them in the profile", "Keep one of them")
     text = text.replace(", on the review screen or under filed_lines in profile.toml", " on the page").replace(" on the review screen", " on the page")
     text = re.sub(r" \([^()]*profile\.toml[^()]*(?:\([^()]*\)[^()]*)?\)", "", text)
-    return re.sub(r" under \[?(?:isins|employment|reliefs|own_health|manual_income|opening_purchases|foreign_tax|payouts)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
+    return re.sub(r" under \[?(?:isins|countries|employment|reliefs|own_health|manual_income|opening_purchases|foreign_tax|payouts)\]?(?: in profile\.toml)?| in profile\.toml", " by hand", text).replace(" under market_segments", " below, in Markets of your sales")
 
 
 def as_html(result, rules, mark="", held=YEAR_END, page=False):
@@ -213,10 +213,12 @@ def sections(result, rules, held=YEAR_END):
         if any(c["counted"] < c["foreign_tax"] for c in result.credits):
             out.append("<p><small>More was withheld than the treaty allows. The form has no place for that limit, so here column 8 holds only the part within it. "
                        "This is the app's reading, not an instruction from NAP. You can choose to count all of it.</small></p>")
+    where = lambda x: x["country"] + "<br><small>you entered it</small>" * x["entered"]
+
     def abroad(d):                  # by the instructions of the form, column 9 is only for a credit
         return "not known" if not d["tax_known"] else d["foreign_tax"] if d["method"] == "1" or not d["foreign_tax"] else f"{d['foreign_tax']}<br><small>leave column 9 empty</small>"
     parts["dividends"] = out = ["<h2>Dividends (Appendix 8, part III)</h2>", _table(["Payer", "Country", "Code", "Method", "#Gross", "#Purchase price", "#Foreign tax", "#Allowed credit", "#Credit used", "#Due", "Reason"],
-            [[name(d["payer"]), d["country"], d["code"], d["method"], d["gross"], d["cost"] or "",
+            [[name(d["payer"]), where(d), d["code"], d["method"], d["gross"], d["cost"] or "",
               *(["", "", "", ""] if d["method"] == "2" else [abroad(d), d["allowed_credit"], d["credit"], d["due"]]),     # by the notes of the form
               _why(rules, d["decision"]) + (_treaty(d["treaty"]) if d["treaty"] else "")] for d in result.dividends])]
     for c in result.shared_credit:
@@ -225,7 +227,7 @@ def sections(result, rules, held=YEAR_END):
     if result.shared_credit:
         out.append("<p><small>So a row can use more credit than was paid abroad for it. The form doesn't say how to show this, and nobody has checked if NAP's site accepts it.</small></p>")
     parts["holdings"] = [f"<h2>Foreign holdings on {held} (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
-            [[name(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"], *["fund_units"] * h["fund"]])] for h in result.holdings])]
+            [[name(h["name"]), where(h), h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"], *["fund_units"] * h["fund"]])] for h in result.holdings])]
     return {name: "".join(x) for name, x in parts.items()}
 
 

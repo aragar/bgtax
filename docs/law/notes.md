@@ -71,6 +71,14 @@ What a fund is depends on the law of its own country. In France, a FCP „n'a pa
 
 *App:* a statement doesn't say what a fund is, so it stays on the list. Its owner can take it off, if a statement shows at least that it is a fund. To list one that doesn't have to be there changes no tax. We found nothing that forbids it, and nothing that says it does no harm.
 
+**Where a company is registered.** For Appendix 8, part I, the form asks for „държавата, в която е регистрирано съответното дружество“. Mostly the first two letters of an ISIN say it. A depositary receipt (ADR, GDR) is different. By the [rules for ISINs](https://anna-web.org/wp-content/uploads/2025/06/ISIN-Guidelines-Version-24-Jun-2025.pdf) (section 2.2.13) it gets the code of the country of "the depositary bank issuing the depositary receipt". The first page of [Form 20-F](https://www.sec.gov/files/form20-f.pdf), the annual report of many foreign companies in the USA, has a line for the "Jurisdiction of incorporation or organization".
+
+*App:* asks for the country of a receipt, and uses the answer for both parts of Appendix 8 and for the treaty. It knows a receipt by its type or name in the statement. It also asks if the statement names another country than the ISIN. *Not found:* anything from NAP about receipts.
+
+**Bulgarian companies.** They don't belong in Appendix 8. Part I is for shares „в чужбина“ (чл. 50, ал. 1, т. 4). Dividends of a Bulgarian company are income from Bulgaria (чл. 8, ал. 3), and their tax „се удържа и внася от предприятието - платец на дохода“ (чл. 65, ал. 2).
+
+*App:* leaves both out and says so in the draft. It takes the country from the ISIN, or from your answer.
+
 **The list on NAP's site.** The site takes the rows of Appendix 8, part I, from an Excel file since the return for 2025. NAP doesn't describe it. The layout is from a [blog for investors](https://redtapepayments.blogspot.com/2020/10/blog-post_4.html), whose author hasn't tried it and says that others did, with an `.xlsx` file: a row of headings, then the kind, the country, the number, the date, the price in the currency and the price in leva. Its examples are all „Акции“ from „САЩ“.
 
 *App:* writes that file with the rows of the guide. For 2026 its last column is in euro. *Not known:* if NAP's site still takes the file for 2026, if it reads „Дялове“ and every name of a country, if it needs these headings, and if it keeps the rows that are already there.

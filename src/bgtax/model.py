@@ -115,6 +115,7 @@ class Dividend:
     says_none: bool = False     # `after_tax`, from a file that has a place for the tax but shows none there
     platform: str = ""
     unclear: str = ""           # why a file that has the tax doesn't say it for this one
+    named: str = ""             # the country that the statement names, where it isn't the one of the ISIN. "?" for an ADR or a GDR: a bank issued it for shares of another company
 
 
 @dataclass(frozen=True)
@@ -129,6 +130,7 @@ class Withheld:
     currency: str               # can be another one than that of the dividend
     source: str
     row: int = 0
+    named: str = ""             # as in Dividend
 
 
 @dataclass(frozen=True)
@@ -142,6 +144,7 @@ class Holding:
     fund: bool = False
     country: str = ""    # country code, when there is no ISIN to take it from
     platform: str = ""
+    named: str = ""      # as in Dividend
 
 
 @dataclass(frozen=True)

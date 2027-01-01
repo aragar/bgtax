@@ -203,13 +203,13 @@ def test_the_broker_of_a_typed_purchase_reaches_the_draft(session):
 
 
 def test_the_download_and_the_answers_in_it(session, tmp_path):
-    asked = state(session.files, purchases=BOUGHT, review={"settled": {}, "choices": {"lots": "fifo", "unknown": "x"}, "segments": {}, "not_companies": ["AMUNDI PLAN A"]})
+    asked = state(session.files, purchases=BOUGHT, review={"settled": {}, "choices": {"lots": "fifo", "unknown": "x"}, "segments": {}, "not_companies": ["AMUNDI PLAN A"], "countries": {"US0000TEST01": "JP", "TST": "XX"}})
     session.draft(json.dumps(asked))
     (tmp_path / "y.zip").write_bytes(session.zip(json.dumps(asked)))
     with zipfile.ZipFile(tmp_path / "y.zip") as z:
         names, kept = z.namelist(), json.loads(z.read("2026/Отговори 2025.json"))
     assert all(n.startswith("2026/") for n in names) and len([n for n in names if n.endswith(".xlsx")]) == 4 and "2026/Чернова 2025.html" in names
-    assert kept["purchases"] == BOUGHT and (kept["review"]["choices"], kept["review"]["not_companies"]) == ({"lots": "fifo"}, ["AMUNDI PLAN A"]) and "files" not in kept
+    assert kept["purchases"] == BOUGHT and (kept["review"]["choices"], kept["review"]["not_companies"], kept["review"]["countries"]) == ({"lots": "fifo"}, ["AMUNDI PLAN A"], {"US0000TEST01": "JP"}) and "files" not in kept
 
 
 def test_an_answer_from_before_the_form_for_2026_was_out_still_counts(session):

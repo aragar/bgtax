@@ -11,7 +11,7 @@ import pytest
 from openpyxl import load_workbook
 
 from bgtax import guide, workbooks
-from bgtax.engine import Engine, country_of, load_rules, sale_id
+from bgtax.engine import Engine, load_rules, sale_id
 from bgtax.guide import OPEN, SUM, TICK, TYPE, YOURS, Fill
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Question, Records, Trade
 from test_engine import RATES
@@ -379,7 +379,7 @@ def notes(result, year=2026, mark=""):
 
 
 def year_folder(out, result, year=2026, mark="", **options):
-    return workbooks.write_year(out, [], result, records(), RATES, country_of, mark=mark, for_site=guide.list_for_site(result, load_rules(year), mark), **options)
+    return workbooks.write_year(out, [], result, records(), RATES, mark=mark, for_site=guide.list_for_site(result, load_rules(year), mark), **options)
 
 
 def test_the_list_of_shares_as_a_file_has_the_rows_of_the_guide(tmp_path):

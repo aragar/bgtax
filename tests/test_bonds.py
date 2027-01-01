@@ -7,7 +7,7 @@ import pytest
 
 import samples
 from bgtax import bonds, cli, report
-from bgtax.engine import EEA, Engine, country_of, load_rules, sale_id
+from bgtax.engine import EEA, Engine, load_rules, sale_id
 from bgtax.model import Holding, Income, Lot, Records, Trade
 from bgtax.rates import Rates
 from bgtax.readers import ibkr, ibkr_csv
@@ -95,7 +95,7 @@ def later(tmp_path, before, now, first, then, rates=RATES):
     """The return for 2026, with the file that the app saved with the one for 2025. first, then: the choices of each."""
     engine = lambda year, choices: Engine(load_rules(year), rates, employment={}, choices=choices)
     old = Records(trades=before)
-    folder = write_year(tmp_path / str(len([*tmp_path.iterdir()])), [], engine(2025, first).run(old), old, rates, country_of)
+    folder = write_year(tmp_path / str(len([*tmp_path.iterdir()])), [], engine(2025, first).run(old), old, rates)
     *_, (year, _, lots) = cli.purchases(folder / "Покупки за 2026.csv", 2026)
     assert year == 2026
     return engine(2026, then).run(Records(trades=now, lots=lots))
@@ -144,7 +144,7 @@ def test_the_list_of_a_bond_in_dollars_that_was_bought_at_two_rates(tmp_path, sa
 def test_a_list_without_bonds_has_no_column_for_interest(tmp_path):
     for n, (interest, has) in enumerate(((0, False), (-8, True))):
         old = Records(trades=[bond(1000, -960, interest=D(interest))])
-        folder = write_year(tmp_path / str(n), [], run(trades=old.trades), old, RATES, country_of)
+        folder = write_year(tmp_path / str(n), [], run(trades=old.trades), old, RATES)
         assert ("interest" in (folder / "Покупки за 2027.csv").read_text("utf-8-sig").splitlines()[0]) == has
 
 

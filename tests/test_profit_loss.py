@@ -144,6 +144,33 @@ def test_a_dividend_that_only_this_file_has_is_a_question(case):
     assert "on 2026-06-01; 34 USD" in text and "on 2026-06-03; and 2 more. So they are not in the draft" in text
 
 
+def test_a_country_that_is_not_the_one_of_the_isin_is_asked_in_the_form(case, tmp_path):
+    """Canada for an American ISIN, for both dividends of the share. The list for NAP's site waits for the answer, and nothing is left to settle after it."""
+    for nothing in ("-", "", "US"):
+        assert {x["country"] for x in case(MARCH + JUNE, TAXED.replace(",US,", f",{nothing},")).draft().dividends} == {"САЩ"}
+    c = case(MARCH + JUNE, TAXED.replace(",US,", ",CA,"))
+    r = c.draft()
+    assert {x["country"] for x in (*r.dividends, *r.holdings)} == {"?"} and [q.topic for q in r.questions if q.topic == "country"] == ["country"]
+    page = screen.page(c, r, tmp_path)
+    assert page.count("<select name='US0000TEST35'") == 1 and "The statement names Канада." in page
+    screen.apply(c, tmp_path, {"action": ["country"], "US0000TEST35": ["CA"]})
+    r = c.draft()
+    assert {x["country"] for x in (*r.dividends, *r.holdings)} == {"Канада"} and not [q for q in r.questions if q.topic == "country"] and all(x["entered"] for x in (*r.dividends, *r.holdings)) and r.holdings
+
+
+def test_a_bulgarian_company_has_no_foreign_tax_to_enter(case, tmp_path):
+    c = case(MARCH)
+    screen.apply(c, tmp_path, {"action": ["country"], "company": ["US0000TEST35"], "code": ["BG"]})
+    r = c.draft()
+    assert not r.dividends and not r.unknown_tax and not [q for q in r.questions if q.topic == "dividend tax"] and "<h3>Foreign tax on dividends" not in screen.page(c, r, tmp_path)
+
+
+def test_a_country_in_the_profile_by_symbol_and_isin(case):
+    with pytest.raises(ValueError, match="countries, US0000TEST35: this share is there twice, with two countries"):
+        case(MARCH, TAXED, more='[countries]\nAAA = "JP"\nUS0000TEST35 = "TW"\n')
+    assert case(MARCH, TAXED, more='[countries]\nAAA = "JP"\nUS0000TEST35 = "JP"\n').draft().dividends[0]["country"] == "Япония"
+
+
 def test_a_share_that_was_sold_gets_its_isin_and_name(case):
     """The account statement shows them only for shares you still have at its end. Both dividends stay one row in the form: 200 USD and 80, 85% of it is left."""
     paid = (MARCH + JUNE).replace("AAA", "CCC")

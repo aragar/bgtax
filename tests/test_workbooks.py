@@ -5,7 +5,7 @@ from decimal import Decimal as D
 import pytest
 from openpyxl import load_workbook
 
-from bgtax.engine import Engine, country_of, load_rules, sale_id
+from bgtax.engine import Engine, load_rules, sale_id
 from bgtax.model import Dividend, Gain, Holding, Income, Lot, Records, Trade
 from bgtax.rates import Rates
 from bgtax.workbooks import dividends, p2p, sales, write_year
@@ -28,7 +28,7 @@ def test_year_folder(tmp_path):
     doc.write_bytes(b"original")
     rec = records()
     result = Engine(load_rules(2026), RATES, policy="alternative").run(rec)
-    args = (tmp_path / "out", [("iuvo", doc, "EUR")], result, rec, RATES, country_of)
+    args = (tmp_path / "out", [("iuvo", doc, "EUR")], result, rec, RATES)
     folder = write_year(*args)
     assert sorted(p.name for p in folder.iterdir()) == sorted([
         "P2P Обобщение.xlsx", "P2P_iuvo_EUR_603_508_606.pdf", "Дивиденти 2026.xlsx", "Капиталови Продажби 2026.xlsx",
@@ -46,12 +46,21 @@ def test_year_folder(tmp_path):
     assert (folder / "P2P_iuvo_EUR_603_508_606.pdf").read_bytes() == b"kept"
 
 
+def test_the_dividends_workbook_has_the_countries_of_the_draft(tmp_path):
+    """The Bulgarian one isn't in the return, and the country of the ADR is the one that was entered."""
+    paid = [Dividend(s, isin, name, date(2026, 3, 2), D(100), D(0), "EUR", "d.pdf") for s, isin, name in (("T1", "BG0000000001", "One"), ("T2", "US0000000002", "Two ADR"), ("T3", "US0000000003", "Three ADR"))]
+    rec = Records(dividends=paid)
+    result = Engine(load_rules(2026), RATES, countries={"US0000000002": "JP"}).run(rec)
+    ws = load_workbook(write_year(tmp_path, [], result, rec, RATES) / "Дивиденти 2026.xlsx")["Дивиденти"]
+    assert [(ws.cell(r, 2).value, ws.cell(r, 3).value) for r in range(9, 12)] == [("Three ADR", "?"), ("Two ADR", "Япония"), (None, None)]
+
+
 def test_statements_of_two_accounts_get_a_copy_each(tmp_path):
     docs = [tmp_path / n for n in ("one.pdf", "two.pdf", "three.pdf")]
     for doc in docs:
         doc.write_bytes(doc.name.encode())
     result, name = Engine(load_rules(2026), RATES).run(Records()), "P2P_iuvo_EUR_603_508_606"
-    save = lambda *docs: write_year(tmp_path / "out", [("iuvo", doc, "EUR") for doc in docs], result, Records(), RATES, country_of, replace=True)
+    save = lambda *docs: write_year(tmp_path / "out", [("iuvo", doc, "EUR") for doc in docs], result, Records(), RATES, replace=True)
     for order in (docs[:2], docs[:2], docs[1::-1], [docs[0], docs[0]]):          # again, the other way round, and one file twice
         assert {p.name: p.read_text() for p in save(*order).glob("*.pdf")} == {f"{name}.pdf": "one.pdf", f"{name} 2.pdf": "two.pdf"}
     assert (save(docs[2], *docs[:2]) / f"{name} 3.pdf").read_text() == "three.pdf" and len([*(tmp_path / "out" / "2027").glob("*.pdf")]) == 3
@@ -62,7 +71,7 @@ def test_the_copy_of_a_fund_statement_has_the_code_that_was_chosen(tmp_path, cho
     doc, rec = tmp_path / "x.pdf", Records(income=[Income("Revolut Flexible Cash", "fund", D(10), "EUR", "x.pdf", isin="IE000TEST012")])
     doc.write_bytes(b"original")
     result = Engine(load_rules(2026), RATES, choices={"fund_income": choice}).run(rec)
-    folder = write_year(tmp_path / "out", [("revolut-flexible-cash", doc, None)], result, rec, RATES, country_of)
+    folder = write_year(tmp_path / "out", [("revolut-flexible-cash", doc, None)], result, rec, RATES)
     assert [p.name for p in folder.glob("*.pdf")] == [f"Revolut_FlexibleCash_2026_{choice}.pdf"]
 
 
@@ -91,7 +100,7 @@ def test_the_credit_limit_follows_the_treaty():
     """5% of 100, or nothing where the treaty gives no credit. The company in Malta also made a liquidating payment, which gets none."""
     pay = lambda country, gross, tax, **more: Dividend("TST", f"{country}0000000001", f"Test {country}", DAY, D(gross), D(tax), "EUR", "d", **more)
     rec = Records(dividends=[*(pay(country, 100, 7) for country in ("US", "QA", "JP", "MT")), pay("MT", 60, 0, liquidating=True)])
-    ws = dividends(Engine(load_rules(2026), RATES, choices={"malta_dividends": "credit"}).run(rec), rec, RATES, country_of).active
+    ws = dividends(Engine(load_rules(2026), RATES, choices={"malta_dividends": "credit"}).run(rec), rec, RATES).active
     row = {ws.cell(r, 12).value: r for r in range(9, 18)}
     assert [ws.cell(row[f"Test {country}"], 15).value for country in ("US", "QA", "JP", "MT")] == [f"=M{row['Test US']}*0.05", 0, 0, 5]
 

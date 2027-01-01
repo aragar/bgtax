@@ -161,7 +161,7 @@ def profit_and_loss(text, year, source):
 
     The layout is known only from public examples, so what they don't show is refused.
     """
-    r, part, names, years, countries = Records(), "", None, set(), {}
+    r, part, names, years = Records(), "", None, set()
     ask = lambda topic, message: r.questions.append(Question(topic, message, source))
     for n, cells in enumerate(csv.reader(text.lstrip("\ufeff").splitlines()), 1):
         if not any(map(str.strip, cells)):
@@ -190,11 +190,7 @@ def profit_and_loss(text, year, source):
             gross, tax, net = (row.amount(c) if c not in amounts else amounts[c] for c in COLUMNS[5:8])         # an empty one stops the reading
             if gross - tax != net or not 0 <= tax * gross <= gross * gross:
                 raise row.wrong(f"a gross amount of {gross}, a tax of {tax} and a net amount of {net} don't fit together")
-            r.withheld.append(Withheld(symbol or isin, isin, row["Security name"], paid, gross, tax, currency, source, n))
-            if isin and row["Country"] not in ("", "-", isin[:2]):
-                countries[symbol or isin, row["Country"], isin] = None
+            r.withheld.append(Withheld(symbol or isin, isin, row["Security name"], paid, gross, tax, currency, source, n, "" if not isin or row["Country"] in ("-", isin[:2]) else row["Country"]))
     if not r.withheld:
         raise UnreadableStatement(f"{source} shows no dividends for {year}{f', only rows for {min(years)}' if years and year not in years else ''}. Download one for the whole of {year}, or leave it out if you had none")
-    for symbol, country, isin in countries:
-        ask("country", f"The file gives {country} as the country of {symbol}, but the ISIN {isin} starts with {isin[:2]}. The draft goes by the ISIN. Check where the company is registered.")
     return r

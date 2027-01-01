@@ -299,6 +299,18 @@ explain = "Foreign shares and fund units you own on 31 December are listed even 
 quote = "притежаваните акции и дялови участия в дружества"
 basis = "law"
 
+[decisions.bulgarian_shares]
+article = "чл. 50, ал. 1, т. 4"
+explain = "The list of shares is for companies abroad, so a company that is registered in Bulgaria doesn't belong on it."
+quote = "притежаваните акции и дялови участия в дружества, място на стопанска дейност, определена база и недвижима собственост в чужбина"
+basis = "law"
+
+[decisions.bulgarian_dividends]
+article = "чл. 65, ал. 2"
+explain = "A company that is registered in Bulgaria withholds and pays the 5% tax on its dividends itself. Appendix 8 is for dividends from abroad."
+quote = "се удържа и внася от предприятието - платец на дохода"
+basis = "law"
+
 [decisions.fund_units]
 article = "чл. 50, ал. 1, т. 4, НАП 17.08.2026"
 explain = "Units of a fund that isn't a company don't have to be listed. A statement doesn't say what a fund is, so it stays on the list until you say that it isn't one."

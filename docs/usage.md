@@ -59,6 +59,9 @@ proof = "letter of the fund"         # what proves it. Without it the draft keep
 [isins]                              # when a statement doesn't print them
 TST = "DE000TEST001"
 
+[countries]                          # where a company is registered, if the draft asks or has a wrong one. The symbol or the ISIN, and two letters for the country
+TST = "JP"
+
 [foreign_tax]                        # on dividends that Revolut shows after foreign tax, if you don't have its profit and loss statement, or for which Trading 212 shows no tax. The symbol, as in the statement
 TST = "10%"                          # a rate, the amount for each dividend such as "1.50 + 2.10 USD", or "0" if there was none. Check it when you copy this file for another year
 
@@ -264,6 +267,16 @@ To pick a segment without the link, find the ISIN in the register (FIRDS) and co
 The law asks for „притежаваните акции и дялови участия в дружества“, and NAP says that units of a fund that isn't a company don't have to be listed. A statement doesn't say what a fund is, so the draft lists it. Its prospectus says it: a SICAV or a plc is a company, a French FCP or FCPE isn't. For an employee plan, look at the plan's documents.
 
 To take such a fund off the list, use "Funds that aren't companies" under Details, on the page or on the review screen. It has the funds that a statement shows as one: an employee plan of Amundi, the types ETF and FUND at Interactive Brokers, and ETF or UCITS in the name at Revolut. Your tax stays the same. The purchases saved for next year keep its units. If you still have some then, take it off again.
+
+### The country of a company
+
+Appendix 8 asks for the country where a company is registered. Mostly an ISIN starts with it. But an ADR or a GDR is issued by a bank, and its ISIN has the country of that bank. So the American ISIN of an ADR says nothing about the company, and the draft asks. It knows one by its type or its name in the statement. It also asks if the statement names another country: as the one that took the tax on a dividend with an American ISIN at Interactive Brokers, or in Revolut's profit and loss statement.
+
+Choose the country on the page or on the review screen, or write it under `[countries]` in `profile.toml`. The draft then says that you entered it. The annual report of the company says it, in the USA on the first page of its Form 20-F. It can also change the tax: dividends of a Japanese or an Indonesian company are tax-free here.
+
+If nothing in the statement says that it's an ADR, the app can't know. So check the country of each foreign company that you bought in the USA, and enter the right one in "Countries you entered", under Details.
+
+A company that is registered in Bulgaria isn't in Appendix 8 at all. It withholds the tax on its dividends itself.
 
 ### The list of shares
 

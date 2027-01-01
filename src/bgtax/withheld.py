@@ -44,14 +44,16 @@ def matched(dividends, rows, rates):
 
     A dividend from a file that has a place for the tax itself has nothing to do with these rows.
     A dividend and a row belong together if they are about the same share on the same day, and nothing else is. If the row is in another
-    currency, only the share of the tax in it counts. rates: only to see if both are about the same amount.
+    currency, only the share of the tax in it counts. rates: only to see if both are about the same amount. A country that the file names counts for all dividends of the share.
     """
     same = lambda d, row: d.after_tax and not d.says_none and d.paid == row.paid and (d.symbol == row.symbol or bool(d.isin) and d.isin == row.isin)
     files, out = " and ".join(sorted({row.source for row in rows})), []
+    other = {x: row.named for row in rows if row.named for x in (row.symbol, row.isin) if x}
     for d in dividends:
         if not d.after_tax or d.says_none or not rows:
             out.append(d)
             continue
+        d = replace(d, named=other.get(d.isin or d.symbol, ""))
         its = [row for row in rows if same(d, row)]
         row = its[0] if its else None
         shown = f"{row.source} shows {row.gross - row.tax} {row.currency} after tax on {d.paid}" if row else ""
