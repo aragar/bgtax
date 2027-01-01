@@ -10,8 +10,7 @@ import pytest
 
 from bgtax import cli, report, screen
 from bgtax.engine import FREE, Engine, load_rules, sale_id
-from bgtax.model import TIMED, Lot, Records, Trade
-from bgtax.rates import Rates
+from bgtax.model import TIMED, Records
 from bgtax.securities import Securities
 from test_engine_details import ISIN, JAN, MARCH, MAY, RATES, lot, paid, split, texts, trade
 

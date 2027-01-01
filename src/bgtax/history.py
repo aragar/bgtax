@@ -38,7 +38,7 @@ def _once(parts, row, day, questions, accounts=None):
     order = sorted(range(len(parts)), key=lambda n: (not accounts[n], -len(parts[n])))          # one without a number can be a copy of any other. The longest one first, so that a day stays in one document
     parts, accounts, out = [parts[n] for n in order], [accounts[n] for n in order], []
     for n, rows in enumerate(parts):
-        new, before = Counter(map(row, rows)), Counter()
+        before = Counter()
         for m, other in enumerate(parts[:n]):
             if copies.apart(accounts[m], accounts[n]):
                 continue
@@ -462,7 +462,7 @@ def _left(engine, key, lots, trades, splits, dividends):
     tagged = [replace(x, source=f"{x.source}{TAG}{n}", **ids(key(x))) for n, x in enumerate(of)]
     place = lambda source: int(source.split(TAG)[1])
     pairs = lambda s: ((k, k) for k in key.ends(s))
-    rows, sold = engine.left(Records(lots=tagged[:len(lots)], earlier=tagged[len(lots):], splits=[replace(s, **dict(zip(("old", "new"), pairs(s)))) for s in splits],
+    rows, sold = engine.left(Records(lots=tagged[:len(lots)], earlier=tagged[len(lots):], splits=[replace(s, **dict(zip(("old", "new"), pairs(s), strict=True))) for s in splits],
                                      dividends=[replace(d, **ids(key(d))) for d in dividends]))
     for r in rows:
         found[r["isin"] or r["symbol"]].append((of[place(r["source"])], r["acquired"], r["quantity"], r["cost"], r["deductible"]))
@@ -755,7 +755,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                                               f"The draft uses {name}. That is right if the return it comes from had other choices or more documents. If not, make that return again with all of these files, or the tax can be wrong.", name))
                 else:
                     questions.append(Question(TOPIC, hidden + f"{name} already has that if the return it comes from was made with this document. If not, make that return again with it, or the tax can be wrong.", name))
-        for security, (held, events, _) in shown.items():
+        for security, (held, _, _) in shown.items():
             one = f"{key.symbol[security]} ({security})" if key.isin(security) else security
             if security not in listed_lots and security not in explained and held > 0 and not same(held, ZERO):
                 questions.append(Question(TOPIC, f"{name} doesn't have {one}, but the older documents leave {round(held, 6).normalize():f} of them. "

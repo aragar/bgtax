@@ -152,7 +152,7 @@ def _mintos(text):
         what = now if not inside else inside[2] if inside is not strange else None
         at += len(line)
         if what == READ and re.search(r"\d", line):
-            yield line.strip(), READ if re.fullmatch(rf"(?:.*? ?\b)?[A-Z]{{3}}(?: (?:-|-?[\d,.]+ ?%?))+ -?[\d,]+(?:\.\d+)?", line.strip()) else UNKNOWN
+            yield line.strip(), READ if re.fullmatch(r"(?:.*? ?\b)?[A-Z]{3}(?: (?:-|-?[\d,.]+ ?%?))+ -?[\d,]+(?:\.\d+)?", line.strip()) else UNKNOWN
         elif _amounts(line):
             yield line.strip(), what or (UNKNOWN if re.search(r"[1-9]", line) else NOTHING)
 
@@ -386,11 +386,11 @@ def between(files):
     for name, (kind, c) in files.items():
         if c["first"]:
             groups.setdefault((kind, c["account"]), []).append((date.fromisoformat(c["first"]), date.fromisoformat(c["last"]), name))
-    for (_, number), group in groups.items():
+    for (_, own), group in groups.items():
         until, before = None, ""
         for first, last, name in sorted(group):
             if until and first <= until:
-                out.setdefault(name, []).append(f"It covers some of the same days as {before}" + (", for the same account. Keep only one." if number else ". Keep both only if they are two accounts."))
+                out.setdefault(name, []).append(f"It covers some of the same days as {before}" + (", for the same account. Keep only one." if own else ". Keep both only if they are two accounts."))
             elif until and first > until + timedelta(days=1):
                 out.setdefault(name, []).append(f"No file covers {long(until + timedelta(days=1))} to {long(first - timedelta(days=1))}.")
             if not until or last > until:

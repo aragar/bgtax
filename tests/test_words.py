@@ -197,7 +197,7 @@ def said_by_the_app():
             notes = {id(x.body[0].value) for x in ast.walk(tree) if isinstance(x, (ast.Module, ast.FunctionDef, ast.ClassDef)) and x.body and isinstance(x.body[0], ast.Expr)}
             wrong = {id(x.args[0]) for x in ast.walk(tree) if isinstance(x, ast.Call) and getattr(x.func, "attr", "") == "wrong" and x.args}
             raised = {id(y) for x in ast.walk(tree) if isinstance(x, ast.Raise) and getattr(getattr(x.exc, "func", None), "id", "") in ("UnreadableStatement", "ValueError") for y in x.exc.args}
-            for x, text in ((x, t) for x in _outer(tree) if id(x) not in notes for t in _all(x)):
+            for x, text in ((y, t) for y in _outer(tree) if id(y) not in notes for t in _all(y)):
                 if not re.search(r"[<\\\n^|]", text):
                     for s in words.SENTENCES.split(report.on_the_page(text)):
                         s = re.sub(f"^{GAP}+ (?=[A-Z])", "", s.strip(" "))
@@ -252,7 +252,7 @@ def test_every_reason_from_the_law_and_every_market_has_a_pair():
 
 
 def test_no_text_is_half_in_english_and_no_figure_changes(drafts):
-    for name, (_, html) in drafts.items():
+    for _, html in drafts.values():
         for text in Texts(html).found:
             if other := words.bulgarian(text):
                 assert NUMBER.findall(text) == NUMBER.findall(other), (text, other)
@@ -281,7 +281,7 @@ def test_a_name_that_reads_like_the_page_stays_as_it_is(tmp_path):
 
 
 def test_invented_values_come_out_as_they_went_in():
-    for text, other in words.pairs()["texts"].items():
+    for text in words.pairs()["texts"]:
         for n in range(4):
             put = {name: (its := VALUES.get(name.rstrip("0123456789"), VALUES[""]))[(n + i) % len(its)] for i, name in enumerate(words.HOLE.findall(text))}
             if not put:

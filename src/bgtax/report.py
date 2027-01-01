@@ -72,7 +72,7 @@ def _treaty(t):
 
 def _table(head, rows):
     cells = "".join(f"<th{' class=n' if h.startswith('#') else ''}>{escape(h.lstrip('#'))}</th>" for h in head)
-    body = "".join("<tr>" + "".join(f"<td{' class=n' if h.startswith('#') else ''}>{c}</td>" for h, c in zip(head, r)) + "</tr>" for r in rows)
+    body = "".join("<tr>" + "".join(f"<td{' class=n' if h.startswith('#') else ''}>{c}</td>" for h, c in zip(head, r, strict=True)) + "</tr>" for r in rows)
     return f"<div class=scroll><table><tr>{cells}</tr>{body}</table></div>"
 
 

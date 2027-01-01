@@ -22,5 +22,6 @@ pygments==2.21.1
 pypdfium2==5.16.1
 pytest==9.2.0
 pytest-xdist==3.9.0
+ruff==0.17.8
 setuptools==84.2.1
 sortedcontainers==2.4.0

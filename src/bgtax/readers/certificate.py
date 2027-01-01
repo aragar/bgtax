@@ -47,7 +47,7 @@ def _parts(text):
             marks.append((row, m.start()))
             at = m.end()
     # Without the number of the row, so that "8 600.00" in row 8 is 600.00.
-    return {row: re.sub(rf"(?m)^\W*{row}(?!\.\d)(?=[\s.)|]|$)[\s.)|]*", "", text[a:b]) if a else text[:b] for (row, a), (_, b) in zip(marks, [*marks[1:], ("", len(text))])}
+    return {row: re.sub(rf"(?m)^\W*{row}(?!\.\d)(?=[\s.)|]|$)[\s.)|]*", "", text[a:b]) if a else text[:b] for (row, a), (_, b) in zip(marks, [*marks[1:], ("", len(text))], strict=True)}
 
 
 def _employers(text):
@@ -112,9 +112,9 @@ def read(text, year, source):
     # Empty cells leave no trace, so the last amount of a row is the tax, or there was none. The sums say which.
     best = None
     for taxed in product((True, False), repeat=len(employers)):
-        if any(t and len(amounts) < 2 for t, (_, amounts) in zip(taxed, employers)):
+        if any(t and len(amounts) < 2 for t, (_, amounts) in zip(taxed, employers, strict=True)):
             continue
-        its = [{"id": name, "income": first, "paid": sum(rest[:-1] if t else rest, ZERO), "tax": rest[-1] if t else ZERO} for t, (name, (first, *rest)) in zip(taxed, employers)]
+        its = [{"id": name, "income": first, "paid": sum(rest[:-1] if t else rest, ZERO), "tax": rest[-1] if t else ZERO} for t, (name, (first, *rest)) in zip(taxed, employers, strict=True)]
         its = [e | {"base": e["income"] - e["paid"]} for e in its]
         checks = sums(its, rows)
         wrong = [what for what, mine, printed in checks if printed is None or abs(mine - printed) > (ROUNDED if what.startswith("Column") else CENT)]

@@ -969,7 +969,7 @@ def test_the_full_credit_is_the_default_every_year_and_comes_with_a_warning(year
     rules = load_rules(year)
     assert Engine(rules, RATES).choices["interest_credit"] == "full"
     assert Engine(rules, RATES, policy="cautious").choices["interest_credit"] == "treaty"
-    for name, point in rules["choices"].items():
+    for point in rules["choices"].values():
         assert point.get("start", point["cautious"]) in point["options"]
     # 200 withheld in Ireland on 1000: the treaty allows 5%, so 50. The Bulgarian tax is 100, and all of it is covered.
     r = Engine(rules, RATES).run(Records(income=[abroad(1000, 200, cur=rules["currency"], year=year)]))

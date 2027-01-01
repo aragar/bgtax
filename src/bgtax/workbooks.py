@@ -36,7 +36,7 @@ class Sheet:
         self.book = Workbook()
         self.ws = self.book.active
         self.ws.title = title
-        for col, width in zip("BCDEFGHIJKLMNOP", widths):
+        for col, width in zip("BCDEFGHIJKLMNOP", widths, strict=False):
             self.ws.column_dimensions[col].width = width
         self.tables = 0
 
@@ -238,7 +238,7 @@ def for_nap(result):
         ws.append([kind, h["country"], h["quantity"], h["acquired"], h["cost"], h["cost_base"]])
         ws.cell(ws.max_row, 4).number_format = DATE
         ws.cell(ws.max_row, 5).number_format = ws.cell(ws.max_row, 6).number_format = "0.00"
-    for col, width in zip("ABCDEF", (10, 24, 12, 14, 14, 14)):
+    for col, width in zip("ABCDEF", (10, 24, 12, 14, 14, 14), strict=True):
         ws.column_dimensions[col].width = width
     return book
 
@@ -258,7 +258,7 @@ def p2p(result):
         rows[g["currency"], g["platform"]]["508"] += g["net"]
     row, totals = 2, []
     codes = ["603", "508", "606"] + ["601"] * any("601" in x for x in rows.values())
-    columns = [*zip("BCDE", codes)]
+    columns = [*zip("BCDE", codes, strict=False)]
     for currency in sorted({c for c, _ in rows}):
         s.head(row, 2, codes)
         first = row = row + 1

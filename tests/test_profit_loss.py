@@ -15,7 +15,7 @@ from bgtax.model import Dividend, Withheld
 from bgtax.rates import Rates
 from bgtax.readers import revolut
 from bgtax.readers.pdf import UnreadableStatement, text_of
-from test_page import pdf, session, state, tab  # noqa: F401
+from test_page import pdf, session, tab  # noqa: F401
 
 START = "Account Statement\nPeriod 01 Jan 2026 - 31 Dec 2026\nUSD Portfolio breakdown\nSymbol Company ISIN Quantity Price Value % of Portfolio\nAAA Example Company US0000TEST35 2 US$6 US$12 100%\nUSD Transactions\n02 Mar 2026 09:00:00 GMT AAA Trade - Market 2 US$5 Buy US$10 US$0 US$0\n"
 END = "Revolut Securities Europe UAB\n"

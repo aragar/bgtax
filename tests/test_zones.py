@@ -67,8 +67,8 @@ def test_each_reader_knows_the_zone_of_its_file(name, old, new, other):
     assert old in text and not late(text) and late(text.replace(old, new)) == {date.fromisoformat(other)}
 
 
-def draft(choice="trade", others={}, **records):
-    return Engine(load_rules(2026), RATES, choices={"rate_date": choice, **others}).run(Records(**records))
+def draft(choice="trade", others=(), **records):
+    return Engine(load_rules(2026), RATES, choices={"rate_date": choice, **dict(others)}).run(Records(**records))
 
 
 def sold(quantity, amount, day=EVENING, local=NEXT, **more):

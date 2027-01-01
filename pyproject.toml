@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 dependencies = ["pdfplumber>=0.11", "openpyxl>=3.1"]
 
 [project.optional-dependencies]
-dev = ["pytest", "hypothesis>=6.100"]
+dev = ["pytest", "hypothesis>=6.100", "ruff>=0.17"]
 checks = ["bgtax[dev]", "playwright", "pytest-xdist", "setuptools>=77.0.3"]      # what GitHub needs to run all tests. requirements/ has the exact versions
 mistakes = ["mutmut>=3.10,<4"]                       # for tools/break_calculation.py
 pictures = ["rapidocr>=3.10,<3.11", "onnxruntime>=1.20"]   # reads Amundi pages saved as pictures
@@ -29,3 +29,13 @@ bgtax = ["rules/*.toml", "data/*.csv", "data/*.txt", "data/*.json"]
 [tool.pytest.ini_options]
 pythonpath = ["src", ".", "tests"]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E9", "F", "B", "PLE"]          # what is probably a mistake, not style
+ignore = ["B023"]                         # a small function that is used at once inside its loop. All places were looked at (#117)
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B905"]

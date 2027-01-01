@@ -22,6 +22,7 @@ import shlex
 import subprocess
 import sys
 from datetime import date, datetime
+from itertools import pairwise
 from pathlib import Path
 
 BLOCKED = {".pdf", ".xls", ".xlsx", ".docx", ".zip", ".png", ".jpg", ".jpeg", ".csv", ".p12", ".pfx"}
@@ -55,7 +56,7 @@ def is_egn(text):
     month -= 40 if month > 40 else 20 if month > 20 else 0
     if not (1 <= month <= 12 and 1 <= int(text[4:6]) <= 31):
         return False
-    return sum(int(d) * w for d, w in zip(text, WEIGHTS)) % 11 % 10 == int(text[9])
+    return sum(int(d) * w for d, w in zip(text, WEIGHTS, strict=False)) % 11 % 10 == int(text[9])
 
 
 def is_iban(text):
@@ -142,8 +143,8 @@ def only_rates(text):
     days = [date.fromisoformat(row[0]) for row in rows]
     rates = [[float(x) for x in row[1:]] for row in rows if any(row[1:]) and all(row)]
     return (all(len(row) == len(head) for row in rows) and len(rates) + sum(not any(row[1:]) for row in rows) == len(rows)
-            and all(d.weekday() < 5 for d in days) and all(0 < (b - a).days <= 5 for a, b in zip(days, days[1:]))
-            and all(abs(y / x - 1) < 0.3 for a, b in zip(rates, rates[1:]) for x, y in zip(a, b)))
+            and all(d.weekday() < 5 for d in days) and all(0 < (b - a).days <= 5 for a, b in pairwise(days))
+            and all(abs(y / x - 1) < 0.3 for a, b in pairwise(rates) for x, y in zip(a, b, strict=True)))
 
 
 def real_values(folder):

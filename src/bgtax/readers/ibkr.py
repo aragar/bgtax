@@ -525,7 +525,7 @@ def open_positions(text):
     """Each line of the section that isn't a title, as (type, currency, line). The type stands above its first currency, also one that the app has no name for."""
     kind = currency = None
     lines = [x for line in re.split(NEXT, text.split("\nOpen Positions\n", 1)[1], maxsplit=1)[0].splitlines() if (x := line.strip())]
-    for line, after in zip(lines, [*lines[1:], ""]):
+    for line, after in zip(lines, [*lines[1:], ""], strict=True):
         if line in KINDS or CURRENCY.match(after) and re.fullmatch(r"(?!Symbol |Total)[A-Z][A-Za-z &/-]{3,}", line):
             kind = line
         elif CURRENCY.match(line):

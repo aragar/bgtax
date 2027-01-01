@@ -61,7 +61,7 @@ def _exactly(text, part):
         if text.startswith(own[0]) and text.endswith(own[-1]) and all(x in text for x in own) and (m := pattern.fullmatch(text)):          # its own words first, because that is much faster
             if part == "values" and any("; " in x for x in m.groups()):          # a list, which `_held` takes apart
                 continue
-            said = {name: _held(name.rstrip("0123456789"), value) for name, value in zip(names, m.groups())}
+            said = {name: _held(name.rstrip("0123456789"), value) for name, value in zip(names, m.groups(), strict=True)}
             if None not in said.values():
                 made = HOLE.sub(lambda x: said[x[1]], other).replace("г..", "г.").replace(" в въвед", " във въвед")
                 return len("".join(own)), made[0].upper() + made[1:] if text.startswith(TYPED) else made

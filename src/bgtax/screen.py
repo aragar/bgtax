@@ -136,11 +136,11 @@ def _registered(asked):
     return f"<form method=post class=lines><input type=hidden name=action value=country>{''.join(rows)}<button>Use these</button></form>"
 
 
-def _sold_on(asked, picked={}):
+def _sold_on(asked, picked=None):
     """All sales whose market you have to say, in one form. asked: {place_id: (symbol, days)}"""
     rows = []
     for its, (symbol, days) in sorted(asked.items(), key=lambda x: (x[1][0], x[0])):
-        options = "".join(f"<option{' selected' * (m == picked.get(its))}{' translate=no' * bool(segments(m))}>{e(m)}</option>" for m in named_markets())
+        options = "".join(f"<option{' selected' * (m == (picked or {}).get(its))}{' translate=no' * bool(segments(m))}>{e(m)}</option>" for m in named_markets())
         rows.append(f"<label><span><b translate=no>{e(symbol)}</b><br><small><span translate=no>{e(its.replace('|', ', '))}</span><br>{', '.join(f'<span class=day>{d}</span>' for d in days)}</small></span>"
                     f"<select name='{e(its)}' aria-label='{e(symbol)}'><option value=''>Not known</option>{options}</select></label>")
     return f"<form method=post class=lines><input type=hidden name=action value=sold_on>{''.join(rows)}<button>Use these</button></form>"
@@ -338,7 +338,7 @@ def _free(case):
 def _taxed_abroad(case, result):
     """The foreign tax that you entered, to change it."""
     typed, rows = case.profile.get("foreign_tax", {}), []
-    for x, found in zip(withheld.asked(case.records.dividends), withheld.left(case.records.dividends).values()):
+    for x, found in zip(withheld.asked(case.records.dividends), withheld.left(case.records.dividends).values(), strict=True):
         if x not in result.unknown_tax.values():
             if (says := case.review["foreign_tax"].get(f"{x.symbol}|{x.paid}", typed.get(x.symbol))) is None:          # a Bulgarian company: nobody asked
                 continue

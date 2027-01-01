@@ -160,8 +160,9 @@ def fits(trade, register):
     return kinds <= EXEMPT_KINDS if kinds else None
 
 
-def venue_status(trade, answers, register={}):
+def venue_status(trade, answers, register=None):
     """Exempt only when the venue is proven. `answers` maps (isin, venue) to a segment you confirmed. `register` is what ESMA's register shows, see listed.py."""
+    register = register or {}
     if trade.bought_back and trade.in_payslip is None:
         return "doubtful", "It isn't known yet if this payout was taxed with your salary"
     if trade.bought_back:
@@ -293,7 +294,7 @@ class Engine:
     def _deduct_otherwise(self, one, other):
         """If the tax is the same, but not what each sale deducts, or a later one. With the average price only the sum of what is left counts for that."""
         left = lambda r: [x["deductible"] for x in r.purchases_left] if self.choices["lots"] == "fifo" else [sum((x["deductible"] for x in r.purchases_left), ZERO)]
-        return any(abs(a - b) > Decimal("0.01") for a, b in zip(left(one) + [s.cost for s in one.sales], left(other) + [s.cost for s in other.sales]))
+        return any(abs(a - b) > Decimal("0.01") for a, b in zip(left(one) + [s.cost for s in one.sales], left(other) + [s.cost for s in other.sales], strict=True))
 
     @staticmethod
     def _lists(options):
@@ -433,15 +434,15 @@ class Engine:
                 saved[key(x)].append(x)
         for security, its in saved.items():
             deducts, each = [self.money(x.deductible, x.deductible_currency, x.acquired) for x in its], sum((x.quantity for x in its), ZERO)
-            if any(abs(d - sum(deducts) * x.quantity / each) > CLOSE for x, d in zip(its, deducts)):
+            if any(abs(d - sum(deducts) * x.quantity / each) > CLOSE for x, d in zip(its, deducts, strict=True)):
                 continue                        # each has its own price already
             try:
                 paid = [self.money(x.cost, x.currency, x.acquired) for x in its]
             except MissingRate:
                 unpriced += [key.symbol[security]] * (len(its) > 1)
                 continue
-            if any(abs(sum(deducts) * p - d * sum(paid)) > sum(paid) / 100 for p, d in zip(paid, deducts)):
-                found |= {id(x): sum(deducts) * p / sum(paid) for x, p in zip(its, paid)}
+            if any(abs(sum(deducts) * p - d * sum(paid)) > sum(paid) / 100 for p, d in zip(paid, deducts, strict=True)):
+                found |= {id(x): sum(deducts) * p / sum(paid) for x, p in zip(its, paid, strict=True)}
                 again.append(key.symbol[security])
         fifo = self.choices["lots"] == "fifo"
         if again and fifo:
@@ -587,9 +588,9 @@ class Engine:
                     left = [part * (had - used) / had for part in parts]            # each purchase loses the same part of its price
                     if for_each:                    # what a cheaper share can't set against its amount is taxed
                         shares = sum(x[1] for x in lots)
-                        left = [max(part - amount * x[1] / shares, ZERO) for x, part in zip(lots, parts)]
+                        left = [max(part - amount * x[1] / shares, ZERO) for x, part in zip(lots, parts, strict=True)]
                         used = min(had, sum(parts) - sum(left))
-                    for x, rest in zip(lots, left):
+                    for x, rest in zip(lots, left, strict=True):
                         x[5] = rest / x[1]
                     pool[k][1] -= used
                 out.liquidation_cost[named(d)] = out.liquidation_cost.get(named(d), ZERO) + used
@@ -639,7 +640,7 @@ class Engine:
                 _, new = key.ends(s)
                 olds = list(dict.fromkeys(key.ends(s)))
                 unplaced.update([new] * bool(unplaced & {*olds}))
-                unnamed.update({new: unnamed[k] for k in olds if k in unnamed})
+                unnamed.update((new, unnamed[k]) for k in olds if k in unnamed)
                 held = [x for k in olds for x in book.pop(k, [])]
                 quantity, ratio = sum((x[1] for x in held), ZERO), s.new_for / s.old_for
                 whole = quantity * s.new_for / s.old_for
@@ -700,7 +701,7 @@ class Engine:
         def carry(k):
             """The average took more or less than the shares that were sold had cost. Those that are left carry the difference, in proportion to their price."""
             parts = [paid_for(x, x[1]) for x in book[k]]
-            for x, part in zip(book[k], parts):
+            for x, part in zip(book[k], parts, strict=True):
                 x[5] = pool[k][1] * (part / sum(parts) if sum(parts) else x[1] / pool[k][0]) / x[1]
 
         def line(t, quantity, proceeds, status, reason, rule, decisions, sources, cost=ZERO, matches=(), amount=None):
@@ -984,7 +985,7 @@ class Engine:
             whole, to_deduct = sum(parts, ZERO), pool[security][1]
             places = [(name or "?", rounded(sum(x[1] for x in its))) for name, its in groupby(now_at[security][2] if security in now_at else (), lambda x: x[0])]
             places = "; ".join(f"{name} {plain(q)}" for name, q in places if q)
-            for (day, quantity, unit, currency, source, _, _, broker, *_), part in zip(lots, parts):
+            for (day, quantity, unit, currency, source, _, _, broker, *_), part in zip(lots, parts, strict=True):
                 own, interest = came_with.get((security, day, unit, source), (ZERO, ZERO))
                 interest = quantity * interest if self.choices["lots"] == "fifo" else beside[security]["interest"] * part / whole if whole else ZERO
                 in_price = self.choices["bond_accrued"] == "price"           # the next return can choose otherwise, so the list has the interest apart

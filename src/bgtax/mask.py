@@ -10,6 +10,7 @@ import secrets
 import traceback
 import unicodedata
 from datetime import date
+from itertools import pairwise
 
 from .readers import ibkr, ibkr_csv
 from .readers.pdf import UnreadableStatement
@@ -114,7 +115,7 @@ class Mask:
             while (new := "".join(map(self._other, word)).lower()) in WORDS:
                 pass
             self.known[word.lower()] = new
-        return "".join(n.upper() if w.isupper() else n for w, n in zip(word, new))
+        return "".join(n.upper() if w.isupper() else n for w, n in zip(word, new, strict=True))
 
     def _number(self, text):
         if not any(unicodedata.numeric(c) for c in text if c.isnumeric()):
@@ -172,12 +173,12 @@ class Mask:
         out, spans = [], [m.span() for m in KEPT.finditer(line)]
         if at := AT.match(line) or re.search(rf"\b(?:[Yy]ear:?|през) ({self.year})(?![\w.,-])", line):
             spans = sorted([*spans, at.span(at.lastindex)])
-        rest = [line[a:b] for a, b in zip([0, *(b for _, b in spans)], [*(a for a, _ in spans), len(line)])]
+        rest = [line[a:b] for a, b in zip([0, *(b for _, b in spans)], [*(a for a, _ in spans), len(line)], strict=True)]
         words = [w for part in rest for w in re.findall(r"[^\W\d_]+", re.sub(DAY, " ", part))]
         known = all(map(_listed, words))
         if known and (words or spans) and (m := re.match(r"\s*(?:\d{1,2}\. (?=[A-Z])|\d\d?(?:\.\d)? (?=[А-Яа-я(])|\d\.\d\. (?=(?:Profit|Loss|Capital|Unreceived|Deposits|Withdrawals|Wallet)\b))", line)):        # the number of a row
             return m[0] + self.line(line[m.end():])
-        for (a, b), part in zip([*spans, (len(line), len(line))], rest):
+        for (a, b), part in zip([*spans, (len(line), len(line))], rest, strict=True):
             out += [self._plain(part, known), line[a:b]]
         return "".join(out)
 
@@ -195,7 +196,7 @@ class Mask:
             if by_part and part not in ibkr_csv.COLUMNS:
                 continue
             names = heads.get(part, [])
-            write(self._cell(cell, name, row, part, kind) if n > 1 or not (by_part and names) else cell for n, (cell, name) in enumerate(zip(row, [*names, *[""] * len(row)])))
+            write(self._cell(cell, name, row, part, kind) if n > 1 or not (by_part and names) else cell for n, (cell, name) in enumerate(zip(row, [*names, *[""] * len(row)], strict=False)))
         return out.getvalue()
 
     def _cell(self, cell, name, row, part, kind):
@@ -236,7 +237,7 @@ def table(data):
     rows = text.splitlines()[:MOST]
     if any(unicodedata.category(c) == "Cc" and c not in "\t" for row in rows for c in row):
         return ""
-    return text if any(a == b > 1 for sep in ",;\t" for counts in [[row.count(sep) for row in rows if row.strip()]] for a, b in zip(counts, counts[1:])) else ""
+    return text if any(a == b > 1 for sep in ",;\t" for counts in [[row.count(sep) for row in rows if row.strip()]] for a, b in pairwise(counts)) else ""
 
 
 def headings(text):

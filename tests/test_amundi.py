@@ -661,8 +661,8 @@ def test_a_list_from_before_the_plans_had_names(tmp_path):
     (tmp_path / "out/Покупки за 2026.csv").write_text(head + 'AMUNDI,,2022-06-15,11.1234,1200.50,EUR,1200.5000,EUR,"a.pdf, O-1"\n')
     (tmp_path / "in").mkdir()
     pdfs.pdf(tmp_path / "in/a.pdf", pdfs.lines(page()))
-    for report, name in (('[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n', "PLAN A"), ("", "")):
-        r = case(tmp_path / "in", report, "", more='earlier = ["../out"]').draft()
+    for document, name in (('[[documents]]\ntype = "amundi"\nfile = "a.pdf"\n', "PLAN A"), ("", "")):
+        r = case(tmp_path / "in", document, "", more='earlier = ["../out"]').draft()
         assert listed(r) == [(name, 2022, D("11.1234"), D("1200.50"))] and {q.topic for q in r.questions} == {"amundi"}
 
 

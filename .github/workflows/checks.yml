@@ -24,6 +24,7 @@ jobs:
           cache-dependency-path: requirements/checks.txt
       - run: pip install -r requirements/checks.txt      # playwright uses the Chrome that is already on the runner
       - run: pip install --no-deps --no-build-isolation -e . && pip check
+      - run: ruff check src tools tests
       - run: python tools/build_page.py site
       - run: python -m pytest -q -n auto
   windows:                      # the hooks that stop personal data, with the Git and Python of a contributor on Windows

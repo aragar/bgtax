@@ -31,7 +31,7 @@ def _hidden_styles(tree, name):
         for x in style:
             if name(x) == "basedOn":
                 based[key] = value(x)
-            said.update({key: value(v) not in ("0", "false", "off") for v in x if name(x) == "rPr" and name(v) == "vanish"})
+            said.update((key, value(v) not in ("0", "false", "off")) for v in x if name(x) == "rPr" and name(v) == "vanish")
 
     def hides(key, seen=()):
         return said[key] if key in said else key in based and key not in seen and hides(based[key], (*seen, key))

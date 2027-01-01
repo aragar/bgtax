@@ -487,7 +487,7 @@ def test_a_return_that_the_app_cannot_be_sure_about(change, why):
 def test_only_the_return_of_last_year_and_only_one_list(tmp_path):
     with pytest.raises(ValueError, match="Only the one for 2025 says what you owned when 2026 began"):
         case(tmp_path / "a", filed(("САЩ", 1, "14.03.2023", "1.00", "1.00"), year=2024), {AAA: 1}, year=2024)
-    c = case(tmp_path / "b", ONE, {AAA: 10})
+    case(tmp_path / "b", ONE, {AAA: 10})
     text = (tmp_path / "b/profile.toml").read_text("utf-8")
     (tmp_path / "out").mkdir()
     (tmp_path / "out/Покупки за 2026.csv").write_text("symbol,isin,acquired,quantity,cost,currency,deductible,deductible_currency\n", "utf-8")

@@ -1,6 +1,6 @@
 """Amundi employee share plan: "Summary report" pages of subscriptions, and the yearly account statement."""
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation

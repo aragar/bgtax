@@ -43,7 +43,10 @@ def made(tmp_path, monkeypatch):
     return make
 
 
-def register(*mics, kind="ESVUFR", isins=(ONE,), asked=segments("IBIS")):
+XETRA = segments("IBIS")
+
+
+def register(*mics, kind="ESVUFR", isins=(ONE,), asked=XETRA):
     """What ESMA's register shows, with what it says about the type of the share."""
     page = json.loads(shown(*((mic, "2015-05-04") for mic in mics), isins=isins, mics=asked))
     for n, x in enumerate(page["response"]["docs"]):

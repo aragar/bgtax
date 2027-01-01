@@ -166,7 +166,7 @@ def pages(result, rules, mark=""):
                 ["7", ("Облагаем доход за имуществото по Таблица 2 (ред 5 – ред 6)", 3), (s(t["taxable_sales"], SUM), 2)]], notes),
             Table("Част ІІ - Формиране на годишната данъчна основа", ["№", "", "Размер"], [], [
                 ["1", "Облагаем доход (ред 7 в колона 9 на Таблица 1 + ред 7 на Таблица 2)", s(t["taxable_sales"], SUM)],
-                *([row, label, s(x)] for row, label, x in zip("23", OWN_HEALTH, health["sales"]) if x),
+                *([row, label, s(x)] for row, label, x in zip("23", OWN_HEALTH, health["sales"], strict=False) if x),
                 ["4", "Годишна данъчна основа за доходите от прехвърляне на права или имущество (ред 1 – ред 2 – ред 3)", s(t["sales_base"], SUM)]], [NOT_BELOW.format("4", "2 and 3", "row 1")] * (t["sales_health"] > t["taxable_sales"]))],
             ["Sales of other property, such as a home or a car: table 1.", *[HEALTH.format("Rows 2 and 3 of Part II")] * (not any(health["sales"]))], ("sales",)))
 
@@ -180,7 +180,7 @@ def pages(result, rules, mark=""):
             Table("Част ІІ - Формиране на облагаемия доход и на годишната данъчна основа", ["№", "", "код", "размер"], ["1", "2", "3", "4"],
                   [["1", "Облагаем доход по чл. 35 от ЗДДФЛ", c, s(t[c])] for c in codes] + [
                       ["2", ("Общ размер на облагаемия доход (сборът на доходите от ред 1 в колона 4)", 2), s(t["other_income"], SUM)],
-                      *([row, (label, 2), s(x)] for row, label, x in zip("34", OWN_HEALTH, health["income"]) if x),
+                      *([row, (label, 2), s(x)] for row, label, x in zip("34", OWN_HEALTH, health["income"], strict=False) if x),
                       ["5", ("Годишна данъчна основа за доходите по чл. 35 от ЗДДФЛ (ред 2 – ред 3 – ред 4)", 2), s(t["income_base"], SUM)]], [NOT_BELOW.format("5", "3 and 4", "row 2")] * (t["income_health"] > t["other_income"]))],
             ["Income that a Bulgarian company or a self-insured person paid you goes in row 1, with their number and name. The tax that they withheld goes in Part III.", *[HEALTH.format("Rows 3 and 4 of Part II")] * (not any(health["income"]))], ("income",)))
 

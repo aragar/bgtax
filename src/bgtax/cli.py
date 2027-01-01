@@ -130,7 +130,7 @@ def purchases(path, year):
         clear = {k for k, its in whole.items() if len({x.now_at for x in its}) == 1 and abs(sum(q for _, q in its[0].now_at) - sum(x.quantity for x in its)) < history.CLOSE}
         return [], [], (start, path.name, [x if (x.symbol, x.isin) in clear else replace(x, now_at=()) for x in lots])
     separate = [(r.get("separate") or "").strip().lower() in ("yes", "y", "true", "1") for r in found]
-    return [lot(r) for r, s in zip(found, separate) if not s], [lot(r) for r, s in zip(found, separate) if s], None
+    return [lot(r) for r, s in zip(found, separate, strict=True) if not s], [lot(r) for r, s in zip(found, separate, strict=True) if s], None
 
 
 def identified(records, isins):
@@ -175,7 +175,7 @@ def before(base, folder, profile, seen=(), text_for=text_for):
             older = before(place, place, its, (*seen, base.resolve(), place))
             if any(p.filed for p in older[0]):
                 raise ValueError(f"{name} uses a filed return of an even earlier year. Name the folder that the app saved for {its['year']} instead, with the file Покупки за {its['year'] + 1}.csv")
-            for mine, more in zip((parts, entered, lists, rates), older):
+            for mine, more in zip((parts, entered, lists, rates), older, strict=True):
                 mine += more
             for doc in its.get("documents", []):
                 if doc["type"] in SHARES:

@@ -33,7 +33,7 @@ def lines(page):
     """The words on the page as lines, top to bottom and left to right."""
     import numpy
     found = reader()(numpy.array(page.to_image(resolution=200).original.convert("RGB")))
-    words = [] if found.boxes is None else [(box[0][1], box[0][0], text) for box, text in zip(found.boxes.tolist(), found.txts)]
+    words = [] if found.boxes is None else [(box[0][1], box[0][0], text) for box, text in zip(found.boxes.tolist(), found.txts, strict=True)]
     rows = []
     for top, left, text in sorted(words, key=lambda x: x[0]):
         if rows and top - rows[-1][0] < 12:

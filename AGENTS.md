@@ -17,6 +17,7 @@ python3 -m venv .venv
 . .venv/bin/activate                         # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 python3 tools/check_private.py --install     # hooks that stop personal data at each commit and push
+ruff check src tools tests                   # simple mistakes in the code, such as a name that is never used
 pytest
 python3 tools/check_private.py --history     # the same check for everything committed so far
 ```

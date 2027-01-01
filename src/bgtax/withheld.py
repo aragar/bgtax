@@ -106,7 +106,7 @@ def before(symbol, rows, says):
     if not all(parts) or len(parts) != len(rows):
         raise ValueError(f"Foreign tax of {symbol}: enter a rate, {'the amount' if len(rows) == 1 else f'an amount for each of the {len(rows)} dividends'}, or 0, such as {asked(rows)[0].example}")
     out, currency = [], parts[-1][2] if parts[-1][2] != "%" else None           # 1.50 + 2.10 USD are both dollars, but in 1.50 + 10% the first can be anything
-    for d, part in zip(rows, parts):
+    for d, part in zip(rows, parts, strict=True):
         number, unit = Decimal(part[1].replace(",", ".")), part[2] or currency
         if number and unit not in ("%", d.currency):
             raise ValueError(f"Foreign tax of {symbol}: " + (f"the dividend is in {d.currency}, not in {unit}" if unit else f"is {part[1]} an amount or a rate? Write {part[1]} {d.currency} or {part[1]}%"))
@@ -132,5 +132,5 @@ def entered(dividends, profile, review):
                          f"foreign_tax, {', '.join(unknown)}: no statement on file shows dividends of it after tax. Write the symbol as the statement does")
     for (symbol, paid), rows in found.items():
         if (says := review.get(f"{symbol}|{paid}", profile.get(symbol))) is not None:
-            whole |= {id(d): new for d, new in zip(rows, before(symbol, rows, says))}
+            whole |= {id(d): new for d, new in zip(rows, before(symbol, rows, says), strict=True)}
     return [whole.get(id(d), d) for d in dividends]
