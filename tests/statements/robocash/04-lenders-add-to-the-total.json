@@ -1,0 +1,12 @@
+{
+ "layout": "income and deductions, where the interest of each lender comes on top of that from closed loans",
+ "year": 2026,
+ "lent": [["Robocash", "sample.txt"]],
+ "income": [
+  {"platform": "Robocash", "code": "603", "amount": "22.5", "currency": "EUR"},
+  {"platform": "Robocash", "code": "606", "amount": "1.25", "currency": "EUR"}
+ ],
+ "questions": [
+  {"topic": "write-offs", "says": ["shows 2.00 EUR of write-offs and 0.50 EUR of fees"]}
+ ]
+}

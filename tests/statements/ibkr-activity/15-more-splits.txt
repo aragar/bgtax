@@ -1,0 +1,30 @@
+Activity Statement
+January 1, 2026 - December 31, 2026
+Cash Report
+Total Securities Futures
+Base Currency Summary
+USD
+Open Positions
+Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
+Stocks
+USD
+NEW 40 1 5.0000 200.00 6.5000 260.00 60.00
+OLD 10 1 52.5000 525.00 50.0000 500.00 -25.00
+Forex Balances
+Corporate Actions | Glossary
+Report Date Date/Time Description Quantity Proceeds Value Realized P/L Code
+Stocks
+USD
+2026-03-11 2026-03-10, 20:25:00 NEW(US0000TEST19) Split 4 for 1 (NEW, NEW CORP, US0000TEST19) 30 0.00 195.00 0.00
+OLD(US0000TEST01) Split 1 for 10 (OLD.OLD, OLD CORP,
+2026-08-20 2026-08-19, 20:25:00 -105 0.00 -510.00 0.00
+Generated: 2027-01-05, 10:00:00 EST Page: 7
+Report Date Date/Time Description Quantity Proceeds Value Realized P/L Code
+US0000TEST01)
+OLD(US0000TEST01) Split 1 for 10 (OLD, OLD CORP,
+2026-08-20 2026-08-19, 20:25:00 10 0.00 485.00 0.00
+US0000TEST27)
+Total 0.00 170.00 0.00
+Financial Instrument Information
+NEW NEW CORP 12345 US0000TEST19 NEW NYSE 1 COMMON
+OLD OLD CORP 23456 US0000TEST27 OLD NYSE 1 COMMON

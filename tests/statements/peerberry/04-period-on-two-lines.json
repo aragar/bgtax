@@ -1,0 +1,8 @@
+{
+ "layout": "the period cut by the end of its line",
+ "year": 2026,
+ "lent": [["PeerBerry", "sample.txt"]],
+ "income": [
+  {"platform": "PeerBerry", "code": "603", "amount": "350.25", "currency": "EUR"}
+ ]
+}

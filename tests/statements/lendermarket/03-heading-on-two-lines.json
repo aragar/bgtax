@@ -1,0 +1,10 @@
+{
+ "layout": "payments received, with the period on a line of its own",
+ "year": 2026,
+ "lent": [["Lendermarket", "sample.txt"]],
+ "income": [
+  {"platform": "Lendermarket", "code": "603", "amount": "80", "currency": "EUR"},
+  {"platform": "Lendermarket", "code": "late_fee", "amount": "4", "currency": "EUR"},
+  {"platform": "Lendermarket", "code": "606", "amount": "3", "currency": "EUR"}
+ ]
+}

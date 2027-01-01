@@ -1,0 +1,21 @@
+Activity Statement
+January 1, 2026 - December 31, 2026
+Cash Report
+Total Securities Futures
+Base Currency Summary
+Transaction Fees -6.30 -6.30 0.00
+USD
+Transaction Fees -7.00 -7.00 0.00
+Open Positions
+Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
+Stocks
+EUR
+TST 20 1 15.0000 300.00 16.5000 330.00 30.00
+Forex Balances
+Transaction Fees
+Date/Time Symbol Description Quantity Trade Price Amount
+2026-03-03 LP US Tax Withheld @ 10% on Trade Proceeds -7.00
+Financial Instrument Information
+A VERY LONG COMPANY-
+TST 12345 DE000TEST001 TST IBIS 1 COMMON
+CL A

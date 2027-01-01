@@ -1,0 +1,12 @@
+Income statement for period 01.01.2026 - 31.12.2026
+Gross income for period
+The interest, received from currently closed loans €12.00
+Lender One €7.00
+Lender Two €3.50
+Earned bonuses €1.25
+Total €23.75
+Deductions for period
+Principal write-offs €2.00
+Fees paid €0.50
+Total €2.50
+Net income €21.25

@@ -1,0 +1,16 @@
+{
+ "layout": "numbered lines with a capital loss, which the total takes off and the app doesn't",
+ "year": 2026,
+ "lent": [["Crowdestor", "sample.txt"]],
+ "income": [
+  {"platform": "Crowdestor", "code": "603", "amount": "10", "currency": "EUR"},
+  {"platform": "Crowdestor", "code": "606", "amount": "5", "currency": "EUR"}
+ ],
+ "gains": [
+  {"platform": "Crowdestor", "gains": "5", "losses": "1", "currency": "EUR"}
+ ],
+ "questions": [
+  {"topic": "write-offs", "says": ["shows 2.50 EUR of capital loss"]},
+  {"topic": "write-offs", "says": ["shows 4.00 EUR of lost principal"]}
+ ]
+}

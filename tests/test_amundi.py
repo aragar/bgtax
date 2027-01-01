@@ -71,11 +71,6 @@ def test_numbers(text, value):
 PICTURE = samples.text("amundi/02-picture")
 
 
-def test_page_read_from_a_picture():
-    r = amundi.transactions(page() + PICTURE, 2026, "a.pdf")
-    assert [(x.cost, x.quantity) for x in r.lots[2:]] == [(1200, 96), (100, 8)] and r.lots[3].source == "a.pdf, O-555"
-
-
 @pytest.mark.parametrize("wrong", [("96.0000", "98.0000"), ("+ 1,200.00", "+ 1,200.80"), ("+ 8.0000", "+ 80000")])
 def test_misread_picture_is_refused(wrong):
     with pytest.raises(UnreadableStatement):

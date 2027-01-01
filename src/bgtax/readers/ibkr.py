@@ -263,10 +263,11 @@ def cash_rows(pages):
                 if near and w["x0"] >= text_left and abs(near["top"] - w["top"]) < 12:
                     rows[id(near)].append(w)
             for d in sorted(days, key=lambda d: d["top"]):
-                amount = [w for w in rows[id(d)] if abs(w["top"] - d["top"]) < 2 and abs(w["x1"] - edge) < 4 and re.fullmatch(NUM, w["text"])]
+                amounts = [w for w in rows[id(d)] if abs(w["x1"] - edge) < 4 and re.fullmatch(NUM, w["text"])]         # the total can stand close below the last row
+                amount = [w for w in amounts if abs(w["top"] - d["top"]) < 2]
                 currency[title] = max((m for m in marks if m["top"] < d["top"]), key=lambda m: m["top"], default={"text": currency.get(title)})["text"]
                 if len(amount) == 1 and currency[title]:
-                    text = " ".join(w["text"] for w in sorted(rows[id(d)], key=lambda w: (round(w["top"]), w["x0"])) if w["x0"] < amount[0]["x0"] - 1)
+                    text = " ".join(w["text"] for w in sorted(rows[id(d)], key=lambda w: (round(w["top"]), w["x0"])) if w["x0"] < amount[0]["x0"] - 1 and w not in amounts)
                     out.append("\t".join((title, currency[title], d["text"], text, amount[0]["text"])))
     return out
 

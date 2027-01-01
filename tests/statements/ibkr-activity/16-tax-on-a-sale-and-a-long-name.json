@@ -1,0 +1,12 @@
+{
+ "layout": "tax taken from the money of a sale, and the name of a company printed above and below its line",
+ "year": 2026,
+ "holdings": [
+  {"symbol": "TST", "isin": "DE000TEST001", "name": "A VERY LONG COMPANY- CL A", "quantity": "20", "currency": "EUR"}
+ ],
+ "names": {"TST": "A VERY LONG COMPANY- CL A"},
+ "lists_owned": ["Interactive Brokers"],
+ "questions": [
+  {"topic": "foreign tax", "says": ["withheld from a sale: 2026-03-03 LP US Tax Withheld @ 10% on Trade Proceeds -7.00."]}
+ ]
+}

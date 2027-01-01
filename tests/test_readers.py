@@ -232,21 +232,6 @@ def test_a_payment_taken_back_and_paid_again_counts_once():
     assert [(d.paid.isoformat(), d.gross, d.tax) for d in r.dividends] == [("2026-06-01", 10, 1)]
 
 
-def test_bonus_dividend_without_an_accrual():
-    text = rows(PAID, ("Dividends", "USD", "2026-08-10", "OLD(US0000TEST01) Cash Dividend USD 3.00 per Share (Bonus Dividend)", "30.00"),
-                ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"),
-                ("Withholding Tax", "USD", "2026-08-10", "OLD(US0000TEST01) Cash Dividend USD 3.00 per Share - US Tax", "-3.00"),
-                ("Withholding Tax", "USD", "2026-08-10", "OLD(US0000TEST01) Cash Dividend USD 3.00 per Share - US Tax", "3.00"))
-    r = ibkr.activity(text.replace("Dividends 10.00 8.00", "Dividends 40.00 40.00"), 2026, "a")
-    assert [(d.symbol, d.gross, d.tax, d.liquidating) for d in r.dividends] == [("TST", 10, 1, False), ("OLD", 30, 0, True)]
-    assert "liquidating payment" in [q.topic for q in r.questions]
-
-
-def test_a_name_printed_around_its_line():
-    text = ACTIVITY.replace("TST TEST COMPANY 12345", "A VERY LONG COMPANY-\nTST 12345").replace("1 COMMON\n", "1 COMMON\nCL A\n")
-    assert ibkr.activity(text, 2026, "a").holdings[0].name == "A VERY LONG COMPANY- CL A"
-
-
 def test_interest_rows_next_to_the_notes():
     def words(top, *found):
         return [dict(text=t, x0=x, x1=x + 5 * len(t), top=top) for x, t in found]
@@ -423,8 +408,6 @@ ROBOCASH = samples.text("robocash/03-income-statement")
 def test_robocash_income_statement():
     r = p2p.robocash(ROBOCASH, 2026, "r")
     assert [(i.code, i.amount) for i in r.income] == [("603", 10), ("606", 1)] and [q.topic for q in r.questions] == ["write-offs"]
-    added = ROBOCASH.replace("€11.00", "€21.00").replace("€8.50", "€18.50")
-    assert [i.amount for i in p2p.robocash(added, 2026, "r").income] == [20, 1]
     for wrong in (("€11.00", "€12.00"), ("€8.50", "€8.00"), ("Lender One €6.00\n", "Total €3.00\n")):
         with pytest.raises(UnreadableStatement):
             p2p.robocash(ROBOCASH.replace(*wrong), 2026, "r")
@@ -473,22 +456,7 @@ def test_the_period_of_a_bondora_report_can_be_printed_in_other_ways(period):
     assert [(i.code, i.amount) for i in r.income] == [("accrued", 7), ("paid_out", 5), ("606", 3)] and not r.questions
 
 
-OTHER = "OTH(US0000TEST01) Cash Dividend USD 1.00 per Share"
-
-
-def test_a_cancelled_and_rebooked_dividend_keeps_the_others():
-    text = rows(("Dividends", "USD", "2026-05-20", "OTH(0000TEST0) Cash Dividend USD 1.00 per Share (Ordinary Dividend)", "4.00"),
-                ("Dividends", "USD", "2026-05-21", "Cancel " + OTHER + " (Ordinary Dividend)", "-4.00"),
-                ("Dividends", "USD", "2026-05-21", OTHER + " (Ordinary Dividend)", "4.00"), PAID, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"))
-    r = ibkr.activity(text.replace("Dividends 10.00 8.00 2.00", "Dividends 14.00 14.00 0.00"), 2026, "a")
-    assert sorted((d.isin, d.gross) for d in r.dividends) == [("DE000TEST001", 10), ("US0000TEST01", 4)]
-    assert not {"dividend total", "dividend row"} & {q.topic for q in r.questions}
-
-
-def test_one_unreadable_dividend_row_is_asked_about():
-    text = rows(("Dividends", "USD", "2026-05-20", "Something new", "4.00"), PAID, ("Withholding Tax", "USD", "2026-06-01", SHARE + " - US Tax", "-1.00"))
-    r = ibkr.activity(text.replace("Dividends 10.00 8.00 2.00", "Dividends 14.00 14.00 0.00"), 2026, "a")
-    assert [d.gross for d in r.dividends] == [10] and "Something new, 4.00 USD" in next(q.text for q in r.questions if q.topic == "dividend row")
+def test_a_dividend_with_only_nine_characters_of_the_isin_is_asked_about():
     r = ibkr.activity(rows((*PAID[:3], "NEW(0000TEST0) Cash Dividend USD 1.00 per Share", "10.00"), ("Withholding Tax", "USD", "2026-06-01", "NEW(0000TEST0) Cash Dividend USD 1.00 per Share - US Tax", "-1.00")), 2026, "a")
     assert (r.dividends[0].isin, r.dividends[0].tax) == ("", 1) and "isin" in [q.topic for q in r.questions]
 
@@ -503,12 +471,8 @@ def test_reverse_split_is_one_question():
     r = ibkr.activity(splitted(out.format("-100"), into.format("10"), out.format("100"), out.format("-100")), 2026, "a")
     s, = r.splits
     assert (s.before, s.new_for, s.old_for, s.new) == (100, 1, 10, ("US0000TEST19", "OLD")) and [q.topic for q in r.questions if q.topic in ("split", "corporate action")] == ["split"]
-    r = ibkr.activity(splitted(out.format("-105"), into.format("10")), 2026, "a")
-    assert "fraction" in next(q.text for q in r.questions if q.topic == "split")
     r = ibkr.activity(splitted(out.format("-100"), into.format("9")), 2026, "a")         # does not follow the ratio
     assert not r.splits and [q.topic for q in r.questions].count("corporate action") == 2
-    r = ibkr.activity(splitted("NEW(US0000TEST01) Split 4 for 1 (NEW, NEW CORP, US0000TEST01) 30"), 2026, "a")
-    assert (r.splits[0].before, r.splits[0].new_for) == (10, 4)
 
 
 def wrapped(first, middle, figures, last):
@@ -552,11 +516,6 @@ def test_a_split_cut_by_a_new_page(page):
     r = ibkr.activity(text("OLD(US0000TEST01) Split 1 for 10\n", middle, page, other, other), 2026, "a")         # the next row keeps its first line
     assert [(s.before, s.after, s.new[1]) for s in r.splits] == [(10, 100, "PAR")]
     assert ["OLD(" in q.text and "PAR" not in q.text for q in r.questions if q.topic == "corporate action"] == [True]
-
-
-def test_tax_withheld_from_a_sale_is_asked_about():
-    r = ibkr.activity(ACTIVITY.replace("Forex Balances", "Transaction Fees\n2026-03-03 LP US Tax Withheld @ 10% on Trade Proceeds -7.00\nForex Balances"), 2026, "a")
-    assert any("Trade Proceeds -7.00" in q.text for q in r.questions)
 
 
 def test_tax_withheld_from_broker_interest():

@@ -105,23 +105,38 @@ def test_a_pdf_with_a_page_break(tmp_path):
     assert text_of(path).splitlines() == text
 
 
-def test_a_pdf_with_two_tables_side_by_side_and_wrapped_rows(tmp_path):
+def test_a_pdf_with_tables_side_by_side_and_wrapped_rows(tmp_path):
     """The Interactive Brokers layout: a long description takes the line above and the line below its date."""
     heads = [(38, 57, "Date"), (90, 57, "Description"), (330, 57, "Amount"), (412, 57, "Date"), (482, 57, "Description"), (730, 57, "Amount")]
     first = [(40, 42, "Withholding Tax"), (414, 42, "Dividends"), *heads, (38, 68, "USD"), (412, 68, "USD"),
-             (38, 83, "2026-06-01"), (90, 83, "TST(DE000TEST001) Tax"), (339, 83, "-1.00"),
+             (38, 83, "2026-06-01"), (90, 83, "TST(DE000TEST001) Tax"), (339, 83, "-1.00"), (366, 83, "7"),         # a number next to the amounts
              (482, 79, "TST(DE000TEST001) Cash Dividend"), (412, 83, "2026-06-01"), (737, 83, "10.00"), (482, 87, "USD 1.00 per Share")]
     second = [(40, 42, "Withholding Tax"), (414, 42, "Dividends"), *heads,             # the table goes on, and its currency isn't printed again
-              (412, 70, "2026-07-01"), (482, 70, "TST(DE000TEST001) Second"), (741, 70, "2.00")]
-    text = text_of(pdfs.pdf(tmp_path / "a.pdf", first, second), rows=ibkr.cash_rows)
+              (412, 70, "2026-07-01"), (482, 70, "TST(DE000TEST001) Second"), (741, 70, "2.00"), (418, 81, "Total"), (737, 81, "12.00")]            # longer than the amount above it
+    third = [(40, 120, "Interest"), (38, 135, "Date"), (90, 135, "Description"), (330, 135, "Amount"), (38, 146, "EUR"), (38, 157, "2026-02-04"), (90, 157, "EUR Credit Interest"), (343, 157, "5.00")]
+    text = text_of(pdfs.pdf(tmp_path / "a.pdf", first + third, second), rows=ibkr.cash_rows)
     assert text.split(ibkr.CASH)[1].splitlines() == [
         "Withholding Tax\tUSD\t2026-06-01\tTST(DE000TEST001) Tax\t-1.00",
         "Dividends\tUSD\t2026-06-01\tTST(DE000TEST001) Cash Dividend USD 1.00 per Share\t10.00",
+        "Interest\tEUR\t2026-02-04\tEUR Credit Interest\t5.00",
         "Dividends\tUSD\t2026-07-01\tTST(DE000TEST001) Second\t2.00"]
 
 
 @pytest.mark.parametrize("name", ["ibkr-activity/04-split-on-three-lines", "mintos/01-with-income", "lendermarket/01-itemised"])
 def test_a_sample_reads_the_same_from_a_pdf(tmp_path, name):
-    lines, expected = samples.text(name).splitlines(), json.loads((samples.FOLDER / f"{name}.json").read_text("utf-8"))
-    pages = [pdfs.lines("\n".join(lines[n:n + 20])) for n in range(0, len(lines), 20)]
-    compare(read(name.split("/")[0], text_of(pdfs.pdf(tmp_path / "a.pdf", *pages)), expected["year"]), expected)
+    lines = samples.text(name).splitlines()
+    from_pages(tmp_path, name, *(lines[n:n + 20] for n in range(0, len(lines), 20)))
+
+
+@pytest.mark.parametrize("name, heading", [("04-split-on-three-lines", "Activity Statement - January"), ("15-more-splits", "Generated:")])
+def test_a_page_that_ends_inside_a_split(tmp_path, name, heading):
+    """The heading of the next page stands between the lines of one row."""
+    lines = samples.text(f"ibkr-activity/{name}").splitlines()
+    n = next(n for n, line in enumerate(lines) if line.startswith(heading))
+    from_pages(tmp_path, f"ibkr-activity/{name}", lines[:n], lines[n:])
+
+
+def from_pages(folder, name, *pages):
+    expected = json.loads((samples.FOLDER / f"{name}.json").read_text("utf-8"))
+    path = pdfs.pdf(folder / "a.pdf", *(pdfs.lines("\n".join(lines)) for lines in pages))
+    compare(read(name.split("/")[0], text_of(path), expected["year"]), expected)

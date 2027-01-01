@@ -1,0 +1,36 @@
+{
+ "layout": "a split that books only the extra shares, and one that leaves a fraction, with the other heading of a new page inside its row",
+ "year": 2026,
+ "holdings": [
+  {"symbol": "NEW", "isin": "US0000TEST19", "name": "NEW CORP", "quantity": "40", "currency": "USD"},
+  {"symbol": "OLD", "isin": "US0000TEST27", "name": "OLD CORP", "quantity": "10", "currency": "USD"}
+ ],
+ "names": {"NEW": "NEW CORP", "OLD": "OLD CORP"},
+ "splits": [
+  {
+   "day": "2026-03-10",
+   "old": ["US0000TEST19", "NEW"],
+   "new": ["US0000TEST19", "NEW"],
+   "new_for": "4",
+   "old_for": "1",
+   "before": "10",
+   "after": "40",
+   "platforms": ["Interactive Brokers"], "printed": true
+  },
+  {
+   "day": "2026-08-19",
+   "old": ["US0000TEST01", "OLD.OLD"],
+   "new": ["US0000TEST27", "OLD"],
+   "new_for": "1",
+   "old_for": "10",
+   "before": "105",
+   "after": "10",
+   "platforms": ["Interactive Brokers"], "printed": true
+  }
+ ],
+ "lists_owned": ["Interactive Brokers"],
+ "questions": [
+  {"topic": "split", "says": ["NEW: 4 for 1 split on 2026-03-10", ". 10 shares became 40."]},
+  {"topic": "split", "says": ["OLD: 1 for 10 split on 2026-08-19", ". 105 shares became 10.", "A fraction of a share was left over"]}
+ ]
+}

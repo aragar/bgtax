@@ -1,0 +1,22 @@
+{
+ "layout": "payments in two currencies; interest received that was corrected, and a part of the interest paid that came back",
+ "year": 2026,
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "7.5", "currency": "EUR"},
+  {"platform": "Interactive Brokers", "code": "603", "amount": "70", "currency": "USD"}
+ ],
+ "dividends": [
+  {"symbol": "TST", "isin": "DE000TEST001", "payer": "TEST COMPANY", "paid": "2026-05-04", "gross": "8", "tax": "2.11", "currency": "EUR"},
+  {"symbol": "OTH", "isin": "US0000TEST01", "payer": "OTHER COMPANY", "paid": "2026-06-10", "gross": "6", "tax": "0.6", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "TST", "isin": "DE000TEST001", "name": "TEST COMPANY", "quantity": "20", "currency": "EUR"},
+  {"symbol": "OTH", "isin": "US0000TEST01", "name": "OTHER COMPANY", "quantity": "12", "currency": "USD"}
+ ],
+ "names": {"TST": "TEST COMPANY", "OTH": "OTHER COMPANY"},
+ "lists_owned": ["Interactive Brokers"],
+ "questions": [
+  {"topic": "interest paid", "says": ["also shows 35.00 USD", "declares 70.00 USD."]},
+  {"topic": "interest correction", "says": ["USD Credit Interest for Jan-2026, 30.00 USD."]}
+ ]
+}

@@ -1,0 +1,12 @@
+Tax statement for operations on Lendermarket from
+01.01.2026 - 31.12.2026
+Account value as of 31.12.2026 1 300.00 €
+Available funds as of 31.12.2026 20.00 €
+Deposits 300.00 €
+Withdrawals 0.00 €
+Invested funds 1 280.00 €
+Payments Received 837.00 €
+- Principal Amount 750.00 €
+- Interest 80.00 €
+- Late Payment Fees 4.00 €
+- Campaign rewards and bonuses 3.00 €

@@ -1,0 +1,19 @@
+{
+ "layout": "dividends: nine characters in place of the ISIN, one cancelled and booked again, tax corrected later, a bonus without tax, and a row that can't be read",
+ "year": 2026,
+ "dividends": [
+  {"symbol": "OTHR", "isin": "US0000TEST01", "payer": "OTHR", "paid": "2026-05-20", "gross": "4", "tax": "0", "currency": "USD"},
+  {"symbol": "TST", "isin": "US0000TEST27", "payer": "TEST COMPANY", "paid": "2026-06-01", "gross": "10", "tax": "1", "currency": "USD"},
+  {"symbol": "OLD", "isin": "US0000TEST19", "payer": "OLD", "paid": "2026-08-10", "gross": "30", "tax": "0", "currency": "USD", "liquidating": true}
+ ],
+ "holdings": [
+  {"symbol": "TST", "isin": "US0000TEST27", "name": "TEST COMPANY", "quantity": "10", "currency": "USD"}
+ ],
+ "names": {"TST": "TEST COMPANY"},
+ "lists_owned": ["Interactive Brokers"],
+ "questions": [
+  {"topic": "dividend row", "says": ["2026-09-15, Something new, 7.00 USD."]},
+  {"topic": "dividend total", "says": ["in USD add up to 44.00, but", "shows 51.00."]},
+  {"topic": "liquidating payment", "says": ["OLD paid 30.00 USD on 2026-08-10 as a bonus"]}
+ ]
+}

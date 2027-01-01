@@ -1,0 +1,30 @@
+Activity Statement
+January 1, 2026 - December 31, 2026
+Cash Report
+Total Securities Futures
+Base Currency Summary
+Dividends 46.00 44.00 2.00
+Withholding Tax -0.90 -0.90 0.00
+USD
+Dividends 51.00 49.00 2.00
+Withholding Tax -1.00 -1.00 0.00
+Open Positions
+Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
+Stocks
+USD
+TST 10 1 20.5000 205.00 22.0000 220.00 15.00
+Forex Balances
+Financial Instrument Information
+TST TEST COMPANY 12345 US0000TEST27 TST NYSE 1 COMMON
+
+Cash rows
+Dividends	USD	2026-05-20	OTHR(0000TEST0) Cash Dividend USD 0.50 per Share (Ordinary Dividend)	4.00
+Dividends	USD	2026-05-21	Cancel OTHR(US0000TEST01) Cash Dividend USD 0.50 per Share (Ordinary Dividend)	-4.00
+Dividends	USD	2026-05-21	OTHR(US0000TEST01) Cash Dividend USD 0.50 per Share (Ordinary Dividend)	4.00
+Dividends	USD	2026-06-01	TST(US0000TEST27) Cash Dividend USD 1.00 per Share (Ordinary Dividend)	10.00
+Dividends	USD	2026-08-10	OLD(US0000TEST19) Cash Dividend USD 3.00 per Share (Bonus Dividend)	30.00
+Dividends	USD	2026-09-15	Something new	7.00
+Withholding Tax	USD	2026-06-01	TST(US0000TEST27) Cash Dividend USD 1.00 per Share - US Tax	-1.20
+Withholding Tax	USD	2026-06-20	TST(US0000TEST27) Cash Dividend USD 1.00 per Share - US Tax	0.20
+Withholding Tax	USD	2026-08-10	OLD(US0000TEST19) Cash Dividend USD 3.00 per Share - US Tax	-3.00
+Withholding Tax	USD	2026-08-10	OLD(US0000TEST19) Cash Dividend USD 3.00 per Share - US Tax	3.00

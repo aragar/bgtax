@@ -1,0 +1,21 @@
+received the following income in the period from 01/01/2026 to 31/12/2026
+Account balance
+01/01/2026 (€) 31/12/2026 (€) Change (€)
+Invested funds 1 090.00 1 095.00 5.00
+1. Interest received 10.00
+2.1. Profit
+3.00
+2.2. Loss
+-1.00
+2.3. Capital gain
+2.00
+2.4. Capital loss
+-2.50
+2.5. Unreceived capital gain
+50.00
+3. Business capital loss
+4.00
+5. Cashback/referrals 5.00
+6. Total income
+16.50
+1 + 2.1 + 2.2 + 2.3 + 2.4 + 5

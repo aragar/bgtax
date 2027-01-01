@@ -16,10 +16,14 @@ def card(name, change=lambda text: text, year=2026):
     return readback.card(kind, text, cli.READERS[kind](text, year, "x"), year)
 
 
+# The one sample with a row that can't be read: that row, and the total that it is missing from.
+UNREAD = {"ibkr-activity/13-dividends-corrected": (["2026-09-15 Dividends: Something new 7.00 USD"], [["Dividends", "44.00 USD", "51.00 USD"]])}
+
+
 @pytest.mark.parametrize("name", [n for n, _, refused in samples.layouts() if not refused])
 def test_nothing_is_called_unread_in_a_statement_that_is_read_in_full(name):
     c = card(name, year=2025 if name.startswith("return/") else 2026)
-    assert not c["unread"] and not c["differs"]
+    assert (c["unread"], c["differs"]) == UNREAD.get(name, ([], []))
     assert bool(c["first"]) == (not name.startswith(("amundi", "return/", "revolut-excel/", "revolut-profit-loss/", "trading212/", "mintos-csv/", "certificate/"))) and (c["read"] or name.endswith("-empty"))
 
 

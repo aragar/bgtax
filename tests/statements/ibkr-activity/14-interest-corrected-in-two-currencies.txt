@@ -1,0 +1,38 @@
+Activity Statement
+January 1, 2026 - December 31, 2026
+Cash Report
+Total Securities Futures
+Base Currency Summary
+Dividends 13.40 12.40 1.00
+Broker Interest Paid and Received 39.00 36.00 3.00
+Withholding Tax -2.65 -2.65 0.00
+EUR
+Dividends 8.00 7.00 1.00
+Broker Interest Paid and Received 7.50 6.00 1.50
+Withholding Tax -2.11 -2.11 0.00
+USD
+Dividends 6.00 6.00 0.00
+Broker Interest Paid and Received 35.00 33.00 2.00
+Withholding Tax -0.60 -0.60 0.00
+Open Positions
+Symbol Quantity Mult Cost Price Cost Basis Close Price Value Unrealized P/L Code
+Stocks
+EUR
+TST 20 1 15.0000 300.00 16.5000 330.00 30.00
+USD
+OTH 12 1 30.0000 360.00 28.0000 336.00 -24.00
+Forex Balances
+Financial Instrument Information
+TST TEST COMPANY 12345 DE000TEST001 TST IBIS 1 COMMON
+OTH OTHER COMPANY 23456 US0000TEST01 OTH NYSE 1 COMMON
+
+Cash rows
+Dividends	EUR	2026-05-04	TST(DE000TEST001) Cash Dividend EUR 0.40 per Share (Ordinary Dividend)	8.00
+Dividends	USD	2026-06-10	OTH(US0000TEST01) Cash Dividend USD 0.50 per Share (Ordinary Dividend)	6.00
+Withholding Tax	EUR	2026-05-04	TST(DE000TEST001) Cash Dividend EUR 0.40 per Share - DE Tax	-2.11
+Withholding Tax	USD	2026-06-10	OTH(US0000TEST01) Cash Dividend USD 0.50 per Share - US Tax	-0.60
+Interest	EUR	2026-02-04	EUR Credit Interest for Jan-2026	7.50
+Interest	USD	2026-02-04	USD Credit Interest for Jan-2026	100.00
+Interest	USD	2026-02-04	USD Debit Interest for Jan-2026	-40.00
+Interest	USD	2026-03-04	USD Credit Interest for Jan-2026	-30.00
+Interest	USD	2026-03-04	USD Debit Interest for Jan-2026	5.00

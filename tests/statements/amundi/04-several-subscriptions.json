@@ -1,0 +1,17 @@
+{
+ "layout": "two subscriptions in one file, each to a plan of its own",
+ "year": 2026,
+ "lots": [
+  {"symbol": "AMUNDI PLAN A", "acquired": "2022-06-15", "quantity": "12", "cost": "1200", "currency": "EUR", "source": "sample.txt, O-1"},
+  {"symbol": "AMUNDI PLAN A", "acquired": "2022-06-15", "quantity": "1", "cost": "100", "currency": "EUR", "source": "sample.txt, O-1"},
+  {"symbol": "AMUNDI PLAN B", "acquired": "2023-06-19", "quantity": "5.25", "cost": "630", "currency": "EUR", "source": "sample.txt, O-2"}
+ ],
+ "holdings": [
+  {"symbol": "AMUNDI PLAN A", "isin": "", "name": "Amundi, employee share plan PLAN A", "quantity": "13", "currency": "EUR", "fund": true, "source": "Amundi subscriptions", "country": "FR"},
+  {"symbol": "AMUNDI PLAN B", "isin": "", "name": "Amundi, employee share plan PLAN B", "quantity": "5.25", "currency": "EUR", "fund": true, "source": "Amundi subscriptions", "country": "FR"}
+ ],
+ "questions": [
+  {"topic": "amundi", "says": ["add up to 18.25 Amundi units"]}
+ ],
+ "names": {"AMUNDI PLAN A": "Amundi, employee share plan PLAN A", "AMUNDI PLAN B": "Amundi, employee share plan PLAN B"}
+}
