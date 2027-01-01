@@ -166,6 +166,21 @@ def test_a_branch_that_is_not_checked_out_is_checked_when_pushed(repo, name, tex
     assert git("push", "origin", "clean").returncode == 0           # the current branch is fine, so it can go
 
 
+def test_branches_that_are_pushed_together(repo, monkeypatch):
+    """Each of them counts, whatever its place. What they share is read once."""
+    git, commit = repo
+    for name, text in (("one", "x"), ("two", "for Quillfeather"), ("three", "y")):
+        commit(name, f"{name}.txt", text)
+    for order in (("one", "two", "three"), ("two", "one"), ("three", "two")):
+        result = git("push", "origin", *order)
+        assert result.returncode and "two.txt" in result.stderr and not git("ls-remote", "origin").stdout
+    shas, asked = [git("rev-parse", name).stdout.strip() for name in ("one", "three", "clean")], []
+    monkeypatch.setattr(check_private, "history", lambda *commits: asked.append(commits) or [])
+    assert [x[1] for x in check_private.pushed([f"refs/heads/b{i} {sha} refs/heads/b{i} {'0' * 40}" for i, sha in enumerate([*shas, "0" * 40])])] == [b"refs/heads/b0", b"refs/heads/b1", b"refs/heads/b2"]
+    assert asked == [tuple(shas)] and not list(check_private.pushed([f"(delete) {'0' * 40} refs/heads/b0 {shas[0]}"])) and len(asked) == 1
+    assert git("push", "origin", "one", "three", "clean").returncode == 0
+
+
 def test_names_of_branches_and_tag_messages_are_checked(repo, monkeypatch):
     git, commit = repo
     monkeypatch.setenv("PYTHONIOENCODING", "cp1251")          # as on Windows

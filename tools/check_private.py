@@ -222,11 +222,11 @@ def history(*commits):
 
 def pushed(lines):
     """What git tells the hook: local name, local id, remote name and remote id of everything that is pushed."""
-    for line in lines:
-        _, sha, remote, _ = line.rsplit(" ", 3)
-        if sha.strip("0"):              # all zeros: a branch is deleted
-            yield "the name of the branch or tag", remote.encode(), ""
-            yield from history(sha)
+    new = [(sha, remote) for _, sha, remote, _ in (line.rsplit(" ", 3) for line in lines) if sha.strip("0")]            # all zeros: a branch is deleted
+    for _, remote in new:
+        yield "the name of the branch or tag", remote.encode(), ""
+    if new:
+        yield from history(*(sha for sha, _ in new))            # together, so that what they share is checked once
 
 
 def shared():
