@@ -154,6 +154,20 @@ A split covers your shares at every broker, also if only one statement shows it.
 
 The app's folder of last year is complete for the time before it, so older lines that you typed in don't count next to it. Delete them. If you find an old purchase that was missing, add what was left of it to `Покупки за <year>.csv` in that folder. Leave `deductible` empty there. A mistake in an older line has to be corrected in that file too. If you make the return of that year again with `--replace`, the app writes the file anew without your changes.
 
+### Shares from your employer
+
+No statement shows what shares from your employer cost you for the tax. Type them in as purchases, with the day you got them, also the ones you got during the year of the return.
+
+| How you got them | What to enter as the price |
+|---|---|
+| For free, and the tax was taken with your salary | What they were worth on the day you got them |
+| You paid for them, also with a discount | What you paid |
+| For free, and nobody took tax | Ask your employer first. It should tax them and show them in its certificate |
+
+Shares that the plan kept back for the tax and that never reached your account don't count. Shares that were sold for you to pay the tax do count: they are a sale, and they belong in the purchases too.
+
+The app can't read the files of plan sites such as E\*Trade, Morgan Stanley or Schwab. Work out a sale there yourself and add it to Appendix 5. If you moved the shares to a broker that the app reads, it finds the sales itself. What NAP says about such shares is in [the notes on the law](law/notes.md).
+
 ### The return that you filed last year
 
 Its Appendix 8 lists the shares you owned, but only with the country, the number, a day and the price. So the app works out from this year's statements how many shares of each kind you had when the year began, and suggests which share each line is. You confirm it on the review screen, where all lines are in one form, or in `profile.toml`:

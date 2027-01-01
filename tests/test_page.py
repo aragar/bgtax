@@ -469,6 +469,8 @@ def test_the_tabs_work_while_the_tax_is_worked_out(tab):
     tab.get_by_text("Working out the tax").wait_for()
     step("Other")
     assert tab.get_by_label("Taxable income").is_disabled() and tab.get_by_role("button", name="Add a purchase").is_disabled() and tab.get_by_label("Income year").is_disabled()
+    tab.get_by_text("Shares from your employer?").click()
+    assert tab.get_by_text("enter what they were worth on the day you got them").is_visible() and fits(tab)
     tab.get_by_text("Is row 6 empty?").click()
     assert tab.get_by_text("Take the income less the contributions.").is_visible() and tab.get_by_text("Working out the tax").is_visible() and fits(tab)
     tab.get_by_role("button", name="Back", exact=True).click()

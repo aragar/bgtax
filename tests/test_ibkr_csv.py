@@ -109,6 +109,8 @@ def test_only_moves_between_two_accounts_of_the_file_cancel_out():
     one = samples.text("ibkr-csv/02-one-account")
     out = "Transfers,Data,Stocks,EUR,OUT,2026-03-18,FOP,Out,OTHER BROKER,12-34,-3,"
     assert out in one and says(one) == ["400 SPL came from an account that is not in this file (2026-03-17)", "3 OUT went to an account that is not in this file (2026-03-18)"]
+    texts = [q.text for q in ibkr_csv.statement(one, 2026, "a.csv").questions if q.topic == "transfer"]
+    assert ["the price is the value that was taxed with your salary" in x for x in texts] == [True, False]
     assert says(one.replace(out, "Transfers,Data,Stocks,EUR,SPL,2026-03-18,FOP,Out,SOMEONE ELSE,99-88,-400,")) == [
         "400 SPL came from an account that is not in this file (2026-03-17)", "400 SPL went to an account that is not in this file (2026-03-18)"]
     # 10 TST went from U0001 to U0002. Now the other half names an account that the file doesn't have.

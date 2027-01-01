@@ -37,6 +37,18 @@ Each note ends with what it means for the app. "Open" means the law does not set
 
 *App:* it asks if a payout that you enter was taxed with your salary. If it was, only the units leave the list. If it wasn't, or as long as you don't say it, it is a taxable sale. Shares received instead of money count as well, чл. 33, ал. 5: „включително възнаграждение, различно от пари“. If you can prove which units were paid out, their own price counts and not the average one (чл. 33, ал. 4), choice `lots`.
 
+**Shares from an employer.** Shares that an employer gives count as salary in kind. They are valued „към датата на придобиването им по пазарна цена“ (чл. 10, ал. 4), and that date is the day they are received (чл. 11, ал. 1, т. 3). A [NAP letter on question 20-21-4 of 22 January 2021](https://bganaliz.com/nap/prilagane-na-normite-na-zakona-za-danaczite-varhu-dohodite-na-fizicheskite-licza-zddfl-4/) says what follows:
+
+- The employer should tax them and show them in its certificate, so they aren't declared a second time.
+- Their purchase price „ще бъде пазарната им цена към датата, на която са получени“. For shares that were bought, it is the price in the document about the purchase.
+- Some of the shares were sold by the broker to pay the tax. That is a sale like any other: Appendix 5, if it's taxable, less that same value.
+- The others go in the list of shares, Appendix 8.
+
+Two points are open:
+
+- **Shares bought at a discount.** The discount is salary too, see "Paid with the salary" above. We found no text that adds it to the purchase price. *App:* its user types in the price, and the manual says to enter what was paid. That gives the higher tax.
+- **Shares that nobody taxed.** The letter only says that the employer should have done it. [TaxMonkey](https://www.taxmonkey.bg/akcii-rabotodatel/) counts a price of zero for them, and names no source. Чл. 33, ал. 6, т. 3 has zero for property without a documented price and for gifts. *App:* the manual says to ask the employer first.
+
 **Several plans.** The average price in чл. 33, ал. 4 is for „финансови активи от един вид, издадени от едно лице“. A yearly statement can show each year of a plan with another price per unit on the same day. Such units stand for different assets, so they aren't of one kind, whether the plans are separate funds or parts of one. That is our reading. We found no text about employee funds.
 
 *App:* each plan that the reports name is a security of its own.

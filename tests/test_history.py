@@ -851,6 +851,15 @@ def test_a_typed_purchase_with_the_day_when_it_was_settled():
         assert r.totals["cost"] == 0 and asked(r, "missing purchase")[0].startswith("10 of the 10 TST sold have no purchase on file.")
 
 
+@pytest.mark.parametrize("lots", ["average", "fifo"])
+def test_shares_from_an_employer_of_which_some_were_sold_for_the_tax(lots):
+    """40 shares worth 1000 when they came, 25 each. 15 were sold for 384 on the same day to pay the tax: 384 - 375 = 9. The other 25 cost 625."""
+    came = date(2026, 3, 2)
+    r = run(Records(trades=[trade(-15, 384, came)], holdings=[owned(25)]), typed=[bought(40, 1000, came)], lots=lots)
+    assert (r.totals["cost"], r.totals["gains"]) == (375, 9) and [(x["quantity"], x["cost"], x["acquired"]) for x in r.purchases_left] == [(25, 625, came)]
+    assert [q.topic for q in r.questions] == ["same day", "market"] and "The app assumes it was before the sale" in asked(r, "same day")[0]
+
+
 @pytest.mark.parametrize("choices", [{}, {"lots": "fifo"}])
 def test_only_as_many_typed_purchases_as_the_sale_needs_count_sooner(choices):
     """10 are sold on 2 January. The first purchase of 10 covers them, so the second is new. A first one of 4 leaves 6 for the second: 160 + 600, or 14 for 1160."""

@@ -155,6 +155,6 @@ def _transfers(rows, source):
             outside.setdefault((symbol, n > 0), []).append((day, n * alone))
     for (symbol, came), found in outside.items():
         what = f"{abs(sum(n for _, n in found)).normalize():f} {symbol} {'came from' if came else 'went to'} an account that is not in this file ({', '.join(sorted({day for day, _ in found}))}). "
-        r.questions.append(Question("transfer", what + ("That is not a purchase. If no other file shows when you bought them, add the purchase." if came else
+        r.questions.append(Question("transfer", what + ("That is not a purchase. If no other file shows when you bought them, add the purchase. For free shares from your employer, the price is the value that was taxed with your salary." if came else
                                     "That is not a sale if the account is yours. If it isn't, check if this was a sale or a gift."), source))
     return r
