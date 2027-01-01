@@ -103,6 +103,30 @@ def test_other_parts_of_an_activity_statement_are_not_positions():
     assert without != text and not card("ibkr-activity/02-cash-rows", lambda _: without)["unread"]
 
 
+def test_a_bond_is_an_open_position_that_the_app_knows():
+    left = dict(card("ibkr-activity/10-bonds")["left"])
+    assert [x[:18] for x in left["an open position that is not a share or a fund"]] == ["DEMCO 4.5 06/30/29"] and "asked about in your draft" not in left
+
+
+def test_a_type_that_the_app_has_no_name_for_is_never_a_share():
+    """Its row looks like the one of a share. So it's a question, and the card says so, in the PDF and in the CSV."""
+    row, text = "XTST 10 1 2.00 20.00 2.5000 25.00 5.00", samples.text("ibkr-activity/01-accruals-only")
+    with_it = text.replace("\nForex Balances\n", f"\nMetals\nUSD\n{row}\nForex Balances\n")
+    found, before = (cli.READERS["ibkr-activity"](t, 2026, "x") for t in (with_it, text))
+    asks = ["You owned XTST (Metals). The app doesn't know this type. Check if it belongs in Appendix 8, part I."]
+    assert with_it != text and found.holdings == before.holdings and found.lists_owned and [q.text for q in found.questions if q not in before.questions] == asks
+    shown = readback.card("ibkr-activity", with_it, found, 2026)
+    assert not shown["unread"] and row in dict(shown["left"])["asked about in your draft"]
+    table = samples.text("ibkr-csv/02-one-account")
+    line = next(x for x in table.splitlines() if x.startswith("Open Positions,Data,Summary,Stocks,"))
+    with_it = table.replace(line, line + "\n" + line.replace(",Stocks,", ",Metals,"))
+    found = cli.READERS["ibkr-csv"](with_it, 2026, "x")
+    symbol = found.holdings[0].symbol
+    (asks,) = [q.text for q in found.questions if q.topic == "holding"]
+    assert f"{symbol} (Metals). The app doesn't know this type." in asks
+    assert [x for x in dict(readback.card("ibkr-csv", with_it, found, 2026)["left"])["asked about in your draft"] if x.startswith(f"{symbol} ")]
+
+
 def test_a_trade_that_got_lost_is_noticed_twice():
     text = samples.text("ibkr-trades/01-order-and-executions")
     found = cli.READERS["ibkr-trades"](text, 2026, "x")

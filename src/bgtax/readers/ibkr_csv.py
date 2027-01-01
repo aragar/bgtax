@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date
 
 from ..model import Question, Records, Trade
-from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, in_bulgaria, name_bond, offset, one_name, payments, per_hundred, place, used
+from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, in_bulgaria, name_bond, offset, one_name, payments, per_hundred, place, unknown, used
 from .pdf import UnreadableStatement, covers, number
 from .table import Row, of_kind
 
@@ -97,8 +97,7 @@ def statement(text, year, source):
                    ([(symbol, n, cur) for (symbol, cur), n in held.items()], last == date(year, 12, 31)), source)
     out.bonds = bonds
     out.names = {symbol: name for symbol, (_, name, _) in names.items()}
-    if others:
-        out.questions.append(Question("holding", f"You owned {', '.join(sorted(others))}. The app doesn't know this type. Check if it belongs in Appendix 8, part I.", source))
+    out.questions += unknown(others, source)
     trades = _trades(parts.get("Trades", []), names, cash, source, [(t.currency, t.amount) for t in out.trades if t.repaid])
     return out.add(trades).add(_transfers(parts.get("Transfers", []), source))
 

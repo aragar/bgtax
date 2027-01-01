@@ -183,6 +183,10 @@ def _paid(rows, found):
         yield f"{day} {title}: {what} {amount} {cur}", UNKNOWN if any(f"{day}, {what}, " in q for q in unread) else READ
 
 
+def _position(kind):
+    return "asked about in your draft" if ibkr.KINDS.get(kind) is None else POSITION
+
+
 def _csv(text, found):
     """(row, what it is) in the CSV of Interactive Brokers."""
     parts, held = ibkr_csv.sections(text), {h.symbol for h in found.holdings}
@@ -193,7 +197,7 @@ def _csv(text, found):
                 yield f"{name} {amount} {currency}", _cash(name, amount).replace("TRADES", SUM)
     for r in parts.get("Open Positions", []):
         if r["DataDiscriminator"] == "Summary":
-            yield f"{r['Symbol']} {r['Quantity']}", POSITION if r["Asset Category"] != "Stocks" else READ if r["Symbol"] in held else UNKNOWN
+            yield f"{r['Symbol']} {r['Quantity']}", _position(r["Asset Category"]) if r["Asset Category"] != "Stocks" else READ if r["Symbol"] in held else UNKNOWN
     for r in parts.get("Trades", []):
         if r["DataDiscriminator"] == "Order":
             yield f"{r['Symbol']} {r['Date/Time']} {r['Quantity']} {r['Proceeds']} {r['Currency']}", CHANGED if r["Asset Category"] == "Forex" else READ
@@ -201,7 +205,7 @@ def _csv(text, found):
 
 def _activity(text, found):
     """(row, what it is) in an Activity Statement."""
-    kind = currency = ""
+    currency = ""
     yield from _paid((line.split("\t") for line in (text.split(ibkr.CASH, 1)[1].splitlines() if ibkr.CASH in text else [])), found)
     for line in map(str.strip, text.split("\nCash Report\n", 1)[-1].split("\nOpen Positions\n", 1)[0].splitlines()):
         if ibkr.CURRENCY.match(line):
@@ -211,11 +215,9 @@ def _activity(text, found):
         elif currency and re.search(rf"{ibkr.NUM} {ibkr.NUM} {ibkr.NUM}$", line) and re.search(r"[1-9]", line):
             yield f"{line} {currency}", UNKNOWN
     held = {h.symbol for h in found.holdings}
-    for line in ibkr.open_positions(text):
-        if line in ibkr.KINDS:
-            kind = line
-        elif kind and re.search(rf"(?: {ibkr.NUM}){{5}}(?: [A-Za-z;]+)?$", line) and not line.startswith("Total"):
-            yield line, READ if kind == "Stocks" and (m := re.match(rf"({ibkr.TICKER}) -?\d", line)) and m[1] in held else UNKNOWN if kind == "Stocks" else POSITION
+    for kind, _, line in ibkr.open_positions(text):
+        if kind and re.search(rf"(?: {ibkr.NUM}){{5}}(?: [A-Za-z;]+)?$", line) and not line.startswith("Total"):
+            yield line, READ if kind == "Stocks" and (m := re.match(rf"({ibkr.TICKER}) -?\d", line)) and m[1] in held else UNKNOWN if kind == "Stocks" else _position(kind)
 
 
 def _dated(text, year, found):

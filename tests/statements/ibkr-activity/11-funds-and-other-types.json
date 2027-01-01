@@ -1,0 +1,20 @@
+{
+ "layout": "mutual funds in two currencies on two pages, a type that the app has no name for, and a row that goes on in the next line",
+ "year": 2026,
+ "income": [
+  {"platform": "Interactive Brokers", "code": "603", "amount": "2", "currency": "USD"}
+ ],
+ "dividends": [
+  {"symbol": "TST", "isin": "DE000TEST001", "payer": "TEST COMPANY", "paid": "2026-06-01", "gross": "10", "tax": "1", "currency": "USD"}
+ ],
+ "holdings": [
+  {"symbol": "TST", "isin": "DE000TEST001", "name": "TEST COMPANY", "quantity": "1200", "currency": "EUR"}
+ ],
+ "names": {"TST": "TEST COMPANY"},
+ "lists_owned": ["Interactive Brokers"],
+ "questions": [
+  {"topic": "interest", "says": [" 2.00 USD"]},
+  {"topic": "other income", "says": ["shows Other Fees: 50.00 USD"]},
+  {"topic": "holding", "says": ["You owned EXFUND B (Mutual Funds), INVFUND (Mutual Funds), TSTX 18DEC26 50 C (Futures Options), Warrants. The app doesn't know this type. Check if it belongs in Appendix 8, part I."]}
+ ]
+}

@@ -487,20 +487,23 @@ NEXT = r"\n(?:Corporate Actions.*|(?=[A-Z])[A-Za-z &/-]*(?:Balances|Trades|Trans
 
 
 def open_positions(text):
-    """The lines of the section, up to the title of the next one."""
-    return [x.strip() for x in re.split(NEXT, text.split("\nOpen Positions\n", 1)[1], maxsplit=1)[0].splitlines()]
+    """Each line of the section that isn't a title, as (type, currency, line). The type stands above its first currency, also one that the app has no name for."""
+    kind = currency = None
+    lines = [x for line in re.split(NEXT, text.split("\nOpen Positions\n", 1)[1], maxsplit=1)[0].splitlines() if (x := line.strip())]
+    for line, after in zip(lines, [*lines[1:], ""]):
+        if line in KINDS or CURRENCY.match(after) and re.fullmatch(r"(?!Symbol |Total)[A-Z][A-Za-z &/-]{3,}", line):
+            kind = line
+        elif CURRENCY.match(line):
+            currency = line
+        else:
+            yield kind, currency, line
 
 
 def _positions(text, names):
     """The shares owned at the end as (symbol, quantity, currency), and the rows that can't be read."""
-    kind = currency = None
     found, unread = [], []
-    for line in open_positions(text):
-        if line in KINDS:
-            kind = line
-        elif CURRENCY.match(line):
-            currency = line
-        elif kind == "Stocks" and (m := re.match(rf"^({TICKER}) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
+    for kind, currency, line in open_positions(text):
+        if kind == "Stocks" and (m := re.match(rf"^({TICKER}) ({NUM}) {NUM} {NUM} {NUM} {NUM} {NUM} {NUM}$", line)):
             found.append((m.group(1), number(m.group(2)), currency))
         elif kind == "Stocks" and not line.startswith("Total") and (re.search(rf"(?: {NUM}){{5}}(?: [A-Za-z;]+)?$", line) or any(f"{line} ".startswith(f"{symbol} ") for symbol in names)):
             unread.append(line)
@@ -509,14 +512,24 @@ def _positions(text, names):
 
 def _bonds(text, names, source):
     """The bonds owned at the end. Their rows have a column more than those of shares."""
-    kind = currency = None
-    for line in open_positions(text):
-        if line in KINDS:
-            kind = line
-        elif CURRENCY.match(line):
-            currency = line
-        elif kind == "Bonds" and not line.startswith("Total") and (m := re.match(rf"^(.+?) ({NUM})(?: {NUM}){{6}}(?: [A-Za-z;]+)?$", line)):
+    for kind, currency, line in open_positions(text):
+        if kind == "Bonds" and not line.startswith("Total") and (m := re.match(rf"^(.+?) ({NUM})(?: {NUM}){{6}}(?: [A-Za-z;]+)?$", line)):
             yield bond_owned(m[1], number(m[2]), currency, names, source)
+
+
+def _others(text):
+    """What was owned at the end of a type that the app doesn't know, such as a fund. A row that can't be read still says its type."""
+    found = {}
+    for kind, _, line in open_positions(text):
+        if kind and KINDS.get(kind) is None:
+            names = found.setdefault(kind, set())
+            if m := re.match(rf"^(.+?)(?: {NUM}){{5,}}(?: [A-Za-z;]+)?$", line):
+                names.add(f"{m[1]} ({kind})")
+    return {x for kind, names in found.items() for x in names or {kind}}
+
+
+def unknown(others, source):
+    return [Question("holding", f"You owned {', '.join(sorted(others))}. The app doesn't know this type. Check if it belongs in Appendix 8, part I.", source)] if others else []
 
 
 def bond_owned(symbol, quantity, currency, names, source):
@@ -530,7 +543,7 @@ def activity(text, year, source, partial=False):
     cash, (found, unread) = _cash_report(text), _positions(text, names)
     r = payments(text, names, cash, (found, not unread and last == date(year, 12, 31)), source)
     r.bonds = [*_bonds(text, names, source)]
-    r.questions += [Question("holding", f"This row of Open Positions could not be read, so the list of shares may leave a share out: {line}.", source) for line in unread]
+    r.questions += [Question("holding", f"This row of Open Positions could not be read, so the list of shares may leave a share out: {line}.", source) for line in unread] + unknown(_others(text), source)
     return r
 
 
