@@ -244,7 +244,7 @@ def _taxes(text, year, found):
         elif re.match(r"\d{4}-\d\d-\d\d", cells[0]):
             this = int(cells[0][:4])
             yield line, "sales, which come from the account statement" if part == revolut.SOLD else f"{'after' if this > year else 'before'} {year}" if this != year \
-                else READ if (cells[0], cells[1] or cells[3]) in taken else FEE if any(re.match(r"\W?-\W?\d", c) for c in cells) else "asked about in your draft"
+                else READ if (cells[0], cells[1] or cells[3]) in taken else FEE if any(re.match(r"\W?-\W?\d", c) for c in cells) else "asked about in your draft" if any(re.search("[1-9]", c) for c in cells[5:8]) else "a row without an amount"
         elif _amounts(line):
             yield line, UNKNOWN
 

@@ -28,14 +28,19 @@ class Asked(NamedTuple):
 
 
 def _doubt(d, row, shown, rates):
-    """Why the two are not about the same amount, or nothing. A bank has its own exchange rate, so 5% is close enough, and a cent can be rounding."""
+    """Why the two are not about the same amount, or nothing. A bank has its own exchange rate, so 5% is close enough, and a cent can be rounding.
+    If the amount before a small tax is that close too, the statement could show either. At a few cents a usual tax of 10% or more is as close, but that is only rounding."""
     if row.currency == d.currency:
         return "" if row.gross - row.tax == d.gross else f"{shown}, not {d.gross}."
     try:
-        euro, other, *cents = (rates.convert(abs(x), currency, d.paid, "EUR") for x, currency in ((d.gross, d.currency), (row.gross - row.tax, row.currency), (CENT, d.currency), (CENT, row.currency)))
+        euro, other, whole, *cents = (rates.convert(abs(x), currency, d.paid, "EUR") for x, currency in ((d.gross, d.currency), (row.gross - row.tax, row.currency), (row.gross, row.currency), (CENT, d.currency), (CENT, row.currency)))
     except MissingRate:
         return f"{shown}, and there is no exchange rate to compare it with {d.gross} {d.currency}."
-    return "" if abs(euro - other) <= euro / 20 + sum(cents) else f"{shown}, and that isn't {d.gross} {d.currency} at the rate of that day."
+    if abs(euro - other) > euro / 20 + sum(cents):
+        return f"{shown}, and that isn't {d.gross} {d.currency} at the rate of that day."
+    if abs(euro - whole) <= euro / 20 and row.tax < row.gross / 10:
+        return f"{shown}. Before the tax it was {row.gross} {row.currency}. Both are about {d.gross} {d.currency}, so the app can't tell if the account statement shows it before or after the tax."
+    return ""
 
 
 def matched(dividends, rows, rates):

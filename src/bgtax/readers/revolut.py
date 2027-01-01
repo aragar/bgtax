@@ -174,6 +174,8 @@ def profit_and_loss(text, year, source):
         elif not part:
             raise UnreadableStatement(f"{source}, row {n}: the first line should be the name of a table, such as {PAID!r}")
         elif names is None:
+            if part == PAID and re.match(r"\d{4}-\d\d-\d\d", cells[0]):
+                raise UnreadableStatement(f"{source}, row {n}: the line with the names of the columns is missing above this row")
             names = cells
         elif part == PAID:
             row = Row(names, cells, COLUMNS, source, n)

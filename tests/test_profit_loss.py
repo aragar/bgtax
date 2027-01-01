@@ -10,7 +10,7 @@ import openpyxl
 import pytest
 
 import samples
-from bgtax import cli, readback, recognise, screen, web, withheld
+from bgtax import cli, readback, recognise, screen, web, withheld, words
 from bgtax.model import Dividend, Withheld
 from bgtax.rates import Rates
 from bgtax.readers import revolut
@@ -192,8 +192,26 @@ def test_two_files(case):
     c = case(MARCH, TAXED, TAXED)
     assert dividends(c) == [("AAA", 100, 15, False)] and asked(c) == ["t2.csv and t1.csv show the same trades and income for 2026, so the draft counts them once."]
     c = case(MARCH + JUNE, TAXED + LATER, LATER)
-    assert dividends(c) == [("AAA", 100, 15, False), ("AAA", 34, 0, True)] and "Both files show: a dividend of 40 USD from AAA on 2026-06-02." in asked(c)[0]
+    assert dividends(c) == [("AAA", 100, 15, False), ("AAA", 40, 6, False)]
+    assert asked(c) == ["t2.csv and t1.csv have rows in common, and the draft counts them once. Both files show: a dividend of 40 USD from AAA on 2026-06-02."]
+    c = case(MARCH, TAXED, TAXED + LATER)                   # a row that only the files have is named once
+    assert [q.split(" has a dividend for ")[1] for q in asked(c) if "has a dividend for" in q] == ["34 USD from AAA on 2026-06-02. So it is not in the draft. Check if a statement is missing."]
+    four = "".join(TAXED.replace("03-02", f"03-{day}") for day in ("02", "03", "04", "05"))
+    assert asked(case(MARCH, four + LATER, four))[0].endswith("2026-03-03; a dividend of 100 USD from AAA on 2026-03-04; and 1 more.")
+    c = case(MARCH * 2, TAXED * 2, TAXED + LATER)           # two dividends on one day stay two
+    assert "There is more than one dividend of AAA on 2026-03-02" in " ".join(asked(c)) and [d[3] for d in dividends(c)] == [True, True]
     assert "which tax in t1.csv and t2.csv belongs to which" in asked(case(MARCH, TAXED, TAXED.replace("100,$15,$85,USD", "400,60 PLN,340 PLN,PLN")))[0]
+
+
+@pytest.mark.parametrize("taxed, gross", [("350,10 PLN,340 PLN,PLN", None), ("350,$10,$340,USD", None), ("360,20 PLN,340 PLN,PLN", "90.00")])
+def test_a_tax_too_small_to_tell_from_another_exchange_rate(case, taxed, gross):
+    """85 USD are 42.50 EUR. 350 PLN are 43.75 and 340 are 42.50, so the statement could show either. 360 PLN are 45, more than 5% away."""
+    c = case(MARCH, TAXED.replace("100,$15,$85,USD", taxed))
+    if gross:
+        assert dividends(c) == [("AAA", D(gross), D(5), False)] and not asked(c)
+    else:
+        why = "t1.csv shows 340 PLN after tax on 2026-03-02. Before the tax it was 350 PLN. Both are about 85 USD, so the app can't tell if the account statement shows it before or after the tax." if "PLN" in taxed else "t1.csv shows 340 USD after tax on 2026-03-02, not 85."
+        assert dividends(c) == [("AAA", 85, 0, True)] and why in " ".join(asked(c))
 
 
 def test_only_dividends_without_their_tax_are_matched():
@@ -226,6 +244,7 @@ def test_only_dividends_without_their_tax_are_matched():
     ("US0000TEST35", "TEST", "ISIN: 'TEST' is not an ISIN"),
     ("2026-03-02", "2025-03-02", "shows no dividends for 2026, only rows for 2025. Download one for the whole of 2026"),
     (TAXED, "", "shows no dividends for 2026. Download"),
+    (HEAD.split("\n")[1] + "\n", "", "row 2: the line with the names of the columns is missing above this row"),
     (",US,100", ",US,100,,", "doesn't know the column '', and it says '\\$85'")])
 def test_what_the_public_examples_do_not_show_is_refused(old, new, why):
     text = HEAD + TAXED
@@ -247,6 +266,17 @@ def test_the_card_of_the_file():
     assert [(why, len(rows)) for why, rows in c["left"]] == [("sales, which come from the account statement", 1), ("a fee or a loss that can't be deducted", 1), ("before 2026", 1)]
     text = samples.text("revolut-profit-loss/02-in-another-currency")
     assert [why for why, _ in readback.card("revolut-profit-loss", text, revolut.profit_and_loss(text, 2026, "t"), 2026)["left"]] == ["asked about in your draft"]
+    text += "2026-07-02,,,,,0,$0,0 PLN,PLN,,\n"
+    r = revolut.profit_and_loss(text, 2026, "t")
+    assert [(why, len(rows)) for why, rows in readback.card("revolut-profit-loss", text, r, 2026)["left"]] == [("asked about in your draft", 1), ("a row without an amount", 1)] and len([q for q in r.questions if "without a share" in q.text]) == 1
+    assert words.bulgarian("a row without an amount")
+
+
+def test_only_the_heading_of_the_dividends_is_needed():
+    """Nothing in the other table is used."""
+    text = samples.text("revolut-profit-loss/01-sales-dividends-and-a-fee")
+    short = "\n".join(line for line in text.split("\n") if not line.startswith("Date acquired"))
+    assert short != text and [x.gross for x in revolut.profit_and_loss(short, 2026, "t").withheld] == [x.gross for x in revolut.profit_and_loss(text, 2026, "t").withheld]
 
 
 def test_the_file_is_known_by_what_is_in_it(tmp_path):

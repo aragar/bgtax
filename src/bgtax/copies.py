@@ -60,6 +60,10 @@ def _says(x):
     return f"a dividend of {x.gross} {x.currency} from {x.symbol} on {x.paid}" if hasattr(x, "gross") else f"income of {x.amount} {x.currency}"
 
 
+def _list(rows):
+    return "; ".join(map(_says, rows[:3])) + (f"; and {len(rows) - 3} more" if len(rows) > 3 else "")
+
+
 def _same(one, two, year):
     count = lambda found, name: Counter(map(_row, getattr(found, name)))
     splits = lambda found: Counter((s.day, s.old[1], s.new[1], s.before, s.after) for s in found.splits if s.day.year == year)         # a longer statement also shows older ones
@@ -197,6 +201,11 @@ def once(files, year):
                         ask("two accounts", f"{name} and {its_name} show the same trades and income, but not the same account number. The draft counts both. If they are one account, keep only one.")
                     continue
                 its_rows = _money(its)
+                if kind == "revolut-profit-loss":           # it only says which tax belongs to a dividend, so the same row in both says nothing new
+                    if both := [x for key, x in rows.items() if key in its_rows]:
+                        found = replace(found, withheld=[x for x in found.withheld if _row(x) not in its_rows])
+                        ask("copy", f"{name} and {its_name} have rows in common, and the draft counts them once. Both files show: {_list(both)}.")
+                    continue
                 other_currency = not {x.currency for x in rows.values()} & {x.currency for x in its_rows.values()}
                 if (mine and number or kind in MARKS and MARKS[kind](text) & MARKS[kind](its_text)) and not (other_currency and not kind.startswith(DATED)):
                     raise UnreadableStatement(f"{name} and {its_name} " + ("are for the same account and year" if mine and number else "seem to be for the same account and year, because they have a row in common")
@@ -207,9 +216,8 @@ def once(files, year):
                 near = {*map(_by_day, its_rows.values())}
                 both = [x for x in rows.values() if _by_day(x) in near]
                 if both or apart_days or not other_currency and not kind.startswith(DATED):
-                    shown = "; ".join(map(_says, both[:3])) + (f"; and {len(both) - 3} more" if len(both) > 3 else "")
                     ask("two accounts", f"{name} and {its_name} are both for {year} and don't show the same, so the draft counts both. That is right only if they are two accounts. "
-                        "If they are one account, keep only the file that covers the whole year, or the newer one." + (f" Both files show: {shown}." if shown else ""))
+                        "If they are one account, keep only the file that covers the whole year, or the newer one." + (f" Both files show: {_list(both)}." if both else ""))
             kept.append([kind, name, text, found, mine])
     markets([(kind, name, found, number) for kind, name, _, found, number in kept])
     for *_, found, number in kept:
