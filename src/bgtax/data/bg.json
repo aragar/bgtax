@@ -2204,7 +2204,13 @@
   "The statement names {a}.": "В извлечението пише {a}.",
   "If you own an ADR and its name doesn't say so, enter the country of the company here.": "Ако притежавате ADR, а името му не го показва, въведете държавата на дружеството тук.",
   "you entered it": "въведена от вас",
-  "Company": "Дружество"
+  "Company": "Дружество",
+  "Your file with exchange rates has none for {cur} on {d}, and the app doesn't know if the BNB published one.": "Във вашия файл с валутни курсове няма курс за {cur} на {d}, а приложението не знае дали БНБ е публикувала такъв.",
+  "Add a row for that day.": "Добавете ред за този ден.",
+  "If nothing was published, give it the rate of the day before": "Ако не е публикуван курс, впишете този от предния ден",
+  "Your file with exchange rates has none for {cur} on {d}, but the BNB published one.": "Във вашия файл с валутни курсове няма курс за {cur} на {d}, а БНБ е публикувала такъв.",
+  "Add it": "Добавете го",
+  "{file}: {q} on {d} belongs in the return for {n}, not {n1}": "{file}: {q} от {d} е за декларацията за {n}, а не за {n1}"
  },
  "values": {
   "{t} and {t1}": "{t} и {t1}",

@@ -319,6 +319,20 @@ def test_rates_use_last_published_day_and_never_guess():
         RATES.convert(D(1), "USD", date(2026, 6, 1), "EUR")
 
 
+@pytest.mark.parametrize("rows", [dict(trades=[sale(3, -30, day=date(2025, 12, 31))]), dict(income=[Income("P2P", "603", D(1), "EUR", "test.pdf", date(2025, 12, 31))]),
+                                  dict(dividends=[Dividend("TST", "US0000TEST01", "Test Inc", date(2025, 12, 31), D(1), D(0), "EUR", "test.pdf")])], ids=lambda x: [*x][0])
+def test_a_row_of_another_year_never_counts(rows):
+    with pytest.raises(ValueError, match="test.pdf: (TST|P2P) on 2025-12-31 belongs in the return for 2025, not 2026"):
+        run(**rows)
+
+
+def test_half_a_cent_is_rounded_up_everywhere():
+    """3 of 6 shares that cost 2.01, so 1.005, are sold for 1.145. Rounding to the even cent would show 1.14 and 1.00."""
+    r = run(trades=[sale(-3, "1.145")], lots=[lot(6, "2.01")])
+    assert (r.totals["sale_price"], r.totals["cost"], r.totals["net_sales"]) == (D("1.15"), D("1.01"), D("0.14"))
+    assert "<td class=n>1.15</td><td class=n>1.01</td><td class=n>0.14</td>" in as_html(r, load_rules(2026))
+
+
 def test_every_decision_used_has_an_explanation_and_the_page_is_escaped():
     for year in (2023, 2024, 2025, 2026):
         rules = load_rules(year)
@@ -353,6 +367,17 @@ def test_fractions_never_leave_a_row_below_zero(bought, sold, left):
     r = run(choices={"lots": "average", "shares_left": "spread"}, trades=[sale("-" + sold, 900)], lots=lots, holdings=[Holding("TST", "DE000TEST001", "Test", D(left), "EUR", "s.pdf")])
     assert all(h["quantity"] > 0 for h in r.holdings) and sum(h["quantity"] for h in r.holdings) == D(left)
     assert not [q for q in r.questions if q.topic == "holding"]
+
+
+def test_a_part_of_a_share_is_not_rounded_before_a_split():
+    """One of 3 shares is sold, so 2/3 of each purchase is left, and 15 new ones for 1 make 10 of that. From 0.6668 and 0.6666 they would be 10.002 and 9.999."""
+    its = [lot(1, 10 * n, date(2020, 1, n)) for n in (1, 2, 3)]
+    split = Split(date(2026, 6, 1), ("DE000TEST001", "TST"), ("DE000TEST001", "TST"), D(15), D(1), D(2), D(30), "s.pdf")
+    r = run(choices={"lots": "average", "shares_left": "spread"}, trades=[sale(-1, 30)], lots=its, splits=[split], holdings=owned(30))
+    assert [h["quantity"] for h in r.holdings] == [10, 10, 10]
+    r = run(choices={"lots": "average", "shares_left": "spread"}, trades=[sale(-1, 30)], lots=its, holdings=owned(2))         # the split can come next year
+    left = [x["quantity"] for x in r.purchases_left]
+    assert sum(left) == 2 and all(abs(x * 15 - 10) < D("0.000001") for x in left)
 
 
 FIRST, LATER = lot(1000, 10000), lot(3000, 37500, date(2021, 1, 4))
@@ -896,8 +921,8 @@ def test_a_sale_without_a_code_still_asks_for_the_purchase():
     assert r.totals["gains"] == 1000 and about(r, "missing purchase") and [x["quantity"] for x in r.purchases_left] == [10]
 
 
-def abroad(amount, tax, country="IE", taxed=None, cur="EUR", code="603"):
-    return Income("Broker", code, D(amount), cur, "a.pdf", DAY, tax=D(tax), taxed=D(amount if taxed is None else taxed), country=country)
+def abroad(amount, tax, country="IE", taxed=None, cur="EUR", code="603", year=2026):
+    return Income("Broker", code, D(amount), cur, "a.pdf", DAY.replace(year=year), tax=D(tax), taxed=D(amount if taxed is None else taxed), country=country)
 
 
 @pytest.mark.parametrize("income,treaty,full", [
@@ -933,15 +958,15 @@ def test_the_full_credit_is_the_default_every_year_and_comes_with_a_warning(year
     for name, point in rules["choices"].items():
         assert point.get("start", point["cautious"]) in point["options"]
     # 200 withheld in Ireland on 1000: the treaty allows 5%, so 50. The Bulgarian tax is 100, and all of it is covered.
-    r = Engine(rules, RATES).run(Records(income=[abroad(1000, 200, cur=rules["currency"])]))
+    r = Engine(rules, RATES).run(Records(income=[abroad(1000, 200, cur=rules["currency"], year=year)]))
     assert r.totals["foreign_credit"] == 100 and r.totals["left_to_pay"] == 0
     html = as_html(r, rules)
     top = html[:html.index("Questions to settle")]
     for shown in ("not the advisable way", "NAP can refuse", "20-00-219", "https://kik-info.com/forum/index.php?topic=14879.0", f"you pay 50.00 {rules['currency']} more", "interest_credit = &quot;treaty&quot;"):
         assert shown in top
     assert html.count("not the advisable way") == 2                              # and next to the table of Appendix 9
-    within = as_html(Engine(rules, RATES).run(Records(income=[abroad(1000, 50, cur=rules["currency"])])), rules)
-    switched = as_html(Engine(rules, RATES, choices={"interest_credit": "treaty"}).run(Records(income=[abroad(1000, 200, cur=rules["currency"])])), rules)
+    within = as_html(Engine(rules, RATES).run(Records(income=[abroad(1000, 50, cur=rules["currency"], year=year)])), rules)
+    switched = as_html(Engine(rules, RATES, choices={"interest_credit": "treaty"}).run(Records(income=[abroad(1000, 200, cur=rules["currency"], year=year)])), rules)
     assert "advisable" not in within and "advisable" not in switched
 
 

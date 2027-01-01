@@ -385,7 +385,7 @@ def finish(records, year, went=(), begun=False, older=((), ())):
         return
     total, left = sum((x.quantity for x in lots), Decimal(0)), sum(left.values(), Decimal(0))
     owned = max((x.owned for x in lots if x.owned), default=None)
-    says = (f"The list of what you owned on {owned} and the subscriptions after it" if owned else "The subscriptions") + f" add up to {total.normalize():f} Amundi units: {_listed((x.acquired, x.quantity) for x in lots)}. "
+    says = (f"The list of what you owned on {owned} and the subscriptions after it" if owned else "The subscriptions") + f" add up to {total.normalize():f} Amundi units: {_listed((x.acquired, round(x.quantity, 4)) for x in lots)}. "
     if owned:
         says += "Payouts before that can be spread over all subscriptions, so compare only the total. "
     whole = {t.symbol for t in [*older[0], *went]} - symbols

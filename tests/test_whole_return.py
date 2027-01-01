@@ -29,7 +29,7 @@ def draft(tmp_path, monkeypatch):
         'year = 2026\nrates = "rates.csv"\nopening_purchases = "p.csv"\n' + documents +
         '[[market_segments]]\nisin = "DE000TEST001"\nvenue = "IBIS"\nsegment = "XETA"\n'
         '[employment]\ntaxable = "1000"\ntax_withheld = "100"\n')
-    (tmp_path / "in" / "rates.csv").write_text("date,base,quote,units,rate\n2026-05-01,EUR,USD,1,1.25\n2026-05-29,EUR,USD,1,1.25\n2026-12-31,EUR,USD,1,1.25\n")
+    (tmp_path / "in" / "rates.csv").write_text("date,base,quote,units,rate\n2026-05-01,EUR,USD,1,1.25\n2026-05-29,EUR,USD,1,1.25\n2026-06-01,EUR,USD,1,1.25\n2026-12-31,EUR,USD,1,1.25\n")
     (tmp_path / "in" / "p.csv").write_text("symbol,acquired,quantity,cost,currency,source\nTST,2022-06-15,3,12,EUR,typed\n")
     assert cli.main([str(tmp_path / "in"), "--out", str(tmp_path / "out")]) == 0
     year = tmp_path / "out" / "2027"

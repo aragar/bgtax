@@ -1,7 +1,7 @@
 """The salary and the tax reliefs of a return: from the certificates of employers, or as you enter them. And the health contributions that you paid yourself."""
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 
-from .model import Question
+from .model import Question, cents
 
 ZERO = Decimal(0)
 USE = "Reliefs lower the tax (чл. 17), for example for children, a disability, voluntary insurance or donations."
@@ -21,7 +21,7 @@ def own_health(given):
     """What you paid for your own health insurance on sales and on interest and other income, as the form splits it and to the cent: {"sales": (advance, final), "income": (advance, final)}."""
     try:
         if isinstance(given, dict) and set(given) <= {f"{part}_{when}" for part in ("sales", "income") for when in ("advance", "final")} and all(0 <= Decimal(str(x)) < Decimal("Infinity") for x in given.values()):
-            return {part: tuple(Decimal(str(given.get(f"{part}_{when}", 0))).quantize(Decimal("0.01"), ROUND_HALF_UP) for when in ("advance", "final")) for part in ("sales", "income")}
+            return {part: tuple(cents(Decimal(str(given.get(f"{part}_{when}", 0)))) for when in ("advance", "final")) for part in ("sales", "income")}
     except InvalidOperation:
         pass
     raise ValueError("Under [own_health], write sales_advance, sales_final, income_advance and income_final as sums of 0 or more")

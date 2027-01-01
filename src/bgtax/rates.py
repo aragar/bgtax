@@ -15,6 +15,7 @@ class MissingRate(Exception):
 class Rates:
     def __init__(self, rows=()):
         self.eur, self.until, self.preliminary = {}, None, False         # preliminary: a day that has no rate yet takes the newest one
+        self.known = None                           # for a file of your own: the rates in the app, which show if the BNB published one on a day that the file leaves out
         for r in rows:
             units, rate = Decimal(r["units"]), Decimal(r["rate"])
             if r["base"] == "EUR":                      # published since 2026: euro to other currency
@@ -63,10 +64,23 @@ class Rates:
             raise MissingRate(f"The exchange rates in the app end on {self.until}, and {day} is needed. Update the app, or add your own rates")
         else:
             for back in range(6):           # the BNB never paused longer: test_no_day_is_missing_in_the_table
-                value = self.eur.get((currency, day - timedelta(days=back)))
+                last = day - timedelta(days=back)
+                value = self.eur.get((currency, last))
                 if value is not None:
                     euro = amount * value
                     break
+                if self.known and last.weekday() < 5:
+                    self._left_out(currency, last)
             else:
                 raise MissingRate(f"No BNB rate for {currency} on {day}")
         return euro * LEV_PER_EURO if to == "BGN" else euro
+
+    def _left_out(self, currency, day):
+        """Your own file has no rate for this weekday. That's right only if the BNB published none."""
+        if self.preliminary and day > max((d for c, d in self.eur if c == currency), default=day):
+            return
+        known, what = self.known.eur, f"Your file with exchange rates has none for {currency} on {day}"
+        if (currency, day) in known:
+            raise MissingRate(f"{what}, but the BNB published one. Add it")
+        if ("USD", day) in known or not min(d for _, d in known) <= day <= self.known.until:          # not in the app's table: this currency, or this time
+            raise MissingRate(f"{what}, and the app doesn't know if the BNB published one. Add a row for that day. If nothing was published, give it the rate of the day before")

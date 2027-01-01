@@ -5,6 +5,8 @@ from dataclasses import asdict, replace
 from html import escape
 from urllib.parse import urlsplit
 
+from .model import cents
+
 LABELS = [("sale_price", "Appendix 5, table 2, code 508: sale price", "sales_tax_base"),
           ("cost", "Appendix 5, table 2, code 508: purchase price", "lots"),
           ("gains", "Appendix 5, table 2, code 508: gains", "sales_tax_base"), ("losses", "Appendix 5, table 2, code 508: losses", "sales_tax_base"),
@@ -196,12 +198,12 @@ def sections(result, rules, held=YEAR_END):
                 [["Taken or given back in January", "", "", "", f"{c['january']:+}", noted(c["source"])] if "january" in c else [f"Already in {name(c['inside'])}", "", "", "", "", noted(c["source"])] if c["inside"] else
                  [name(c["employer"]), c["income"], c["paid"], c["base"], c["tax"], noted(c["source"])] for c in result.certificates])]
     parts["sales"] = ["<h2>Sales</h2>", _table(["Security", "Date", "Market", "#Sale", "#Purchase", "#Result", "Treatment", "Source"],
-            [[name(s.symbol), s.day, e(s.venue), f"{s.proceeds:.2f}", f"{s.cost:.2f}", f"{s.result:.2f}",
+            [[name(s.symbol), s.day, e(s.venue), cents(s.proceeds), cents(s.cost), cents(s.result),
               f"<b>{s.status}{', <mark>no proof yet</mark>' * s.unproven}</b><br><small>{e(s.reason)}</small>{_why(rules, s.decisions)}", noted(", ".join(s.sources))] for s in result.sales] +
-            [[f"{name(g['platform'])}, sold loans", "whole year", "", f"{g['gains']:.2f}", f"{g['losses']:.2f}", f"{g['gains'] - g['losses']:.2f}",
+            [[f"{name(g['platform'])}, sold loans", "whole year", "", cents(g['gains']), cents(g['losses']), cents(g['gains'] - g['losses']),
               f"<b>taxable</b><br><small>gains and losses, not prices</small>{_why(rules, [g['decision']])}", noted(g["source"])] for g in result.platform_gains if g["gains"] or g["losses"]])]
     parts["income"] = ["<h2>Interest and other income</h2>", _table(["Platform", "Code", "#Original", "#Amount", "Reason", "Source"],
-            [[name(i["platform"]), i["code"], f"{i['original']} {i['currency']}", f"{i['amount']:.2f}", _why(rules, [i["decision"]]), noted(i["source"])] for i in result.income])]
+            [[name(i["platform"]), i["code"], f"{i['original']} {i['currency']}", cents(i['amount']), _why(rules, [i["decision"]]), noted(i["source"])] for i in result.income])]
     if result.credits:
         parts["credits"] = out = ["<h2>Tax on interest already paid abroad (Appendix 9, part II)</h2>", _table(["Country (column 2)", "Code (3)", f"#Interest ({'4' if result.totals['income_health'] else '4 and 7'})", "#Withheld abroad", "#Treaty limit", "#Tax paid abroad (8)", "#Bulgarian tax (9)", "#Credit used (10)", "Reason"],
                 [[e(c["name"]), "603", c["income"], c["foreign_tax"], f"{c['within_treaty']}<br><small>{e(c['treaty_rate'])}%</small>", c["counted"], c["bulgarian_tax"], f"<b>{c['credit']}</b>",

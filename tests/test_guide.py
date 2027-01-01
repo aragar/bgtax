@@ -42,7 +42,10 @@ def records(**more):
 
 def draft(year=2026, employment={"taxable": "21000", "tax_withheld": "2100"}, asks=(), more={}, **options):  # noqa: B006
     """A return whose questions are all settled, except `asks`."""
-    result = Engine(load_rules(year), RATES, employment=employment, **options).run(records(**more))
+    its = records(**more)
+    its.trades = [replace(t, traded=t.traded.replace(year=year), settled=t.settled.replace(year=year)) for t in its.trades]
+    its.dividends = [replace(d, paid=d.paid.replace(year=year)) for d in its.dividends]
+    result = Engine(load_rules(year), RATES, employment=employment, **options).run(its)
     result.questions = [q for q in result.questions if q.topic in asks]
     return result
 

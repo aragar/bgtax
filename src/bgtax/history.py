@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from . import copies
-from .model import TIMED, Lot, Question, Records, Split, Trade
+from .model import TIMED, Lot, Question, Records, Split, Trade, cents
 from .rates import MissingRate
 from .securities import Securities
 
@@ -650,7 +650,7 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                     if left and not (near and {x.currency for x in here} == {x[0].currency for x in there}):
                         dearer = True
                         questions.append(Question(TOPIC, f"{name} says that you paid {paid.normalize():f} {here[0].currency} for {q.normalize():f} {symbol} bought on {day}, but by the older documents it was "
-                                                  f"{round(cost / left * q, 2).normalize():f} {there[0][0].currency}. The draft uses {name}. Check which one is right.", name))
+                                                  f"{cents(cost / left * q).normalize():f} {there[0][0].currency}. The draft uses {name}. Check which one is right.", name))
                 if abs(held - total) > Decimal("0.0001"):
                     sold = -sum((t.quantity for t in old if t.quantity < 0 and t.traded < begin and key(t) == security), ZERO)
                     questions.append(Question(TOPIC, f"{name} has {total.normalize():f} {symbol}, but the older documents leave {held.normalize():f}. The draft uses {name}. "
@@ -668,14 +668,14 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
             if unknown or asked == len(questions):
                 for x, (number, price) in ((x, found) for x, found in _no_parts(own, bought(security)) if found[0] != 0 and _no_part(x, bought(security, *extra))):
                     questions.append(Question(TOPIC, (f"{name} has {x.quantity.normalize():f} {symbol} bought on {x.acquired}, but the older documents show only {number.normalize():f}. " if price is None else
-                                                      f"{name} says that you paid {x.cost.normalize():f} {x.currency} for {x.quantity.normalize():f} {symbol} bought on {x.acquired}, but by the older documents it was {round(price, 2).normalize():f} {x.currency}. ")
+                                                      f"{name} says that you paid {x.cost.normalize():f} {x.currency} for {x.quantity.normalize():f} {symbol} bought on {x.acquired}, but by the older documents it was {cents(price).normalize():f} {x.currency}. ")
                                               + f"The draft uses {name}. Check which one is right.", name))
             if (used_up or other) and asked == len(questions):
                 x = min(unknown or used_up, key=lambda x: min(_days(x)), default=None)
                 hidden = "" if x is None else f"{_file(x.source)} shows a purchase of {symbol} on {min(_days(x))} that " + (f"is not in {name}. " if unknown else f"{name} doesn't list, because later sales used it up. It still counts for the average price. ")
                 if other:
                     on, saved, left = max(other, key=lambda x: abs(x[1] - x[2]))
-                    questions.append(Question(TOPIC, hidden + f"By {name}, {f'sales of the {symbol} bought on {on}' if on else f'later sales of {symbol}'} can still deduct {saved:.2f} {engine.rules['currency']}, but by the other files it's {left:.2f}. "
+                    questions.append(Question(TOPIC, hidden + f"By {name}, {f'sales of the {symbol} bought on {on}' if on else f'later sales of {symbol}'} can still deduct {cents(saved)} {engine.rules['currency']}, but by the other files it's {cents(left)}. "
                                               f"The draft uses {name}. That is right if the return it comes from had other choices or more documents. If not, make that return again with all of these files, or the tax can be wrong.", name))
                 else:
                     questions.append(Question(TOPIC, hidden + f"{name} already has that if the return it comes from was made with this document. If not, make that return again with it, or the tax can be wrong.", name))

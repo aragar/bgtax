@@ -5,18 +5,17 @@ from collections import Counter, defaultdict
 from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, Decimal
 from importlib.resources import files
 from itertools import groupby
 
 from . import listed, salary, withheld
 from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, no_trace, on_one_day, open_at, owned_sooner, rounded, same
-from .model import APPENDIX_6, Dividend, Income, Lot, Question
+from .model import APPENDIX_6, Dividend, Income, Lot, Question, cents
 from .rates import MissingRate
 from .securities import Securities, registered
 
 ZERO = Decimal(0)
-CENT = Decimal("0.01")
 EXEMPT_TYPES = {"COMMON", "ETF"}
 # Sales that are tax-free for a reason that no statement shows, so you mark them. Each has a rule in the file of the year: (its name, what you say, what can prove it, where it has to be sold: on an exempt market, on none, or anywhere)
 FREE = {"fund_buyback": ("Bought back by the fund", "A fund that is offered to the public in the EU or the EEA took its units back", "the confirmation of the fund, and its prospectus", "none"),
@@ -47,10 +46,6 @@ def look_in(covered, platform, year):
     while (name, year) in covered:
         year -= 1
     return f"Look in the {f'{name} ' if name else ''}statements of {year} and earlier, and add them as earlier documents."
-
-
-def cents(x):
-    return x.quantize(CENT, ROUND_HALF_UP)
 
 
 def plain(x):
@@ -213,6 +208,9 @@ class Engine:
 
     def run(self, records):
         """The draft, and for each point the law leaves open, what the other choice would cost."""
+        for x, day in (*((t, t.traded) for t in records.trades), *((d, d.paid) for d in records.dividends), *((i, i.on) for i in records.income)):
+            if day and day.year != self.rules["year"]:
+                raise ValueError(f"{x.source}: {x.symbol or x.platform} on {day} belongs in the return for {day.year}, not {self.rules['year']}")
         out = self._run(records)
         used, tax = dict(self.choices), lambda r: r.totals["tax"] - r.totals["without_cash"] - r.totals["foreign_credit"] + r.totals["dividend_tax_due"]
         if out.unproven:
@@ -423,7 +421,7 @@ class Engine:
         out.totals, out.own_health = self._totals(out, {"taxable", "doubtful"}), self.own_health
         for part, what, income in (("sales", "sales", out.totals["taxable_sales"]), ("income", "interest and other income", out.totals["other_income"])):
             if (given := sum(self.own_health[part])) > income:
-                text = (f"You entered {given:,.2f} {out.currency} of your own health contributions on {what}, but the draft has only {income:,.2f} of such income to tax. It takes off no more than that. "
+                text = (f"You entered {given:,.2f} {out.currency} of your own health contributions on {what}, but the draft has only {cents(income):,} of such income to tax. It takes off no more than that. "
                         "Check what you entered, and if a statement is missing.")
                 out.questions.append(Question("own health, sales", text) if part == "sales" else Question("own health, income", text))
         if out.totals["employment"] and any(map(sum, self.own_health.values())):
@@ -630,7 +628,7 @@ class Engine:
             """Each purchase loses the same part of its shares, so what is left cost the average price as well."""
             held = sum((x[1] for x in lots), ZERO)
             if held:
-                places = min(12, max(4, *(-x[1].as_tuple().exponent for x in lots)))            # a third of a share has no last place
+                places = min(12, max(8, *(-x[1].as_tuple().exponent for x in lots)))            # a third of a share has no last place, and a later split makes more of what was rounded
                 for lot in lots:
                     lot[1] = (lot[1] * kept / held).quantize(Decimal(1).scaleb(-places), ROUND_DOWN)      # up could leave a row below zero
                 largest = max(lots, key=lambda x: x[1])
@@ -1298,6 +1296,7 @@ class Engine:
         t["foreign_credit"] = min(sum((c["credit"] for c in out.credits), ZERO), t["tax"] - t["without_cash"])
         t["left_to_pay"] = t["tax"] - t["without_cash"] - t["foreign_credit"] - t["withheld"]
         t["discount"] = min(cents(max(t["left_to_pay"], ZERO) * Decimal(r["discount_rate"])), Decimal(r["discount_cap"]))
+        # To a full euro, downwards, as in the example of the form: 1000.95 becomes 1000
         t["due"], t["due_late"] = ((t["left_to_pay"] - x).quantize(Decimal(1), ROUND_DOWN) for x in (t["discount"], ZERO))
         t["dividend_tax_due"] = sum((d["due"] for d in out.dividends), ZERO)
         return t

@@ -3,9 +3,14 @@ import hashlib
 from copy import copy
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 TIMED = 10**6
+CENT = Decimal("0.01")
+
+
+def cents(x):
+    return x.quantize(CENT, ROUND_HALF_UP)
 
 
 @dataclass(frozen=True)

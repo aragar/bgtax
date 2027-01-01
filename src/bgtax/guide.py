@@ -8,7 +8,7 @@ from decimal import Decimal
 from html import escape as e
 
 from . import report, workbooks
-from .model import APPENDIX_6
+from .model import APPENDIX_6, cents
 from .rates import LEV_PER_EURO
 
 ZERO = Decimal(0)
@@ -80,7 +80,7 @@ def _cell(cell):
 
 def money(amount):
     """As the example in the form writes it: 1000.95."""
-    return f"{amount:.2f}"
+    return str(cents(amount))
 
 
 def waits_for(result):

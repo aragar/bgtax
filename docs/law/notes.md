@@ -225,7 +225,7 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 - ЗДДФЛ чл. 10, ал. 3, since 2026: „по референтния валутен курс на еврото към съответната друга валута, публикуван от Българската народна банка“.
 - A price paid in leva before 2026 is divided by 1,95583, and the rate itself is not rounded (ЗВЕРБ чл. 12). The result is rounded to cents, half up (чл. 13).
 - The return for 2025 is in leva, the return for 2026 in euro.
-- The tax is rounded „към всяко пълно евро“ (чл. 48, ал. 8). The law does not say how, but the example in the form for 2026 rounds down: „Ако тази сума е 1000.95 евро, също се вписва 1000 евро.“ The one for 2025 does the same in leva.
+- The tax is rounded „към всяко пълно евро“ (чл. 48, ал. 8). The law does not say how, but the example in the form for 2026 rounds down: „Ако тази сума е 1000.95 евро, също се вписва 1000 евро.“ The one for 2025 does the same in leva. Those for 2023 and 2024 weren't read.
 - Trading currencies for their own sake is taxed together with sales, under code 509.
 
 *App:* it rounds down, as the form does.

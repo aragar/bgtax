@@ -249,6 +249,7 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
     case = Case(profile, rules, records, Rates() if "rates" in profile else Rates.official(), documents, saved,
                 mark=mark, held=held_on(ends) if mark == "preliminary" or until and ends and min(ends) < date(profile["year"], 12, 31) else report.YEAR_END, until=until)
     case.rates.preliminary = mark == "preliminary"
+    case.rates.known = Rates.official() if "rates" in profile else None
     if case.saved.exists():
         case.review |= json.loads(case.saved.read_text("utf-8"))
     elif other.exists():             # a question settled before the year was over, or the other way round, is asked again
@@ -279,7 +280,11 @@ def open_case(folder, profile, base, text_for=text_for, mark=""):
             raise ValueError(f"manual_income, {m['platform']}: the app knows only the codes {', '.join(APPENDIX_6)}")
         if not 0 <= Decimal(str(m.get("tax", 0))) <= max(Decimal(str(m["amount"])), 0):
             raise ValueError(f"manual_income, {m['platform']}: tax must be between 0 and the amount")
-        typed.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], m.get("date"),
+        try:
+            day = date.fromisoformat(str(m["date"])) if "date" in m else None
+        except ValueError:
+            raise ValueError(f"manual_income, {m['platform']}: {m['date']} isn't a day such as {profile['year']}-05-04") from None
+        typed.append(Income(m["platform"], str(m["code"]), Decimal(str(m["amount"])), m["currency"], m["source"], day,
                                      tax=Decimal(str(m.get("tax", 0))), taxed=Decimal(str(m["amount"])) if m.get("tax") else Decimal(0), country=m.get("country", "").upper()))
 
     if profile.get("filed_lines") and not lines:

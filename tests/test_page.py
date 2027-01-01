@@ -18,6 +18,7 @@ import pdfs
 import samples
 from bgtax import cli, example, recognise, screen, web
 from bgtax.engine import segments
+from bgtax.rates import Rates
 from tools import build_page
 from test_readers import ACTIVITY, IUVO, MINTOS, TRADES
 
@@ -245,7 +246,7 @@ def test_a_sale_that_you_marked_stays_marked(session):
     assert session.case.review["free"] == kept and session.case.draft().totals["taxable_sales"] < before
 
 
-def test_the_page_never_names_what_only_the_installed_app_has(session, tmp_path):
+def test_the_page_never_names_what_only_the_installed_app_has(session, tmp_path, monkeypatch):
     """A sale without its purchase, a share without an ISIN, no salary, and a choice that is not the advisable one."""
     session.files["mintos.pdf"] = session.add("mintos.pdf", pdf("Mintos Marketplace\n" + samples.text("mintos/01-with-income").replace("2026", "2025").replace("5% 5.00 95.00 95.00", "10% 10.00 90.00 90.00")))
     asked = json.dumps(state(session.files, used=["ibkr", "iuvo", "bondora", "mintos", "salary"], income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2025-02-08"}], isins=[{"symbol": "AAA", "isin": ""}]))
@@ -265,7 +266,10 @@ def test_the_page_never_names_what_only_the_installed_app_has(session, tmp_path)
     assert build_page.python_from("in your browser and sends them nowhere. Bye", "https://example.com/py/").endswith("nowhere. Python itself is loaded from example.com. Bye")
     with pytest.raises(SystemExit):
         build_page.python_from("sends them nowhere.", "./py/")
-    late = json.loads(web.call(session, "draft", json.dumps(state(income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2031-02-08"}]))))
+    rates = Rates.official()
+    rates.until = date(2025, 1, 31)
+    monkeypatch.setattr(Rates, "official", lambda: rates)
+    late = json.loads(web.call(session, "draft", json.dumps(state(income=[{"platform": "Other", "code": "603", "amount": "5", "currency": "USD", "date": "2025-02-08"}]))))
     assert late["error"].endswith("Update the app")
 
 

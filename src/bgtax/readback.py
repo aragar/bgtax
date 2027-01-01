@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import copies
-from .model import Records
+from .model import Records, cents
 from .readers import certificate, etoro, ibkr, ibkr_csv, loans, p2p, revolut, revolut_excel, trading212
 from .readers.pdf import number
 
@@ -289,7 +289,7 @@ def _sum(rows):
     out = {}
     for amount, currency in rows:
         out[currency] = out.get(currency, ZERO) + amount
-    return [f"{a:,.2f} {c}" for c, a in sorted(out.items()) if a]
+    return [f"{cents(a):,} {c}" for c, a in sorted(out.items()) if a]
 
 
 def _read(kind, found, year):
@@ -326,7 +326,7 @@ def _read(kind, found, year):
     if found.splits:
         out.append((many(len(found.splits), "split"), []))
     for x in found.salaries:
-        out += [(what, [f"{a:,.2f}"]) for what, a in (("Salary after contributions", x.base), ("Tax withheld", x.withheld), ("Tax reliefs, already counted", sum(a for _, a in x.reliefs))) if a or not what.endswith("counted")]
+        out += [(what, [f"{cents(a):,}"]) for what, a in (("Salary after contributions", x.base), ("Tax withheld", x.withheld), ("Tax reliefs, already counted", sum(a for _, a in x.reliefs))) if a or not what.endswith("counted")]
     return out
 
 
@@ -424,7 +424,7 @@ def card(kind, text, found, year, pictures=(), before=False):
     unread += [f"Page {n} is a picture" for n in pictures]
     return {"rows": len(rows), "first": days and days[0].isoformat(), "last": days and days[1].isoformat(), "account": account(kind, text),
             "read": _read(kind, Records(trades=found.trades, earlier=found.earlier, lots=found.lots, splits=found.splits, plans=found.plans) if before else found, year), "matches": sum(abs(a - b) <= Decimal("0.05") for _, a, b, _ in printed),
-            "differs": [[what, f"{a:,.2f} {cur}".strip(), f"{b:,.2f} {cur}".strip()] for what, a, b, cur in printed if abs(a - b) > Decimal("0.05")],
+            "differs": [[what, f"{cents(a):,} {cur}".strip(), f"{cents(b):,} {cur}".strip()] for what, a, b, cur in printed if abs(a - b) > Decimal("0.05")],
             "left": [[why, found] for why, found in left.items()], "unread": unread}
 
 

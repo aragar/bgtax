@@ -113,7 +113,7 @@ def _filed(filed):
         options = pick("", "Choose") + "".join(pick(k, filed.name(k) + " fits" * (k in m.fits)) for k in [*m.fits, *(k for k in names if k not in m.fits)]) + pick(NONE, "Don't use this line")
         shown, compared = filed.only_compare or x in filed.on_file and x not in filed.said, alone.get(x, "")
         says = [f"It {filed.says(x)}."] * (not (compared and (m.together or shown))) + [compared] + ([] if filed.only_compare else ["The draft takes these purchases." if compared else "Your documents show the purchases, and the draft takes those."] if shown else [hint] * bool(m.together and compared))
-        rows.append(f"<label><span><b>{x.quantity.normalize():f} {'units' if x.name.startswith('Дялове') else 'shares'}</b>, {e(x.country)}, {x.leva:,.2f} лв.{' ✓' * (x in filed.on_file)}<br><small><span translate=no>{e(x.name)}</span>, {x.acquired}. {e(' '.join(filter(None, says)))}</small></span>"
+        rows.append(f"<label><span><b>{x.quantity.normalize():f} {'units' if x.name.startswith('Дялове') else 'shares'}</b>, {e(x.country)}, {cents(x.leva):,} лв.{' ✓' * (x in filed.on_file)}<br><small><span translate=no>{e(x.name)}</span>, {x.acquired}. {e(' '.join(filter(None, says)))}</small></span>"
                     + f"<select name='{e(x.id)}'>{options}</select>" * (not shown) + "</label>")
     compared = "".join(f"<p><b>{e(c.place)}{' ✓' * c.same}</b><br><small>{e(f'{c.head}. ' * bool(c.head) + c.says)}</small></p>" for c in places if len(c.lines) != 1)
     button = "<button class=go>Use these</button>" * any("<select" in row for row in rows)

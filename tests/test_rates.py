@@ -50,6 +50,58 @@ def test_a_rate_that_is_not_out_yet_is_never_guessed(official):
         official.convert(Decimal(10), "USD", official.until + timedelta(days=1), "EUR")
 
 
+def own(official, *rows):
+    """A file of your own, with 1 USD = 1/rate EUR."""
+    rates = Rates([dict(date=day, base="EUR", quote="USD", units="1", rate=rate) for day, rate in rows])
+    rates.known = official
+    return lambda day: rates.convert(Decimal(10), "USD", day, "EUR")
+
+
+@pytest.mark.parametrize("row, day", [(date(2026, 4, 17), date(2026, 4, 19)), (date(2026, 4, 30), date(2026, 5, 3)), (date(2026, 3, 2), date(2026, 3, 3))],
+                         ids=["a weekend", "1 May, when the ECB publishes none", "3 March, when the BNB published none"])
+def test_a_day_without_a_new_rate_can_be_left_out_of_your_own_file(official, row, day):
+    assert own(official, (str(row), "1.25"))(day) == 8
+
+
+def test_a_rate_that_your_own_file_leaves_out_is_not_filled_in(official):
+    """The Monday has one, and the file only has the Friday before it."""
+    euro = own(official, ("2026-04-17", "1.25"), ("2026-04-22", "1.25"))
+    assert euro(date(2026, 4, 22)) == 8
+    for day in (date(2026, 4, 20), date(2026, 4, 21)):
+        with pytest.raises(MissingRate, match=f"none for USD on {day}, but the BNB published one"):
+            euro(day)
+    later = official.until + timedelta(days=(7 - official.until.weekday()) + 7)                  # a Monday after the table in the app ends
+    euro = own(official, (str(later), "1.25"))
+    assert euro(later) == 8
+    with pytest.raises(MissingRate, match="the app doesn't know if the BNB published one"):
+        euro(later + timedelta(days=1))
+    assert own(official, (str(later + timedelta(days=4)), "1.25"))(later + timedelta(days=6)) == 8       # the Sunday after a Friday
+    with pytest.raises(MissingRate, match="the app doesn't know if the BNB published one"):
+        own(official, ("2014-06-09", "1.25"))(date(2014, 6, 11))                                        # before the table begins
+
+
+def test_a_currency_that_the_app_has_no_rates_for(official):
+    """It knows when nothing was published for any currency, and not if the BNB publishes this one at all."""
+    rates = Rates([dict(date="2026-04-30", base="EUR", quote="XTS", units="1", rate="1.25")])
+    rates.known = official
+    assert rates.convert(Decimal(10), "XTS", date(2026, 5, 1), "EUR") == 8
+    with pytest.raises(MissingRate, match="the app doesn't know if the BNB published one"):
+        rates.convert(Decimal(10), "XTS", date(2026, 5, 4), "EUR")
+
+
+def test_before_the_year_is_over_the_newest_rate_of_your_own_file_counts(official):
+    for preliminary in (True, False):
+        rates = Rates([dict(date=day, base="EUR", quote="USD", units="1", rate="1.25") for day in ("2026-04-17", "2026-04-22")])
+        rates.known, rates.preliminary = official, preliminary
+        with pytest.raises(MissingRate):                            # a gap between two rates stays one
+            rates.convert(Decimal(10), "USD", date(2026, 4, 20), "EUR")
+        if preliminary:
+            assert rates.convert(Decimal(10), "USD", date(2026, 4, 23), "EUR") == 8
+        else:
+            with pytest.raises(MissingRate):
+                rates.convert(Decimal(10), "USD", date(2026, 4, 23), "EUR")
+
+
 def test_no_day_is_missing_in_the_table(official):
     days = {d for _, d in official.eur}
     for cur in ("USD", "PLN"):

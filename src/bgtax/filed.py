@@ -13,7 +13,7 @@ from itertools import combinations
 
 from . import history
 from .engine import COUNTRY
-from .model import Filed, Lot, Question, Records, Split, Trade
+from .model import Filed, Lot, Question, Records, Split, Trade, cents
 from .rates import MissingRate
 from .readers import amundi
 from .readers.pdf import UnreadableStatement
@@ -83,7 +83,7 @@ class Compared:
 
     @property
     def head(self):
-        return f"{_plain(sum((x.quantity for x in self.lines), ZERO))} for {sum((x.leva for x in self.lines), ZERO):,.2f} leva in the return" if self.lines else ""
+        return f"{_plain(sum((x.quantity for x in self.lines), ZERO))} for {cents(sum((x.leva for x in self.lines), ZERO)):,} leva in the return" if self.lines else ""
 
 
 def owned(records, year):
@@ -379,8 +379,8 @@ class Return:
         if there:
             on_file, known = sum((q for _, q in there), ZERO), all(k in self.paid for k, _ in there)
             _, cost, left = (sum((self.paid[k][n] for k, _ in there), ZERO) if known else ZERO for n in range(3))
-            says = f"Your documents show {'the same' if same else _plain(on_file) + f' for {cost:,.2f} leva' * known}: {self._listed(there, place)}."
-            says += f" When you sell them, the draft deducts {left:,.2f} leva." * (known and abs(cost - left) >= Decimal("0.05"))
+            says = f"Your documents show {'the same' if same else _plain(on_file) + f' for {cents(cost):,} leva' * known}: {self._listed(there, place)}."
+            says += f" When you sell them, the draft deducts {cents(left):,} leva." * (known and abs(cost - left) >= Decimal("0.05"))
             leva, number = sum((x.leva for x in lines), ZERO), sum((x.quantity for x in lines), ZERO)
             says += " A split can change the number, not the price." * (known and not lacks and abs(number - on_file) >= history.CLOSE and abs(leva - cost) <= leva / 100)
         if lacks:

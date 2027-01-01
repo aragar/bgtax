@@ -50,6 +50,14 @@ def draft(tmp_path, monkeypatch):
     return run
 
 
+def test_your_own_file_with_rates_has_to_have_each_day(draft, capsys):
+    """RATES has 4 March, and not the Thursday after it."""
+    buy = lambda day: {"ibkr-trades": orders(("USD", "ABC", day, "NYSE", 10, -128), isins=[("ABC", "US0000TEST01")])}
+    with pytest.raises(AssertionError):
+        draft(buy("2026-03-05"))
+    assert "none for USD on 2026-03-05, but the BNB published one. Add it" in capsys.readouterr().err
+
+
 def test_a_new_investor_without_a_salary(draft):
     isins = [("ABC", "US0000TEST01"), ("DEF", "IE000TEST012")]
     t, made = draft({
@@ -124,6 +132,21 @@ def test_foreign_tax_typed_by_hand(draft, extra, credit):
     typed = '[[manual_income]]\nplatform = "Bank"\ncode = 603\namount = "1000"\ncurrency = "EUR"\nsource = "letter"\ncountry = "ie"\ntax = "{}"\n'
     t = draft({}, extra=extra + typed.format("200"))[0]
     assert t["603"] == 1000 and t["tax"] == 100 and t["foreign_credit"] == credit and t["left_to_pay"] == 100 - credit
+
+
+ON = '[[manual_income]]\nplatform = "Bank"\ncode = 603\namount = "10"\ncurrency = "USD"\nsource = "letter"\ndate = {}\n'
+
+
+@pytest.mark.parametrize("day", ["2026-05-04", '"2026-05-04"'])
+def test_the_day_of_typed_income_with_and_without_quotation_marks(draft, day):
+    assert draft({}, extra=ON.format(day))[0]["603"] == D("8.33")             # 10 / 1.20
+
+
+@pytest.mark.parametrize("day, says", [("2026-05-04T10:00:00", "manual_income, Bank: 2026-05-04 10:00:00 isn't a day such as 2026-05-04"), ('"4 May"', "4 May isn't a day such as"), ("2025-05-05", "letter: Bank on 2025-05-05 belongs in the return for 2025, not 2026")])
+def test_a_day_of_typed_income_that_cannot_be_right_is_refused(draft, capsys, day, says):
+    with pytest.raises(AssertionError):
+        draft({}, extra=ON.format(day))
+    assert says in capsys.readouterr().err
 
 
 TYPED = '[[manual_income]]\nplatform = "Landlord"\ncode = {}\namount = "100"\ncurrency = "EUR"\nsource = "letter"\n'

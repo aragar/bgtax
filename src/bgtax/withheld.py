@@ -5,10 +5,8 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import NamedTuple
 
-from .model import Question
+from .model import CENT, Question, cents
 from .rates import MissingRate
-
-CENT = Decimal("0.01")
 
 
 def _sum(amounts):
@@ -70,7 +68,7 @@ def matched(dividends, rows, rates):
         else:
             why = _doubt(d, row, shown, rates)
         if not why:
-            gross = (d.gross * row.gross / (row.gross - row.tax)).quantize(CENT)
+            gross = cents(d.gross * row.gross / (row.gross - row.tax))
             out.append(replace(d, gross=gross, tax=gross - d.gross, after_tax=False, isin=d.isin or row.isin, payer=d.payer if d.isin else row.payer or d.payer))
         else:
             out.append(replace(d, unclear=why))
@@ -108,7 +106,7 @@ def before(symbol, rows, says):
             raise ValueError(f"Foreign tax of {symbol}: " + (f"the dividend is in {d.currency}, not in {unit}" if unit else f"is {part[1]} an amount or a rate? Write {part[1]} {d.currency} or {part[1]}%"))
         if number and number >= (50 if unit == "%" else abs(d.gross)):
             raise ValueError(f"Foreign tax of {symbol}: {part[0]} is half of the dividend or more. Check it")
-        gross = (d.gross / (1 - number / 100)).quantize(CENT) if unit == "%" and number else d.gross + number.copy_sign(d.gross)      # brokers pay in whole cents
+        gross = cents(d.gross / (1 - number / 100)) if unit == "%" and number else d.gross + number.copy_sign(d.gross)      # brokers pay in whole cents
         out.append(replace(d, gross=gross, tax=gross - d.gross, after_tax=False))
     return out
 
