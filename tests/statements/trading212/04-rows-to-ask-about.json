@@ -10,9 +10,9 @@
     {"symbol": "AAA", "isin": "US0000TEST01", "payer": "Test Alpha", "paid": "2026-05-04", "gross": "2", "tax": "0.3", "currency": "USD"}
   ],
   "income": [
-    {"platform": "Trading 212", "code": "603", "amount": "0.7", "currency": "USD", "on": "2026-03-31", "rows": [["2026-03-31T22:00:00", "0.7"]]},
-    {"platform": "Trading 212", "code": "603", "amount": "0.2", "currency": "USD", "on": "2026-03-31", "rows": [["2026-03-31T22:10:00", "0.2"]]},
-    {"platform": "Trading 212", "code": "603", "amount": "0.3", "currency": "USD", "on": "2026-04-30", "rows": [["2026-04-30T22:10:00", "0.3"]]}
+    {"platform": "Trading 212", "code": "603", "amount": "0.7", "currency": "USD", "on": "2026-03-31", "local": "2026-04-01", "rows": [["2026-03-31T22:00:00", "0.7"]]},
+    {"platform": "Trading 212", "code": "603", "amount": "0.2", "currency": "USD", "on": "2026-03-31", "local": "2026-04-01", "rows": [["2026-03-31T22:10:00", "0.2"]]},
+    {"platform": "Trading 212", "code": "603", "amount": "0.3", "currency": "USD", "on": "2026-04-30", "local": "2026-05-01", "rows": [["2026-04-30T22:10:00", "0.3"]]}
   ],
   "names": {"AAA": "Test Alpha", "III": "Test Iota"},
   "questions": [

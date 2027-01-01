@@ -43,6 +43,7 @@ class Trade:
     interest: Decimal = Decimal(0)      # of a bond: the interest that came with the price, above zero if you got it. `amount` doesn't include it
     repaid: bool = False    # a bond that was paid back at its end
     sold_on: str = ""       # the market that you entered, because the statement doesn't show it
+    local: date | None = None   # the day in Bulgaria at the time that the statement prints, if it is another one than `traded`
 
     @property
     def market(self):
@@ -98,6 +99,7 @@ class Income:
     country: str = ""               # code of the country that withheld it
     symbol: str = ""                # the bond that paid it
     rows: tuple = ()                # (time, amount) of each row that it adds up, if the statement has them. Two files with the same sum and other rows don't show the same
+    local: date | None = None       # the day in Bulgaria at that time, if it is another one than `on`
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,7 @@ class Dividend:
     platform: str = ""
     unclear: str = ""           # why a file that has the tax doesn't say it for this one
     named: str = ""             # the country that the statement names, where it isn't the one of the ISIN. "?" for an ADR or a GDR: a bank issued it for shares of another company
+    local: date | None = None   # the day in Bulgaria at that time, if it is another one than `paid`
 
 
 @dataclass(frozen=True)

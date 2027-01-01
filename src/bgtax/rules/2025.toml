@@ -352,10 +352,10 @@ basis = "law"
 # Points that the law leaves open. "cautious" is the reading that is least likely to make NAP ask for more tax,
 # "alternative" is the other common reading. "start" is another default that the maintainer picked. A profile can override each one.
 [choices.rate_date]
-title = "Exchange rate date for sales and purchases"
+title = "Exchange rate date"
 cautious = "trade"
 alternative = "settled"
-options = { "trade" = "the trade date", "settled" = "the settlement date" }
+options = { "trade" = "the trade date", "settled" = "the settlement date", "bulgaria" = "the day in Bulgaria at the time in the statement" }
 
 [[choices.rate_date.sources]]
 says = "redtapepayments uses the trade date"

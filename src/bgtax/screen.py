@@ -212,6 +212,8 @@ def _choices(case, result):
         about = case.rules["choices"][p["name"]]
         buttons = ""
         for key, says in about["options"].items():
+            if key != p["chosen"] and key not in points:          # it changes nothing in this draft
+                continue
             used, change = key == p["chosen"], points[key]["tax_change"] if key in points else 0
             effect = "Used now" if used else "Tax not known" if change is None else f"{change:+} {result.currency} tax" if change else "Same tax"
             unsure = about.get("in_use", "not the advisable one") if key in about.get("warnings", {}) and not used else ""       # the one in use has the whole warning above

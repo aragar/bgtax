@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date
 
 from ..model import Question, Records, Trade
-from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, name_bond, offset, one_name, payments, per_hundred, place, same_second, used
+from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, in_bulgaria, name_bond, offset, one_name, payments, per_hundred, place, same_second, used
 from .pdf import UnreadableStatement, covers, number
 from .table import Row, of_kind
 
@@ -123,7 +123,7 @@ def _trades(rows, names, cash, source, repaid=()):
         ended, (day, time) = used(x["Code"] or "-", KINDS[kind], symbol, quantity, amount), _when(x)
         role = _role(x["Code"] or "-") or "close" * (kind != "Stocks" and bool(ended))
         r.trades.append(Trade(PLATFORM, symbol, KINDS[kind], day, day, "", quantity, amount, cur, source, isin, place(time, n, quantity > 0 and role in ("close", "both")),
-                              "Ep" in x["Code"].split(";"), sec_type, role=role, row=x.n, used=ended))
+                              "Ep" in x["Code"].split(";"), sec_type, role=role, row=x.n, used=ended, local=in_bulgaria(day, time)))
     for cur, amount in repaid:
         moved[cur, True] = moved.get((cur, True), ZERO) + amount
     same_second(r, source)

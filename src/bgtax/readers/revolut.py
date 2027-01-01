@@ -10,6 +10,7 @@ from ..model import Dividend, Holding, Question, Records, Split, Trade, Withheld
 from .ibkr import ISIN, place
 from .pdf import UnreadableStatement, covers
 from .table import PENCE, Row
+from .zones import other_day
 
 PLATFORM = "Revolut"
 CURRENCY = {"€": "EUR", "US$": "USD", "$": "USD", "£": "GBP"}
@@ -100,12 +101,12 @@ def statement(text, year, source, partial=False):
             if day.year > year:
                 continue
             trades.append(Trade(PLATFORM, m[1], "stock", day, day, "", -quantity if sold else quantity, amount if sold else -amount, currency, source,
-                                isin[0], place(row[2], n, False), False, "ETF" if "ETF" in isin[1] or "UCITS" in isin[1] else ""))
+                                isin[0], place(row[2], n, False), False, "ETF" if "ETF" in isin[1] or "UCITS" in isin[1] else "", local=other_day(time)))
         elif m := DIVIDEND.match(rest):
             if day.year == year:
                 amount, currency = _money(m[2])
                 isin = isins.get(m[1], ("", m[1]))
-                r.dividends.append(Dividend(m[1], isin[0], isin[1], day, amount, Decimal(0), currency, source, after_tax=True))
+                r.dividends.append(Dividend(m[1], isin[0], isin[1], day, amount, Decimal(0), currency, source, after_tax=True, local=other_day(time)))
         elif m := FEE.match(rest):
             if day.year == year:
                 amount, currency = _money(m[1])

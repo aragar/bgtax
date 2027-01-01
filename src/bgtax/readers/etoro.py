@@ -18,6 +18,7 @@ from .ibkr import ISIN, place
 from .pdf import UnreadableStatement, covers
 from .table import rows
 from .trading212 import LENT
+from .zones import other_day
 
 PLATFORM, CURRENCY = "eToro", "USD"
 UNPROVEN = "old or new shares"          # what this asks matters in later years as well
@@ -222,7 +223,7 @@ def statement(text, year, source, partial=False):
         r.names[x.symbol] = names.get(x.symbol) or x.symbol
         (r.trades if day.year == year else r.earlier).append(Trade(
             PLATFORM, x.symbol, "stock", day, day, "", x.units, x.amount if x.units < 0 else -x.amount, CURRENCY, source, isin(x.position, x.symbol), place(f"{x.time:%H:%M:%S}", x.row.n, False),
-            sec_type="ETF" if "ETF" in (x.row.get("Asset type"), x.row.get("Type")) else "", delisted=x.units < 0 and not x.amount, row=x.row.n, sold=x.until and x.until.date()))
+            sec_type="ETF" if "ETF" in (x.row.get("Asset type"), x.row.get("Type")) else "", delisted=x.units < 0 and not x.amount, row=x.row.n, sold=x.until and x.until.date(), local=other_day(x.time)))
         if not x.amount and day.year == year:
             ask("no price", f"{'Sold' if x.units < 0 else 'Bought'} on {day}: {_plain(abs(x.units))} {x.symbol} for a price of zero. " + ("The draft takes them as removed without a payment. " if x.units < 0 else "The draft counts them with a cost of zero. ")
                 + "Check at eToro what happened. If shares were exchanged for those of another company, their purchase price can carry over.")
@@ -332,9 +333,9 @@ def _money(r, activity, sooner, ask, source):
         elif kind in ("shares", "other") or amount < 0:
             other[kind == "shares", row["Type"]].append((time, row, amount))
         else:
-            interest[time.date()] += amount
+            interest[time.date(), other_day(time)] += amount
             lent += amount * (kind == "lent")
-    r.income = [Income(PLATFORM, "603", amount, CURRENCY, source, day) for day, amount in sorted(interest.items()) if amount]
+    r.income = [Income(PLATFORM, "603", amount, CURRENCY, source, day, local=local) for (day, local), amount in sorted(interest.items(), key=lambda x: (x[0][0], x[0][1] or x[0][0])) if amount]
     for (shares, name), its in other.items():
         says = f"{len(its)} row{'s' * (len(its) > 1)} of the type {name}: " + _few([" ".join(filter(None, (row["Details"], f"on {time.date()}", f"{amount} {CURRENCY}" * bool(amount)))) for time, row, amount in its])
         ask("corporate action" if shares else "other income", says + (". The draft leaves this out, because it isn't clear how it changes your shares. If you got or lost shares, enter the purchases by hand." if shares else

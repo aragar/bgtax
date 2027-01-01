@@ -242,12 +242,17 @@ class Engine:
     def money(self, amount, currency, day):
         return self.rates.convert(amount, currency, day, self.rules["currency"])
 
+    def _day(self, x, printed):
+        """The day that decides the exchange rate, for what a statement prints with a time."""
+        return x.local if self.choices["rate_date"] == "bulgaria" and x.local and x.local.year == printed.year else printed
+
     def run(self, records):
         """The draft, and for each point the law leaves open, what the other choice would cost."""
         for x, day in (*((t, t.traded) for t in records.trades), *((d, d.paid) for d in records.dividends), *((i, i.on) for i in records.income)):
             if day and day.year != self.rules["year"]:
                 raise ValueError(f"{x.source}: {x.symbol or x.platform} on {day} belongs in the return for {day.year}, not {self.rules['year']}")
         out = self._run(records)
+        out.questions += self._around_midnight(records)
         used, tax = dict(self.choices), lambda r: r.totals["tax"] - r.totals["without_cash"] - r.totals["foreign_credit"] + r.totals["dividend_tax_due"]
         if out.unproven:
             proven = copy(self)
@@ -272,6 +277,18 @@ class Engine:
                         out.open_points.append(found)
         self.choices = used
         return out
+
+    def _around_midnight(self, records):
+        """What to ask about the last evening of a year, if it was already the next year in Bulgaria."""
+        found = [(t, t.traded, f"{'Bought' if t.quantity > 0 else 'Sold'} on {t.traded} by the time in the statement: {plain(abs(t.quantity))} {t.symbol}.")
+                 for t in [*(t for t in records.earlier if t.quantity < 0), *records.trades]
+                 if t.settled.year == t.traded.year or t.quantity > 0 and t.role not in ("close", "both")]          # the others have a question of their own
+        found += [(d, d.paid, f"Paid on {d.paid} by the time in the statement: {plain(d.gross)} {d.currency}, a dividend from {d.symbol}.") for d in records.dividends]
+        found += [(i, i.on, f"Paid on {i.on} by the time in the statement: {plain(i.amount)} {i.currency} of interest from {i.platform}.") for i in records.income]
+        for x, day, what in found:
+            if x.local and x.local.year > day.year >= self.rules["year"] - 1:
+                yield Question("year end", f"{what} In Bulgaria it was already {x.local}. Decide in which year it belongs. The law doesn't say which of the two days counts. "
+                                           + (f"The draft counts it in {day.year}." if day.year == self.rules["year"] else f"The draft leaves it to the return for {day.year}."), x.source)
 
     def _deduct_otherwise(self, one, other):
         """If the tax is the same, but not what each sale deducts, or a later one. With the average price only the sum of what is left counts for that."""
@@ -517,9 +534,9 @@ class Engine:
             day, _, unit, currency, _, deductible, *_ = lot
             return self.money(quantity * unit, currency, day) if deductible is None else quantity * deductible
 
-        # A trade that was settled in the next year counts on its own day, because the year and the exchange rate have to come from one date.
+        # A trade that was settled in the next year, or by the time in Bulgaria was made in it, counts on its own day, because the year and the exchange rate have to come from one date.
         settling = self.choices["rate_date"] == "settled"
-        day_of = lambda t: t.settled if settling and t.settled.year == t.traded.year else t.traded
+        day_of = lambda t: t.settled if settling and t.settled.year == t.traded.year else self._day(t, t.traded)
         on_its_day = lambda t: f" The draft counts it on {t.traded}, for the year and for the exchange rate." * settling
 
         def names_of(k):
@@ -535,7 +552,7 @@ class Engine:
         for_each = liquidation and self.choices["payment_divided"] == "share"           # each share gets the same amount, so the own price of each purchase counts, also with the average price for sales
         moved = [(key(x), x.since) for x in records.lots] + [(key(t), t.traded) for t in records.trades]
         for d in sorted((d for d in records.dividends if d.liquidating and liquidation), key=lambda d: d.paid):
-            amount, days = self.money(d.gross, d.currency, d.paid), [x.paid for x, left in pending if left > 0 and named(x) == named(d)]
+            amount, days = self.money(d.gross, d.currency, self._day(d, d.paid)), [x.paid for x, left in pending if left > 0 and named(x) == named(d)]
             if amount < 0 and any(days[0] <= day < days[-1] and k in names_of(key(d)) for k, day in moved if days):
                 out.questions.append(Question("liquidating payment", f"{plain(cents(-amount))} {out.currency} for {d.symbol} were taken back on {d.paid}. The document doesn't say from which payment, and there was more than one: "
                                               f"on {', '.join(map(str, days))}. The draft takes them off the last one first. If they belong to an earlier one, a sale before the last payment can deduct more, and a later sale less.", d.source))
@@ -1153,7 +1170,7 @@ class Engine:
                 out.questions.append(Question("rate", f"{i.platform}: income in {i.currency} has no date, so the "
                                               "rate of 31 December is used.", i.source))
             out.income.append(dict(platform=i.platform, code=code, original=i.amount, currency=i.currency,
-                                   amount=self.money(i.amount, i.currency, i.on or end),
+                                   amount=self.money(i.amount, i.currency, self._day(i, i.on) if i.on else end),
                                    decision=decision, source=i.source))
         for g in records.gains:
             if g.currency not in ("EUR", "BGN") and (g.gains or g.losses and self.choices["p2p_gains"] == "508"):
@@ -1185,7 +1202,7 @@ class Engine:
                                                   "(603) with a known country.", i.source))
                 continue
             row = rows.setdefault(i.country, dict(country=i.country, income=ZERO, foreign_tax=ZERO, within_treaty=ZERO, sources=[]))
-            euro = lambda x: self.money(x, i.currency, i.on or end)
+            euro = lambda x: self.money(x, i.currency, self._day(i, i.on) if i.on else end)
             row["income"] += euro(i.amount)
             row["foreign_tax"] += euro(i.tax)
             if i.tax and i.country in treaties:
@@ -1249,7 +1266,7 @@ class Engine:
             row = rows.setdefault(its, dict(payer=d.payer, country=COUNTRY.get(place, "?"),
                                   code="8142" if share else self.rules["dividend_code"], cost=ZERO, gross=ZERO, foreign_tax=ZERO, decision=["dividend", "dividend_credit", "dividend_method"], source=d.source, tax_known=True,
                                   treaty=treaty, entered=key(d) in self.countries))
-            gross, tax = self.money(d.gross, d.currency, d.paid), self.money(d.tax, d.currency, d.paid)
+            gross, tax = (self.money(x, d.currency, self._day(d, d.paid)) for x in (d.gross, d.tax))
             row["gross"], row["foreign_tax"] = row["gross"] + gross, row["foreign_tax"] + tax
             limit = limits.get(place)                                   # none without a treaty, and "" where the table says that others can't use the tax
             if place in COUNTRY and limit != "" and not treaty:

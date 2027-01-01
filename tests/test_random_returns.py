@@ -103,7 +103,7 @@ def money(choices):
 
 
 def paid_on(trade, choices):
-    return trade.traded if choices["rate_date"] == "trade" or trade.settled.year != trade.traded.year else trade.settled
+    return trade.settled if choices["rate_date"] == "settled" and trade.settled.year == trade.traded.year else trade.traded
 
 
 def carried(r, day):

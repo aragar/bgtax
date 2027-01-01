@@ -235,6 +235,14 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 
 *App:* it rounds down, as the form does.
 
+**Which day, if a statement uses another time zone?** Not settled. A payment counts on the day of „заверяването на сметката на получателя на дохода“ (чл. 11, ал. 1, т. 2), a sale „към датата на прехвърлянето“ (ал. 2), and „Данъчна година е календарната година“ (чл. 15). None of them names a time zone, and nothing from NAP or Muchakova was found about it. So 23:30 UTC on 31 December can be that day, or 1 January in Bulgaria.
+
+- Interactive Brokers: "Trade execution times are displayed in Eastern Time" (notes of its [sample Trade Confirmation](https://www.interactivebrokers.co.uk/images/common/Statements/sampletradeconfirm_ind.html)), which is the time of New York. Its CSV doesn't name a time zone, and the app takes it as the same.
+- Trading 212, eToro and the Excel file of Revolut: UTC. Revolut's PDF prints GMT, which is the same.
+- The files of the loan platforms and Amundi are read by the day alone.
+
+*App:* it starts with the day that the statement prints, for the year and for the exchange rate. `rate_date = "bulgaria"` takes the exchange rate of the day in Bulgaria, and the draft shows the difference if there is one. What falls in another year in Bulgaria stays in the printed one, and the draft asks about it.
+
 ## Filing and paying
 
 - From 10 January to 30 April (чл. 53, ал. 1). Tax on dividends from abroad is due by 30 April too (чл. 67, ал. 4).

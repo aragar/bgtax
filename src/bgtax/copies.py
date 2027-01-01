@@ -38,7 +38,7 @@ def apart(one, two):
 
 def _row(x):
     """What makes two rows the same. The ISIN isn't in every statement, and the line number says nothing."""
-    return type(x), *(v for k, v in vars(x).items() if k not in ("source", "seq", "isin", "name", "payer", "sec_type", "fund", "named", "row", "ref"))
+    return type(x), *(v for k, v in vars(x).items() if k not in ("source", "seq", "isin", "name", "payer", "sec_type", "fund", "named", "row", "ref", "local"))
 
 
 def _money(found):

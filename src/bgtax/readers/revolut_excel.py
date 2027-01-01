@@ -14,6 +14,7 @@ from .ibkr import ISIN, place
 from .pdf import UnreadableStatement
 from .revolut import PLATFORM, _splits
 from .table import rows
+from .zones import other_day
 
 CENT, CLOSE = Decimal("0.01"), Decimal("0.001")
 COLUMNS = "Date", "Ticker", "Type", "Quantity", "Price per share", "Total Amount", "Currency", "FX Rate"
@@ -97,7 +98,7 @@ def _trade(row, time, n, sold, source, decimal):
     if min(quantity, price, total) <= 0 or costs < -rounded:
         raise row.wrong(f"{quantity} shares for {price} {currency} each don't fit the total of {total} {currency}")
     amount = total if costs <= rounded else round(worth, 2)
-    return Trade(PLATFORM, row["Ticker"], "stock", time.date(), time.date(), "", -quantity if sold else quantity, amount if sold else -amount, currency, source, seq=place(f"{time:%H:%M:%S}", n, False), row=row.n), abs(amount - total)
+    return Trade(PLATFORM, row["Ticker"], "stock", time.date(), time.date(), "", -quantity if sold else quantity, amount if sold else -amount, currency, source, seq=place(f"{time:%H:%M:%S}", n, False), row=row.n, local=other_day(time)), abs(amount - total)
 
 
 def statement(text, year, source):
@@ -152,7 +153,7 @@ def statement(text, year, source):
             ask("other income", f"{_says(row)}. The draft leaves it out. Check in the Revolut app what it was and if it belongs in your return.")
         else:
             amount, currency = _money(row, "Total Amount")
-            r.dividends.append(Dividend(symbol, "", symbol, day, amount, Decimal(0), currency, source, after_tax=True))
+            r.dividends.append(Dividend(symbol, "", symbol, day, amount, Decimal(0), currency, source, after_tax=True, local=other_day(time)))
     for symbol, its in sorted(moves.items()):
         for day, had, added, ratio in _splits(its, None if symbol in unsure else held[symbol]):
             says = f"{symbol}: a split on the morning of {day + timedelta(1)} {'added' if added > 0 else 'took away'} {abs(added).normalize():f} shares"

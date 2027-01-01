@@ -382,8 +382,8 @@ def owned_sooner(trades, lots, splits, key):
 
 
 def _days(x):
-    """The days that a purchase can be listed under. The person decides if a trade counts on its own day or when it is settled."""
-    return {x.acquired} if isinstance(x, Lot) else {x.traded, x.settled}
+    """The days that a purchase can be listed under. The person decides if a trade counts on its own day, on the one in Bulgaria or when it is settled."""
+    return {x.acquired} if isinstance(x, Lot) else {x.traded, x.settled, x.local or x.traded}
 
 
 def _bought(rows):

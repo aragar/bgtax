@@ -1,10 +1,11 @@
 """Interactive Brokers PDF reports: Trade Confirmation Report and Activity Statement."""
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_UP, Decimal
 
 from ..model import TIMED, Dividend, Holding, Income, Question, Records, Split, Trade
 from .pdf import UnreadableStatement, covers, number
+from .zones import NEW_YORK, other_day
 
 NUM = r"-?[\d,]+(?:\.\d+)?"
 PLATFORM = "Interactive Brokers"
@@ -130,6 +131,11 @@ def place(time, n, closes):
     return int((time or "0").replace(":", "").ljust(6, "0")) * TIMED + n + 500_000 * closes
 
 
+def in_bulgaria(day, time):
+    """The notes of a Trade Confirmation say that its times are those of New York."""
+    return other_day(datetime.fromisoformat(f"{day} {time}"), NEW_YORK) if time else None
+
+
 def offset(r, source):
     """Asks about an option with the code GEA. No statement with it was seen yet."""
     for t in r.trades:
@@ -184,7 +190,7 @@ def trades(text, year, source, partial=False):
             r.trades.append(Trade(PLATFORM, symbol, KINDS[kind], day,
                                   date.fromisoformat(m["settle"] or m["day"]), "" if m["venue"] == "--" else m["venue"],
                                   qty, amount, currency, source, isins.get(symbol, ("",))[0], place(m["time"], n, qty > 0 and role in ("close", "both")), bool(re.search(r"\bEp\b", line)),
-                                  isins.get(symbol, ("",) * 3)[2], role=role, used=ended))
+                                  isins.get(symbol, ("",) * 3)[2], role=role, used=ended, local=in_bulgaria(day, m["time"])))
     same_second(r, source)
     offset(r, source)
     for cur, amounts in conversions.items():

@@ -56,6 +56,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `cli.py` | reads `profile.toml`, picks a reader for each document (`READERS`), writes the results | `test_people.py`, `test_whole_return.py`, `test_preliminary.py` |
 | `readers/pdf.py` | text and numbers from PDF, Word and Excel files | `test_readers.py`, `test_loans.py`, `test_statements.py` |
 | `readers/table.py` | tables by the names of their columns, and amounts and dates that can be read in one way only | `test_table.py` |
+| `readers/zones.py` | which day it was in Bulgaria at the time that a statement prints | `test_zones.py`, `test_statements.py` |
 | `readers/ibkr.py` | Interactive Brokers | `test_readers.py`, `test_statements.py` |
 | `readers/ibkr_csv.py` | its Activity Statement as a CSV | `test_ibkr_csv.py`, `test_statements.py` |
 | `readers/p2p.py` | iuvo, Mintos, Bondora, Robocash, Revolut Flexible Cash | `test_readers.py`, `test_statements.py` |

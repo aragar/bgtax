@@ -15,6 +15,7 @@ from .ibkr import ISIN, place
 from .pdf import UnreadableStatement
 from .revolut import _ratio
 from .table import PENCE, rows
+from .zones import other_day
 
 PLATFORM = "Trading 212"
 ZERO, CENT = Decimal(0), Decimal("0.01")
@@ -108,14 +109,16 @@ def history(text, year, source):
             if filled(row, "Withholding tax") and money(row, "Withholding tax")[0]:
                 raise row.wrong("the app doesn't know a tax on interest in this file")
             amount, currency = money(row, "Total")
-            interest[row["Action"], currency, None if currency in ("EUR", "BGN") else day].append((time, amount))            # the others need the exchange rate of the day
+            local = other_day(time)
+            by_day = currency not in ("EUR", "BGN") or local and local.year != year             # the others need no exchange rate
+            interest[row["Action"], currency, *((day, local) if by_day else (None, None))].append((time, amount))
         else:
-            r.dividends.append(_dividend(row, day, source))
+            r.dividends.append(_dividend(row, time, source))
             r.names[row["Ticker"]] = row["Name"]
             if row["Action"][10:-1] not in PLAIN:
                 ask("dividend kind", f"Row {row.n}: {_says(row)}. The draft counts it as a dividend. Check what it was, because the tax can be another, for example on interest, on your own money that you got back or on shares of another company.")
-    r.income = [Income(PLATFORM, "603", sum(x for _, x in paid), currency, source, day, rows=tuple(sorted(paid))) for (_, currency, day), paid in interest.items()]
-    if lent := [f"{sum(x for _, x in paid)} {currency}" for (name, currency, _), paid in interest.items() if name == "Lending interest"]:
+    r.income = [Income(PLATFORM, "603", sum(x for _, x in paid), currency, source, day, rows=tuple(sorted(paid)), local=local) for (_, currency, day, local), paid in interest.items()]
+    if lent := [f"{sum(x for _, x in paid)} {currency}" for (name, currency, *_), paid in interest.items() if name == "Lending interest"]:
         ask("lent shares", LENT.format(" + ".join(lent)))
     r.splits, sooner = _splits(splits, found, ask, source)
     r.trades, r.earlier = ([replace(t, old_shares=t.row in sooner) for t in those] for those in (r.trades, r.earlier))
@@ -162,10 +165,10 @@ def _trade(row, time, sold, source):
             raise row.wrong(f"{quantity} shares for {price} {currency} each don't fit the total of {total} {paid_in}")
     isin, ticker = _share(row)
     return Trade(PLATFORM, ticker, "stock", time.date(), time.date(), "", -quantity if sold else quantity, amount if sold else ZERO - amount, currency, source, isin,
-                 place(f"{time:%H:%M:%S}", row.n, False), sec_type="ETF" if _fund(row["Name"]) else "", delisted=sold and not amount, row=row.n, ref=row.get("ID"))
+                 place(f"{time:%H:%M:%S}", row.n, False), sec_type="ETF" if _fund(row["Name"]) else "", delisted=sold and not amount, row=row.n, ref=row.get("ID"), local=other_day(time))
 
 
-def _dividend(row, day, source):
+def _dividend(row, time, source):
     """The price per share and the total are what was left after foreign tax, and the tax is in the currency of the share."""
     (each, currency), (total, paid_in) = money(row, "Price / share"), money(row, "Total")
     left, (tax, its) = row.amount("No. of shares") * each, money(row, "Withholding tax") if filled(row, "Withholding tax") else (ZERO, currency)
@@ -175,7 +178,7 @@ def _dividend(row, day, source):
         if all(abs(total - x) > max(CENT, total / 200) for x in (left, left - tax)):
             raise row.wrong(f"{row['No. of shares']} shares with {each} {currency} each and a tax of {tax} don't fit the total of {total} {paid_in}")
         left = total
-    return Dividend(*_share(row)[::-1], row["Name"], day, round(left + tax, 2), tax, currency, source, after_tax=not tax, says_none=not tax)
+    return Dividend(*_share(row)[::-1], row["Name"], time.date(), round(left + tax, 2), tax, currency, source, after_tax=not tax, says_none=not tax, local=other_day(time))
 
 
 def _splits(rows, found, ask, source):
