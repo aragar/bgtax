@@ -118,7 +118,7 @@ def test_units_that_were_paid_out_leave_the_list(tmp_path):
     assert says == ["The subscriptions add up to 22 Amundi units: 10 of 2021-06-15 and 12 of 2022-06-14. Paid out: 10 of 2026-06-10. That leaves 12. "
                     "What you typed in as AMUNDI doesn't say from which plan it is, so the draft takes all of it as one plan and the oldest units as paid out first. Write the name of the plan after AMUNDI. "
                     "Confirm on the Amundi site that this is what you owned on 31 December, or add the yearly account statement once it's there. "
-                    "If more units were paid out, enter each payout under payouts in profile.toml: the day, the units, the amount and if it was taxed with your salary. The units are listed as those of a French fund."]
+                    "If more units were paid out, enter each payout under payouts in profile.toml: the day, the units, the amount and if it was taxed with your salary. The draft takes them as units of a French fund."]
     assert {q.topic for q in r.questions} == {"amundi"} and not r.if_exempt
     choose(c, lots="fifo")
     r = c.draft()

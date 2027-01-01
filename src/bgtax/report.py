@@ -59,7 +59,8 @@ def _why(rules, ids):
         d = rules["decisions"][i]
         basis = {"open": " <b>The law leaves this open.</b>", "ruling": " Based on a NAP ruling.", "form": " From the form's own notes."}.get(d["basis"], "")
         quote = f"<blockquote>„{escape(d['quote'])}“</blockquote>" if d["quote"] else f"<br><small>{escape(d.get('note', ''))}</small>"
-        parts.append(f"<p>{escape(d['explain'])}{basis} <small>{escape(d['article'])}</small>{quote}</p>")
+        article = f"<a href='{escape(d['url'])}'>{escape(d['article'])}</a>" if "url" in d else escape(d["article"])
+        parts.append(f"<p>{escape(d['explain'])}{basis} <small>{article}</small>{quote}</p>")
     return "<details><summary>Why</summary>" + "".join(parts) + "</details>" if parts else ""
 
 
@@ -224,7 +225,7 @@ def sections(result, rules, held=YEAR_END):
     if result.shared_credit:
         out.append("<p><small>So a row can use more credit than was paid abroad for it. The form doesn't say how to show this, and nobody has checked if NAP's site accepts it.</small></p>")
     parts["holdings"] = [f"<h2>Foreign holdings on {held} (Appendix 8, part I)</h2>", _table(["Security", "Country", "#Quantity", "Acquired", "#Cost", "#Cost in " + cur, "Reason"],
-            [[name(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"]])] for h in result.holdings])]
+            [[name(h["name"]), h["country"], h["quantity"], h["acquired"], f"{h['cost']} {h['currency']}", h["cost_base"], _why(rules, [h["decision"], *["fund_units"] * h["fund"]])] for h in result.holdings])]
     return {name: "".join(x) for name, x in parts.items()}
 
 

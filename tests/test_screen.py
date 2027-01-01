@@ -15,6 +15,7 @@ from hypothesis import given
 from bgtax import cli, report, screen, web
 from bgtax.engine import Engine, load_rules
 from test_random_returns import RULES, draft, returns
+from test_words import Texts, missing
 from bgtax.securities import Securities
 from bgtax.model import Dividend, Holding, Lot, Question, Records, Trade
 from bgtax.rates import Rates
@@ -65,6 +66,53 @@ def test_settling_choosing_and_saving(site):
     saved = (folder / "out" / "2027" / "Чернова 2026.html").read_text("utf-8")
     assert "<form" not in saved and "checked &lt;i&gt;" in saved
     assert len(cli.load(folder, folder / "profile.toml").draft().questions) == 0      # kept for the next run
+
+
+def test_a_fund_that_is_not_a_company_can_be_left_out(site):
+    """The list for the return loses its units. The purchases for the next year keep them, and so does the question about them."""
+    ask, folder = site
+    now = lambda: cli.load(folder, folder / "profile.toml")
+    part = lambda: (page := ask()[1])[(i := page.index("<h3>Funds that aren't companies")):page.index("</details>", i)]
+    before, said = now().draft(), part()
+    assert ">Take it off the list<" in said and "Not on the list" not in said and "href='https://kik-info.com/stanovishta-na-nap/03448d090378a4037af91ec6ffaa0ef4'" in said
+    assert [h["quantity"] for h in before.holdings] == [5] and not [n for n in before.notes if n.topic == "fund_units"]
+    assert ask({"action": "fund", "fund": "AMUNDI", "value": "out"})[0] == 303
+    after, other = now().draft(), part()
+    assert not after.holdings and [n.text for n in after.notes] == [note := "5 units of AMUNDI. You said that this fund isn't a company"]
+    assert ">Put it back on the list<" in other and ">Take it off the list<" not in other and "Not on the list" in other and not missing([*Texts(said + other).found, note, "5 units of AMUNDI PLAN A. You said that this fund isn't a company"])
+    assert after.totals == before.totals and after.purchases_left == before.purchases_left and [q.id for q in after.questions if q.topic == "amundi"] == [q.id for q in before.questions if q.topic == "amundi"] != []
+    ask({"action": "write"})
+    assert "AMUNDI,,2022-06-15,5,50.00,EUR" in (folder / "out/2027/Покупки за 2027.csv").read_text("utf-8")
+    draft = (folder / "out/2027/Чернова 2026.html").read_text("utf-8")
+    rule = "<a href='https://kik-info.com/stanovishta-na-nap/03448d090378a4037af91ec6ffaa0ef4'>чл. 50, ал. 1, т. 4, НАП 17.08.2026</a>"
+    assert "Left out of the draft" in draft and draft.count(rule) == 1 == report.as_html(before, now().rules).count(rule)          # also next to a fund that is on the list
+    ask({"action": "fund", "fund": "AMUNDI", "value": ""})
+    assert now().draft().holdings == before.holdings and part() == said
+    ask({"action": "fund", "fund": "TST", "value": "out"})
+    assert "That change was not understood" in ask()[1] and now().review["not_companies"] == []
+    short = now()
+    short.records.holdings[:] = [Holding("FUND", "", "A fund sold short", D(-5), "EUR", "s", True), Holding("SHARE", "", "A share", D(5), "EUR", "s")]
+    assert "Funds that aren't companies" not in screen.page(short, short.draft(), folder)
+
+
+@pytest.mark.parametrize("order", [1, -1])
+@pytest.mark.parametrize("isin, answers", [("IE000TEST001", {}), ("", {("EXFU at Two", "IE000TEST001"): True})])
+def test_a_fund_at_two_brokers_is_left_out_as_one(tmp_path, order, isin, answers):
+    """Only one of them calls it a fund, and its name there can have no ISIN. 5 + 7 = 12 units."""
+    (tmp_path / "profile.toml").write_text("year = 2026\nemployment = {}\nreliefs = {amount = 0}\n")
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    case.records.lots.append(Lot("EXFU", date(2025, 3, 7), D(12), D(1200), "EUR", "typed", isin="IE000TEST001"))
+    case.records.holdings += [Holding("EXFU", "IE000TEST001", "Example World", D(5), "EUR", "one.pdf", platform="One"), Holding("EXFU", isin, "Example World UCITS ETF", D(7), "EUR", "two.pdf", True, platform="Two")][::order]
+    case.records.key = Securities(case.records, answers)
+    assert [h["quantity"] for h in case.draft().holdings] == [12]
+    shown = lambda: re.findall(r"name='fund' value='(.*?)'><input type=hidden name='value' value='(.*?)'>", screen._funds(case))
+    (fund, value), = shown()
+    screen.apply(case, tmp_path, {"action": ["fund"], "fund": [fund], "value": [value]})
+    assert not case.draft().holdings and [n.text for n in case.draft().notes] == ["12 units of EXFU. You said that this fund isn't a company"] and shown() == [(fund, "")]
+    case.review["not_companies"] = ["IE000TEST001" if fund != "IE000TEST001" or isin else "EXFU at Two"]            # what an answer before that called it
+    assert not case.draft().holdings and shown() == [(fund, "")]
+    screen.apply(case, tmp_path, {"action": ["fund"], "fund": [fund], "value": [""]})
+    assert [h["quantity"] for h in case.draft().holdings] == [12] and case.review["not_companies"] == []
 
 
 def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):

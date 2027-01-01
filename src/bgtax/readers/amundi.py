@@ -396,7 +396,7 @@ def finish(records, year, went=(), begun=False, older=((), ())):
     if paid:
         says += f"Paid out: {_listed((str(t.traded) + ' or before' * t.unseen, -t.quantity) for t in paid)}. That leaves {f'{left.normalize():f}' if left else 'none'}. "
     records.questions.append(Question("amundi", says + mixed + alone + "Confirm on the Amundi site that this is what you owned on 31 December, or add the yearly account statement once it's there. If more units were paid out, enter each payout under payouts in profile.toml: "
-                                      "the day, the units, the amount and if it was taxed with your salary." + " The units are listed as those of a French fund." * bool(left), "Amundi subscriptions"))
+                                      "the day, the units, the amount and if it was taxed with your salary." + " The draft takes them as units of a French fund." * bool(left), "Amundi subscriptions"))
 
 
 def _asks(file, less, shown, year, begun, counts):

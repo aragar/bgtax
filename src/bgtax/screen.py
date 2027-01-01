@@ -284,6 +284,16 @@ def _shares(case):
     return f"<details class=group><summary><h3>Same share or not</h3><small>{len(case.answers)}</small></summary>{''.join(rows)}</details>" if rows else ""
 
 
+def _funds(case):
+    """The funds that you own, to leave one out of the list of shares if it isn't a company."""
+    key, about = case.records.key, case.rules["decisions"]["fund_units"]
+    rows = {key(h): h.name for h in case.records.holdings if h.fund and h.quantity > 0}
+    out = {*rows} & {key.now(x) for x in case.review["not_companies"]}
+    row = lambda x, name: f"<div class=q><b translate=no>{e(name)}</b>{' Not on the list' * (x in out)}" + _form("fund", {"fund": x, "value": "" if x in out else "out"}, "", "Put it back on the list" if x in out else "Take it off the list") + "</div>"
+    return (f"<details class=group><summary><h3>Funds that aren't companies</h3><small>{len(out)}</small></summary><p class=soft>NAP says that their units don't have to be on the list of shares. The fund's prospectus says what it is. "
+            f"A SICAV or a plc is a company. A French FCP or FCPE isn't. If you don't know, leave it on the list. Your tax stays the same. <a href='{e(about['url'])}'>The summary of the ruling.</a></p>{''.join(row(*x) for x in rows.items())}</details>") if rows else ""
+
+
 def _last_return(case, result):
     """What you said about the lines of the filed return, to change it."""
     if not case.filed or case.filed.asks in result.questions:
@@ -354,7 +364,7 @@ def body(case, result, message, save, where, add=None):
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is {case.rules['choices'][name].get('in_use', 'not the advisable one')}. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")
             + f"<div class=sides><h2>Where the tax comes from</h2><small>Tax, {cur}</small></div>{_came_from(case, result)}"
             + (f"<h2>To settle</h2>{_questions(result, add, case.records.key.questions(), case.filed, _look_up(case, result))}" if left else "") + (f"<h2>Your choice</h2>{_choices(case, result)}" if result.open_points else "")
-            + "<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _last_return(case, result)
+            + "<h2>Details</h2>" + _markets(case, result) + _free(case) + _taxed_abroad(case, result) + _shares(case) + _funds(case) + _last_return(case, result)
             + (f"<details class=group><summary><h3>Settled</h3><small>{done}</small></summary>{settled}</details>" if done else "")
             + f"<details class=group><summary><h3>Every figure, its source and the law</h3></summary>{report.figures(result, case.rules, case.held)}</details><p class=soft>{where}</p>")
 
@@ -401,6 +411,8 @@ def apply(case, out, form):
         review["foreign_tax"] |= {key: get("value").strip() for key in asked}
     elif action == "free" and (sale := get("sale")) in {*markable(case), *review["free"]} and get("value") in ("", *FREE):
         review["free"][sale] = [get("value"), get("proof").strip()]         # without a reason it takes back a mark in the profile too
+    elif action == "fund" and (fund := get("fund")) in {case.records.key(h) for h in case.records.holdings if h.fund}:
+        review["not_companies"] = [x for x in review["not_companies"] if case.records.key.now(x) != fund] + [fund] * (get("value") == "out")
     elif action == "filed" and case.filed and all(get(x.id) in ("", NONE, *case.filed.names) for x in case.filed.lines):
         review["filed"] = {x.id: get(x.id) for x in case.filed.lines if get(x.id)}
         case.join()

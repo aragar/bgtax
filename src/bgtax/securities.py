@@ -94,6 +94,10 @@ class Securities:
         its = name(symbol, isin, platform)
         return self._find(its) if its in self.root else its
 
+    def now(self, its):
+        """What a security is called today that an answer named earlier."""
+        return self._find(its) if its in self.root else its
+
     def ends(self, split):
         """The security before and after a split."""
         return tuple(self.of(symbol, isin, *split.platforms[:1]) for isin, symbol in (split.old, split.new))

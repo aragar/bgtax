@@ -301,6 +301,13 @@ explain = "Foreign shares and fund units you own on 31 December are listed even 
 quote = "притежаваните акции и дялови участия в дружества"
 basis = "law"
 
+[decisions.fund_units]
+article = "чл. 50, ал. 1, т. 4, НАП 17.08.2026"
+explain = "Units of a fund that isn't a company don't have to be listed. A statement doesn't say what a fund is, so it stays on the list until you say that it isn't one."
+quote = "Когато схемата е организирана като договорен фонд, а не като инвестиционно дружество, дяловете не подлежат на деклариране по чл. 50, ал. 1, т. 4."
+basis = "ruling"
+url = "https://kik-info.com/stanovishta-na-nap/03448d090378a4037af91ec6ffaa0ef4"
+
 [decisions.tax_rate]
 article = "чл. 48, ал. 1"
 explain = "The tax on the total is 10%."

@@ -259,6 +259,12 @@ To pick a segment without the link, find the ISIN in the register (FIRDS) and co
 - "Still yours" is what the app doesn't know, such as the documents you attach.
 - "Done" ticks a page off. The browser remembers that, but not the figures. If a figure on the page changes, it has to be done again. A page that isn't ready can't be ticked off.
 
+### Funds that aren't companies
+
+The law asks for „притежаваните акции и дялови участия в дружества“, and NAP says that units of a fund that isn't a company don't have to be listed. A statement doesn't say what a fund is, so the draft lists it. Its prospectus says it: a SICAV or a plc is a company, a French FCP or FCPE isn't. For an employee plan, look at the plan's documents.
+
+To take such a fund off the list, use "Funds that aren't companies" under Details, on the page or on the review screen. It has the funds that a statement shows as one: an employee plan of Amundi, the types ETF and FUND at Interactive Brokers, and ETF or UCITS in the name at Revolut. Your tax stays the same. The purchases saved for next year keep its units. If you still have some then, take it off again.
+
 ### The list of shares
 
 For the return for 2025, people filled in the list of shares (Appendix 8, Part I) on NAP's site from an Excel file. The year folder has one too: `Приложение 8 за НАП <year>.xlsx`, with the same rows as the guide. It isn't there while a question about your shares is open, or if the app knows that the list lacks some, for example because you went on without a statement. Fund units of Revolut Flexible Cash are never in it. Settle the question about them to get the file, then use it first and add them after it, because it could replace what is already there.

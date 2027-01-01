@@ -194,8 +194,8 @@ def sale_id(trade):
 
 
 class Engine:
-    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None, register=None, own_health=None):
-        """`free`: the sales that you marked as tax-free. It maps their sale_id, or a symbol or ISIN with a day, to a reason of FREE and what proves it. No reason: the mark was taken back."""
+    def __init__(self, rules, rates, venue_answers=None, employment=None, policy=None, choices=None, free=None, reliefs=None, register=None, own_health=None, not_companies=()):
+        """`not_companies`: the funds that you left out of the list of shares, by the name that Securities gives them. `free`: the sales that you marked as tax-free. It maps their sale_id, or a symbol or ISIN with a day, to a reason of FREE and what proves it. No reason: the mark was taken back."""
         self.rules, self.rates = rules, rates
         if policy not in (None, "cautious", "alternative"):
             raise ValueError(f"Unknown policy {policy}. Use cautious or alternative")
@@ -206,7 +206,7 @@ class Engine:
             if v not in options:
                 raise ValueError(f"Unknown choice {k} = {v}" + (f". For {rules['year']} it can be {' or '.join(options)}" if options else ""))
             self.choices[k] = v
-        self.answers, self.free, self.register = venue_answers or {}, free or {}, register or {}
+        self.answers, self.free, self.register, self.not_companies = venue_answers or {}, free or {}, register or {}, not_companies
         self.employment, self.reliefs, self.own_health = employment or {}, reliefs or {}, salary.own_health(own_health or {})
 
     def money(self, amount, currency, day):
@@ -963,6 +963,7 @@ class Engine:
 
     def _holdings(self, records, book, still_short, lacking, key, out):
         listed, plans = set(), {file for _, file, _ in records.plans}
+        left_out = {key(h) for h in records.holdings if h.fund} & {key.now(x) for x in self.not_companies}
         for h in records.holdings:
             if h.quantity < 0:          # sold short, so not owned
                 left = still_short.get(key(h), ZERO)
@@ -984,6 +985,9 @@ class Engine:
             else:
                 out.questions.append(Question("holding", f"The purchases on file leave {plain(on_file)} {h.symbol}, but you owned {plain(owned)} on 31 December. "
                                               "A sale may be missing, or a purchase may be on file twice.", h.source))
+            if key(h) in left_out:
+                out.notes.append(Question("fund_units", f"{plain(owned)} units of {h.symbol}. You said that this fund isn't a company", h.source))
+                continue
             country = COUNTRY.get(h.isin[:2] or h.country)
             if not country:
                 out.no_country.setdefault(h.symbol, (h.name, {}))[1][h.source] = None

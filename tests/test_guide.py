@@ -394,6 +394,14 @@ def test_the_list_of_shares_as_a_file_has_the_rows_of_the_guide(tmp_path):
     assert "“Приложение 8 за НАП 2026.xlsx”, with 2 rows. Columns 5 and 6 add up to 8212.50 and 8212.50." in notes(result) and "nobody has tried" in notes(result)
 
 
+def test_a_fund_that_you_left_out_is_in_no_list(tmp_path):
+    """Only a fund can be left out. What is bought of it next year starts with the same price."""
+    result = draft(not_companies=["IE000TEST001", "US0000TEST01"])
+    assert [row[1] for row in rows_of(year_folder(tmp_path, result) / "Приложение 8 за НАП 2026.xlsx")[1:]] == ["САЩ"]
+    assert [row[2].value for row in next(p for p in guide.pages(result, load_rules(2026)) if p.key == "8").tables[0].rows] == ["САЩ"] and "with 1 row." in notes(result)
+    assert result.purchases_left == draft().purchases_left and {x["symbol"] for x in result.purchases_left} == {"EXMO", "EXFU"}
+
+
 def test_the_file_for_a_year_in_leva(tmp_path):
     # the fixed rate: 6900 x 1.95583 = 13495.227 and 1312.50 x 1.95583 = 2567.026875
     more = dict(trades=[], dividends=[], income=[], lots=[bought("EXMO", date(2024, 2, 1), 20, 6900), bought("EXFU", date(2025, 3, 7), "12.5", "1312.5")])
