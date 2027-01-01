@@ -1,5 +1,6 @@
 """The list of shares in last year's filed return. Its lines have no names, so the app suggests which share each one is. Every figure and company is invented."""
 import json
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
@@ -8,7 +9,7 @@ import pytest
 
 import pdfs
 import samples
-from bgtax import cli, report, screen
+from bgtax import cli, report, screen, words
 from bgtax import filed as reader
 from bgtax.model import Filed, Records, Split
 from bgtax.readers.pdf import UnreadableStatement
@@ -264,6 +265,28 @@ def test_a_line_for_a_share_that_had_another_isin(tmp_path):
     assert [(h["quantity"], h["cost"]) for h in r.holdings if h["cost"]] == [] and "There is something older about it on file too" in asked(r)[0]
 
 
+@pytest.mark.parametrize("renamed, offered", [("2025-06-03", ["AAA0 (US0000AAAA01) fits"]), ("2026-06-03", ["BBB0.OLD (US0000BBBB02) fits", "AAA0 (US0000AAAA01)"])])
+def test_a_name_from_before_the_year_is_not_offered(tmp_path, renamed, offered):
+    """BBB became AAA. If that was in 2025, nobody owned BBB when 2026 began, so the line can't be BBB. If it was in 2026, the line is BBB."""
+    early, half = renamed < "2026", 2 if renamed < "2026" else 10
+    was = split(renamed, half).replace(f"AAA0({AAA})", f"BBB0({BBB})").replace(f"(AAA0.OLD, AAA0 COMPANY, {AAA})", f"(BBB0.OLD, BBB0 COMPANY, {BBB})")
+    case(tmp_path, filed(("САЩ", 10, "31.12.2025", "1.00", "900.00")), {AAA: 10 if early else 20})
+    if early:
+        next_to(tmp_path, (4, [(BBB, "2025-03-03", 2, 400)]), was)
+    else:
+        (tmp_path / "s.csv").write_text((tmp_path / "s.csv").read_text("utf-8") + was, "utf-8")
+    c = cli.load(tmp_path, tmp_path / "profile.toml")
+    options = re.findall("<option[^>]*>([^<]*)", screen._filed(c.filed))
+    assert options == ["Choose", *offered, "Don&#x27;t use this line"]
+    case(tmp_path / "same", filed(("САЩ", 3, "31.12.2025", "1.00", "900.00")), {AAA: 10})
+    next_to(tmp_path / "same", (4, [(AAA, "2025-03-03", 2, 400)]), split("2025-06-03", 2))
+    (tmp_path / "same" / "review.json").unlink()
+    assert "AAA0 (US0000AAAA01)" in screen._filed(cli.load(tmp_path / "same", tmp_path / "same" / "profile.toml").filed)          # a split without another name
+    if early:                                   # what you said before stays in the list
+        confirm(c, line1=BBB)
+        assert "BBB0.OLD (US0000BBBB02)" in screen._filed(c.filed)
+
+
 def test_the_order_of_the_purchases_stays(tmp_path):
     """The older statement shows a sale and a later purchase. With the oldest first, the 10 of 2023 go first: 900 leva are 460.16 euro. The 4 of September are left."""
     lines = filed(("САЩ", 10, "14.03.2023", "1.00", "900.00"), ("САЩ", 4, "01.09.2025", "1.00", "740.00"))
@@ -318,6 +341,22 @@ def test_a_wrong_answer_about_a_share_that_the_documents_show_in_full(tmp_path):
     assert "But it can also be BBB0 (US0000BBBB02), and purchases of that are missing." in asked(next_to(tmp_path / "e", (10, [(AAA, "2025-12-30", 10, 300)])))[0]
     case(tmp_path / "d", filed(("САЩ", 10, "30.12.2025", "1.00", "900.00")), {AAA: 10})
     assert not asked(next_to(tmp_path / "d", (10, [(AAA, "2025-12-30", 10, 300)])))                      # nothing is missing
+
+
+@pytest.mark.parametrize("aaa", [10, 12])
+def test_a_line_that_can_also_be_two_shares_together(tmp_path, aaa):
+    """7 BBB and 3 CCC were owned, and nothing is on file about them. Only both together have the 10 of the line. With 12 AAA, nothing else has that number."""
+    case(tmp_path, filed(("САЩ", 10, "30.12.2025", "1.00", "900.00")), {AAA: aaa, BBB: 4}, [(BBB, "2026-03-20", -3, 900), (CCC, "2026-03-20", -3, 900)])
+    r = next_to(tmp_path, (aaa, [(AAA, "2025-12-30", aaa, 300)]))
+    assert asked(r)[0].endswith("But it can also be BBB0 (US0000BBBB02) and CCC0 (US0000CCCC03) together, and purchases of that are missing. Check the answer.") and len(asked(r)) == 1
+    assert words.bulgarian(asked(r)[0]).endswith("Но може да е и BBB0 (US0000BBBB02) и CCC0 (US0000CCCC03) заедно, а за това липсват покупки. Проверете отговора.")
+
+
+def test_a_line_that_can_also_be_a_share_on_file_and_a_missing_one(tmp_path):
+    """10 AAA and 6 BBB are on file, and 4 CCC aren't."""
+    case(tmp_path, filed(("САЩ", 10, "30.12.2025", "1.00", "900.00")), {AAA: 10, BBB: 3}, [(BBB, "2026-03-20", -3, 900), (CCC, "2026-03-20", -4, 900)])
+    r = next_to(tmp_path, (10, [(AAA, "2025-12-30", 10, 300), (BBB, "2025-12-30", 6, 300)]))
+    assert "But it can also be BBB0 (US0000BBBB02) and CCC0 (US0000CCCC03) together, and purchases of that are missing." in asked(r)[0]
 
 
 def test_two_lines_with_the_day_and_the_number_of_a_purchase_on_file(tmp_path):

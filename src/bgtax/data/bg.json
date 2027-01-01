@@ -1393,7 +1393,7 @@
   "So the draft doesn't use them.": "Затова черновата не ги използва.",
   "Check the answer, or type in the purchases.": "Проверете отговора или въведете покупките.",
   "What is on file from before {n} shows all of them, so the draft doesn't need the line.": "Документите отпреди {n} г. показват всичките, затова черновата няма нужда от този ред.",
-  "But it can also be {a}, and purchases of that are missing.": "Но може да е и {a}, за която липсват покупки.",
+  "But it can also be {who}, and purchases of that are missing.": "Но може да е и {who}, а за това липсват покупки.",
   "Check the answer.": "Проверете отговора.",
   "That is right if you had sold none of these shares before {n}.": "Това е вярно, ако преди {n} г. не сте продавали от тези акции.",
   "If you had, the line can have the full price of the shares that were left, and part of it was already deducted.": "Ако сте продавали, редът може да е с пълната цена на останалите акции, а част от нея вече да е приспадната.",

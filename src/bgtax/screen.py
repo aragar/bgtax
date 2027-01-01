@@ -103,7 +103,7 @@ def _share(one, two, value, button):
 
 def _filed(filed):
     """All lines of the filed return in one form, with the share that the app suggests already picked."""
-    rows, names, places = [], sorted(filed.names, key=lambda k: (filed.names[k], k)), filed.by_country
+    rows, names, places = [], sorted(filed.offered, key=lambda k: (filed.offered[k], k)), filed.by_country
     alone = {c.lines[0]: c.says for c in places if len(c.lines) == 1}               # one line for a whole country has what the documents say about it
     hint = "Add the statements from when you bought them, or type in each purchase."
     for x in filed.lines:

@@ -272,6 +272,8 @@ class Return:
                 why = f"That makes {_plain(total)}. But by the statements you had {_plain(had)} when {year} began" + ". What is on file from before isn't complete, so all of its lines are needed" * (total < had)
             self.questions.append(Question(TOPIC, f"{self._names(its)} in {source}: you said that this is {self.name(k)}. {why}. So the draft doesn't use {'it' if len(its) == 1 else 'them'}. Check the answer, or type in the purchases.", source))
         self.rows = [self._lot(records, engine, x, self.said[x]) for x in used]
+        gone = {old for p in parts for s in p.splits for old, new in [self.key.ends(s)] if old != new} - {*self.said.values()}
+        self.offered = {k: name for k, name in self.names.items() if k not in gone}         # not what a share was called before, because nobody owned it under that name when the year began
         self.instead = {*instead}               # with what they were called before
         for s in sorted((s for p in parts for s in p.splits if s.day.year < year), key=lambda s: s.day, reverse=True):
             self.instead |= {*self.key.ends(s)} if self.key.ends(s)[1] in self.instead else set()
@@ -288,8 +290,9 @@ class Return:
             self.questions.append(self.asks)
         for x in spare:
             m = self.matches[x]
-            if also := [k for k in lacking if k in m.fits or k in m.together or any(k in its for _, its in m.ways)]:
-                self.questions.append(Question(TOPIC, f"{x.name} in {source}: you said that this is {self.name(self.said[x])}. What is on file from before {year} shows all of them, so the draft doesn't need the line. But it can also be {' or '.join(map(self.name, also))}, and purchases of that are missing. Check the answer.", source))
+            ways = [*((k,) for k in m.fits), *([tuple(m.together)] if m.together else []), *(its for _, its in m.ways)]
+            if also := [" and ".join(map(self.name, its)) + " together" * (len(its) > 1) for its in dict.fromkeys(ways) if {*its} & {*lacking}]:
+                self.questions.append(Question(TOPIC, f"{x.name} in {source}: you said that this is {self.name(self.said[x])}. What is on file from before {year} shows all of them, so the draft doesn't need the line. But it can also be {' or '.join(also)}, and purchases of that are missing. Check the answer.", source))
         if used:
             fifo, names = engine.choices["lots"] == "fifo", lambda its: " and ".join(self.names[k] for k in its)
             before = [k for k in dict.fromkeys(self.said[x] for x in used) if k in sold]
