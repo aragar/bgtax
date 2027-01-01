@@ -1,0 +1,32 @@
+SIA DN Operator
+Example Street 12, Riga, Latvia, LV-1000
+https://debitum.investments
+Account holder: Test Person
+Account identifier: 00000000-0000-0000-0000-000000000001
+Report date from (inclusive): 2026-01-01
+Report date to (inclusive): 2026-12-31
+ACCOUNT STATEMENT
+Balance on 2026-01-01 20.0
+DEPOSITS during reporting period: 500.0
+Other balance increases during reporting period: 0.0
+Opening Investments as at 2026-01-01 800.0
+New investments -400.0
+Repaid principal 90.0
+Closing Investments as at 2026-12-31 1110.0
+Interest payments during reporting period
+Calculated (accrued) interest* 41.37
+Paid interest** 36.4
+Penalty payments during reporting period
+Calculated (accrued) penalty* 0.0
+Paid penalty** 0.0
+Taxes withheld during reporting period
+Income tax withheld -1.82
+Other balance decreases during reporting 
+period: 0.0
+WITHDRAWALS during reporting period: 50.0
+Balance on 2026-12-31 194.58
+Disclaimer: The specific characteristics of the Financial Instrument’s liquidity is provided only on 
+the Debitum platform and the value of Financial Instruments is created only internally in the 
+platform. Financial instruments are not pledged or encumbered and the Client owns the ownership 
+rights to Financial Instruments.The provisions of Directive 2014/65/EU shall apply to all Financial 
+Instruments and the execution of their transactions in the Debitum Platform.

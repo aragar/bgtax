@@ -44,6 +44,8 @@ RULES = {
     "lendermarket": [(r"- (?:Interest|Late Payment Fees|Campaign rewards and bonuses)|Interest income|Campaign rewards", READ), (r"(?:Account value|Available funds) as of [\d.]{10}|Invested funds", BALANCE),
                      (r"Deposits|Withdrawals", MOVED), (r"- Principal Amount", "your own money back"), (r"Payments Received", SUM)],
     "peerberry": [(r"(?:Interest i|I)ncome", READ), (r"Total balance on [\d-]{10}", BALANCE)],
+    "debitum": [(r"Paid (?:interest|penalty)\*{0,2}|Income tax withheld|Other balance increases during reporting period:", READ), (r"Calculated \(accrued\) (?:interest|penalty)\*{0,2}", "not received yet"), (r"Other balance decreases during reporting period:", FEE),
+                (r"(?:DEPOSITS|WITHDRAWALS) during reporting period:|New investments", MOVED), (r"Repaid principal", "your own money back"), (r"(?:Balance on|(?:Opening|Closing) Investments as at) [\d-]{10}", BALANCE)],
     "crowdestor": [(r"(?:[\d.]+\. )?(?:Interest received|(?:Profit|Loss)(?: from secondary market)?|Capital gains?|Cashback/referrals?)", READ), (r"(?:[\d.]+\. )?Capital loss", ASKED), (r"(?:[\d.]+\. )?Unreceived capital gains?", "not received yet"),
                    (r"(?:[\d.]+\. )?Business capital loss", FEE), (r"(?:[\d.]+\. )?(?:(?:Deposits|Withdrawals)(?: (?:to|from) the investor account)?|Wallet)", MOVED), (r"(?:[\d.]+\. )?Total income", SUM),
                    (r"Invested funds|Available funds|Total", BALANCE)],
@@ -69,7 +71,7 @@ def period(kind, text):
         return etoro.about(etoro.sheets(text))[:2]
     if kind == "bondora":
         return found.pop() if len(found := p2p.bondora_periods(text)) == 1 else None
-    if kind in ("lendermarket", "peerberry", "crowdestor"):
+    if kind in ("lendermarket", "peerberry", "crowdestor", "debitum"):
         return loans.period(kind, text)
     day = rf"(\d{{4}}-\d\d-\d\d|\d{{1,2}}\.\d\d\.\d{{4}}|\d{{1,2}} [A-Z][a-z]{{2,3}} \d{{4}}|(?:{'|'.join(MONTHS)}) \d+, \d{{4}})"
     if found := re.search(rf"{day}\s+(?:-|–|to|ending)\s+{day}", text):
@@ -116,7 +118,7 @@ def _lenders(text):
 def _rows(kind, text):
     """(row, what it is) for a statement with one line per kind of income. A whole number without a currency counts only below the first known row: above it stands the address."""
     above, table, explains, lenders = "", False, False, _lenders(text) if kind == "robocash" else []
-    for line in map(str.strip, (p2p.once(text) if kind == "bondora" else text).splitlines()):
+    for line in map(str.strip, (p2p.once(text) if kind == "bondora" else loans.whole_lines(text) if kind == "debitum" else text).splitlines()):
         alone = bool(re.fullmatch(AMOUNTS, line))            # the name of the figure is on the line above it
         name = f"{above} {line}" if alone else line
         what = next((w for sign, w in RULES[kind] if re.fullmatch(rf"(?:{sign}){AMOUNTS}", name)), None)

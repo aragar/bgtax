@@ -24,7 +24,7 @@ from .readers.pdf import UnreadableStatement, text_of
 
 READERS = {"ibkr-trades": ibkr.trades, "ibkr-activity": ibkr.activity, "ibkr-csv": ibkr_csv.statement, "iuvo": p2p.iuvo, "mintos": p2p.mintos, "mintos-csv": mintos_csv.statement,
            "bondora": p2p.bondora, "robocash": p2p.robocash, "lendermarket": loans.lendermarket,
-           "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "revolut-flexible-cash": p2p.revolut_flexible_cash,
+           "peerberry": loans.peerberry, "crowdestor": loans.crowdestor, "debitum": loans.debitum, "revolut-flexible-cash": p2p.revolut_flexible_cash,
            "revolut-securities": revolut.statement, "revolut-excel": revolut_excel.statement, "revolut-crypto": revolut_crypto.statement, "revolut-profit-loss": revolut.profit_and_loss, "trading212": trading212.history, "etoro": etoro.statement, "amundi": amundi.transactions, "certificate": certificate.certificate, filed.TYPE: filed.read}
 
 
@@ -33,7 +33,7 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
-EARLY = {"ibkr-trades", "ibkr-activity", "iuvo", "bondora", "robocash", "lendermarket", "peerberry", "crowdestor", "revolut-flexible-cash", "revolut-securities", "etoro"}     # refused if they end before the year does, unless the person says `partial = true`
+EARLY = {"ibkr-trades", "ibkr-activity", "iuvo", "bondora", "robocash", "lendermarket", "peerberry", "crowdestor", "debitum", "revolut-flexible-cash", "revolut-securities", "etoro"}     # refused if they end before the year does, unless the person says `partial = true`
 SHARES = {"ibkr-trades": "Interactive Brokers", "ibkr-activity": "", "ibkr-csv": "Interactive Brokers", "revolut-securities": "", "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM, "etoro": "", "amundi": ""}     # what can say which shares you own, and whose trades it covers
 BROKERS = {"ibkr-trades": ibkr.PLATFORM, "ibkr-activity": ibkr.PLATFORM, "ibkr-csv": ibkr.PLATFORM, "revolut-securities": revolut.PLATFORM, "revolut-excel": revolut.PLATFORM, "trading212": trading212.PLATFORM, "etoro": etoro.PLATFORM}
 TYPED = {**{p.casefold(): p for p in BROKERS.values()}, "ibkr": ibkr.PLATFORM, "revolut securities": revolut.PLATFORM, "trading212": trading212.PLATFORM}          # how people can write them

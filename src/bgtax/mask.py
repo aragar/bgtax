@@ -49,6 +49,9 @@ Symbol Company ISIN Quantity Price Value % of Portfolio|Date Symbol Type Quantit
 Symbol Date Ex Date Pay Date Quantity Tax Fee Gross Rate Gross Amount Net Amount Code|Portfolio Capital invested Capital withdrawn Withdrawal fees Profit realized Interest accrued Net profit
 Interest received Currency Amount Withholding tax Amount after tax|Income type Currency Amount|Launched on the|Change (€)|Employee shareholding account|Account position|Detailed account situation as of|Your assets by availability date|Investment instrument Quantity Price total|Investmentinstrument Quantity Price total
 Investment instrument Availability date Quantity Price Amount|Investmentinstrument Availabilitydate Quantity Price Amount|SUBSCRIPTION FOR CAPITAL INCREASE|SUBSCRIPTIONFOR CAPITALINCREASE|CREDIT / SUBSCRIPTION|SUMMARY REPORT|SUMMARYREPORT|Amundi Group|Reference number of this transaction|All amounts are in
+SIA DN Operator|https://debitum.investments|Account holder|Account identifier|Report date from (inclusive)|Report date to (inclusive)|ACCOUNT STATEMENT|Balance on|during reporting period
+DEPOSITS during reporting period|WITHDRAWALS during reporting period|Other balance increases|Other balance decreases|Other balance decreases during reporting|Opening Investments as at|Closing Investments as at|New investments|Repaid principal
+Interest payments|Penalty payments|Calculated (accrued) interest|Calculated (accrued) penalty|Paid interest|Paid penalty|Income tax withheld|provisions of Directive 2014/65/EU shall apply to all Financial
 Treasury Bills|TBILL MATURITY|Bond Maturity FOR|PER BOND|Bond Coupon Payment|Bond Interest Paid and Received|Purchase Accrued Interest|Sold Accrued Interest|Sales Accrued Interest
 """.strip().replace("\n", "|").split("|")]
 PHRASES += ["ISIN:", "(Loan"]          # what stands before the numbers of a loan in the CSV of Mintos

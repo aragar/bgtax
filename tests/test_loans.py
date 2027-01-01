@@ -1,4 +1,5 @@
-"""Lendermarket, PeerBerry, Crowdestor and a Robocash Word file. Every figure is invented."""
+"""Lendermarket, PeerBerry, Crowdestor, Debitum and a Robocash Word file. Every figure is invented."""
+import re
 import zipfile
 from decimal import Decimal as D
 
@@ -6,6 +7,7 @@ import pytest
 
 import pdfs
 import samples
+from bgtax import recognise
 from bgtax.readers import loans, p2p
 from bgtax.readers.pdf import UnreadableStatement, text_of
 
@@ -14,6 +16,7 @@ OLDER = samples.text("lendermarket/02-older")
 PEERBERRY = samples.text("peerberry/01-income")
 CROWDESTOR = samples.text("crowdestor/01-numbered")
 FIRST = samples.text("crowdestor/02-first")
+DEBITUM, PENALTIES = (samples.text(f"debitum/{name}") for name in ("01-interest-with-tax", "02-penalties-and-other-changes"))
 
 
 def amounts(r):
@@ -34,7 +37,7 @@ def test_peerberry():
 @pytest.mark.parametrize("read, text, heading", [
     (loans.lendermarket, LENDERMARKET, "operations on Lendermarket from 01.01.2026 - 31.12.2026"), (loans.lendermarket, OLDER, "operations on Lendermarket from 1.01.2026 - 31.12.2026"),
     (loans.peerberry, PEERBERRY, "period from 2026-01-01 to 2026-12-31"), (loans.crowdestor, CROWDESTOR, "received the following income in the period from 01/01/2026 to 31/12/2026"),
-    (loans.crowdestor, FIRST, "received the following income in the period from 01/01/2026 to 31/12/2026")])
+    (loans.crowdestor, FIRST, "received the following income in the period from 01/01/2026 to 31/12/2026"), (loans.debitum, DEBITUM, "Report date from (inclusive): 2026-01-01"), (loans.debitum, DEBITUM, "Report date to (inclusive): 2026-12-31")])
 def test_a_heading_can_break_at_any_space(read, text, heading):
     whole, words = amounts(read(text, 2026, "x")), heading.split(" ")
     for n in range(1, len(words)):
@@ -47,6 +50,60 @@ def test_crowdestor():
     r2 = loans.crowdestor(FIRST, 2026, "c")
     assert amounts(r2) == [("603", 10), ("606", 5)] and r2.gains == r.gains
     assert [q.text.split(" EUR")[0] for q in r.questions + r2.questions] == ["Crowdestor shows 4.00"] * 2     # lost principal is never deducted
+
+
+@pytest.mark.parametrize("old, new, says", [
+    ("Paid interest** 36.4", "Paid interest** 46.4", "do not add up"), ("withheld -1.82", "withheld 1.82", "do not add up"), ("period: 50.0", "period: 51.0", "do not add up"), ("increases during reporting period: 0.0", "increases during reporting period: 1.0", "do not add up"),
+    ("withheld -1.82\n", "withheld -1.82\nSolidarity tax withheld -3\n", "a line the app doesn't know: Solidarity tax withheld -3"), ("Income tax withheld -1.82\n", "", "Expected one value for Income tax withheld, found 0"),
+    ("withheld -1.82\n", "withheld -1.82\nIncome tax withheld -2.0\n", "Expected one value for Income tax withheld, found 2"), ("-1.82", "-1,82", "not in a form"), ("2014/65/EU shall", "2014/65/EU shall tax 12", "a line the app doesn't know"),
+    ("Balance on 2026-12-31", "Balance on 2026-12-30", "Expected one value for Balance on, found 0"), ("Balance on 2026-01-01", "Balance on 2026-01-02", "Expected one value for Balance on, found 0"), ("to (inclusive): 2026-12-31", "to (inclusive): 2026-11-30", "does not cover the whole of 2026"),
+    ("from (inclusive): 2026-01-01", "from (inclusive): 2025-12-31", "does not cover the whole of 2026"), (DEBITUM, DEBITUM * 2, "more than one statement"),
+    ("Paid interest** 36.4", "Paid interest** -36.4", "add up"), ("increases during reporting period: 0.0\n", "increases during reporting period: -1.0\n", "add up")])
+def test_debitum_refuses(old, new, says):
+    assert old in DEBITUM
+    with pytest.raises(UnreadableStatement, match=re.escape(says)):
+        loans.debitum(DEBITUM.replace(old, new), 2026, "d")
+
+
+def test_debitum_refuses_what_makes_no_sense_although_it_adds_up():
+    for changes, says in (({"interest** 36.4": "interest** 0.0", "2026-12-31 194.58": "2026-12-31 158.18"}, "it shows tax, but no interest"), ({"interest** 36.4": "interest** -36.4", "2026-12-31 194.58": "2026-12-31 121.78"}, "an income is negative"),
+                          ({"-1.82": "1.82", "2026-12-31 194.58": "2026-12-31 198.22"}, "an income is negative"), ({"increases during reporting period: 0.0": "increases during reporting period: -5.0", "2026-12-31 194.58": "2026-12-31 189.58"}, "an income is negative")):
+        text = DEBITUM
+        for old, new in changes.items():
+            assert old in text
+            text = text.replace(old, new)
+        with pytest.raises(UnreadableStatement, match=says):
+            loans.debitum(text, 2026, "d")
+
+
+def test_debitum_without_tax_or_income():
+    """Zero is a figure too: nothing is taxed, and nothing is asked but to compare the file."""
+    free = loans.debitum(DEBITUM.replace("-1.82", "0.0").replace("194.58", "196.4"), 2026, "d")
+    assert recognise.kind(DEBITUM) == "debitum"
+    assert [(i.code, i.amount, i.tax, i.taxed) for i in free.income] == [("notes", D("36.4"), 0, 0)]
+    late = loans.debitum(PENALTIES.replace("-1.5", "0.0").replace("114.2", "115.7"), 2026, "d")
+    assert [(i.code, i.tax, i.country) for i in late.income] == [("notes", 0, "LV"), ("late_fee", 0, ""), ("606", 0, "")] and "foreign tax" not in [q.topic for q in late.questions]
+    none = loans.debitum(DEBITUM.replace("-1.82", "0.0").replace("36.4", "0.0").replace("194.58", "160.0"), 2026, "d")
+    assert none.income == [] and [q.topic for q in free.questions] == [q.topic for q in none.questions] == ["new file"]
+
+
+@pytest.mark.parametrize("closing, says", [("1110.02", None), ("1110.03", "0.03 EUR higher than"), ("1109.97", "0.03 EUR lower than"), ("1200.0", "90.00 EUR higher than")])
+def test_debitum_when_the_investments_change_by_themselves(closing, says):
+    """800 + 400 - 90 = 1110. Each figure is rounded by itself, so up to two cents are nothing."""
+    asked = [q.text for q in loans.debitum(DEBITUM.replace("1110.0", closing), 2026, "d").questions if q.topic == "write-offs"]
+    assert says in asked[0] if says else asked == []
+
+
+def test_debitum_on_part_of_a_year():
+    """Only if the person says so, and the balances have to be of its own days."""
+    early = DEBITUM.replace("2026-12-31", "2026-11-30")
+    assert loans.debitum(early, 2026, "d", partial=True).income == loans.debitum(DEBITUM, 2026, "d").income
+
+
+def test_debitum_rounds_the_parts_of_the_tax_to_its_sum():
+    """1 on 24 + 7: 24 / 31 of it is 0.774, so 0.77 and 0.23."""
+    parts = loans.debitum(PENALTIES.replace("penalty** 6.0", "penalty** 7.0").replace("-1.5", "-1.0").replace("114.2", "115.7"), 2026, "d").income
+    assert [(i.code, i.tax) for i in parts[:2]] == [("notes", D("0.77")), ("late_fee", D("0.23"))]
 
 
 @pytest.mark.parametrize("read, text", [
@@ -72,7 +129,7 @@ def test_a_statement_that_does_not_fit_is_refused(read, text):
 ABOVE = "Example Street 12, 1000 Example\nInvestor ID: 1234567\nVAT No. 12.34.56, made on 04.01.2027 at 10.15.30\n"
 
 
-@pytest.mark.parametrize("read, text", [(loans.lendermarket, LENDERMARKET), (loans.lendermarket, OLDER), (loans.peerberry, PEERBERRY), (loans.crowdestor, CROWDESTOR), (loans.crowdestor, FIRST)])
+@pytest.mark.parametrize("read, text", [(loans.lendermarket, LENDERMARKET), (loans.lendermarket, OLDER), (loans.peerberry, PEERBERRY), (loans.crowdestor, CROWDESTOR), (loans.crowdestor, FIRST), (loans.debitum, DEBITUM)])
 def test_an_amount_above_the_heading(read, text):
     """An address and numbers stand there, but an amount could be tax or another income."""
     assert read(ABOVE + text, 2026, "x") == read(text, 2026, "x")

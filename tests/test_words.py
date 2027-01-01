@@ -14,7 +14,7 @@ import pytest
 
 from bgtax import cli, recognise, report, screen, web, words
 from bgtax.engine import FREE, markets
-from bgtax.readers import mintos_csv
+from bgtax.readers import loans, mintos_csv
 from test_page import FILES, fits, pdf, state, tab  # noqa: F401
 
 ROOT = Path(__file__).parent.parent
@@ -125,7 +125,7 @@ ELSEWHERE = {"compare", "mask", "ocr", "example", "workbooks", "__main__"}
 # The same in the other files: about the settings file, the command line and the review screen of the installed app, the words of a statement, and the downloaded files, which stay in English.
 # A few are never said that way, because two choices in one sentence always go together, or are cut in another place than their pair.
 NOT_SHOWN = {
-    *mintos_csv.INTEREST, *(name for names in mintos_csv.KINDS.values() for name in names),          # words in the file
+    *mintos_csv.INTEREST, *(name for names in mintos_csv.KINDS.values() for name in names), *loans.DEBITUM_LINES, "Opening Investments as at", "Closing Investments as at",          # words in the file
     "A sale under tax_free needs …", "Add it, or purchases and sales of those years are missing.", "Add them, or purchases and sales of that year are missing.",
     "Also saves “…”, NAP's form with these figures in it", "Also saves “…”, NAP's form with these figures in it, and “…”, your list of shares for NAP's site", "Applies to the Secondary Market transactions.",
     "Business capital loss", "Campaign rewards and bonuses", "Early withdraw fees iuvoSAVE", "Secondary market fees", "Counted as taxable until the market segment is confirmed.…", "Counted as taxable until you say where that was.…", "Counted as taxable.…", "Currency conversion fee", "Currency conversion from amount",

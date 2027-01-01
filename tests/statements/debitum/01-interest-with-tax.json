@@ -1,0 +1,29 @@
+{
+ "layout": "interest with 5% of tax withheld",
+ "year": 2026,
+ "lent": [
+  [
+   "Debitum",
+   "sample.txt"
+  ]
+ ],
+ "income": [
+  {
+   "platform": "Debitum",
+   "code": "notes",
+   "amount": "36.4",
+   "currency": "EUR",
+   "tax": "1.82",
+   "taxed": "36.4",
+   "country": "LV"
+  }
+ ],
+ "questions": [
+  {
+   "topic": "new file",
+   "says": [
+    "nobody has compared a real one"
+   ]
+  }
+ ]
+}

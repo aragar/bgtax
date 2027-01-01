@@ -210,7 +210,7 @@ basis = "law"
 
 [decisions.note_interest]
 article = "чл. 13, ал. 1, т. 9"
-explain = "Interest on bonds is tax-free if they were issued under the law of a country in the EU or the EEA. The law doesn't say if a Note is such a bond. Mintos calls its Notes asset-backed securities: what they pay depends on the loans behind them."
+explain = "Interest on bonds is tax-free if they were issued under the law of a country in the EU or the EEA. The law doesn't say if a Note is such a bond. Mintos calls its Notes asset-backed securities, and Debitum sells such securities too. What they pay depends on the loans behind them."
 quote = "както и от подобни облигации, емитирани съгласно законодателството на друга държава - членка на Европейския съюз"
 basis = "open"
 

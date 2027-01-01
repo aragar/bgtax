@@ -21,6 +21,7 @@ SIGNS = {
     "robocash": r"Robocash[\s\S]*(?:Tax report for the year ended|Income statement for period)|(?:Tax report for the year ended|Income statement for period)[\s\S]*Robocash",
     "lendermarket": r"[Tt]ax statement for operations on Lendermarket",
     "peerberry": r"(?i)tax statement[\s\S]*on peerberry",
+    "debitum": r"https://debitum\.investments[\s\S]*Report\s+date\s+from\s+\(inclusive\)",
     "crowdestor": r"received the following income in the period from[\s\S]*CROWDESTOR platform",
     "revolut-flexible-cash": r"Flexible Cash Funds Statement",
     "revolut-securities": r"Account Statement[\s\S]*(?:Portfolio breakdown|Revolut Securities)",

@@ -1,0 +1,67 @@
+{
+ "layout": "penalties taxed together with the interest, a bonus, a fee, and investments that lost value",
+ "year": 2026,
+ "lent": [
+  [
+   "Debitum",
+   "sample.txt"
+  ]
+ ],
+ "income": [
+  {
+   "platform": "Debitum",
+   "code": "notes",
+   "amount": "24",
+   "currency": "EUR",
+   "tax": "1.2",
+   "taxed": "24",
+   "country": "LV"
+  },
+  {
+   "platform": "Debitum",
+   "code": "late_fee",
+   "amount": "6",
+   "currency": "EUR",
+   "tax": "0.3",
+   "country": "LV"
+  },
+  {
+   "platform": "Debitum",
+   "code": "606",
+   "amount": "11",
+   "currency": "EUR"
+  }
+ ],
+ "questions": [
+  {
+   "topic": "new file",
+   "says": [
+    "nobody has compared a real one"
+   ]
+  },
+  {
+   "topic": "foreign tax",
+   "says": [
+    "withheld 1.50 EUR from 24.00 EUR of interest and 6.00 EUR of penalties"
+   ]
+  },
+  {
+   "topic": "other income",
+   "says": [
+    "shows 11.00 EUR of other increases"
+   ]
+  },
+  {
+   "topic": "write-offs",
+   "says": [
+    "shows 2.30 EUR of other decreases"
+   ]
+  },
+  {
+   "topic": "write-offs",
+   "says": [
+    "are 13.00 EUR lower than your purchases"
+   ]
+  }
+ ]
+}

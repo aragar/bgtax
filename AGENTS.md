@@ -62,7 +62,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/ibkr_csv.py` | its Activity Statement as a CSV | `test_ibkr_csv.py`, `test_statements.py` |
 | `readers/p2p.py` | iuvo, Mintos, Bondora, Robocash, Revolut Flexible Cash | `test_readers.py`, `test_statements.py` |
 | `readers/mintos_csv.py` | every payment at Mintos, as a CSV | `test_mintos_csv.py`, `test_statements.py` |
-| `readers/loans.py` | Lendermarket, PeerBerry, Crowdestor | `test_loans.py`, `test_statements.py` |
+| `readers/loans.py` | Lendermarket, PeerBerry, Crowdestor, Debitum | `test_loans.py`, `test_statements.py` |
 | `readers/revolut.py` | Revolut Securities, and the foreign tax in its profit and loss statement | `test_revolut.py`, `test_profit_loss.py`, `test_statements.py` |
 | `readers/revolut_excel.py` | the account statement of Revolut Securities as an Excel file or a CSV | `test_revolut_excel.py`, `test_statements.py` |
 | `readers/revolut_crypto.py` | the account statement of Revolut for crypto | `test_crypto.py`, `test_statements.py` |

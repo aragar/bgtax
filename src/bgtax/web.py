@@ -31,6 +31,7 @@ USES = {   # what a person can have used: (name, the files it needs, whether a s
     "lendermarket": ("Lendermarket", {"lendermarket": "Yearly tax statement"}, True),
     "peerberry": ("PeerBerry", {"peerberry": "Yearly tax statement"}, True),
     "crowdestor": ("Crowdestor", {"crowdestor": "Yearly report"}, True),
+    "debitum": ("Debitum", {"debitum": "Account statement as a PDF, from 1 January to 31 December"}, True),
 }
 ADD = {"transfer": ("extra", "Add purchases"), "market report": ("files", "Add files"), "missing purchase": ("files", "Add older statements"), "typed day": ("extra", "Add purchases"), "broker": ("extra", "Say where"), "amundi": ("extra", "Add a payout"), "units gone": ("extra", "Add a payout"), "payout day": ("extra", "Add a payout"), "payslip": ("extra", "Answer it"), "holding": ("files", "Add older statements"), "filed return": ("files", "Add older statements"), "picture": ("extra", "Add purchases"),
        "corporate action": ("extra", "Add purchases"), "crypto": ("extra", "Add what is missing"), "isin": ("extra", "Add ISINs"), "employment": ("extra", "Add salary"), "reliefs": ("extra", "Add reliefs"), **dict.fromkeys(("own health", "own health, sales", "own health, income"), ("extra", "Check what you entered")), "other": ("extra", "Add income"),
@@ -100,6 +101,7 @@ GUIDES = {   # the way to each file: (steps, the help page that they are from). 
     "robocash": (["Log in and open the account statement page.", "Under Statement type choose Tax report.", "Choose 1 January to 31 December {year}."], "https://robo.cash/questions/25/96"),
     "lendermarket": (["Log in and click your initials at the top right.", "Choose Tax Report, for 1 January to 31 December {year}."], "https://lendermarket.com/faq/"),
     "peerberry": (["Log in and open Statement in your profile.", "Set 1 January to 31 December {year} for the tax statement and press Generate.", "Download the file."], "https://peerberry.com/help/investments-and-earnings"),
+    "debitum": (["Log in and open My Balance, then All Transactions, and select Tax.", "Choose 1 January to 31 December {year}, and PDF.", "Press Download selected statement."], "https://debitum.investments/blog/debitum-taxes-explained-10-common-questions-investors-ask/"),
 }
 
 

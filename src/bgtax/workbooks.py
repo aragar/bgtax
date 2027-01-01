@@ -22,7 +22,7 @@ from .readers.pdf import is_sheet
 
 NAMES = {"ibkr-trades": "IBKR_Trades", "ibkr-activity": "IBKR_EN_EUR_508_{dividend}", "ibkr-csv": "IBKR_EN_EUR_508_{dividend}", "iuvo": "P2P_iuvo_{cur}_603_508_606",
          "mintos": "P2P_mintos_EUR", "mintos-csv": "P2P_mintos_EUR", "bondora": "P2P_bondora_EUR", "robocash": "P2P_robocash_EUR_603", "lendermarket": "P2P_lendermarket_EUR_603_606",
-         "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603_508_606",
+         "peerberry": "P2P_peerberry_EUR_603", "crowdestor": "P2P_crowdestor_EUR_603_508_606", "debitum": "P2P_debitum_EUR_603_606",
          "amundi": "Amundi_EN_8{label}", "revolut-flexible-cash": "Revolut_FlexibleCash_{year}_{fund}",
          "revolut-securities": "Revolut_Securities_{year}_508_{dividend}", "revolut-excel": "Revolut_Securities_{year}_508_{dividend}", "revolut-profit-loss": "Revolut_Securities_PnL_{year}_{dividend}", "revolut-crypto": "Revolut_Crypto_{year}_5082_606",
          "trading212": "Trading212_{year}_508_{dividend}", "etoro": "eToro_{year}_508_{dividend}", "certificate": ""}
