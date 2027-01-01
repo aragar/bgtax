@@ -108,14 +108,14 @@ def test_new_shares_after_a_short_sale_that_was_closed_on_the_same_day(choices, 
     r = run(choices, lots=[lot(10, 100)], trades=[*SHORT[sale], trade(5, -45, role="close", seq=2), trade(5, -40, role="open", seq=3)])
     assert r.totals["gains"] == 5 and [(x["quantity"], x["cost"], x["deductible"]) for x in r.purchases_left] == [(5, 40, 40)]
     assert [t[:12] for t in texts(r, "short sale")] == ["One sale of "] * (sale == "both")
-    assert texts(r, "same day") == ["TST was bought and sold on 2026-03-02, and your documents don't show which came first. The app assumes it was the sale. Check the order."] * (sale == "two")
+    assert not texts(r, "same day")             # only one order fits the codes
 
 
 def test_a_purchase_before_a_sale_that_goes_short_on_the_same_day():
     """10 for 100 and 5 for 40 are sold, and 5 more that are bought back for 45. The last 2, for 14, are new. 200 - 140 - 45."""
     day = [trade(5, -40, role="open", seq=1), trade(-20, 200, role="both", seq=2), trade(5, -45, role="close", seq=3), trade(2, -14, role="open", seq=4)]
     r = run(lots=[lot(10, 100)], trades=day)
-    assert r.totals["gains"] == 15 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(2, 14)] and len(texts(r, "same day")) == 1
+    assert r.totals["gains"] == 15 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(2, 14)] and not texts(r, "same day")
 
 
 def test_two_sales_that_go_short_on_one_day():

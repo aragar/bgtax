@@ -8,6 +8,8 @@ import pytest
 
 import samples
 from bgtax import cli, recognise
+from bgtax.engine import Engine, load_rules
+from bgtax.rates import Rates
 from bgtax.readers import ibkr_csv
 from bgtax.readers.pdf import UnreadableStatement
 from test_copies import draft  # noqa: F401
@@ -229,7 +231,9 @@ def test_a_purchase_that_closes_and_opens_in_the_second_of_a_sale():
     sale = next(line for line in CSV.splitlines(True) if line.endswith(",C;P\n"))           # the file shows the purchase above it
     text = CSV.replace(sale, 'Trades,Data,Order,Stocks,EUR,U0002,TST,"2026-06-10, 10:00:00",3,20,20.1,-60,-1,61,0,0,C;O\n' + sale).replace("Trades (Purchase),EUR,-140", "Trades (Purchase),EUR,-200")
     r = ibkr_csv.statement(text, 2026, "a.csv")
-    assert "same day" in topics(r) and [t.quantity for t in sorted(r.trades, key=lambda t: (t.traded, t.seq))] == [D(10), D(20), D("-4.5"), D(3)]
+    asked = [q for q in Engine(load_rules(2026), Rates.official())._run(r).questions if q.topic == "same day"]
+    assert [(q.text, q.source) for q in asked] == [("TST was bought and sold on 2026-06-10, and the report doesn't show which came first. The app assumes it was the sale. Check the order.", "a.csv")]
+    assert [t.quantity for t in sorted(r.trades, key=lambda t: (t.traded, t.seq))] == [D(10), D(20), D("-4.5"), D(3)]
 
 
 def test_tax_that_was_given_back_does_not_hide_other_tax():

@@ -44,6 +44,7 @@ class Trade:
     repaid: bool = False    # a bond that was paid back at its end
     sold_on: str = ""       # the market that you entered, because the statement doesn't show it
     local: date | None = None   # the day in Bulgaria at the time that the statement prints, if it is another one than `traded`
+    account: int = 0     # which account of its document, if that covers several. The codes in `role` are about what one account had
 
     @property
     def market(self):

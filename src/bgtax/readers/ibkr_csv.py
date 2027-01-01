@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import date
 
 from ..model import Question, Records, Trade
-from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, in_bulgaria, name_bond, offset, one_name, payments, per_hundred, place, same_second, used
+from .ibkr import CASH, CURRENCY, ISIN, KINDS, MONTHS, PLATFORM, REPAID, TITLES, _role, bond_owned, in_bulgaria, name_bond, offset, one_name, payments, per_hundred, place, used
 from .pdf import UnreadableStatement, covers, number
 from .table import Row, of_kind
 
@@ -105,7 +105,7 @@ def statement(text, year, source):
 
 def _trades(rows, names, cash, source, repaid=()):
     """One record per order, with the day of the trade. Subtotals, and lots that a sale closed, are other kinds of rows. repaid: (currency, amount) of the bonds that were paid back, which the cash report counts as sales."""
-    r, moved, conversions = Records(), {}, {}
+    r, moved, conversions, accounts = Records(), {}, {}, {}
     for n, x in enumerate(of_kind(rows, "DataDiscriminator", ("Order",), ("Trade", "SubTotal", "Total", "ClosedLot", "WashSale"))):
         kind, cur, symbol = x["Asset Category"], x["Currency"], x["Symbol"]
         if KINDS.get(kind) is None:
@@ -123,10 +123,10 @@ def _trades(rows, names, cash, source, repaid=()):
         ended, (day, time) = used(x["Code"] or "-", KINDS[kind], symbol, quantity, amount), _when(x)
         role = _role(x["Code"] or "-") or "close" * (kind != "Stocks" and bool(ended))
         r.trades.append(Trade(PLATFORM, symbol, KINDS[kind], day, day, "", quantity, amount, cur, source, isin, place(time, n, quantity > 0 and role in ("close", "both")),
-                              "Ep" in x["Code"].split(";"), sec_type, role=role, row=x.n, used=ended, local=in_bulgaria(day, time)))
+                              "Ep" in x["Code"].split(";"), sec_type, role=role, row=x.n, used=ended, local=in_bulgaria(day, time),
+                              account=accounts.setdefault(x.get("Account"), len(accounts))))
     for cur, amount in repaid:
         moved[cur, True] = moved.get((cur, True), ZERO) + amount
-    same_second(r, source)
     offset(r, source)
     for cur, amounts in conversions.items():
         r.notes.append(Question("currency_conversion", f"{len(amounts)} conversions between euro and {cur}, {sum(amounts)} {cur} in total.", source))

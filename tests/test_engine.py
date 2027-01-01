@@ -661,13 +661,13 @@ def test_a_short_sale_is_closed_only_on_the_same_platform():
 
 
 def test_a_purchase_that_closes_before_a_new_short_sale_on_the_same_day():
-    r = run(trades=[replace(opens(10, -800, MAY, "close"), seq=1), replace(opens(-10, 1000, MAY), seq=2)], holdings=[Holding("TST", "DE000TEST001", "Test", D(-10), "EUR", "s")])
+    r = run(trades=[opens(10, -800, MAY, "close", seq=TIMED), opens(-10, 1000, MAY, seq=2 * TIMED)], holdings=[Holding("TST", "DE000TEST001", "Test", D(-10), "EUR", "s")])
     assert r.totals["gains"] == 1000 and [x.split(" ")[2] for x in about(r)] == ["bought", "sold"] and not about(r, "same day")
 
 
 def test_a_day_with_trades_that_close_and_open():
-    """Such trades keep the order of the document."""
-    day = lambda *found: [replace(opens(q, a, MAY, role), seq=n) for n, (q, a, role) in enumerate(found)]
+    """Such trades keep the order of their times."""
+    day = lambda *found: [opens(q, a, MAY, role, seq=n * TIMED) for n, (q, a, role) in enumerate(found, 1)]
     r = run(trades=day((10, -800, "close"), (5, -400, "open"), (-15, 1500, "both")))
     assert r.totals["gains"] == 1100 and "bought on 2026-05-04 for 800 EUR" in about(r)[0] and about(r)[-1].startswith("10 TST, sold short")
     r = run(trades=[opens(-10, 1000, MARCH), *day((15, -1200, "both"), (-5, 450, "close"))])

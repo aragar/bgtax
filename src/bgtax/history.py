@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import groupby, islice
 
 from . import copies
 from .model import TIMED, Lot, Question, Records, Split, Trade, cents
@@ -114,31 +115,90 @@ def _entered_whole(trades, entered, listed, splits, key, questions):
     return trades
 
 
-def in_order(trades, key):
-    """The (security, day) whose trades are all in one document that shows when they were made. The times of two brokers can be those of two time zones."""
+def _orders(left, low, high, steps, done=(), there=ZERO):
+    """Every order of these trades of one account and one day that fits their codes. `low` and `high` say how many shares were owned before, `there` how many the trades in `done` added.
+
+    With O a trade starts at zero or goes away from it, with C it ends at zero or before that, and with C;O it goes past zero. So trades on one side can follow each other in one way only: C, C;O, O.
+    """
+    if not left or steps[0] < 1:
+        yield done if not left else None
+        return
+    steps[0] -= 1
+    turn = lambda t: (("close", "both", "open").index(t.role), t.seq)
+    now = [t for t in left if t.seq // TIMED == left[0].seq // TIMED]
+    for t in now:
+        if done and done[-1].quantity * t.quantity > 0 and turn(done[-1]) > turn(t):
+            continue
+        if all(x.quantity * t.quantity > 0 for x in now) and any(turn(x) < turn(t) for x in now):           # nothing on the other side is left that could come between these two
+            continue
+        starts, ends = -there, -there - t.quantity                  # what was owned before the day, if this trade starts at zero or ends there
+        if t.role == "both":
+            limits = max(low, (min(starts, ends), 1)), min(high, (max(starts, ends), -1))           # more than one and less than the other
+        elif (t.role == "open") == (t.quantity > 0):
+            limits = max(low, (starts if t.role == "open" else ends, 0)), high
+        else:
+            limits = low, min(high, (starts if t.role == "open" else ends, 0))
+        if limits[0] <= limits[1]:
+            yield from _orders([x for x in left if x is not t], *limits, steps, (*done, t), there + t.quantity)
+
+
+def by_codes(trades, lots, splits, key):
+    """{id of a trade: its place on the day}, where several have the same second, or no time, and only one order fits their codes and, if that is known, what was owned before."""
+    found, out, file = defaultdict(list), {}, lambda t: (t.source.split(TAG)[0], t.account)
+    second = lambda t: (t.traded, t.seq // TIMED)
+    for t in trades:
+        found[t.platform, key(t)].append(t)
+    for (platform, security), its in found.items():
+        its.sort(key=lambda t: (t.traded, t.seq))
+        if all(len({(t.quantity > 0, t.role) for t in same}) == 1 for _, same in groupby(its, second)):
+            continue
+        before, owned, files = [x for x in lots if key(x) == security], None, set()
+        # Not if some can be at another broker, came later, or are counted in the shares of another day.
+        if all(x.since < its[0].traded and {x.broker, *(name for name, _ in x.now_at)} <= {"", platform} for x in before) and not any(security in key.ends(s) for s in splits):
+            owned = sum((x.quantity for x in before), ZERO)
+        for _, day in groupby(its, lambda t: t.traded):
+            day = [*day]
+            files |= {*map(file, day)}
+            if len(files) > 1:                      # two files can be of two accounts
+                owned = None
+            if not all(t.role for t in day) or len({(file(t), t.seq < TIMED) for t in day}) > 1 or len(day) > 100:
+                owned = None
+                continue
+            low, high = (Decimal("-Infinity"), Decimal("Infinity")) if owned is None else (owned, owned)
+            fits = [*islice(_orders(day, (low, 0), (high, 0), [5000]), 2)]
+            owned = owned + sum(t.quantity for t in day) if owned is not None and fits and fits[0] else None
+            if len(fits) == 1 and fits[0]:
+                out |= {id(t): t.seq // TIMED * TIMED + n for n, t in enumerate(fits[0])}
+    return out
+
+
+def in_order(trades, key, placed=()):
+    """The (security, day) whose trades are all in one document that shows when they were made, or whose codes give their order. The times of two brokers can be those of two time zones."""
     days = defaultdict(list)
     for t in trades:
         days[key(t), t.traded].append(t)
     seconds = lambda its, sign: {t.seq // TIMED for t in its if t.quantity * sign > 0}
-    return {day for day, its in days.items() if len({t.source.split(TAG)[0] for t in its}) == 1 and all(t.seq >= TIMED for t in its) and not seconds(its, 1) & seconds(its, -1)}
+    return {day for day, its in days.items() if len({t.source.split(TAG)[0] for t in its}) == 1
+            and (all(id(t) in placed for t in its) or all(t.seq >= TIMED for t in its) and not seconds(its, 1) & seconds(its, -1))}
 
 
-def on_one_day(trades, key):
-    """How to sort the trades of one day: in their order, if it's known. If not, ordinary purchases first, then sales and purchases that close a short position, as they are listed.
+def on_one_day(trades, key, placed):
+    """How to sort the trades of one day: in their order, if it's known. `placed` is what by_codes found. If not, ordinary purchases first, then sales and purchases that close a short position, as they are listed.
 
     What was owned at a broker had all been sold when a sale there went short. So an ordinary purchase after that counts right after it, and not before.
     """
-    place, turned, known = lambda t: (t.platform, key(t), t.traded), defaultdict(list), in_order(trades, key)
-    for t in sorted(trades, key=lambda t: t.seq):
+    place, turned, known = lambda t: (t.platform, key(t), t.traded), defaultdict(list), in_order(trades, key, placed)
+    at = lambda t: placed.get(id(t), t.seq)
+    for t in sorted(trades, key=at):
         if t.role == "both" or t.role == "open" and t.quantity < 0:
-            turned[place(t)].append(t.seq)
+            turned[place(t)].append(at(t))
 
     def order(t):
         if t.quantity < 0 or t.role in ("close", "both") or (key(t), t.traded) in known:
-            return 1, t.seq, 0, 0
+            return 1, at(t), 0, 0
         places = turned.get(place(t), []) if t.role else []
-        before = bisect_left(places, t.seq)
-        return (1, places[before - 1], 1, t.seq) if before else (0, t.seq, 0, 0)
+        before = bisect_left(places, at(t))
+        return (1, places[before - 1], 1, at(t)) if before else (0, at(t), 0, 0)
     return order
 
 
@@ -181,7 +241,7 @@ def open_at(trades, lots, splits, key, end, over=None, size=None, at=None, turne
     `whole_day` keeps what was sold out before a purchase later that day, because the choice same_day can still count it.
     """
     size = in_own_shares(trades, lots, splits, key)[0] if size is None else size
-    order, placed = on_one_day(trades, key), set()
+    order, placed = on_one_day(trades, key, by_codes(trades, lots, splits, key)), set()
     last_bought = last_purchases(trades, key, order) if whole_day else {}
     events = [((x.since, 0, 0), key(x), x) for x in lots if x.since < end]
     events += [((t.traded, 1, *order(t)), key(t), t) for t in trades if t.traded < end]

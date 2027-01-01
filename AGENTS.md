@@ -69,7 +69,7 @@ cli.main([str(folder), "--out", "output/results", "--replace"])
 | `readers/amundi.py`, `readers/ocr.py` | Amundi, and pages that are pictures | `test_amundi.py`, `test_pictures.py`, `test_statements.py` |
 | `model.py` | the records that readers produce and the engine uses | all |
 | `rules/<year>.toml` | rates, limits, law quotes and open points of one income year | `test_engine.py` |
-| `history.py` | what was already owned when the year began, from earlier years | `test_history.py`, `test_splits.py` |
+| `history.py` | what was already owned when the year began, from earlier years, and the order of the trades of one day | `test_history.py`, `test_splits.py`, `test_same_second.py` |
 | `filed.py` | the list of shares in last year's filed return, and which share each line can be | `test_filed.py`, `test_statements.py` |
 | `bonds.py` | which trade in a bond the interest in its price belongs to | `test_bonds.py` |
 | `securities.py` | which tickers and ISINs are the same share, what to ask if that isn't clear, and where a company is registered | `test_securities.py`, `test_engine.py` |

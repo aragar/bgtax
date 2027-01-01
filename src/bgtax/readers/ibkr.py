@@ -13,7 +13,7 @@ OFFSET = ", expired or assigned"          # in Trade.used, instead of the shares
 KINDS = {"Stocks": "stock", "Equity and Index Options": "option", "Forex": "forex",
          "Bonds": "bond", "Futures": None, "CFDs": None, "Funds": None, "Warrants": None, "Structured Products": None,
          "Crypto": None, "Mutual Funds": None, "Treasury Bills": None}
-TRADE = re.compile(rf"^\S+ (?P<sym>.+?) (?P<day>\d{{4}}-\d\d-\d\d)(?:, (?P<time>[\d:]+))? (?:(?P<settle>\d{{4}}-\d\d-\d\d) )?"
+TRADE = re.compile(rf"^(?P<account>\S+) (?P<sym>.+?) (?P<day>\d{{4}}-\d\d-\d\d)(?:, (?P<time>[\d:]+))? (?:(?P<settle>\d{{4}}-\d\d-\d\d) )?"
                    rf"(?P<venue>\S+) (?P<side>BUY|SELL) (?P<qty>{NUM}) (?P<price>{NUM}) (?P<amount>{NUM}) ")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
 ISIN = r"[A-Z]{2}[A-Z0-9]{9}\d"
@@ -127,7 +127,7 @@ def per_hundred(symbol, quantity, price, amount, source):
 
 
 def place(time, n, closes):
-    """Sorts the trades of one day. In the same second, a purchase that closes a position counts last, because its sale was before it. Without a time the result is below TIMED."""
+    """Sorts the trades of one day. In the same second, a purchase that closes a position counts last, because its sale was before it, unless history.by_codes finds the order. Without a time the result is below TIMED."""
     return int((time or "0").replace(":", "").ljust(6, "0")) * TIMED + n + 500_000 * closes
 
 
@@ -144,20 +144,13 @@ def offset(r, source):
                                         "so the statement doesn't say if it expired or was used. The draft counts it as used. Check it, because the tax can be different if you count what you paid for an option that expired as a loss.", source))
 
 
-def same_second(r, source):
-    """Asks about a purchase that closed a short position and opened another one in the second of a sale."""
-    second = lambda t: (t.traded, t.symbol, t.seq // TIMED)
-    for day, symbol in sorted({x[:2] for x in {second(t) for t in r.trades if t.quantity > 0 and t.role == "both"} & {second(t) for t in r.trades if t.quantity < 0}}):
-        r.questions.append(Question("same day", f"{symbol} was bought and sold on {day}, and the report doesn't show which came first. The app assumes it was the sale. Check the order.", source))
-
-
 def trades(text, year, source, partial=False):
     """One record per execution, because the venue can differ within an order."""
     _trading_year(text, year, "Trade Confirmation Report", partial)
     isins, r = _instruments(text), Records()
     r.names = {symbol: i[1] for symbol, i in isins.items() if i[1]}
     kind = currency = None
-    orders, fills, conversions = {}, {}, {}
+    orders, fills, conversions, accounts = {}, {}, {}, {}
     for n, line in enumerate(text.split("Financial Instrument Information", 1)[0].splitlines()):
         line = line.strip()
         if line in KINDS:
@@ -190,8 +183,8 @@ def trades(text, year, source, partial=False):
             r.trades.append(Trade(PLATFORM, symbol, KINDS[kind], day,
                                   date.fromisoformat(m["settle"] or m["day"]), "" if m["venue"] == "--" else m["venue"],
                                   qty, amount, currency, source, isins.get(symbol, ("",))[0], place(m["time"], n, qty > 0 and role in ("close", "both")), bool(re.search(r"\bEp\b", line)),
-                                  isins.get(symbol, ("",) * 3)[2], role=role, used=ended, local=in_bulgaria(day, m["time"])))
-    same_second(r, source)
+                                  isins.get(symbol, ("",) * 3)[2], role=role, used=ended, local=in_bulgaria(day, m["time"]),
+                                  account=accounts.setdefault(m["account"], len(accounts))))
     offset(r, source)
     for cur, amounts in conversions.items():
         r.notes.append(Question("currency_conversion", f"{len(amounts)} conversions between euro and {cur}, {sum(amounts)} {cur} in total.", source))

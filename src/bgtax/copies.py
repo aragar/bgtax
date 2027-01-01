@@ -38,7 +38,7 @@ def apart(one, two):
 
 def _row(x):
     """What makes two rows the same. The ISIN isn't in every statement, and the line number says nothing."""
-    return type(x), *(v for k, v in vars(x).items() if k not in ("source", "seq", "isin", "name", "payer", "sec_type", "fund", "named", "row", "ref", "local"))
+    return type(x), *(v for k, v in vars(x).items() if k not in ("source", "seq", "isin", "name", "payer", "sec_type", "fund", "named", "row", "ref", "local", "account"))
 
 
 def _money(found):
@@ -124,7 +124,7 @@ def markets(parts):
     for _, _, p, _ in files:
         p.trades = [t for t in p.trades if t.delisted or t.repaid]
         p.notes = [q for q in p.notes if q.topic != "currency_conversion"]
-        p.questions = [q for q in p.questions if q.topic not in ("settlement date", "same day", "market report")]
+        p.questions = [q for q in p.questions if q.topic not in ("settlement date", "market report")]
 
 
 def pdf_first(parts):

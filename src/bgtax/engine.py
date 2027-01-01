@@ -10,8 +10,8 @@ from importlib.resources import files
 from itertools import groupby
 
 from . import listed, salary, withheld
-from .history import CLOSE, TOPIC, in_cash, in_order, in_own_shares, last_purchases, no_trace, on_one_day, open_at, owned_sooner, rounded, same
-from .model import APPENDIX_6, Dividend, Income, Lot, Question, cents
+from .history import CLOSE, TOPIC, by_codes, in_cash, in_order, in_own_shares, last_purchases, no_trace, on_one_day, open_at, owned_sooner, rounded, same
+from .model import APPENDIX_6, TIMED, Dividend, Income, Lot, Question, cents
 from .rates import MissingRate
 from .securities import Securities, registered
 
@@ -495,11 +495,20 @@ class Engine:
         book = defaultdict(list)
         earlier = {id(t) for t in records.earlier}      # they change what is owned, but belong to the returns of their own years
         trades = [*records.earlier, *records.trades]
-        order, known = on_one_day(trades, key), in_order(trades, key)
+        placed = by_codes(trades, records.lots, records.splits, key)
+        order, known = on_one_day(trades, key, placed), in_order(trades, key, placed)
         days, typed = defaultdict(lambda: ([], [])), {(key(x), x.since): x.source for x in records.lots}
         for t in trades:
             if t.role != ("close" if t.quantity > 0 else "open"):
                 days[key(t), t.traded][t.quantity < 0].append(t)
+        unclear = {}                    # a purchase that closed a short position and opened another one, in the second of a sale or without a time
+        for t in trades:
+            if t.quantity > 0 and t.role == "both" and id(t) not in placed:
+                second = t.seq // TIMED
+                if sold := [x for x in trades if x.quantity < 0 and (x.platform, key(x), x.traded) == (t.platform, key(t), t.traded) and (not second or x.seq // TIMED in (0, second))]:
+                    unclear[t.traded, t.symbol, t.source] = "purchase" if any(order(t) < order(x) for x in sold) else "sale"
+        for (day, symbol, source), first in sorted(unclear.items()):
+            out.questions.append(Question("same day", f"{symbol} was bought and sold on {day}, and the report doesn't show which came first. The app assumes it was the {first}. Check the order.", source))
         for (security, day), (bought, sold) in sorted(days.items()):
             # The order of what one broker printed is known, but an ordinary purchase is counted before an ordinary sale where it can be.
             at = {id(t): order(t) for t in [*bought, *sold]}
@@ -644,7 +653,7 @@ class Engine:
                 pool[new] = [sum((x[1] for x in book[new]), ZERO), cost]
                 for platform in {p for p, k in short if k in olds}:
                     sold = [x for k in olds for x in short.pop((platform, k), [])]
-                    short[platform, new] = sorted(([q * s.new_for / s.old_for, *rest] for q, *rest in sold), key=lambda x: (x[2].traded, x[2].seq))
+                    short[platform, new] = sorted(([q * s.new_for / s.old_for, *rest] for q, *rest in sold), key=lambda x: x[2].traded)          # those of one day are in their order already
                 turned_on.update({(platform, new): on for (platform, k), on in turned_on.items() if k in olds})
 
         own_price = self._own_prices(purchases, key, out) if self.choices["lots"] == "fifo" or for_each and pending else {}

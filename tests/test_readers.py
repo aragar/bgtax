@@ -63,15 +63,12 @@ def test_ibkr_a_purchase_that_closes_comes_after_the_sale_of_the_same_second(tim
 @pytest.mark.parametrize("time", ["09:30:05", ""])
 @pytest.mark.parametrize("sold, code, owned", [(5, "O", 0), (15, "C;O", 10)])
 def test_ibkr_a_purchase_that_closes_and_opens_in_the_second_of_a_sale(time, sold, code, owned):
-    """5 are sold short for 50, next to the 10 for 100 that are owned. 8 are bought for 72: 5 of them close that, and 3 for 27 are left. 50 - 45."""
+    """5 are sold short for 50, next to the 10 for 100 that are owned. 8 are bought for 72: 5 of them close that, and 3 for 27 are left. 50 - 45. Only this order fits the codes."""
     r = on_one_day((time, 8, -72, "C;O"), (time, -sold, sold * 10, code))
     r.lots += [Lot("TST", date(2025, 3, 3), D(owned), D(owned * 10), "EUR", "old", isin=r.trades[0].isin)] if owned else []
     out = Engine(load_rules(2026), Rates([]))._run(r)
     assert out.totals["gains"] == 5 and [(x["quantity"], x["cost"]) for x in out.purchases_left] == [(3, 27)] and not [q for q in out.questions if "not in these documents" in q.text]
-    ask = ["TST was bought and sold on 2026-03-02, and the report doesn't show which came first. The app assumes it was the sale. Check the order."]
-    assert [q.text for q in out.questions if q.topic == "same day"] == ask
-    later = on_one_day(("09:30:06", 8, -72, "C;O"), ("09:30:05", -sold, sold * 10, code), ("09:30:07", -3, 33, "C"))
-    assert not [q for q in later.questions if q.topic == "same day"]
+    assert not [q for q in out.questions if q.topic == "same day"]
 
 
 def test_ibkr_shares_that_are_removed_go_after_the_sales_of_that_day():

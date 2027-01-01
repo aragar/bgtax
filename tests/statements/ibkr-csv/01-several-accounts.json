@@ -3,7 +3,7 @@
  "year": 2026,
  "trades": [
   {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-02-10", "settled": "2026-02-10", "venue": "", "quantity": "10", "amount": "-100", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "open"},
-  {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-06-10", "settled": "2026-06-10", "venue": "", "quantity": "-4.5", "amount": "85.5", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "close"},
+  {"platform": "Interactive Brokers", "symbol": "TST", "kind": "stock", "traded": "2026-06-10", "settled": "2026-06-10", "venue": "", "quantity": "-4.5", "amount": "85.5", "currency": "EUR", "isin": "DE000TEST001", "sec_type": "COMMON", "role": "close", "account": 1},
   {"platform": "Interactive Brokers", "symbol": "ABC B", "kind": "stock", "traded": "2026-02-11", "settled": "2026-02-11", "venue": "", "quantity": "20", "amount": "-42", "currency": "USD", "isin": "US0000TEST02", "sec_type": "COMMON", "role": "open"}
  ],
  "income": [
