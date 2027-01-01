@@ -1,7 +1,7 @@
 """How to fill in NAP's form: its own tables, one page at a time, with the figures of the draft in them.
 
 Only for a year whose form was compared with this file: `guide` in its rules. The rows, columns and codes are those of the form.
-"…" stands where a longer text of the form is cut. `guide_older` lists the appendices that NAP hadn't published for that year yet. They come from the form for the year before, and say so.
+"…" stands where a longer text of the form is cut. `guide_older` lists the appendices that nobody has compared with the form for that year yet. They come from the form for the year before, and say so. An appendix that isn't new for a year (docs/law/README.md says which are) doesn't belong there.
 """
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -383,7 +383,7 @@ def body(result, rules, mark="", held=report.YEAR_END):
         turn = "" if p.open and not after else f"<button type=button class=go {'' if p.open else f'data-done={p.key} '}{turn}</button>"     # what isn't ready can't be done
         fills = [c for t in p.tables for row in t.rows for c, _ in map(_cell, row) if isinstance(c, Fill)]
         out.append(f"<section data-page={p.key} hidden><h2>{e(p.title)}</h2>" + f"<p class=soft lang=bg>{e(p.words)}</p>" * bool(p.words)
-                   + f"<p class='msg warn'>This is the form for {result.year - 1}. {e(p.title)} for {result.year} wasn't out yet when this was written, so compare the rows and columns.</p>" * (p.key in older) + unproven * (p.key in ("5", "total"))
+                   + f"<p class='msg warn'>This is the form for {result.year - 1}. Nobody has compared it with {e(p.title)} for {result.year} yet, so compare the rows and columns.</p>" * (p.key in older) + unproven * (p.key in ("5", "total"))
                    + "".join(map(_table, p.tables))
                    + ("<p class=soft>Type the green ones. The others are sums that NAP's page may work out itself.</p>" if {c.how for c in fills} >= {TYPE, SUM} else "")
                    + (f"<h3>Still yours</h3><ul>{''.join(f'<li>{e(y)}</li>' for y in p.yours)}</ul>" if p.yours else "")

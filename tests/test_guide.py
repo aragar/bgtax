@@ -301,8 +301,9 @@ def test_only_for_a_form_that_somebody_compared():
 
 
 def test_an_appendix_from_the_form_of_the_year_before_says_so():
-    html = guide.body(draft(), load_rules(2026))
-    assert re.findall(r"This is the form for 2025. (Appendix \d+) for 2026 wasn't out yet", html) == ["Appendix 1", "Appendix 6"] and html.count("<small>From the form for 2025</small>") == 2
+    html = guide.body(draft(reliefs={"amount": "1000"}), load_rules(2026))
+    assert {"Appendix 1", "Appendix 6", "Appendix 10"} <= set(re.findall(r"<h2>(Appendix \d+)</h2>", html))       # 1 and 6 aren't new for 2026
+    assert re.findall(r"This is the form for 2025. Nobody has compared it with (Appendix \d+) for 2026 yet", html) == ["Appendix 10"] and html.count("<small>From the form for 2025</small>") == 1
     assert "This is the form for" not in guide.body(draft(2025), load_rules(2025))
 
 

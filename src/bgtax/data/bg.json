@@ -680,7 +680,7 @@
   "This guide isn't ready for {n}: nobody has compared it with the form of that year yet.": "Това ръководство не е готово за {n} г.: още никой не го е сравнил с формуляра за тази година.",
   "{n} isn't over yet, so there is nothing to type in.": "{n} г. още не е приключила, затова няма какво да се въвежда.",
   "Make the draft again in January.": "Направете черновата отново през януари.",
-  "This is the form for {n}. {t} for {n1} wasn't out yet when this was written, so compare the rows and columns.": "Това е формулярът за {n} г. Когато това е писано, НАП още не беше публикувала „{t}“ за {n1} г., затова сравнете редовете и колоните.",
+  "This is the form for {n}. Nobody has compared it with {t} for {n1} yet, so compare the rows and columns.": "Това е формулярът за {n} г. Още никой не го е сравнил с „{t}“ за {n1} г., затова сравнете редовете и колоните.",
   "Type the green ones. The others are sums that NAP's page may work out itself.": "Въведете зелените. Останалите са сборове, които страницата на НАП може да изчисли сама.",
   "Still yours": "Остава за вас",
   "Where these figures come from": "Откъде идват тези числа",

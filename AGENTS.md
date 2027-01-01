@@ -138,7 +138,7 @@ If your user wants something that has no issue, let them open one first and wait
 **Add an income year**
 1. Copy the last `rules/<year>.toml`. Check every figure and quote against the law and the official form of that year, not only the ones you expect to change.
 2. Set `law_checked` and `form`. If the form isn't out yet, say so there. When it's out, add its order to the table in [docs/law](docs/law/README.md#the-official-form-of-each-year).
-3. Compare the tables in `guide.py` with the form: every row, column and code. Then set `guide = true`. Put appendices that aren't out yet in `guide_older`.
+3. Compare the tables in `guide.py` with the form: every row, column and code. Then set `guide = true`. Put an appendix that is new for that year but isn't compared yet in `guide_older`.
 4. Add the year to the test that loops over all years in `tests/test_engine.py`, and test what changed.
 
 **Change a tax rule.** See the next section.
