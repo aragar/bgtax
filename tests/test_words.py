@@ -126,7 +126,7 @@ ELSEWHERE = {"compare", "mask", "ocr", "example", "workbooks", "__main__"}
 NOT_SHOWN = {
     "A sale under tax_free needs …", "Add it, or purchases and sales of those years are missing.", "Add them, or purchases and sales of that year are missing.",
     "Also saves “…”, NAP's form with these figures in it", "Also saves “…”, NAP's form with these figures in it, and “…”, your list of shares for NAP's site", "Applies to the Secondary Market transactions.",
-    "Business capital loss", "Campaign rewards and bonuses", "Counted as taxable until the market segment is confirmed.…", "Counted as taxable until you say where that was.…", "Counted as taxable.…", "Currency conversion fee", "Currency conversion from amount",
+    "Business capital loss", "Campaign rewards and bonuses", "Early withdraw fees iuvoSAVE", "Secondary market fees", "Counted as taxable until the market segment is confirmed.…", "Counted as taxable until you say where that was.…", "Counted as taxable.…", "Currency conversion fee", "Currency conversion from amount",
     "Currency conversion to amount", "Currency: … is not the code of a currency", "Custom stock distribution", "Delete it from the profile", "Dividends paid by foreign corporations",
     "Dividends paid by us corporations", "Download one that covers the whole year.…", "Draft a Bulgarian personal tax return from statements.", "Draft written to ….", "FX rate at close (USD)",
     "FX rate at open (USD)", "For … it can be …", "French transaction tax", "ISIN: … is not an ISIN", "If it counted the sale with a purchase price of zero, this purchase was never deducted.…",

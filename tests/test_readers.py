@@ -160,6 +160,15 @@ def interest(net, *lines):
     return [i.amount for i in r.income], [q.topic for q in r.questions if q.topic.startswith("interest")], " ".join(q.text for q in r.questions if q.topic.startswith("interest"))
 
 
+def test_cash_in_a_currency_that_the_cash_report_leaves_out():
+    """Nothing shows if the rows are complete, so none of them is in the draft, and it says so."""
+    lines = ("Interest", "USD", "2026-02-04", "USD Credit Interest for Jan-2026", "2.00"), ("Interest", "CHF", "2026-02-04", "CHF Credit Interest for Jan-2026", "30.00"), ("Dividends", "GBP", "2026-03-04", "TST(GB0000TEST08) Cash Dividend GBP 1.00 per Share (Ordinary Dividend)", "4.00")
+    r = ibkr.activity(rows(*lines), 2026, "a")
+    francs, pounds = [q for q in r.questions if "no section for" in q.text]
+    assert francs.text.startswith("The statement shows dividends, tax or interest in CHF, but its cash report has no section for CHF.") and francs.more == "In the statement: 2026-02-04, CHF Credit Interest for Jan-2026, 30.00 CHF."
+    assert "in GBP" in pounds.text and "(Ordinary Dividend), 4.00 GBP." in pounds.more and [(i.amount, i.currency) for i in r.income] == [(2, "USD")]
+
+
 def test_interest_paid_is_not_taken_off_the_interest_received():
     credit, debit = ("2026-02-04", "USD Credit Interest for Jan-2026", "100.00"), ("2026-02-04", "USD Debit Interest for Jan-2026", "-40.00")
     income, topics, text = interest("60.00", credit, debit)
@@ -172,9 +181,9 @@ def test_interest_paid_is_not_taken_off_the_interest_received():
     assert interest("70.00", credit, ("2026-03-04", credit[1], "-30.00"))[:2] == ([70], ["interest correction"])
     assert interest("65.00", credit, debit, ("2026-03-04", debit[1], "5.00"))[:2] == ([100], ["interest paid"])
     income, topics, text = interest("0.00", credit, ("2026-03-04", credit[1], "-100.00"))
-    assert income == [] and topics == ["interest correction"] and "Jan-2026, 100.00 USD" in text and "add 100.00 USD" in text
+    assert income == [] and topics == ["interest correction"] and "Jan-2026, 100.00 USD" in text and "then add that one" in text
     income, topics, text = interest("30.00", credit, ("2026-03-04", credit[1], "-120.00"), ("2026-03-04", "USD Credit Interest for Feb-2026", "50.00"))
-    assert income == [50] and topics == ["interest paid", "interest correction"] and "20.00 USD of interest you paid" in text and "add 100.00 USD" in text
+    assert income == [50] and topics == ["interest paid", "interest correction"] and "20.00 USD of interest you paid" in text and "Jan-2026, 100.00 USD." in text
     assert interest("104.00", credit, ("2026-03-04", "USD borrow fees for Feb-2026", "4.00"))[:2] == ([100], ["interest paid"])
     income, topics, text = interest("5.00", debit[:2] + ("5.00",))
     assert income == [] and topics == ["interest paid"] and "5.00 USD is a refund" in text and "-5" not in text
@@ -293,6 +302,82 @@ def test_a_line_that_cannot_be_read_is_never_replaced_by_another(unclear):
     for label in ("Late fees", "Total"):
         with pytest.raises(UnreadableStatement):
             p2p.iuvo(IUVO.replace(f"\n{label} ", f"\n{label} {unclear} EUR\n{label} ", 1), 2026, "i")
+
+
+@pytest.mark.parametrize("gap", ["\r", "\f", "\v"])
+def test_a_new_line_or_page_inside_an_amount(gap):
+    text = f"Period 1 Jan 2026 - 31 Dec 2026\nValue, EUR\nTotal Earned Interest 1{gap}234.00\nClosing Balance 5.00\n"
+    assert p2p.revolut_flexible_cash(text.replace(gap, " "), 2026, "f").income[0].amount == 1234
+    with pytest.raises(UnreadableStatement):
+        p2p.revolut_flexible_cash(text, 2026, "f")
+
+
+def cash(earned="5.00", left="7.00"):
+    r = p2p.revolut_flexible_cash(f"Period 1 Jan 2026 - 31 Dec 2026\nValue, EUR\nTotal Earned Interest {earned}\nClosing Balance {left}\n", 2026, "f")
+    return r.income[0].amount, r.questions[0].text if r.questions else ""
+
+
+@pytest.mark.parametrize("before", ["€", "€ ", " ", "  €"])
+def test_a_sign_or_spaces_before_the_figures_of_flexible_cash(before):
+    assert cash(before + "5.00", before + "7.00") == cash() and cash()[1].startswith("You held fund units worth 7.00 EUR on 31 December.")
+
+
+def test_other_closing_balances_of_flexible_cash():
+    assert cash(left="0.00")[1] == "" and cash(left="7.00\nClosing Balance 7.00") == cash()
+    assert cash(left="0.00\nClosing Balance 7.00")[1].startswith("You held fund units worth 0.00 or 7.00 EUR on 31 December.")
+    assert cash(left="n/a")[1].startswith("The statement shows no closing balance that the app can read.")
+
+
+def test_iuvo_line_in_another_currency():
+    for line in ("Late fees 1.00", "Total 111.00", "Secondary market losses -0.50"):
+        with pytest.raises(UnreadableStatement, match="not in a form the app can read"):
+            p2p.iuvo(IUVO.replace(f"{line} EUR", f"{line} USD"), 2026, "i")
+
+
+def test_iuvo_expense_without_a_name():
+    fee = IUVO.replace("Total -0.60", "Early withdraw fees iuvoSAVE -2.00 EUR\nTotal -2.60")
+    assert p2p.iuvo(fee, 2026, "i") == p2p.iuvo(IUVO, 2026, "i")
+    with pytest.raises(UnreadableStatement, match="do not add up"):          # it could be tax
+        p2p.iuvo(fee.replace("Early withdraw fees iuvoSAVE", "Tax withheld"), 2026, "i")
+
+
+GO_AND_GROW = samples.text("bondora/01-go-and-grow")
+FLEXIBLE = "Period 1 Jan 2026 - 31 Dec 2026\nValue, EUR\nTotal Earned Interest 5.00\nClosing Balance 0.00\n"
+LOANS = [(p2p.iuvo, IUVO), (p2p.robocash, samples.text("robocash/01-tax-report")), (p2p.robocash, samples.text("robocash/02-older-tax-report")), (p2p.robocash, samples.text("robocash/03-income-statement")),
+         (p2p.bondora, GO_AND_GROW), (p2p.mintos, MINTOS), (p2p.revolut_flexible_cash, FLEXIBLE)]
+
+
+@pytest.mark.parametrize("read, text", LOANS)
+def test_two_statements_in_one_file(read, text):
+    """They can belong to two accounts, so the second one is never left out."""
+    assert read(text, 2026, "x").income
+    with pytest.raises(UnreadableStatement, match="x has more than one statement in it"):
+        read(text + "\n" + text, 2026, "x")
+
+
+@pytest.mark.parametrize("read, text", [
+    (p2p.iuvo, IUVO.replace("Interest income 100.00", "Interest income -100.00").replace("Total 111.00", "Total -89.00")), (p2p.iuvo, IUVO.replace("Late fees 1.00", "Late fees -1.00").replace("Total 111.00", "Total 109.00")),
+    (p2p.robocash, LOANS[1][1].replace("interest €10.00", "interest €-10.00").replace("€11.00", "€-9.00")), (p2p.robocash, LOANS[1][1].replace("bonuses €1.00", "bonuses €-1.00").replace("€11.00", "€9.00")),
+    (p2p.robocash, LOANS[3][1].replace("bonuses €1.00", "bonuses €-1.00").replace("€11.00", "€9.00").replace("€8.50", "€6.50")),
+    (p2p.bondora, GO_AND_GROW.replace("5.00€ 7.00€", "5.00€ -7.00€")), (p2p.bondora, GO_AND_GROW.replace("5.00€ 7.00€", "-5.00€ 7.00€")), (p2p.bondora, GO_AND_GROW.replace("account* 3.00€", "account* -3.00€")),
+    (p2p.mintos, MINTOS.replace("Bonus EUR 7.00 7.00", "Bonus EUR -7.00 -7.00")), (p2p.mintos, MINTOS.replace("Notes EUR 100.00 5% 5.00 95.00 95.00", "Notes EUR -100.00 - - -100.00 -100.00").replace("Total 10.00", "Total -90.00")),
+    (p2p.revolut_flexible_cash, FLEXIBLE.replace("5.00", "-5.00"))])
+def test_a_negative_income_is_refused(read, text):
+    assert text not in [x for _, x in LOANS]
+    with pytest.raises(UnreadableStatement, match="an income is negative"):
+        read(text, 2026, "x")
+
+
+def test_a_bondora_report_with_more_than_go_and_grow():
+    read = lambda text: p2p.bondora(text, 2026, "b")
+    row, zero, more = "Go & Grow 100.00€ 50.00€ 1.00€ 5.00€ 7.00€ 4.00€\n", "Other Portfolio 0€ 0€ 0€ 0€ 0€ 0€\n", "Other Portfolio 0€ 0€ 0€ 2.00€ 0€ 2.00€\n"
+    total = row.replace("Go & Grow", "Total")
+    assert row in GO_AND_GROW and read(GO_AND_GROW.replace(row, zero + row + total) + "Grand Total 3.00€\n") == read(GO_AND_GROW)
+    for text in (GO_AND_GROW.replace(row, more + row), GO_AND_GROW.replace(row, row + more)):
+        with pytest.raises(UnreadableStatement, match="b also shows Other Portfolio, and the app reads only Go & Grow"):
+            read(text)
+    with pytest.raises(UnreadableStatement, match="isn't only the bonus"):
+        read(GO_AND_GROW + "Referrals 2.00€\nGrand Total 5.00€\n")
 
 
 def test_iuvo_with_the_amounts_in_two_currencies():

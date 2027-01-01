@@ -4,6 +4,7 @@ from decimal import Decimal as D
 
 import pytest
 
+import pdfs
 import samples
 from bgtax.readers import loans, p2p
 from bgtax.readers.pdf import UnreadableStatement, text_of
@@ -68,6 +69,25 @@ def test_a_statement_that_does_not_fit_is_refused(read, text):
         read(text, 2026, "x")
 
 
+ABOVE = "Example Street 12, 1000 Example\nInvestor ID: 1234567\nVAT No. 12.34.56, made on 04.01.2027 at 10.15.30\n"
+
+
+@pytest.mark.parametrize("read, text", [(loans.lendermarket, LENDERMARKET), (loans.lendermarket, OLDER), (loans.peerberry, PEERBERRY), (loans.crowdestor, CROWDESTOR), (loans.crowdestor, FIRST)])
+def test_an_amount_above_the_heading(read, text):
+    """An address and numbers stand there, but an amount could be tax or another income."""
+    assert read(ABOVE + text, 2026, "x") == read(text, 2026, "x")
+    for amount in ("12.00", "1 012.00 EUR", "EUR 12", "€12", "12 €"):
+        with pytest.raises(UnreadableStatement, match="a line the app doesn't know: Tax withheld"):
+            read(f"{ABOVE}Tax withheld {amount}\n{text}", 2026, "x")
+
+
+@pytest.mark.parametrize("hides", ["", "Tax withheld on your interest by law is 12.34\n"])
+def test_an_explanation_that_does_not_end(hides):
+    """A long line after it would look like a part of it."""
+    with pytest.raises(UnreadableStatement, match="where the explanation of secondary market transactions ends"):
+        loans.crowdestor(FIRST.replace("shows it.\n", f"shows it\n{hides}"), 2026, "c")
+
+
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 ROWS = [("Gross income for period ", ""), ("The interest, received from currently closed loans", "€1,010.00"), ("Lender One", "€1,010.00 "), ("Earned bonuses", "€0.00"), ("Total ", "€1,010.00"),
         ("Deductions for period", ""), ("Principal write-offs", "€0"), ("Fees paid", "€0"), ("Total", "€0"), ("Net income", "€1,010.00")]
@@ -77,9 +97,11 @@ def paragraph(text):
     return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
 
 
-def word(path, *blocks, names=W):
+def word(path, *blocks, names=W, **parts):
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("word/document.xml", f'<w:document xmlns:w="{names}"><w:body>{"".join(blocks)}</w:body></w:document>')
+        for part, its in parts.items():
+            z.writestr(f"word/{part}.xml", f'<w:{part} xmlns:w="{names}">{its}</w:{part}>')
     return path
 
 
@@ -128,6 +150,15 @@ def test_robocash_never_takes_half_a_figure(tmp_path, amount):
         p2p.robocash(text_of(robocash(tmp_path / "r.docx", amount)), 2026, "r")
 
 
+def test_a_pdf_with_a_damaged_page(tmp_path):
+    path = pdfs.pdf(tmp_path / "p.pdf", *[pdfs.lines(PEERBERRY)] * 2)
+    assert text_of(path).count("Income: 1 200.50 EUR.") == 2
+    page = b"/MediaBox[0 0 842 595]"
+    path.write_bytes(path.read_bytes()[::-1].replace(page[::-1], b"/MediaBox[0 0 842    ]"[::-1], 1)[::-1])            # only in the last page
+    with pytest.raises(UnreadableStatement, match="p.pdf has a page that can't be read"):
+        text_of(path)
+
+
 def test_what_is_not_a_word_file(tmp_path):
     path = tmp_path / "x.docx"
     with zipfile.ZipFile(path, "w") as z:
@@ -141,6 +172,28 @@ def test_hidden_text_is_left_out_and_wrapped_rows_are_read(tmp_path):
     row = "<w:tr><w:tc>" + paragraph("Income:") + f"</w:tc><w:tc><w:p>{hidden}<w:r><w:t>5.00 EUR.</w:t></w:r></w:p></w:tc></w:tr>"
     path = word(tmp_path / "p.docx", paragraph("period from 2026-01-01 to 2026-12-31 is:"), f"<w:tbl><w:sdt><w:sdtContent>{row}</w:sdtContent></w:sdt></w:tbl>")
     assert amounts(loans.peerberry(text_of(path), 2026, "p")) == [("603", 5)]
+
+
+STYLES = """<w:style w:styleId="Plain"/><w:style w:styleId="Gone"><w:rPr><w:vanish/></w:rPr></w:style><w:style w:styleId="Child"><w:basedOn w:val="Gone"/></w:style>
+<w:style w:styleId="Back"><w:basedOn w:val="Gone"/><w:rPr><w:vanish w:val="0"/></w:rPr></w:style><w:style w:styleId="Round"><w:basedOn w:val="Round"/></w:style>"""
+
+
+@pytest.mark.parametrize("style, own, shown", [("Gone", "", False), ("Child", "", False), ("Gone", '<w:vanish w:val="0"/>', True), ("Back", "", True), ("Plain", "", True), ("Round", "", True), ("Unknown", "", True), ("Plain", "<w:vanish/>", False)])
+def test_text_that_a_style_hides(tmp_path, style, own, shown):
+    """In the style of its paragraph or of the letters themselves, also inside a link."""
+    for mark, inside, before, after in (("<w:pPr><w:pStyle w:val=%r/></w:pPr>", own, "", ""), ("", f"<w:rStyle w:val='{style}'/>{own}", "", ""), ("<w:pPr><w:pStyle w:val=%r/></w:pPr>", own, "<w:hyperlink>", "</w:hyperlink>")):
+        line = f"<w:p>{mark % style if mark else ''}{before}<w:r><w:rPr>{inside}</w:rPr><w:t>Income: 5.00 EUR.</w:t></w:r>{after}</w:p>"
+        text = text_of(word(tmp_path / "p.docx", paragraph("The period from 2026-01-01 to 2026-12-31, as the statement says, is:"), line, paragraph("Thank you"), styles=STYLES))
+        assert ("Income: 5.00 EUR." in text) is shown and "Thank you" in text
+
+
+@pytest.mark.parametrize("part", ["header1", "footer2", "footnotes", "endnotes"])
+def test_an_amount_in_a_part_of_a_word_file_that_is_not_read(tmp_path, part):
+    body = paragraph("period from 2026-01-01 to 2026-12-31 is:"), paragraph("Income: 5.00 EUR.")
+    page = word(tmp_path / "p.docx", *body, **{part: paragraph("Page 1 of 2, registration number 40012345")})
+    assert amounts(loans.peerberry(text_of(page), 2026, "p")) == [("603", 5)]
+    with pytest.raises(UnreadableStatement, match="p.docx has an amount in a header, a footer or a note"):
+        text_of(word(tmp_path / "p.docx", *body, **{part: paragraph("Tax withheld: 3.00 EUR")}))
 
 
 def test_a_word_file_without_text_or_nested_without_end_is_refused(tmp_path):

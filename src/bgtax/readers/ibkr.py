@@ -553,6 +553,9 @@ def payments(text, names, cash, positions, source):
     r = Records()
     r.names = {symbol: i[1] for symbol, i in names.items() if i[1]}
 
+    for cur in sorted({x.split("\t")[1] for x in text.partition(CASH)[2].splitlines()} - {*cash}):
+        r.questions.append(Question("other income", f"The statement shows dividends, tax or interest in {cur}, but its cash report has no section for {cur}. They are not in the draft, so the tax can be too low. Check them, and add them by hand.", source,
+                                    more=f"In the statement: {'; '.join(f'{day}, {what}, {amount} {cur}' for _, day, what, amount in _rows(text, cur))}."))
     for cur, lines in cash.items():
         read, unread, loose = _paid(text, cur, names, source, lines)
         if not read and not unread and (read := _accrued(text, cur, names, source)):
@@ -600,8 +603,8 @@ def payments(text, names, cash, positions, source):
             r.questions.append(Question("interest paid", f"{-paid} {cur} is a refund of interest or fees that you had paid. The app doesn't count it as income.", source))
         if corrected:
             r.questions.append(Question("interest correction", "Negative amounts with the same description were taken off the interest received: "
-                                        f"{'; '.join(f'{what}, {x} {cur}' for what, x in corrected.items())}. Check that they correct it. Only if you paid them for borrowed "
-                                        f"money, they can't be deducted: then add {sum(corrected.values())} {cur}, as a positive amount, under manual_income in profile.toml.", source))
+                                        f"{'; '.join(f'{what}, {x} {cur}' for what, x in corrected.items())}. Check that they correct it. If you paid one of them for borrowed "
+                                        "money, it can't be deducted: then add that one, as a positive amount, under manual_income in profile.toml.", source))
         coupons, asks = _on_bonds(text, cur, names, lines.get(ON_BONDS, 0), source)
         r.income += coupons
         r.questions += asks

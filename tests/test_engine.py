@@ -680,6 +680,20 @@ def test_short_positions_on_two_platforms():
     assert len(about(r)) == 2 and not [x for x in about(r) if "The statement shows" in x]
 
 
+def test_a_split_while_two_platforms_hold_a_short_position():
+    """Each buys back twice as many: 1000 - 800 and 480 - 240."""
+    split = Split(date(2026, 4, 1), ("DE000TEST001", "TST"), ("DE000TEST001", "TST"), D(2), D(1), D(0), D(0), "s")
+    here, there = [opens(-10, 1000, MARCH), opens(20, -800, MAY, "close")], [replace(x, platform="Other") for x in (opens(-4, 480, MARCH), opens(8, -240, MAY, "close"))]
+    r = run(trades=[*here, *there], splits=[split])
+    assert r.totals["gains"] == 440 and not about(r) and not r.purchases_left
+
+
+def test_short_positions_on_two_platforms_that_the_trades_do_not_explain():
+    held = Holding("TST", "DE000TEST001", "Test", D(-10), "EUR", "s")
+    only, = [q for q in run(trades=[opens(-10, 1000, MARCH), replace(opens(-7, 700, MARCH), platform="Other")], holdings=[held, replace(held, source="o")]).questions if "The statement shows" in q.text]
+    assert only.text.startswith("The statement shows 20 TST sold short on 31 December, but the trades on file leave 17 open.") and only.source == "s, o"
+
+
 def test_short_positions_that_the_trades_do_not_explain():
     r = run(holdings=[Holding("TST", "DE000TEST001", "Test", D(-10), "EUR", "s")])
     assert "shows 10 TST sold short on 31 December, but the trades on file leave 0 open" in about(r)[0]

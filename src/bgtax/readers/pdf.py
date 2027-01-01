@@ -19,6 +19,25 @@ def covers(first, last, year, partial=False):
     return first == date(year, 1, 1) and last is not None and (first <= last <= date(year, 12, 31) if partial else last == date(year, 12, 31))
 
 
+MONEY = re.compile(r"(?:\b(?:EUR|USD|GBP|BGN)|[€$£]) ?-?\d|\d ?(?:(?:EUR|USD|GBP|BGN)\b|[€$£])|(?<![\d.,/])\d[\d ,]*\.\d\d(?![\d.,/])")
+
+
+def _hidden_styles(tree, name):
+    """The styles of a Word file whose text isn't shown. A style takes over what the one that it's based on says."""
+    value = lambda node: next((v for k, v in node.attrib.items() if k.endswith("}val")), "on")
+    said, based = {}, {}
+    for style in (x for x in tree if name(x) == "style"):
+        key = next((v for k, v in style.attrib.items() if k.endswith("}styleId")), None)
+        for x in style:
+            if name(x) == "basedOn":
+                based[key] = value(x)
+            said.update({key: value(v) not in ("0", "false", "off") for v in x if name(x) == "rPr" and name(v) == "vanish"})
+
+    def hides(key, seen=()):
+        return said[key] if key in said else key in based and key not in seen and hides(based[key], (*seen, key))
+    return {key for key in {*said, *based} if hides(key)}
+
+
 def docx_text(path):
     """The text of a Word file, one line per paragraph or table row."""
     import zipfile
@@ -36,16 +55,16 @@ def docx_text(path):
             else:
                 yield child
 
-    def setting(run, what):
-        found = next((x for p in run if name(p) == "rPr" for x in p if name(x) == what), None)
+    def setting(node, what, where="rPr"):
+        found = next((x for p in node if name(p) == where for x in p if name(x) == what), None)
         return None if found is None else next((v for k, v in found.attrib.items() if k.endswith("}val")), "on")
 
-    def words(node):
-        """The text as it is shown. A break inside it stays a break, so that two figures never become one."""
-        out = []
+    def words(node, unseen=False):
+        """The text as it is shown. A break inside it stays a break, so that two figures never become one. unseen: the style of its paragraph hides it."""
+        out, unseen = [], unseen or setting(node, "pStyle", "pPr") in hidden
         for child in node:
             kind = name(child)
-            if kind == "r" and setting(child, "vanish") not in (None, "0", "false", "off"):
+            if kind == "r" and ((own := setting(child, "vanish")) not in (None, "0", "false", "off") or own is None and (setting(child, "rStyle") in hidden or unseen)):
                 continue
             if kind == "r" and setting(child, "vertAlign") in ("superscript", "subscript"):     # a footnote mark is not part of a figure
                 out.append("\n" + words(child) + "\n")
@@ -63,7 +82,7 @@ def docx_text(path):
             elif kind in ("p", "tbl", "txbxContent"):
                 out.append("\n" + words(child) + "\n")
             elif kind not in ("moveFrom", "del"):
-                out.append(words(child))
+                out.append(words(child, unseen))
         return "".join(out)
 
     def lines(node):
@@ -80,7 +99,11 @@ def docx_text(path):
 
     try:
         with zipfile.ZipFile(path) as z:
-            body = next(x for x in ElementTree.fromstring(z.read("word/document.xml")) if name(x) == "body")
+            tree = lambda part: ElementTree.fromstring(z.read(part))
+            hidden = _hidden_styles(tree("word/styles.xml"), name) if "word/styles.xml" in z.namelist() else set()
+            body = next(x for x in tree("word/document.xml") if name(x) == "body")
+            if any(MONEY.search(words(tree(part))) for part in z.namelist() if re.fullmatch(r"word/(?:header|footer|footnotes|endnotes)\d*\.xml", part)):
+                raise UnreadableStatement(f"{Path(path).name} has an amount in a header, a footer or a note, and the app doesn't read those in a Word file. Save it as a PDF")
         return "\n".join(" ".join(x.split()) for x in lines(body))
     except (zipfile.BadZipFile, KeyError, StopIteration, ElementTree.ParseError, zlib.error, RuntimeError):     # also a password or endless nesting
         raise UnreadableStatement(f"{Path(path).name} is not a Word file the app can read") from None
@@ -150,19 +173,24 @@ def text_of(path, pictures=None, recognise=False, rows=None):
         opened = pdfplumber.open(path)
     except PdfminerException:
         raise UnreadableStatement(f"{Path(path).name} can't be opened. It is damaged, has a password or is not a PDF") from None
-    with opened as pdf:
-        pages = [page.extract_text() or "" for page in pdf.pages]
-        tables = rows([page.extract_words() for page in pdf.pages]) if rows else []
-        if pictures is not None:
-            for n, page in enumerate(pdf.pages, 1):
-                if pages[n - 1].strip() or not page.images:
-                    continue
-                if recognise and ocr.available():
-                    pages[n - 1] = f"{ocr.MARK}\n{ocr.lines(page)}"
-                else:
-                    pictures.append(n)
-            if len(pictures) == len(pages):
-                return ""
+    pages = None
+    try:
+        with opened as pdf:
+            pages, tables = [page.extract_text() or "" for page in pdf.pages], rows([page.extract_words() for page in pdf.pages]) if rows else []
+            if pictures is not None:
+                for n, page in enumerate(pdf.pages, 1):
+                    if pages[n - 1].strip() or not page.images:
+                        continue
+                    if recognise and ocr.available():
+                        pages[n - 1] = f"{ocr.MARK}\n{ocr.lines(page)}"
+                    else:
+                        pictures.append(n)
+                if len(pictures) == len(pages):
+                    return ""
+    except Exception:                       # a damaged page can fail in many ways, and again when the file is closed
+        if pages is None:
+            raise UnreadableStatement(f"{Path(path).name} has a page that can't be read. It is damaged, so download it again") from None
+        raise
     text = "\n".join(pages)
     if len(text.strip()) < 50:
         raise UnreadableStatement(f"{Path(path).name} has no readable text. It is probably a picture.")
@@ -175,6 +203,17 @@ def number(text):
     if not re.fullmatch(r"-?(?:(?:\d+|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d{0,2}(?: \d{3})+)(?:\.\d+)?|\.\d+)(?:E-?\d+)?", text):
         raise UnreadableStatement(f"The amount {text!r} is not in a form the app can read")
     return Decimal(text.replace(",", "").replace(" ", ""))
+
+
+def none_negative(amounts, source):
+    if any(a is not None and a < 0 for a in amounts):
+        raise UnreadableStatement(f"{source}: an income is negative, so it needs a look")
+
+
+def one_statement(line, text, source):
+    """Refuses a file with a line that stands once in a statement, and here more often. Two statements can belong to two accounts."""
+    if len(re.findall(line, text, re.M)) > 1:
+        raise UnreadableStatement(f"{source} has more than one statement in it. Save each one as a file of its own")
 
 
 def one(pattern, text, what):

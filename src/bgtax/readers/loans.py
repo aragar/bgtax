@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 from ..model import Gain, Income, Question, Records
-from .pdf import UnreadableStatement, covers, number, one
+from .pdf import MONEY, UnreadableStatement, covers, none_negative, number, one
 
 NUM = r"(-?\d[\d, ]*(?:\.[\d,]+)?)"       # a thousand can be printed as 1 000.00
 
@@ -48,15 +48,15 @@ def _whole_year(kind, text, year, source, partial=False):
 
 def _known(text, source, after, *lines):
     """Refuses a line with a figure that the app has no name for. It could be tax withheld or another kind of income.
-    after: the end of the heading. The address and the numbers of the investor stand above it."""
-    for line in re.split(after, text, maxsplit=1, flags=re.S)[-1].splitlines():
-        if re.search(r"\d", line) and not any(re.fullmatch(x, line.strip()) for x in lines):
-            raise UnreadableStatement(f"{source}: there is a line the app doesn't know: {line.strip()[:60]}")
+    after: the end of the heading. The address and the numbers of the investor stand above it, but no amounts."""
+    above, *_, below = re.split(after, text, maxsplit=1, flags=re.S)
+    for line in [x for x in above.splitlines() if MONEY.search(x)] + [x for x in below.splitlines() if re.search(r"\d", x)]:
+        if not any(re.fullmatch(x, line.strip()) for x in lines):
+            _unknown(line, source)
 
 
-def _none_negative(amounts, source):
-    if any(a is not None and a < 0 for a in amounts):
-        raise UnreadableStatement(f"{source}: an income is negative, so it needs a look")
+def _unknown(line, source):
+    raise UnreadableStatement(f"{source}: there is a line the app doesn't know: {line.strip()[:60]}")
 
 
 def lendermarket(text, year, source, partial=False):
@@ -74,7 +74,7 @@ def lendermarket(text, year, source, partial=False):
         total = one(rf"^Payments Received {NUM} €$", text, "Payments Received")
         if abs(principal + interest + late + rewards - total) > Decimal("0.02"):       # each part is rounded by itself
             raise UnreadableStatement(f"{source}: the parts do not add up to the printed total")
-    _none_negative((interest, late, rewards), source)
+    none_negative((interest, late, rewards), source)
     r.income += [Income("Lendermarket", code, amount, "EUR", source) for code, amount in (("603", interest), ("late_fee", late), ("606", rewards)) if amount is not None]
     return r
 
@@ -85,7 +85,7 @@ def peerberry(text, year, source, partial=False):
     interest = one(rf"^(?:Interest i|I)ncome ?[–:-] {NUM} EUR\.?$", text, "Income")
     if len(set(re.findall(r"^(?:Interest i|I)ncome\b", text, re.M))) > 1:
         raise UnreadableStatement(f"{source}: it shows both Income and Interest income")
-    _none_negative((interest,), source)
+    none_negative((interest,), source)
     r = Records(lent=[("PeerBerry", source)])
     r.income.append(Income("PeerBerry", "603", interest, "EUR", source))
     return r
@@ -94,17 +94,22 @@ def peerberry(text, year, source, partial=False):
 def crowdestor(text, year, source, partial=False):
     _whole_year("crowdestor", text, year, source, partial)
     above, explained, money = "", False, rf"{CURRENCY}? ?{NUM} ?{CURRENCY}?\.?"
-    for line in map(str.strip, re.split(CROWDESTOR, text, maxsplit=1)[-1].splitlines()):
+    before, *_, below = re.split(CROWDESTOR, text, maxsplit=1)
+    for line in filter(MONEY.search, before.splitlines()):
+        _unknown(line, source)
+    for line in map(str.strip, below.splitlines()):
         if re.fullmatch(money, line):               # its name stands on the line above
             line = f"{above} {line}"
         label = re.fullmatch(rf"(?:\d[\d.]*\. )(.+?)(?: {money})?|(.*?) {money}", line)
         if re.fullmatch(r"[\d/]{10} \(€\) [\d/]{10} \(€\) Change \(€\)", line):      # the column names of the balances
             continue
-        # The explanation of an item uses sums as examples. It runs over a few long lines and ends with a full stop.
-        explained = bool(re.match(r"Applies to the secondary market transactions\. For example,", line, re.I)
-                         or explained and not above.endswith(".") and len(line.split()) >= 6)
-        if not explained and (label or re.search(r"\d", line)) and not (label and re.fullmatch(LABELS, label[1] or label[3])):
-            raise UnreadableStatement(f"{source}: there is a line the app doesn't know: {line[:60]}")
+        known = label and re.fullmatch(LABELS, label[1] or label[3])
+        # The explanation of an item uses sums as examples. It runs over a few long lines and ends with a full stop. Without one, a long line with tax could hide in it.
+        explained = bool(re.match(r"Applies to the secondary market transactions\. For example,", line, re.I) or explained and not above.endswith("."))
+        if explained and known:
+            raise UnreadableStatement(f"{source}: the app can't tell where the explanation of secondary market transactions ends")
+        if not known and not (explained and len(line.split()) >= 6) and (label or re.search(r"\d", line)):
+            _unknown(line, source)
         above = line
     parts = re.split(r"^(?:6\. )?Total income\b", text, maxsplit=1, flags=re.M)
     if len(parts) != 2:
@@ -113,7 +118,7 @@ def crowdestor(text, year, source, partial=False):
     get = lambda name, part=parts[0]: one(rf"^(?:[\d.]+\. )?(?:{name})\s+{NUM} ?€?$", part, name)
     interest, back = get("Interest received"), get("Cashback/referrals?")
     profit, gain, capital = get("Profit(?: from secondary market)?"), get("Capital gains?"), abs(get("Capital loss"))
-    _none_negative((interest, back, profit, gain), source)
+    none_negative((interest, back, profit, gain), source)
     gains, losses = profit + gain, abs(get("Loss(?: from secondary market)?"))
     total = re.match(rf"\s+{NUM} ?€?$", parts[1], re.M)
     if not total or interest + back + gains - losses - capital != number(total[1]):

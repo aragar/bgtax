@@ -1036,11 +1036,11 @@ class Engine:
         left_out = {key(h) for h in records.holdings if h.fund} & {key.now(x) for x in self.not_companies}
         for h in records.holdings:
             if h.quantity < 0:          # sold short, so not owned
-                left = still_short.get(key(h), ZERO)
-                shown = -sum(x.quantity for x in records.holdings if x.quantity < 0 and (x.isin, x.symbol) == (h.isin, h.symbol))     # on all platforms
-                if left != shown:
+                left, all_short = still_short.get(key(h), ZERO), [x for x in records.holdings if x.quantity < 0 and key(x) == key(h)]       # on all platforms
+                shown = -sum(x.quantity for x in all_short)
+                if left != shown and h is all_short[0]:
                     out.questions.append(Question("short sale", f"The statement shows {plain(shown)} {h.symbol} sold short on 31 December, but the trades on file leave {plain(left)} "
-                                                  "open. Check if a trade is missing, or if you sold them in an earlier year.", h.source))
+                                                  "open. Check if a trade is missing, or if you sold them in an earlier year.", ", ".join(dict.fromkeys(x.source for x in all_short))))
                 continue
             if key(h) in listed:        # on another platform as well
                 continue
