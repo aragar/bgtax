@@ -74,6 +74,7 @@ def test_the_country_of_a_company_can_be_chosen_changed_and_taken_back(site):
     row = lambda: cli.load(folder, folder / "profile.toml").draft().dividends[0]
     part = lambda title: (page := ask()[1])[(i := page.index(f"<h3>{title}")):page.index("</form>", i)]
     form = part("Where companies are registered")
+    assert "Look it up" not in form             # it has no ISIN
     assert form.count("<option") == 250 and "<option value=JP>Япония (JP)</option>" in form and " selected" not in form and "<select name='F'" not in part("Countries you entered")
     for code, country, due in (("TW", "Тайван", 50), ("JP", "Япония", 0)):
         assert ask({"action": "country", "F": code})[0] == 303 and (row()["country"], row()["due"]) == (country, due)
@@ -145,18 +146,32 @@ def test_a_fund_at_two_brokers_is_left_out_as_one(tmp_path, order, isin, answers
 
 
 def test_the_country_of_an_adr_that_nothing_marks_can_be_entered(tmp_path):
-    """Its name says only the company, so the draft shows the country of the ISIN. Then it says who entered the other one."""
+    """Its name says only the company, and tax was taken, so the draft shows the country of the ISIN. Then it says who entered the other one."""
     (tmp_path / "profile.toml").write_text("year = 2026\nemployment = {}\nreliefs = {amount = 0}\n")
     case = cli.load(tmp_path, tmp_path / "profile.toml")
-    case.records.dividends.append(Dividend("TST", "US0000TEST01", "Example Motors", date(2026, 3, 2), D(100), D(0), "EUR", "d.pdf"))
+    case.records.dividends.append(Dividend("TST", "US0000TEST01", "Example Motors", date(2026, 3, 2), D(100), D(1), "EUR", "d.pdf"))
     case.records.key = Securities(case.records)
     draft = lambda: (case.draft().dividends[0]["country"], case.draft().totals["dividend_tax_due"], "you entered it" in report.as_html(case.draft(), case.rules))
-    assert draft() == ("САЩ", 5, False) and "<option value='US0000TEST01' translate=no>Example Motors (TST)</option>" in screen._countries(case, case.draft())
+    assert draft() == ("САЩ", 4, False) and "<option value='US0000TEST01' translate=no>Example Motors (TST)</option>" in screen._countries(case, case.draft())
     screen.apply(case, tmp_path, {"action": ["country"], "company": ["US0000TEST01"], "code": ["JP"]})
     assert draft() == ("Япония", 0, True) and "<select name=company" not in (again := screen._countries(case, case.draft())) and "<select name='US0000TEST01'" in again
     for wrong in ({"company": ["US0000TEST02"], "code": ["JP"]}, {"company": ["US0000TEST01"]}, {"company": ["US0000TEST01"], "code": ["XX"]}):
         with pytest.raises(ValueError, match="not understood"):
             screen.apply(case, tmp_path, {"action": ["country"]} | wrong)
+
+
+def test_the_question_says_what_the_link_holds(tmp_path):
+    (tmp_path / "profile.toml").write_text("year = 2026\nemployment = {}\nreliefs = {amount = 0}\n")
+    case = cli.load(tmp_path, tmp_path / "profile.toml")
+    case.records.dividends.append(Dividend("TST", "US0000TEST01", "Test ADR", date(2026, 3, 2), D(100), D(10), "EUR", "d.pdf"))
+    case.records.key = Securities(case.records)
+    assert "“Look it up” opens the public register of companies. The link holds only the ISIN." in screen.page(case, case.draft(), tmp_path / "out")
+
+
+def test_each_company_has_a_link_to_the_public_register():
+    """The register finds the company of an ADR by the ISIN. Without an ISIN there is nothing to look up."""
+    form = screen._registered({"US0000TEST01": ("Test ADR", "TST", "US0000TEST01", "", ""), "F": ("F", "F", "", "", "")})
+    assert re.findall("<a href='(.*?)' target=_blank rel='noopener noreferrer'>Look it up</a>", form) == ["https://search.gleif.org/#/search/simpleSearch=US0000TEST01"] and form.count("<select") == 2
 
 
 def test_the_country_stays_when_a_share_gets_another_name(tmp_path):

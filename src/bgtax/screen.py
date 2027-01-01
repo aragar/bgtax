@@ -124,9 +124,13 @@ def _places(picked=""):
     return "<option value=''>Choose</option>" + "".join(f"<option value={code}{' selected' * (code == picked)}>{e(name)} ({code})</option>" for code, name in sorted(COUNTRY.items(), key=lambda x: x[1]))
 
 
+LEI = "https://search.gleif.org/#/search/simpleSearch="           # the public register of companies with an LEI. It finds the company also by the ISIN of its ADR
+
+
 def _registered(asked):
     """All companies whose country you have to say, in one form. asked: {security: (name, symbol, ISIN, the country that you entered, what the statement says)}"""
-    rows = [f"<label><span translate=no><b>{e(name)}</b><br><small>{e(', '.join(dict.fromkeys(x for x in (symbol, isin) if x and x != name)))}</small></span><select name='{e(its)}' aria-label='{e(name)}'>{_places(code)}</select>{says}</label>"
+    look_up = lambda isin: f" <small><a href='{LEI}{e(isin)}' target=_blank rel='noopener noreferrer'>Look it up</a></small>" * bool(isin)
+    rows = [f"<label><span><span translate=no><b>{e(name)}</b><br><small>{e(', '.join(dict.fromkeys(x for x in (symbol, isin) if x and x != name)))}</small></span>{look_up(isin)}</span><select name='{e(its)}' aria-label='{e(name)}'>{_places(code)}</select>{says}</label>"
             for its, (name, symbol, isin, code, says) in asked.items()]
     return f"<form method=post class=lines><input type=hidden name=action value=country>{''.join(rows)}<button>Use these</button></form>"
 
@@ -170,7 +174,7 @@ def _questions(result, add=None, same={}, filed=None, look_up="", too_new=False)
                 out.append(f"<div class=q>Which share is each line? Until you say so, the draft doesn't use it. <small>{report.noted(q.source)}</small>{_filed(filed)}</div>")
                 continue
             if q.topic == "country":
-                out.append(f"<div class=q>Choose the country where each company is registered. Appendix 8 asks for it, and for a dividend it can change the tax. <small>{report.noted(q.source)}</small>{report.explained(q, words)}{_registered({its: (*x[:3], '', says(its)) for its, x in result.no_country.items()})}</div>")
+                out.append(f"<div class=q>Choose the country where each company is registered. Appendix 8 asks for it, and for a dividend it can change the tax.{' “Look it up” opens the public register of companies. The link holds only the ISIN.' * any(x[2] for x in result.no_country.values())} <small>{report.noted(q.source)}</small>{report.explained(q, words)}{_registered({its: (*x[:3], '', says(its)) for its, x in result.no_country.items()})}</div>")
                 continue
             if q.id in result.unknown_market:
                 several = any(len(days) > 1 for _, days in result.unknown_market[q.id].values())

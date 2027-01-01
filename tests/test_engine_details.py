@@ -866,7 +866,7 @@ def test_two_dividends_of_one_company():
 
 @pytest.mark.parametrize("isin, country", [("US0000TEST01", "САЩ"), ("DE000TEST001", "Германия"), ("XX0000TEST01", "?")])
 def test_the_country_comes_from_the_start_of_the_isin(isin, country):
-    r = run(dividends=[paid(60, isin=isin)], lots=[lot(5, 50, isin=isin)], holdings=[Holding("TST", isin, "Test", D(5), "EUR", "s")])
+    r = run(dividends=[paid(60, tax=6, isin=isin)], lots=[lot(5, 50, isin=isin)], holdings=[Holding("TST", isin, "Test", D(5), "EUR", "s")])
     assert [x["country"] for x in (*r.dividends, *r.holdings)] == [country] * 2 and [q.topic for q in r.questions] == ["country"] * (country == "?")
 
 

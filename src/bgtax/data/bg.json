@@ -2196,9 +2196,10 @@
   "Appendix 8 asks for it, and for a dividend it can change the tax.": "Приложение № 8 иска държавата, а при дивидент тя може да промени данъка.",
   "Enter each one by hand.": "Въведете всяка от тях ръчно.",
   "Choose the country where each company is registered.": "Изберете в коя държава е регистрирано всяко дружество.",
-  "If it has a Form 20-F, look at the first page.": "Ако има Form 20-F, вижте първата му страница.",
   "The ISIN of an ADR or a GDR shows only the country of the bank that issued it, not of the company.": "ISIN на ADR или GDR показва само държавата на банката, която го е издала, а не на дружеството.",
-  "The company's annual report says where it is registered.": "Годишният отчет на дружеството казва къде е регистрирано то.",
+  "The app also asks about an American ISIN if the company looks like one from elsewhere, such as when no American tax was taken from its dividends.": "Приложението пита и за американски ISIN, ако дружеството изглежда чуждестранно, например когато от дивидентите му не е удържан американски данък.",
+  "The public register of companies (LEI) shows the country if you search for the ISIN.": "Публичният регистър на дружествата (LEI) показва държавата, ако потърсите по ISIN.",
+  "So does the company's annual report, on the first page of a Form 20-F.": "Показва я и годишният отчет на дружеството, на първата страница на Form 20-F.",
   "Where companies are registered": "Къде са регистрирани дружествата",
   "Countries you entered": "Държави, които сте въвели",
   "Write the symbol or the ISIN as the statement does": "Напишете символа или ISIN така, както са в извлечението",
@@ -2249,7 +2250,10 @@
   "Leave it open if they were on different markets.": "Не избирайте нищо, ако са били на различни пазари.",
   "Not known": "Не се знае",
   "The markets that you entered:": "Пазарите, които сте въвели:",
-  "Look at your broker's confirmation of the sale.": "Погледнете потвърждението на брокера за продажбата."
+  "Look at your broker's confirmation of the sale.": "Погледнете потвърждението на брокера за продажбата.",
+  "Look it up": "Вижте в регистъра",
+  "“Look it up” opens the public register of companies.": "„Вижте в регистъра“ отваря публичния регистър на дружествата.",
+  "The link holds only the ISIN.": "Връзката съдържа само ISIN."
  },
  "values": {
   "{t} and {t1}": "{t} и {t1}",

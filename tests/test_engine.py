@@ -11,7 +11,7 @@ import samples
 from bgtax import guide, report, salary
 from bgtax.history import merge
 from bgtax.securities import Securities
-from bgtax.engine import Engine, _table, load_rules, segments
+from bgtax.engine import COUNTRY, Engine, _table, load_rules, segments
 from bgtax.model import TIMED, Dividend, Gain, Holding, Income, Lot, Records, Trade, Split
 from bgtax.report import as_html
 from bgtax.rates import MissingRate, Rates
@@ -1069,6 +1069,23 @@ def test_the_isin_of_a_receipt_does_not_say_where_the_company_is_registered():
         for code, its, due in (("TW", "Тайван", 0), ("JP", "Япония", 0), ("QA", "Катар", 5)):                # Qatar had no right to the 10, by the treaty
             r = draft(**known, said={isin: code})
             assert country(r) == {its} and not [q for q in r.questions if q.topic == "country"] and (r.dividends[0]["method"], r.totals["dividend_tax_due"]) == ({"TW": "1", "JP": "2", "QA": "3"}[code], due)
+
+
+@pytest.mark.parametrize("isin, name, paid, asked", [
+    ("US0000000001", "Company", [(100, 10)], False), ("USN000000001", "Company", [(100, 10)], True),            # a letter after US: a company outside the USA and Canada
+    ("US0000000001", "COMPANY PLC", [(100, 10)], True), ("US0000000001", "Company N.V.", [(100, 10)], True), ("US0000000001", "Company NV-NY shares", [(100, 10)], True),
+    ("US0000000001", "COMPANY A/S", [(100, 10)], True), ("US0000000001", "NV5 Plcs Inc", [(100, 10)], False), ("IE0000000001", "Company PLC", [(100, 0)], False),
+    ("US0000000001", "Company", [(100, 0)], True), ("US0000000001", "Company", [(100, 0), (100, 10)], False), ("US0000000001", "Company", [(100, 10), (-100, -10)], False),
+    ("US0000000001", "Company", [("0.09", 0), ("0.09", 0)], False), ("US0000000001", "Company", [("0.10", 0)], True)])            # 10% of 0.09 can be rounded to nothing
+def test_an_american_isin_of_a_company_from_elsewhere_is_a_question(isin, name, paid, asked):
+    row = replace(pay_of("US", 1, 1, 0), isin=isin, payer=name)
+    r = run(dividends=[replace(row, gross=D(gross), tax=D(tax)) for gross, tax in paid])
+    assert [q.topic for q in r.questions if q.topic == "country"] == ["country"] * asked and {d["country"] for d in r.dividends} == {"?" if asked else COUNTRY[isin[:2]]}
+
+
+@pytest.mark.parametrize("change", [dict(after_tax=True), dict(liquidating=True)])
+def test_no_american_tax_is_no_sign_if_the_statement_cannot_show_it_or_none_is_due(change):
+    assert not [q for q in run(dividends=[replace(pay_of("US", 1, 100, 0), **change)]).questions if q.topic == "country"]
 
 
 def test_a_receipt_stays_one_after_a_split_with_a_new_ticker_and_isin():

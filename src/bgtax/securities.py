@@ -2,12 +2,15 @@
 import re
 from collections import defaultdict
 from datetime import date
+from decimal import Decimal
 from itertools import combinations
 
 from .model import Lot, Question
 
 PLATFORMS = " and "
 RECEIPT = re.compile(r"\b(?:[AG]D[RS]s?(?![-\w])|Deposit[ao]ry\b|DEPOSIT[AO]RY\b)")           # in the name: a bank issued it for shares of another company
+ELSEWHERE = re.compile(r"US[A-Z]")          # the rest of an American ISIN is a CUSIP, and one that begins with a letter is of an issuer outside the USA and Canada
+FORM = re.compile(r"\b(?:PLC|Plc|plc|N\.V\.|NV|A/S)(?![\w.])")           # a kind of company that other countries have
 
 
 def name(symbol, isin="", platform=""):
@@ -17,12 +20,18 @@ def name(symbol, isin="", platform=""):
 
 def registered(records, key, said=None):
     """A function from a record to the code of the country where its company is registered, "" if the documents don't say it. `said`: {security: the country that you entered}.
-    The ISIN of a receipt starts with the country of the bank that issued it, so it doesn't count. Nor does one where the statement names another country.
+    The ISIN of a receipt starts with the country of the bank that issued it, so it doesn't count. Nor does one where the statement names another country,
+    or an American one of a company that looks like one from elsewhere: by its number, by its name, or because no American tax was taken from its dividends.
     Also returns {security: that other country, "?" if none is named}."""
-    other = {}
+    other, paid = {}, defaultdict(list)
+    for d in records.dividends:
+        if not d.liquidating and not d.after_tax:
+            paid[key(d)].append(d)
+    untaxed = {its for its, found in paid.items() if not any(d.tax for d in found) and max(d.gross for d in found) >= Decimal("0.10")}           # the USA takes at least 10%, which is a cent of this
     for x in [*records.trades, *records.earlier, *records.dividends, *records.holdings]:
         about = getattr(x, "name", "") or getattr(x, "payer", "")
-        says = getattr(x, "named", "") or "?" * (getattr(x, "sec_type", "") == "ADR" or about != x.symbol and bool(RECEIPT.search(about)))
+        says = getattr(x, "named", "") or "?" * (getattr(x, "sec_type", "") == "ADR" or about != x.symbol and bool(RECEIPT.search(about))
+                                                       or x.isin.startswith("US") and (bool(ELSEWHERE.match(x.isin) or FORM.search(about)) or key(x) in untaxed))
         if says and other.get(key(x), "?") == "?":
             other[key(x)] = says
     for s in sorted(records.splits, key=lambda s: s.day):           # a split can give it another ticker and ISIN

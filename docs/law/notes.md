@@ -78,7 +78,15 @@ What a fund is depends on the law of its own country. In France, a FCP „n'a pa
 
 **Where a company is registered.** For Appendix 8, part I, the form asks for „държавата, в която е регистрирано съответното дружество“. Mostly the first two letters of an ISIN say it. A depositary receipt (ADR, GDR) is different. By the [rules for ISINs](https://anna-web.org/wp-content/uploads/2025/06/ISIN-Guidelines-Version-24-Jun-2025.pdf) (section 2.2.13) it gets the code of the country of "the depositary bank issuing the depositary receipt". The first page of [Form 20-F](https://www.sec.gov/files/form20-f.pdf), the annual report of many foreign companies in the USA, has a line for the "Jurisdiction of incorporation or organization".
 
-*App:* asks for the country of a receipt, and uses the answer for both parts of Appendix 8 and for the treaty. It knows a receipt by its type or name in the statement. It also asks if the statement names another country than the ISIN. *Not found:* anything from NAP about receipts.
+Signs that an American ISIN belongs to a company from elsewhere:
+
+- The nine characters after US are a CUSIP. For issuers outside the USA and Canada that is a CINS number, which ["begins with a letter of the alphabet that signifies the issuer's country or geographic region"](https://csx.ky/isin/isin-cusip.asp). The Dutch company ASML has [USN070592100](https://investor.asml.com/share-information).
+- No American tax on a dividend. The USA takes 30% from people who don't live there, or the 10% of the [treaty](treaties.md). There are exceptions, so this is only a reason to ask.
+- PLC, N.V. or A/S in the name. Not proven that no American company uses them, so it is only a reason to ask too.
+
+The [register of companies with an LEI](https://search.gleif.org) finds the company of an ADR by the ISIN, and shows its country. Tried on 1 January 2027 with the ADRs of 17 large companies: it had all of them. The app doesn't come with a copy. Its data is free to use ([CC0](https://www.gleif.org/en/meta/lei-data-terms-of-use)), but the terms don't say so for the lists that link an ISIN to a company, and those change every day.
+
+*App:* asks for the country of a receipt, and uses the answer for both parts of Appendix 8 and for the treaty. It knows a receipt by its type or name in the statement, or by these signs. It also asks if the statement names another country than the ISIN. *Not found:* anything from NAP about receipts.
 
 **Bulgarian companies.** They don't belong in Appendix 8. Part I is for shares „в чужбина“ (чл. 50, ал. 1, т. 4). Dividends of a Bulgarian company are income from Bulgaria (чл. 8, ал. 3), and their tax „се удържа и внася от предприятието - платец на дохода“ (чл. 65, ал. 2).
 

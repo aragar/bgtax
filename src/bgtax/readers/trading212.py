@@ -79,7 +79,7 @@ def history(text, year, source):
     ask("new file", "The app knows this file only from public descriptions, and nobody has compared a real one with it yet. By them, a dividend in it is what was left after foreign tax. Compare one purchase, one sale and one dividend in the draft with the Trading 212 app.")
     ask("period", f"The file doesn't say which days it covers. Its first row is of {found[0][0].date()} and its last of {found[-1][0].date()}, in UTC. Check that you downloaded it for 1 January to 31 December {year}, "
         "with all kinds of data, such as orders, transactions and dividends.")
-    fees, interest, splits = defaultdict(Decimal), defaultdict(list), []
+    fees, interest, splits, receipts = defaultdict(Decimal), defaultdict(list), [], set()
     for time, row in found:
         kind, day = what(row["Action"]), time.date()
         if not kind:
@@ -104,6 +104,8 @@ def history(text, year, source):
         elif day.year < year or kind == "moved":
             continue
         elif kind == "other" or money(row, "Total")[0] < 0:
+            if row["Action"] == "ADR Fee":              # a bank takes it, so the share is an ADR
+                receipts.add(row.get("ISIN"))
             ask("other income", f"Row {row.n}: {_says(row)}. The draft leaves it out. Check if it belongs in your return, or if it changes another amount.")
         elif kind == "interest":
             if filled(row, "Withholding tax") and money(row, "Withholding tax")[0]:
@@ -120,6 +122,7 @@ def history(text, year, source):
     r.income = [Income(PLATFORM, "603", sum(x for _, x in paid), currency, source, day, rows=tuple(sorted(paid)), local=local) for (_, currency, day, local), paid in interest.items()]
     if lent := [f"{sum(x for _, x in paid)} {currency}" for (name, currency, *_), paid in interest.items() if name == "Lending interest"]:
         ask("lent shares", LENT.format(" + ".join(lent)))
+    r.dividends = [replace(d, named="?") if d.isin in receipts else d for d in r.dividends]
     r.splits, sooner = _splits(splits, found, ask, source)
     r.trades, r.earlier = ([replace(t, old_shares=t.row in sooner) for t in those] for those in (r.trades, r.earlier))
     if r.trades:
@@ -178,7 +181,7 @@ def _dividend(row, time, source):
         if all(abs(total - x) > max(CENT, total / 200) for x in (left, left - tax)):
             raise row.wrong(f"{row['No. of shares']} shares with {each} {currency} each and a tax of {tax} don't fit the total of {total} {paid_in}")
         left = total
-    return Dividend(*_share(row)[::-1], row["Name"], time.date(), round(left + tax, 2), tax, currency, source, after_tax=not tax, says_none=not tax, local=other_day(time))
+    return Dividend(*_share(row)[::-1], row["Name"], time.date(), round(left + tax, 2), tax, currency, source, after_tax=not tax, says_none=not tax, named="?" * (row["ISIN"].startswith("US") and "foreign corporations" in row["Action"]), local=other_day(time))
 
 
 def _splits(rows, found, ask, source):

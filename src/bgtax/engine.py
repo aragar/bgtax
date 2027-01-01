@@ -469,8 +469,8 @@ class Engine:
         if out.no_country:
             names = [name if name == symbol else f"{name} ({symbol})" for name, symbol, *_ in out.no_country.values()]
             out.questions.append(Question("country", f"The documents don't say in which country these are registered: {', '.join(names)}. Appendix 8 asks for it, and for a dividend it can change the tax. Enter each one under [countries] in profile.toml.",
-                                          ", ".join(dict.fromkeys(source for *_, sources in out.no_country.values() for source in sources)), more="The ISIN of an ADR or a GDR shows only the country of the bank that issued it, not of the company. "
-                                          "The company's annual report says where it is registered. If it has a Form 20-F, look at the first page."))
+                                          ", ".join(dict.fromkeys(source for *_, sources in out.no_country.values() for source in sources)), more="The ISIN of an ADR or a GDR shows only the country of the bank that issued it, not of the company. The app also asks about an American ISIN if the company looks like one from elsewhere, "
+                                          "such as when no American tax was taken from its dividends. The public register of companies (LEI) shows the country if you search for the ISIN. So does the company's annual report, on the first page of a Form 20-F."))
         out.totals, out.own_health = self._totals(out, {"taxable", "doubtful"}), self.own_health
         for part, what, income in (("sales", "sales", out.totals["taxable_sales"]), ("income", "interest and other income", out.totals["other_income"])):
             if (given := sum(self.own_health[part])) > income:

@@ -283,11 +283,11 @@ To take such a fund off the list, use "Funds that aren't companies" under Detail
 
 ### The country of a company
 
-Appendix 8 asks for the country where a company is registered. Mostly an ISIN starts with it. But an ADR or a GDR is issued by a bank, and its ISIN has the country of that bank. So the American ISIN of an ADR says nothing about the company, and the draft asks. It knows one by its type or its name in the statement. It also asks if the statement names another country: as the one that took the tax on a dividend with an American ISIN at Interactive Brokers, or in Revolut's profit and loss statement.
+Appendix 8 asks for the country where a company is registered. Mostly an ISIN starts with it. But an ADR or a GDR is issued by a bank, and its ISIN has the country of that bank. So the American ISIN of an ADR says nothing about the company, and the draft asks. It knows one by its type or its name in the statement. It also asks if the statement names another country: as the one that took the tax on a dividend with an American ISIN at Interactive Brokers, or in Revolut's profit and loss statement. And it asks about an American ISIN if the company looks like one from elsewhere: a letter follows the US (`USN…`), the name has PLC, N.V. or A/S, no American tax was taken from its dividends, or Trading 212 shows a fee for an ADR or a dividend from a foreign corporation. That can be an American company after all. Then choose the USA.
 
-Choose the country on the page or on the review screen, or write it under `[countries]` in `profile.toml`. The draft then says that you entered it. The annual report of the company says it, in the USA on the first page of its Form 20-F. It can also change the tax: dividends of a Japanese or an Indonesian company are tax-free here.
+Choose the country on the page or on the review screen, or write it under `[countries]` in `profile.toml`. The draft then says that you entered it. The link beside each company opens the [public register of companies](https://search.gleif.org), which finds it by its ISIN and shows the country. The link holds only the ISIN, and the app itself opens nothing. The annual report of the company says it too, in the USA on the first page of its Form 20-F. It can also change the tax: dividends of a Japanese or an Indonesian company are tax-free here.
 
-If nothing in the statement says that it's an ADR, the app can't know. So check the country of each foreign company that you bought in the USA, and enter the right one in "Countries you entered", under Details.
+If nothing in the statement shows any of this, the app can't know. So check the country of each foreign company that you bought in the USA, and enter the right one in "Countries you entered", under Details.
 
 A company that is registered in Bulgaria isn't in Appendix 8 at all. It withholds the tax on its dividends itself.
 

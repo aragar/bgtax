@@ -41,6 +41,16 @@ def test_the_draft(draft):  # noqa: F811
     assert any("By the purchases on file you still own 2.5 CCC, 20 BBB, 5 AAA, but no statement lists them" in text for text in asks) and not any("Revolut" in text for text in asks)
 
 
+@pytest.mark.parametrize("rows, asked", [
+    ([PAID], False), ([PAID, "ADR Fee,2026-05-04 08:00:00,US0000TEST01,AAA,Test Alpha,,,,,,,0.02,EUR,,,,\n"], True), ([PAID, "ADR Fee,2026-05-04 08:00:00,US0000TEST43,BBB,Test Beta,,,,,,,0.02,EUR,,,,\n"], False),
+    ([PAID, "Dividend adjustment,2026-05-04 08:00:00,US0000TEST01,AAA,Test Alpha,,,,,,,0.02,EUR,,,,\n"], False),
+    ([PAID.replace("(Dividend)", "(Dividends paid by us corporations)")], False), ([PAID.replace("(Dividend)", "(Dividends paid by foreign corporations)")], True),
+    ([PAID.replace("(Dividend)", "(Dividends paid by foreign corporations)").replace("US0000TEST01", "DE0000TEST04")], False)])
+def test_what_shows_that_an_american_isin_is_an_adr(rows, asked):
+    """A bank takes the fee for an ADR, and the kind of the dividend says who paid it."""
+    assert [d.named for d in read(*rows).dividends] == ["?" * asked]
+
+
 def test_the_tax_that_you_enter(draft):  # noqa: F811
     r = draft({"t.csv": (KIND, CSV)}, foreign_tax={"BBB": "0"})
     assert not [q for q in r.questions if q.topic == "dividend tax"]
