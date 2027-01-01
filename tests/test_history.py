@@ -592,6 +592,49 @@ def test_a_wrong_price_in_a_file_that_lists_the_days_when_purchases_were_settled
     assert r.totals["cost"] == 275 and len(asked(r)) == 1 and "you paid 95 EUR for 5 TST bought on 2024-03-07, but by the older documents it was 75 EUR" in asked(r)[0]
 
 
+@pytest.mark.parametrize("lacks", [0, 1, 2])
+@pytest.mark.parametrize("settled", [True, False])
+def test_a_line_that_is_missing_in_a_file_is_the_only_thing_asked_about(settled, lacks):
+    """Each purchase is settled on the day of the next one. Without the last line, the days that are left fit the trades too, but not their prices."""
+    buys = [trade(q, -cost, date(2024, 3, day), settled=date(2024, 3, day + 1), seq=day) for q, cost, day in ((10, 100, 5), (5, 75, 6), (4, 80, 7))]
+    file = [bought(q, cost, date(2024, 3, day + settled), isin=ISIN) for q, cost, day in ((10, 100, 5), (5, 75, 6), (4, 80, 7))]
+    gone = file.pop(lacks)
+    r = run(Records(trades=[trade(-4, 90, date(2026, 5, 6))]), [Records(trades=buys)], listed=(2026, "saved.csv", file))
+    only, = asked(r)
+    assert only.startswith((f"saved.csv has {19 - gone.quantity} TST, but the older documents leave 19.", f"trades 2024 shows a purchase of TST on 2024-03-0{5 + lacks} that is not in saved.csv."))
+
+
+@pytest.mark.parametrize("paid, says", [((130, 75), "130 EUR for 10 TST bought on 2024-03-05, but by the older documents it was 100 EUR."),
+                                        ((100, 95), "95 EUR for 5 TST bought on 2024-03-13, but by the older documents it was 75 EUR.")])
+def test_a_wrong_price_in_a_file_that_lists_one_purchase_by_its_trade_and_one_by_its_settlement(paid, says):
+    """Also if the line with the right price has only 2 of the shares."""
+    buys = [trade(10, -100, date(2024, 3, 5), settled=date(2024, 3, 6)), trade(5, -75, date(2024, 3, 12), settled=date(2024, 3, 13))]
+    file = [bought(10, paid[0], date(2024, 3, 5), isin=ISIN), bought(5, paid[1], date(2024, 3, 13), isin=ISIN)]
+    now = lambda file: asked(run(Records(trades=[trade(-4, 90, date(2026, 5, 6))]), [Records(trades=buys)], listed=(2026, "saved.csv", file)))
+    only, = now(file)
+    price, number = now([replace(x, quantity=D(2), cost=2 * x.cost / x.quantity) if x.cost in (75, 100) else x for x in file])
+    assert price == only and only.startswith(f"saved.csv says that you paid {says}") and number.startswith("saved.csv has ") and "but the older documents leave 15." in number
+
+
+@pytest.mark.parametrize("typed", [True, False])
+def test_a_wrong_price_next_to_a_line_that_you_typed_in(typed):
+    """The list has 2 for 30, which no statement shows, and 5 for 95. The statement says 75 for them."""
+    lines = lambda paid: (2026, "saved.csv", [bought(2, 30, date(2023, 5, 4), isin=ISIN), bought(5, paid, date(2024, 5, 6), isin=ISIN, source="trades 2024")])
+    now = lambda paid: run(Records(trades=[trade(-4, 90, date(2026, 5, 6))]), [Records(trades=[trade(5, -75, date(2024, 5, 6))])], [bought(2, 30, date(2023, 5, 4))] * typed, listed=lines(paid))
+    assert asked(now(95)) == ["saved.csv says that you paid 95 EUR for 5 TST bought on 2024-05-06, but by the older documents it was 75 EUR. The draft uses saved.csv. Check which one is right."]
+    assert not asked(now(75))
+
+
+@pytest.mark.parametrize("choices", [{}, {"lots": "fifo"}])
+@pytest.mark.parametrize("quantity, symbol, isin", [(10, "TST", ""), (10, "TST", ISIN), (20, "NEW", ""), (20, "NEW", "US0000TEST02")])
+def test_a_typed_purchase_on_the_day_of_a_split_with_a_new_ticker_and_isin(choices, quantity, symbol, isin):
+    """10 TST for 1000 became 20 NEW that evening, and 8 of them were sold: 400 of cost, and 12 for 600 are left. Typed in as 20 NEW, the draft says that it didn't split them again."""
+    split = Split(date(2025, 3, 3), (ISIN, "TST"), ("US0000TEST02", "NEW"), D(2), D(1), D(10), D(20), "account 2025")
+    now = Records(trades=[trade(-8, 900, date(2026, 5, 6), "NEW", "US0000TEST02")], holdings=[owned(12, "NEW", "US0000TEST02")])
+    r = run(now, [Records(splits=[split])], [bought(quantity, 1000, split.day, symbol, isin)], **choices)
+    assert r.totals["cost"] == 400 and [(x["quantity"], x["cost"]) for x in r.purchases_left] == [(12, 600)] and [q.topic for q in r.questions if q.topic != "market"] == ["split"] * (symbol == "NEW")
+
+
 def test_a_sale_that_the_saved_file_lacks_next_to_a_purchase_that_was_used_up():
     old = [Records(trades=[trade(5, -50, date(2024, 1, 10)), trade(10, -300, date(2024, 3, 1)), trade(-5, 100, date(2024, 6, 3)), trade(-3, 90, date(2025, 4, 1))])]
     file = (2026, "saved.csv", [bought(10, 300, date(2024, 3, 1), isin=ISIN, deductible=D("233.33"), deductible_currency="EUR")])

@@ -476,6 +476,18 @@ def _left(engine, key, lots, trades, splits, dividends):
 LISTED_ON = lambda x, day: day, lambda x, _: min(_days(x)), lambda x, _: max(_days(x))
 
 
+def _dearer(own, left, listed_on):
+    """The days whose price in the file doesn't fit the documents, if `listed_on` says under which day the file lists a purchase: [(day, number, paid, currency, the price by the documents, its currency)]."""
+    out = []
+    for day in sorted({x.acquired for x in own}):
+        here, there = [x for x in own if x.acquired == day], [x for x in left if day == listed_on(*x[:2])]
+        q, paid, held, cost = sum(x.quantity for x in here), sum(x.cost for x in here), sum(x[2] for x in there), sum(x[3] for x in there)
+        near = held and any(abs(x - paid) <= max(paid / 100, Decimal("0.05")) for x in (cost / held * q, cost))     # a split that no document shows leaves the whole price as it was
+        if held and not (near and {x.currency for x in here} == {x[0].currency for x in there}):
+            out.append((day, q, paid, here[0].currency, cost / held * q, there[0][0].currency))
+    return out
+
+
 def _same_list(left, own):
     """If the documents lead to exactly the purchases that the saved file lists of one security: the entry of LISTED_ON that shows it. Otherwise nothing."""
     def by_day(rows):
@@ -704,17 +716,14 @@ def merge(records, parts, entered, listed, year, engine, answers=None):
                                           + (f"That is right if the {total.normalize():f} {symbol} in {name} are all that you had when {start} began, because the oldest shares can count as sold first. If you had more, add the others to {name}."
                                              if getattr(x, "sold", None) else f"If you still had some of these shares when {start} began, add them to {name}."), name))
             elif not unknown and security not in over and not _same_list(together[security], own) and days <= {d for x in became[security] for d in _days(x)}:
-                held, dearer = sum((x[2] for x in alone[security]), ZERO), False
-                listed_on = next((f for f in LISTED_ON if days <= {f(*x[:2]) for x in alone[security]}), lambda x, day: day if day in days else min(_days(x) & days, default=None))
+                held = sum((x[2] for x in alone[security]), ZERO)
                 without_payouts = payouts and _same_list(leaves([], payments, [t for t in old if not t.bought_back])[0][security], own)        # then the prices fit too
-                for day in sorted(days) if not without_payouts else ():
-                    here, there = [x for x in own if x.acquired == day], [x for x in alone[security] if day == listed_on(*x[:2])]
-                    (q, paid), (left, cost) = ((sum(x[0] for x in found), sum(x[1] for x in found)) for found in ([(x.quantity, x.cost) for x in here], [x[2:4] for x in there]))
-                    near = left and any(abs(x - paid) <= max(paid / 100, Decimal("0.05")) for x in (cost / left * q, cost))     # a split that no document shows leaves the whole price as it was
-                    if left and not (near and {x.currency for x in here} == {x[0].currency for x in there}):
-                        dearer = True
-                        questions.append(Question(TOPIC, f"{name} says that you paid {paid.normalize():f} {here[0].currency} for {q.normalize():f} {symbol} bought on {day}, but by the older documents it was "
-                                                  f"{cents(cost / left * q).normalize():f} {there[0][0].currency}. The draft uses {name}. Check which one is right.", name))
+                # If a line is missing, the days that are left can fit the trades and the settlements. The one with fewer wrong prices counts.
+                read = [f for f in LISTED_ON if days <= {f(*x[:2]) for x in alone[security]}] or [lambda x, day: day if day in days else min(_days(x) & days, default=None)]
+                dearer = min((_dearer(own, alone[security], f) for f in read), key=len) if not without_payouts else []
+                for day, q, paid, currency, was, other in dearer:
+                    questions.append(Question(TOPIC, f"{name} says that you paid {paid.normalize():f} {currency} for {q.normalize():f} {symbol} bought on {day}, but by the older documents it was "
+                                              f"{cents(was).normalize():f} {other}. The draft uses {name}. Check which one is right.", name))
                 if abs(held - total) > Decimal("0.0001"):
                     sold = -sum((t.quantity for t in old if t.quantity < 0 and t.traded < begin and key(t) == security), ZERO)
                     questions.append(Question(TOPIC, f"{name} has {total.normalize():f} {symbol}, but the older documents leave {held.normalize():f}. The draft uses {name}. "
