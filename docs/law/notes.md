@@ -214,11 +214,34 @@ NAP's public summary on [lending platforms](https://kik-info.com/stanovishta-na-
 
 ## Crypto (issue 49)
 
-- A sale or swap falls under чл. 33, ал. 3: „и други финансови активи, включително криптоактиви“. The same 10% costs apply.
-- The code is **5082**, not 508. Both are in Appendix 5, table 2.
-- Gains and losses are totalled separately, „определени за всяка конкретна сделка“.
-- Crypto assets are not in the list of tax-free sales in § 1, т. 11.
-- Rewards and staking are open. NAP summaries discuss them, but the full texts are not public.
+"Summary" means a public summary of a NAP answer on kik-info.com. The full texts are for subscribers. The app has no rules for crypto yet.
+
+**Settled**
+
+- *A sale is taxed, and so is a swap.* чл. 33, ал. 3 names „продажба или замяна на акции, дялове, компенсаторни инструменти, инвестиционни бонове и други финансови активи, включително криптоактиви“, and the 10% costs apply. [Summary](https://kik-info.com/stanovishta-na-nap/6a9ddcd697a94d06278fbdd9343bd093): „виртуалните валути са финансови активи и доходите от продажба/замяна са облагаеми“. Another one has a swap of one coin for another: „Сделката по замяна Pi-USDT се третира съгласно общото становище на НАП“ ([summary](https://kik-info.com/stanovishta-na-nap/eb9e5812179d776ee58e20350538ab70)).
+- *The price in a swap is the market value.* „Продажната цена включва всичко придобито от лицето във връзка с продажбата/замяната, включително възнаграждение, различно от пари“ (ал. 5), and what isn't money counts „към датата на придобиването им по пазарна цена“ (чл. 10, ал. 4). The new coin then costs „пазарната цена по чл. 10, ал. 4 на имуществото, придобито при замяна“ (чл. 33, ал. 6, т. 6).
+- *When:* on the day it changes hands, „към датата на прехвърлянето“ (чл. 11, ал. 2).
+- *Where:* Appendix 5, table 2, code **5082**, „Доходи от продажба или замяна на криптоактиви“. Rows 4 to 7 of that table add it to the shares (508) and the currencies (509), so a loss on coins lowers a gain on shares of the same year, and the other way round. чл. 33, ал. 3 also has one sum for all of them.
+- *Never tax-free because of the market.* Coins „не са "финансови инструменти" по чл. 13, ал. 1, т. 3“ ([summary](https://kik-info.com/stanovishta-na-nap/90d3a42fcf29eff8dbce529df31572f9)).
+- *Fees don't count,* not for shares either. NAP's answer № 54-30-540 of 14.01.2026, about shares and crypto at Revolut, says of the sale price „От същата не се приспадат платени такси, комисионни и други разходи във връзка с продажбата“, and of the purchase „Заплатени разходи във връзка с придобиването не се считат за част от цената на придобиване“ (the [whole text](https://alhathaway.net/2026/11/10/revolut-stocks-crypto-tax-return-bulgaria/) is at the end of that article).
+- *Interest and staking* are „доходи от лихви при депозиране/залагане на виртуални валути - облагаеми като доходи по чл. 35“ ([summary](https://kik-info.com/stanovishta-na-nap/9fc916fd222d60c060654689f5571dee)), so Appendix 6. What isn't money counts as received with „получаването на престацията“ (чл. 11, ал. 1, т. 3), at the market price of that day.
+- *Coins that you still own aren't listed.* „Притежаваните биткойни не се декларират по чл. 50, ал. 1, т. 4“ ([summary](https://kik-info.com/stanovishta-na-nap/eb9e5812179d776ee58e20350538ab70)).
+- *Mining, and trading as a business,* go in Appendix 2 and are taxed like a sole trader, also without a registration: „ако закупуването и обмяната на криптовалута не се свежда до обикновена инвестиция, а е организирана дейност по стопански начин и е основен източник на доход за лицето“ (NAP's answer to № 94-00-135 of 19.10.2021, [whole text](https://alhathaway.net/2026/12/29/revolut-crypto-trading-vat-exemption-capital-gains-bulgaria/)). The app can't decide that.
+- *Coins moved between your own accounts* don't change hands, so nothing is sold.
+
+**Open**
+
+| Point | Readings | What was found |
+|---|---|---|
+| Code of staking | 606 (чл. 35, т. 6) or 603 (interest, т. 3). The tax is the same | The summary above calls it interest, and its list of articles has both т. 3 and т. 6. A former head of NAP's Sofia office writes 606, as „доходи от други източници“, in [Trud](https://trud.bg/a/articles/%D0%B4%D0%B0%D0%BD%D1%8A%D1%87%D0%B5%D0%BD-%D0%BA%D0%BE%D0%BD%D1%81%D1%83%D0%BB%D1%82-%D0%BD%D0%B0-%D1%82%D1%80%D1%83%D0%B4-news-%D0%BE%D0%B1%D0%BB%D0%B0%D0%B3%D0%B0%D0%BD%D0%B5-%D0%BD%D0%B0-%D0%B4%D0%BE%D1%85%D0%BE%D0%B4%D0%B8-%D0%BE%D1%82-%D1%82%D1%8A%D1%80%D0%B3%D0%BE%D0%B2%D0%B8%D1%8F-%D1%81-%D0%BA%D1%80%D0%B8%D0%BF%D1%82%D0%BE%D0%B2%D0%B0%D0%BB%D1%83%D1%82%D0%B8) of 06.12.2023 |
+| What coins from staking cost when you sell them | Nothing, so their value is taxed twice: „нула - когато няма документално доказана цена на придобиване“ (чл. 33, ал. 6, т. 3). Or the value that was already taxed | No text of NAP. [Red Tape](https://redtapepayments.blogspot.com/2020/10/blog-post_4.html) and [FinOro](https://finoro.bg/help/kripto-danaci) take the value that was taxed |
+| A fee paid in coins | A swap of these coins for a service, so a small sale. Or nothing, because fees don't count | The words of ал. 3 fit the first. Red Tape reads it so: „плащането с криптовалута (вкл. и такси, комисионни, мрежови такси) се счита за "замяна"“. No text of NAP. If the fee is taken from the coins just bought, there is no gain |
+| Coins for nothing (airdrops, bonuses, "learn and earn") | Income when received, 606. Or only when sold, at a cost of zero | No text of NAP. One [summary](https://kik-info.com/stanovishta-na-nap/b838a599350d36fc72f88c547cda7d09) deals with "crypto rewards", but doesn't say how |
+| Coins that always cost about a dollar or a euro | Crypto, so changing them into money is a sale. Or money | No text of NAP. § 1, т. 63 sends to the Crypto Markets Act for what a crypto asset is. Red Tape and FinOro count them as crypto |
+| Which market price | Any provable one | The law names no source, and BNB has no rates for coins. A statement that shows the value in money settles it |
+| A coin that is replaced by a new one | A swap, or only a new name | Nothing found |
+
+Since 2026 crypto platforms report each user's yearly totals to NAP, the first time by 30 June 2027 ([news](https://kik-info.com/novini/novini-i-akcenti/Kripto-sdelkite-ot-2026-g-se-dokladvat-v.208518.php) on State Gazette 85/2026).
 
 ## CFDs (issue 47)
 
