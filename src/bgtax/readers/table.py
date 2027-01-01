@@ -55,7 +55,7 @@ class Row(dict):
     """{column: what it says}. If two columns have the same name, the first is row[name, 1] and the second row[name, 2]."""
 
     def __init__(self, names, cells, columns, source, n, decimal=""):
-        """columns: all that the reader knows, also those that it doesn't use. "*" stands for any name."""
+        """columns: all that the reader knows, also those that it doesn't use. "*" stands for any name, and "?" for one sign."""
         self.source, self.n, self.decimal = source, n, decimal
         names, seen = [x.strip() for x in names], Counter()
         for name, cell in zip_longest(names, map(str.strip, cells)):
@@ -63,7 +63,7 @@ class Row(dict):
                 break                           # the row is shorter than the heading
             seen[name := name or ""] += 1
             self[(name, seen[name]) if names.count(name) > 1 else name] = cell
-            if cell and not any(fnmatchcase(name, known) for known in columns):
+            if cell and not any(fnmatchcase(name, known.replace("[", "[[]")) for known in columns):
                 raise self.wrong(f"the app doesn't know the column {name!r}, and it says {cell!r}. That could be a fee or a tax")
 
     def __missing__(self, column):
@@ -92,13 +92,15 @@ class Row(dict):
 
 
 def rows(table, columns, source, decimal=""):
-    """The rows of a table under its first line, which has the names of the columns. Empty ones are left out."""
+    """The rows of a table under its first line, which has the names of the columns. Empty ones are left out. They have the numbers that a spreadsheet shows, where a cell with a line break is still one row."""
     names, *rest = [*table] or [[]]
     return [Row(names, cells, columns, source, n, decimal) for n, cells in enumerate(rest, 2) if any(map(str.strip, cells))]
 
 
 def of_kind(rows, column, wanted, others=()):
     """The rows of the kinds that the reader wants. others: the kinds that it leaves out on purpose. Any other one stops the reading."""
+    if isinstance(wanted, str) or isinstance(others, str):
+        raise TypeError("of_kind needs lists of kinds, because a text would be compared letter by letter")
     for x in rows:
         if x[column] not in (*wanted, *others):
             raise x.wrong(f"the app doesn't know the kind of row {x[column]!r}")

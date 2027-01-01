@@ -59,6 +59,26 @@ def test_a_kind_of_row_that_nobody_knows():
     refused("a.csv, row 4: the app doesn't know the kind of row 'Gift'", list, table.of_kind(found, "Kind", ("Buy",), ("Total",)))
 
 
+def test_one_kind_is_a_list_too():
+    """In a text, "Buy" would also find a row of the kind "B"."""
+    found = rows("Kind,Amount\nB,1")
+    for wrong in (("Buy",), (("Buy",), "B")):
+        with pytest.raises(TypeError, match="lists of kinds"):
+            list(table.of_kind(found, "Kind", *wrong))
+
+
+def test_a_known_column_with_brackets():
+    read = lambda head: table.rows([[head], ["5"]], ("Amount [EUR]",), "a.csv")
+    assert read("Amount [EUR]")[0]["Amount [EUR]"] == "5"
+    refused("doesn't know the column 'Amount E'", read, "Amount E")
+
+
+def test_a_cell_with_a_line_break_is_one_row():
+    """As in a spreadsheet, where people look for the row."""
+    found = rows('Share,Amount\n"Two\nlines",5\nTST,6')
+    assert [(r.n, r["Amount"]) for r in found] == [(2, "5"), (3, "6")]
+
+
 @pytest.mark.parametrize("text, value", [
     ("1234.5", "1234.5"), ("1234,5", "1234.5"), ("1,234.50", "1234.5"), ("1.234,50", "1234.5"), ("1 234,5", "1234.5"), ("1,234,567", "1234567"), ("0,123", "0.123"), ("-12", "-12"), ("1.5E-05", "0.000015"), ("1,5E-05", "0.000015"), ("1.2345", "1.2345")])
 def test_an_amount_with_one_way_to_read_it(text, value):

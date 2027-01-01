@@ -202,6 +202,22 @@ def test_a_file_that_does_not_fit_is_refused(old, new, says):
         ibkr_csv.statement(CSV.replace(old, new), 2026, "a.csv")
 
 
+@pytest.mark.parametrize("section", ["Open Positions", "Corporate Actions", "Transfers", "Trades", "Dividends", "Withholding Tax", "Interest"])
+def test_a_column_that_the_app_does_not_know_in_each_part(section):
+    """It can be a fee or a tax."""
+    for name in ("ibkr-csv/01-several-accounts", "ibkr-csv/02-one-account"):
+        lines = samples.text(name).splitlines()
+        head = next((n for n, x in enumerate(lines) if x.startswith(f"{section},Header,")), None)
+        row = next((n for n, x in enumerate(lines) if x.startswith(f"{section},Data,") and ",Total" not in x and n > (head or 0)), None)
+        if head is None or row is None:
+            continue
+        lines[head], lines[row] = lines[head] + ",Refund", lines[row] + ",1"
+        with pytest.raises(UnreadableStatement, match=f"row {row + 1}: the app doesn't know the column 'Refund', and it says '1'"):
+            ibkr_csv.statement("\n".join(lines) + "\n", 2026, "a.csv")
+        return
+    raise AssertionError(f"no sample has {section}")
+
+
 def test_a_row_or_a_column_that_the_app_does_not_know():
     """It could be a fee, a tax or a trade. The cash report can have more columns, because they are parts of its total."""
     order = next(line for line in CSV.splitlines(True) if line.startswith("Trades,Data,Order,Stocks,EUR"))
