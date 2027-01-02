@@ -385,6 +385,7 @@ options = { "trade" = "the trade date", "settled" = "the settlement date", "bulg
 [[choices.rate_date.sources]]
 says = "redtapepayments uses the trade date"
 url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+supports = { "trade" = "redtapepayments" }
 
 [[choices.rate_date.sources]]
 says = "Muchakova points to the transfer date and warns against selling on the last working day of December, because settlement takes days"
@@ -399,6 +400,7 @@ options = { "average" = "the average price", "fifo" = "the oldest purchase first
 [[choices.lots.sources]]
 says = "Muchakova uses the average price"
 url = "https://muchakova.com/blog/tax-loss-harvesting-po-balgarski.html"
+supports = { "average" = "Muchakova" }
 
 [choices.same_day]
 title = "Shares bought later on the day of a sale"
@@ -427,6 +429,7 @@ note = "Next year, start from the purchases file that the app saves, not from th
 [[choices.shares_left.sources]]
 says = "Interactive Brokers sells the oldest first unless you chose otherwise"
 url = "https://www.interactivebrokers.ie/support/faq/content/default-method-assigning-tax-lots-28230709"
+supports = { "oldest" = "Interactive Brokers" }
 
 [choices.expired_option]
 title = "Premium of an option that expired"
@@ -437,6 +440,7 @@ options = { "no_loss" = "not a loss", "loss" = "a loss" }
 [[choices.expired_option.sources]]
 says = "redtapepayments says that an option that was not sold gives no loss to report"
 url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+supports = { "no_loss" = "redtapepayments" }
 
 [choices.used_option]
 title = "Premium of an option that was used (exercised or assigned)"
@@ -447,10 +451,12 @@ options = { "no_loss" = "what you paid is not a loss, what you got is a gain", "
 [[choices.used_option.sources]]
 says = "redtapepayments says that adding what you paid for a call to the price of the shares is possible, but that leaving it out is safer. For a put it sees no way to deduct it"
 url = "https://redtapepayments.blogspot.com/2021/04/blog-post_21.html"
+supports = { "no_loss" = "redtapepayments" }
 
 [[choices.used_option.sources]]
 says = "finoro counts the premium as a gain or a loss of its own on the day the option is used, and the shares at the strike price"
 url = "https://finoro.bg/help/opcii-danaci"
+supports = { "loss" = "FinOro" }
 
 [choices.short_sale_year]
 title = "Year of a short sale or a written option that is open at the end of the year"
@@ -461,10 +467,12 @@ options = { "sold" = "the year in which you sold", "closed" = "the year in which
 [[choices.short_sale_year.sources]]
 says = "redtapepayments declares a short sale of shares for the year in which you close it. For a written option it sees no problem with the year in which you sold it"
 url = "https://redtapepayments.blogspot.com/2021/04/blog-post_21.html"
+supports = { "sold" = "redtapepayments for written options", "closed" = "redtapepayments for short sales" }
 
 [[choices.short_sale_year.sources]]
 says = "finoro counts a written option when you close it, when it expires or when it is used"
 url = "https://finoro.bg/help/opcii-danaci"
+supports = { "closed" = "FinOro for written options" }
 
 [choices.delisted]
 title = "Shares removed from the market without a payment"
@@ -494,6 +502,7 @@ options = { "606" = "other income (606), losses not deducted", "508" = "sale of 
 [[choices.p2p_gains.sources]]
 says = "NAP's public summary of a ruling puts trading in P2P loans in Appendix 5, table 2. It doesn't name the code, and the full text is for subscribers"
 url = "https://kik-info.com/stanovishta-na-nap/db4dea43983b8c2ae20d586bf3b41a2f"
+supports = { "508" = "a summary from NAP" }
 
 [[choices.p2p_gains.sources]]
 says = "FinOro lists both readings and says that the law does not settle it"
@@ -514,6 +523,7 @@ url = "https://kik-info.com/forum/index.php?topic=14879.0"
 [[choices.interest_credit.sources]]
 says = "FinOro subtracts up to 10% and says that NAP has not confirmed the part above the treaty rate"
 url = "https://finoro.bg/help/ibkr-danachna-deklaracia"
+supports = { "treaty" = "FinOro" }
 
 [choices.own_health_credit]
 title = "Your own health contributions and tax paid abroad on interest"
@@ -530,6 +540,7 @@ options = { "company" = "covers only the tax on the same company, like the rows 
 [[choices.dividend_limit.sources]]
 says = "Innovires gives each company its own row and its own credit"
 url = "https://www.innovires.com/blog/dividenti-chuzhdi-kompanii-etf-deklarirane.html"
+supports = { "company" = "Innovires" }
 
 [choices.malta_dividends]
 title = "Tax that Malta took from dividends"
@@ -550,10 +561,12 @@ options = { "606" = "other income (606)", "603" = "interest (603)" }
 [[choices.staking.sources]]
 says = "FinOro puts staking under 606, and interest for lending coins under 603"
 url = "https://finoro.bg/help/kripto-danaci"
+supports = { "606" = "FinOro" }
 
 [[choices.staking.sources]]
 says = "By the public summary of an answer, NAP calls it income from interest, taxed under чл. 35. It doesn't name the code"
 url = "https://kik-info.com/stanovishta-na-nap/9fc916fd222d60c060654689f5571dee"
+supports = { "603" = "a summary from NAP" }
 
 [choices.free_coins]
 title = "Coins that you got for nothing"
@@ -564,6 +577,7 @@ options = { "606" = "other income when you got them (606)", "sale" = "taxed only
 [[choices.free_coins.sources]]
 says = "FinOro puts coins for lessons and tasks under 606. It says that NAP hasn't confirmed this for coins that you did nothing for"
 url = "https://finoro.bg/help/kripto-danaci"
+supports = { "606" = "FinOro for lessons and tasks" }
 
 [choices.reward_price]
 title = "Purchase price of coins that you got as a reward"
@@ -574,10 +588,12 @@ options = { "zero" = "zero", "value" = "the value that was taxed when you got th
 [[choices.reward_price.sources]]
 says = "FinOro takes the value that was taxed, so that it isn't taxed twice. It says that this is its own reading"
 url = "https://finoro.bg/help/kripto-danaci"
+supports = { "value" = "FinOro" }
 
 [[choices.reward_price.sources]]
 says = "redtapepayments takes that value too"
 url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+supports = { "value" = "redtapepayments" }
 
 [choices.late_fees]
 title = "Late fees from borrowers"
@@ -588,10 +604,12 @@ options = { "603" = "interest (603)", "601" = "penalties (601)", "606" = "other 
 [[choices.late_fees.sources]]
 says = "FinOro reports late fees together with interest, 603"
 url = "https://finoro.bg/help/p2p-danaci"
+supports = { "603" = "FinOro" }
 
 [[choices.late_fees.sources]]
 says = "By the public summary of an answer, NAP taxes interest for overtime that was paid late as interest"
 url = "https://kik-info.com/stanovishta-na-nap/5fd5709642806459db8c2c22d4c64e3e"
+supports = { "603" = "NAP for late pay" }
 
 [[choices.late_fees.sources]]
 says = "By another summary, NAP taxes the interest on a claim that a court confirmed as interest, also if the loan itself had none"
@@ -610,6 +628,7 @@ options = { "603" = "interest (603), 10%", "exempt" = "tax-free, like interest o
 [[choices.note_interest.sources]]
 says = "FinOro advises to declare it under 603, because it knows of no public answer from NAP"
 url = "https://finoro.bg/help/p2p-danaci"
+supports = { "603" = "FinOro" }
 
 [choices.bond_interest]
 title = "Interest on bonds with an ISIN from the EU or the EEA"
@@ -636,6 +655,7 @@ options = { "interest" = "what you got is interest (603), and what you paid isn'
 [[choices.bond_accrued.sources]]
 says = "FinOro says that the law doesn't name these amounts, and that counting them in both prices can be defended"
 url = "https://finoro.bg/help/obligacii-danaci"
+supports = { "price" = "FinOro" }
 
 [[choices.bond_accrued.sources]]
 says = "NAP wrote in an answer about shares and funds that the purchase price doesn't include interest. It doesn't say which interest"
@@ -650,10 +670,12 @@ options = { "interest" = "a gain is interest (603), and a loss isn't deducted", 
 [[choices.bond_repaid.sources]]
 says = "FinOro counts a gain at the end as interest, because of the law's words. It also says that the law doesn't settle this"
 url = "https://finoro.bg/help/obligacii-danaci"
+supports = { "interest" = "FinOro" }
 
 [[choices.bond_repaid.sources]]
 says = "NAP, asked about Bulgarian bonds that were bought below their value and kept to the end, puts the difference together with interest"
 url = "https://kik-info.com/stanovishta-na-nap/5c0c5414bbbf03f0b69daf0abefe362c"
+supports = { "interest" = "NAP for Bulgarian bonds" }
 
 [choices.accrued_interest]
 title = "Interest added but not withdrawn"
@@ -671,6 +693,7 @@ url = "https://kik-info.com/stanovishta-na-nap/1ea156762588fbb28ec1877090546a15"
 [[choices.accrued_interest.sources]]
 says = "NAP, in the public summary of a ruling on bank accounts: „начислени, но неизплатени лихви не се облагат“"
 url = "https://kik-info.com/stanovishta-na-nap/1ea156762588fbb28ec1877090546a15"
+supports = { "exclude" = "NAP for bank accounts" }
 
 [[choices.accrued_interest.sources]]
 says = "Bondora writes that what you withdraw above your total invested amount is considered returns. It doesn't mean Bulgaria in particular"
@@ -679,6 +702,7 @@ url = "https://help.goandgrow.eu/hc/en-us/articles/14721217113745-How-will-I-be-
 [[choices.accrued_interest.sources]]
 says = "redtapepayments ignores accruals at a broker, because they have not reached the account"
 url = "https://redtapepayments.blogspot.com/2020/10/blog-post_4.html"
+supports = { "exclude" = "redtapepayments for brokers" }
 
 [choices.fund_income]
 title = "Income from Revolut Flexible Cash"
@@ -697,6 +721,7 @@ url = "https://kik-info.com/stanovishta-na-nap/b838a599350d36fc72f88c547cda7d09"
 [[choices.fund_income.sources]]
 says = "NAP, in the public summary of a ruling on contractual funds: what is paid out to holders of units is a dividend"
 url = "https://kik-info.com/stanovishta-na-nap/9a369bb72596d24073b299baea953436"
+supports = { "8143" = "NAP for contractual funds" }
 
 [[choices.fund_income.sources]]
 says = "The public summary of another NAP ruling lists „лихви от \"Flexible account\" в Revolut“, the earlier name of the product. It doesn't show if “interest” is NAP's own word"
@@ -709,7 +734,9 @@ url = "https://www.revolut.com/en-BG/flexible-cash-funds/"
 [[choices.fund_income.sources]]
 says = "FinOro reports it as a dividend, with the code of the form for 2025, and says that NAP has not confirmed this"
 url = "https://finoro.bg/help/revolut-danaci"
+supports = { "8143" = "FinOro" }
 
 [[choices.fund_income.sources]]
 says = "Muchakova treats cash paid out by a fund as a dividend, without naming money market funds"
 url = "https://muchakova.com/blog/kak-se-oblagat-etf-ite-v-balgaria.html"
+supports = { "8143" = "Muchakova for other funds" }

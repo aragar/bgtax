@@ -205,7 +205,7 @@ def test_the_list_of_shares_left_is_shown_with_your_own_figures(site):
     # 800 of 4000 sold. Oldest first: 200 and 3000 are left. A part of every purchase: 800 and 2400. The longest bar is the 3000.
     assert re.findall(r"<span>(\S+)</span><span class=track><i style='width:(\d+)%'></i></span><span>([\d,]+)<", card) == [
         ("2020-01-02", "7", "200"), ("2021-01-04", "100", "3,000"), ("2020-01-02", "27", "800"), ("2021-01-04", "80", "2,400")]
-    assert "The oldest first<b>Recommended. Used now</b>" in card and "A part of every purchase<b>Same tax</b>" in card and "&lt;i&gt;Test, shares left:" in card
+    assert "The oldest first<b>Recommended. Used now</b><small style='font-weight:400'>Supported by Interactive Brokers</small>" in card and "A part of every purchase<b>Same tax</b>" in card and "&lt;i&gt;Test, shares left:" in card
     assert "38,000.00" not in card[:card.index("<details>")] and "also for" not in card
     folder, _ = case.write(folder / "out")
     [_, one, two, amundi] = (folder / "Покупки за 2027.csv").read_text("utf-8-sig").splitlines()
@@ -289,7 +289,15 @@ def test_a_choice_between_three_is_one_card_with_the_tax_of_each():
     result = Engine(rules, Rates()).run(Records(trades=[Trade("P", "TST", "stock", day, day, "NYSE", D(-1), D(600), "EUR", "s", role="open"), *trades]))
     card = screen._choices(SimpleNamespace(rules=rules), result)
     assert card.count("id=used_option") == 1 and card.count("value='used_option'") == 3
-    assert "Tax not known" not in card and "what you got is a gain<b>Used now</b>" in card and "a gain of its own<b>-5.40 EUR tax</b>" in card and "A part of the price of the shares<b>Same tax</b>" in card
+    assert "Tax not known" not in card and "what you got is a gain<b>Default. Used now</b><small style='font-weight:400'>Supported by redtapepayments</small>" in card and "a gain of its own<b>-5.40 EUR tax</b><small style='font-weight:400'>Supported by FinOro</small>" in card
+    assert "A part of the price of the shares<b>Same tax</b></button>" in card          # redtapepayments calls it possible, but not safe
+
+
+def test_the_default_is_marked_also_after_another_option_was_picked():
+    points = lambda chosen, other: [dict(name="reward_price", chosen=chosen, other=other, tax_change=D(1))]
+    for chosen, other, zero, value in (("zero", "value", "Default. Used now", "+1 EUR tax"), ("value", "zero", "Default. +1 EUR tax", "Used now")):
+        card = screen._choices(SimpleNamespace(rules=load_rules(2026)), SimpleNamespace(open_points=points(chosen, other), currency="EUR", year=2026))
+        assert f"Zero<b>{zero}</b></button>" in card and f"when you got them<b>{value}</b><small style='font-weight:400'>Supported by FinOro, redtapepayments</small></button>" in card
 
 
 def test_a_choice_whose_tax_needs_a_missing_rate_says_so():
@@ -424,7 +432,7 @@ def test_the_full_credit_for_foreign_tax_is_said_next_to_the_tax_and_can_be_swit
     screen.apply(case, tmp_path / "out", {"action": ["choice"], "name": ["interest_credit"], "value": ["treaty"]})
     after = show()
     # 100 of tax less 50, and 5% of that off for filing early: 47.50, and the form takes whole euros
-    assert "<h1>47 EUR</h1>" in after and "not the advisable" not in after and "<b>Not the advisable one. -50.00 EUR tax</b>" in after
+    assert "<h1>47 EUR</h1>" in after and "not the advisable" not in after and "<b>Default. Not the advisable one. -50.00 EUR tax</b>" in after and "<b>Used now</b><small style='font-weight:400'>Supported by FinOro</small>" in after
 
 
 def test_the_start_for_interest_that_was_only_added_is_said_next_to_the_tax(tmp_path):

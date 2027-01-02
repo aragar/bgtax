@@ -965,6 +965,14 @@ def test_only_the_owner_picks_another_default(year):
 
 
 @pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
+def test_a_source_is_named_only_next_to_an_option_of_its_own_choice(year):
+    named = [(point, source, option, name) for point in load_rules(year)["choices"].values() for source in point.get("sources", []) for option, name in source.get("supports", {}).items()]
+    assert len(named) > 20
+    for point, source, option, name in named:
+        assert option in point["options"] and name.split(" for ")[0].removeprefix("a summary from ").lower() in source["says"].lower(), (point["title"], name)
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025, 2026])
 def test_the_full_credit_is_the_default_every_year_and_comes_with_a_warning(year):
     rules = load_rules(year)
     assert Engine(rules, RATES).choices["interest_credit"] == "full"

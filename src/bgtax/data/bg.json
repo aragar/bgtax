@@ -405,6 +405,8 @@
   "Same tax": "Същият данък",
   "{n} {cur} tax": "{n} {cur} данък",
   "Recommended.": "Препоръчително.",
+  "Default.": "По подразбиране.",
+  "Supported by {who}": "Подкрепя се от {who}",
   "{a}, shares left:": "{a}, останали акции:",
   "Why, and what you paid": "Защо и колко сте платили",
   "Why, and what you paid, also for {n} other securities": "Защо и колко сте платили, също и за още {n} ценни книги",
@@ -2538,6 +2540,18 @@
   "{n} of {d} or before": "{n} от {d} или преди това",
   "none": "няма",
   "entered by you": "въведеното от вас",
-  "Payouts that you entered": "въведените от вас изплащания"
+  "Payouts that you entered": "въведените от вас изплащания",
+  "Muchakova": "Мучакова",
+  "a summary from NAP": "резюме на НАП",
+  "NAP for late pay": "НАП за забавена заплата",
+  "NAP for Bulgarian bonds": "НАП за български облигации",
+  "NAP for bank accounts": "НАП за банкови сметки",
+  "NAP for contractual funds": "НАП за договорни фондове",
+  "Muchakova for other funds": "Мучакова за други фондове",
+  "FinOro for lessons and tasks": "FinOro за уроци и задачи",
+  "FinOro for written options": "FinOro за издадени опции",
+  "redtapepayments for written options": "redtapepayments за издадени опции",
+  "redtapepayments for short sales": "redtapepayments за къси продажби",
+  "redtapepayments for brokers": "redtapepayments за брокери"
  }
 }
