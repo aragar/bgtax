@@ -55,32 +55,33 @@ OTHER = ("Other things to check", "")
 SOLD = {"taxable": "", "doubtful": ", taxed until confirmed", "exempt": ", tax-free", "unproven": ", tax-free, no proof yet", "not counted": ", not counted"}         # what is said about a sale, by its status
 
 CSS = """:root{color-scheme:light dark;--bg:light-dark(#f3f4f1,#11161b);--card:light-dark(#fff,#1a2128);--ink:light-dark(#152019,#e8ecef);--soft:light-dark(#56635b,#9ba8b3);
---line:light-dark(#d5dbd3,#303a44);--go:light-dark(#1f6b3a,#a9dfb4);--on:light-dark(#fff,#0f2a17);--wait:light-dark(#8a5a00,#f0b44c)}
+--line:light-dark(#d5dbd3,#303a44);--go:light-dark(#1f6b3a,#a9dfb4);--on:light-dark(#fff,#0f2a17);--wait:light-dark(#7a5000,#f0b44c);--tint:light-dark(#fbf1dc,#33280f)}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
-main{max-width:880px;margin:auto;padding:0 16px 64px}h1,h2,h3,p{margin:0}h2{font-size:20px;margin:36px 0 12px}h3{font-size:17px}
-.top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 0;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
-.top h1{font-size:30px;line-height:1.1}.top form{margin-left:auto}.left{flex:1 1 90px;color:var(--soft);font-size:14px}
-.mark{display:block;width:fit-content;background:var(--wait);color:var(--bg);border-radius:6px;padding:1px 10px;font-size:14px}mark{background:var(--wait);color:var(--bg);border-radius:4px;padding:0 5px}.track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
+main{max-width:880px;margin:auto;padding:0 16px 48px}h1,h2,h3,p{margin:0}h2{font-size:18px;margin:32px 0 12px}h3{font-size:16px;font-weight:600}
+.top{position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 0;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+.top h1{font-size:32px;line-height:1.2}.top form,.top>button{margin-left:auto}.left{flex:1 1 90px;color:var(--soft);font-size:14px}.left.open{color:var(--wait);font-weight:600}.left .track{max-width:240px;height:4px;margin-top:8px}
+.mark{display:block;color:var(--wait);font-size:14px}mark{background:var(--tint);color:var(--wait);border-radius:8px;padding:0 4px}.track{height:6px;border-radius:8px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
 button,input,select,textarea{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;max-width:100%}
 button{cursor:pointer;font-weight:600}button.go{background:var(--go);color:var(--on);border-color:transparent}::placeholder{color:var(--soft);opacity:1}:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
-.msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--go)}.warn{border-color:var(--wait)}small,.soft{color:var(--soft);font-size:14px}
-.row{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:12px;align-items:center;padding:7px 0;font-variant-numeric:tabular-nums}
-.card,details.group{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px 16px}
-summary{cursor:pointer;padding:6px 0}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px;padding:0}.group>summary h3{flex:1}.count{background:var(--wait);color:var(--bg);border-radius:99px;padding:1px 11px;font-weight:700}
+.msg{margin:12px 0;padding:12px 16px;border-radius:12px;background:color-mix(in srgb,var(--go) 9%,var(--card))}.warn{background:var(--tint)}small,.soft{color:var(--soft);font-size:14px}
+.row{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:12px;align-items:center;padding:8px 0;font-variant-numeric:tabular-nums}
+.card,details.group,.sums{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:12px 16px}
+details.group+details.group,.kind+:is(.kind,.sums){margin-top:0;border-top-left-radius:0;border-top-right-radius:0}details.group:has(+details.group),.kind:has(+:is(.kind,.sums)){margin-bottom:0;border-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+summary{cursor:pointer;padding:6px 0}.group>summary{display:flex;gap:12px;align-items:center;min-height:32px;padding:0}.group>summary h3{flex:1}.count{background:var(--tint);color:var(--wait);border-radius:12px;padding:0 12px;font-weight:600}
 .q{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.q form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.q input{flex:1;padding:8px 10px}.q input[name=proof]{flex:1 1 200px}.q textarea{flex:1 1 100%}.q ol{margin:0;padding-left:20px}
 .answers{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.q .answers form{margin:0}.answers summary{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600;width:fit-content;list-style:none}
 .answers button,.answers summary{min-width:72px;text-align:center}.answers [open]{flex-basis:100%}.answers [open]>summary{border:2px solid var(--go)}.answers p{margin:8px 0}.answers details form{display:inline-flex}
-.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
-.pick button[aria-pressed=true]{border:2px solid var(--go);font-weight:700}.pick b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0 8px}.pick form{display:grid}.pick button{text-align:left;font-weight:500;height:100%}
+.pick button[aria-pressed=true]{border:2px solid var(--go);font-weight:700;background:color-mix(in srgb,var(--go) 7%,var(--card))}.pick b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
 .bar{display:grid;grid-template-columns:auto 1fr var(--wide);gap:10px;align-items:center;margin-top:6px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}.bar>:last-child{text-align:right}.more{display:block;margin-top:6px;font-weight:500}
-.kind{padding:8px 16px}.kind>summary{display:grid}.kind .row{padding:0}.kind .row{grid-template-columns:minmax(90px,150px) 1fr auto 10px}.group>summary::after{content:"";width:8px;height:8px;margin-right:2px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}.group[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
-.sides{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.kind h4{font-size:14px;margin:14px 0 0;color:var(--soft)}.kind[open]>summary{padding-bottom:8px}
-.item{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-variant-numeric:tabular-nums}.item span:first-child{overflow-wrap:anywhere}.item>:last-child{white-space:nowrap;flex:none}.sums{padding:4px 17px}.sums .item:first-child{border:0}
+.kind>summary{display:grid}.kind .row{padding:0;grid-template-columns:minmax(90px,150px) 1fr minmax(64px,auto) 10px}.kind .row>b{text-align:right}.group>summary::after{content:"";width:8px;height:8px;margin-right:2px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}.group[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+.sides{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.kind h4{font-size:14px;margin:16px 0 0;color:var(--soft)}.kind[open]>summary{padding-bottom:8px}
+.item{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:8px 0;font-variant-numeric:tabular-nums}:is(.kind,.sums) .item{padding-right:22px}.item span:first-child{overflow-wrap:anywhere}.item>:last-child{white-space:nowrap;flex:none}.sums .item:first-child{border:0}.sums .item:last-child{font-size:18px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}
 blockquote{margin:4px 0;padding-left:10px;border-left:3px solid var(--line)}a{color:inherit}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin:10px 0}.two p{border:1px solid var(--line);border-radius:8px;padding:8px 14px;overflow-wrap:anywhere}
 .q form.lines{display:grid;gap:10px}.lines label{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}.lines button{justify-self:start}.day{white-space:nowrap}
-@media(max-width:560px){.lines label{grid-template-columns:1fr}.top h1{font-size:25px}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}.kind .row{grid-template-columns:1fr auto 10px}}"""
+@media(max-width:560px){.lines label{grid-template-columns:1fr}.row{grid-template-columns:1fr auto}.row .track{grid-column:1/-1;grid-row:2}.row{gap:2px 12px}.kind .row{grid-template-columns:1fr auto 10px}.left{flex-basis:100%;order:1}.left .track{max-width:none}}"""
 
 
 def _form(action, hidden, inside, button, attrs=""):
@@ -308,7 +309,7 @@ def _markets(case, result):
         seen = sorted({", ".join(s.listed) or "not listed" for s in its if s.listed is not None})
         rows.append(f"<div class=q><b translate=no>{e(its[-1].symbol)}</b> {e(venue)}, {treated} <small>{e(isin)}{'. ESMA: ' * bool(seen)}{' or '.join(seen)}</small>" +
                     _form("segment", {"isin": isin, "venue": venue}, f"<select name=value aria-label='Segment'>{options}</select>", "Use") + "</div>")
-    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows) or len(entered)}</small></summary><p class=soft>Pick a segment only if you know where the share was sold, or looked it up in ESMA's register (FIRDS) yourself: "
+    return (f"<details class=group><summary><h3>Markets of your sales</h3><small>{len(rows) or len(entered) or ''}</small></summary><p class=soft>Pick a segment only if you know where the share was sold, or looked it up in ESMA's register (FIRDS) yourself: "
             "if all of these segments that it lists for the day of the sale are tax-free, or all are taxed, pick one of them. It counts for every sale of the share on that market, so pick none if that changed between two sales.</p>" + "".join(rows) + (f"<div class=q>The markets that you entered:{_sold_on(entered, said)}</div>" if entered else "") + "</details>") if rows or entered else ""
 
 
@@ -333,7 +334,7 @@ def _free(case):
     if left := {k: v for k, v in sales.items() if k not in marks}:
         pick = lambda field, label, of: f"<select name={field} required aria-label='{label}'><option value=''>{label}</option>" + "".join(f"<option value='{e(k)}'>{e(v)}</option>" for k, v in of.items()) + "</select>"
         rows.append("<div class=q>Mark a sale:" + _mark("", None, "", "Mark", pick("sale", "Which sale", left) + pick("value", "Why it is tax-free", {k: x[0] for k, x in FREE.items()})) + "</div>")
-    return (f"<details class=group><summary><h3>Tax-free for another reason</h3><small>{len(marks)}</small></summary><p class=soft>A statement doesn't say if a fund took its own units back, or if you inherited a share. "
+    return (f"<details class=group><summary><h3>Tax-free for another reason</h3><small>{len(marks) or ''}</small></summary><p class=soft>A statement doesn't say if a fund took its own units back, or if you inherited a share. "
             f"Mark such a sale here.</p>{''.join(rows)}</details>") if rows else ""
 
 
@@ -345,7 +346,7 @@ def _taxed_abroad(case, result):
             if (says := case.review["foreign_tax"].get(f"{x.symbol}|{x.paid}", typed.get(x.symbol))) is None:          # a Bulgarian company: nobody asked
                 continue
             rows.append(f"<div class=q><b translate=no>{e(x.symbol)}</b> {e(withheld.told(x.symbol, found, str(says)))}" + _tax(x, str(says)) + "</div>")
-    return f"<details class=group><summary><h3>Foreign tax on dividends</h3><small>{len(rows)}</small></summary>{''.join(rows)}</details>" if rows else ""
+    return f"<details class=group><summary><h3>Foreign tax on dividends</h3><small>{len(rows) or ''}</small></summary>{''.join(rows)}</details>" if rows else ""
 
 
 def _shares(case):
@@ -356,7 +357,7 @@ def _shares(case):
     if len(known) > 1:
         pick = lambda field, label: f"<select name={field} required aria-label='{label}'><option value=''>{label}</option>" + "".join(f"<option value='{e(k)}'>{e(v)}</option>" for k, v in known.items()) + "</select>"
         rows.append("<div class=q>If a share changed its ticker and its ISIN, join the two here." + _form("share", {"value": "same"}, pick("one", "Share") + pick("two", "Same as"), "Join") + "</div>")
-    return f"<details class=group><summary><h3>Same share or not</h3><small>{len(case.answers)}</small></summary>{''.join(rows)}</details>" if rows else ""
+    return f"<details class=group><summary><h3>Same share or not</h3><small>{len(case.answers) or ''}</small></summary>{''.join(rows)}</details>" if rows else ""
 
 
 def _funds(case):
@@ -365,7 +366,7 @@ def _funds(case):
     rows = {key(h): h.name for h in case.records.holdings if h.fund and h.quantity > 0}
     out = {*rows} & {key.now(x) for x in case.review["not_companies"]}
     row = lambda x, name: f"<div class=q><b translate=no>{e(name)}</b>{' Not on the list' * (x in out)}" + _form("fund", {"fund": x, "value": "" if x in out else "out"}, "", "Put it back on the list" if x in out else "Take it off the list") + "</div>"
-    return (f"<details class=group><summary><h3>Funds that aren't companies</h3><small>{len(out)}</small></summary><p class=soft>NAP says that their units don't have to be on the list of shares. The fund's prospectus says what it is. "
+    return (f"<details class=group><summary><h3>Funds that aren't companies</h3><small>{len(out) or ''}</small></summary><p class=soft>NAP says that their units don't have to be on the list of shares. The fund's prospectus says what it is. "
             f"A SICAV or a plc is a company. A French FCP or FCPE isn't. If you don't know, leave it on the list. Your tax stays the same. <a href='{e(about['url'])}'>The summary of the ruling.</a></p>{''.join(row(*x) for x in rows.items())}</details>") if rows else ""
 
 
@@ -387,7 +388,7 @@ def _countries(case, result):
     if others:
         pick = "<option value=''>Company</option>" + "".join(f"<option value='{e(its)}' translate=no>{e(name)}</option>" for its, name in sorted(others.items(), key=lambda x: x[1]))
         form += "<div class=q>If you own an ADR and its name doesn't say so, enter the country of the company here." + _form("country", {}, f"<select name=company required aria-label='Company'>{pick}</select><select name=code required aria-label='Country'>{_places()}</select>", "Use") + "</div>"
-    return f"<details class=group><summary><h3>Countries you entered</h3><small>{len(rows)}</small></summary>{form}</details>" if form else ""
+    return f"<details class=group><summary><h3>Countries you entered</h3><small>{len(rows) or ''}</small></summary>{form}</details>" if form else ""
 
 
 def _last_return(case, result):
@@ -396,7 +397,7 @@ def _last_return(case, result):
         return ""
     says = ("<p>The draft takes the purchases from the list that the app saved. This only compares the two.</p>" if case.filed.only_compare else
             "<p>Your documents show every purchase, so the draft doesn't need these lines.</p>" * case.filed.needless)
-    return f"<details class=group><summary><h3>Shares from last year's return</h3><small>{len(case.filed.lines)}</small></summary><div class=q>{says}{_filed(case.filed)}</div></details>"
+    return f"<details class=group><summary><h3>Shares from last year's return</h3><small>{len(case.filed.lines) or ''}</small></summary><div class=q>{says}{_filed(case.filed)}</div></details>"
 
 
 def _came_from(case, result):
@@ -434,9 +435,9 @@ def _came_from(case, result):
                       "<h4>Tax on each</h4>" + "".join(item(d["payer"], f"{d['gross']:,} received, {abroad(d)}", f"{d['due']:,}") for d in sorted(result.dividends, key=lambda d: -d["gross"]))))
     if not kinds:
         return "<p class=soft>Nothing yet</p>"
-    most, out = max(k[1] for k in kinds) or 1, []
+    most, out = max(k[3] for k in kinds) or 1, []
     for name, amount, what, tax, inside in kinds:
-        line = f"<span><h3>{name}</h3><small>{amount:,} {what}</small></span><span class=track><i style='width:{max(1, round(100 * amount / most))}%'></i></span><b>{tax:,}</b>"
+        line = f"<span><h3>{name}</h3><small>{amount:,} {what}</small></span><span class=track><i style='width:{max(1, round(100 * tax / most)) if tax > 0 else 0}%'></i></span><b>{tax:,}</b>"
         out.append(f"<details class='group kind'><summary class=row>{line}</summary>{inside}</details>" if inside else f"<div class='card kind'><div class=row>{line}</div></div>")
     total = t["due"] + t["dividend_tax_due"]
     health = t["taxable_sales"] + t["other_income"] - t["sales_base"] - t["income_base"]
@@ -454,7 +455,7 @@ def body(case, result, message, save, where, add=None):
     words = report.on_the_page if add is not None else str
     settled = "".join(f"<div class=q>{e(words(q.text))} <small>{report.noted(note, dict(q.answers))}</small>" + _form("reopen", {"id": q.id}, "", "Open again") + "</div>" for q, note in result.settled)
     return (f"<div class=top><div>{f'<b class=mark>{e(report.MARKS[case.mark][0])}</b>' if case.mark else ''}<small>To pay for {result.year}</small><h1>{t['due'] + t['dividend_tax_due']} {cur}</h1></div>"
-            f"<div class=left>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
+            f"<div class='left{' open' * bool(left)}'>{f'{left} left to settle' if left else 'Everything is settled'}<div class=track><i style='width:{100 * done // ((left + done) or 1)}%'></i></div></div>{save}</div>"
             + (f"<p class='msg warn'>{e(report.MARKS[case.mark][1])}</p>" if case.mark == "preliminary" else "")
             + (f"<p class='msg warn'>{missing}</p>" if (missing := report.warning(result)) else "")
             + "".join(f"<p class='msg warn'><b>{e(case.rules['choices'][name]['title'])}:</b> the choice in use is {case.rules['choices'][name].get('in_use', 'not the advisable one')}. <a href='#{name}'>See why, and switch</a></p>" for name in report.risks(result, case.rules)) + (f"<p class=msg role=status>{e(message)}</p>" if message else "")

@@ -85,8 +85,8 @@ const go = (to) => {
   if (to === "result" || to === "form") { if (stale) work(); else if (to === "form") sheets(); }
 };
 const draw = () => {
-  const names = Object.keys(STEPS), at = names.indexOf(view);
-  [...$("steps").children].forEach((b, i) => { b.className = i < at ? "done" : ""; b.ariaCurrent = names[i] === view ? "step" : null; });
+  const names = Object.keys(STEPS);
+  [...$("steps").children].forEach((b, i) => { b.ariaCurrent = names[i] === view ? "step" : null; });
   $("example").hidden = !own; lock(); all("[data-own]").forEach(n => n.hidden = !!own);
   $("early").hidden = !!own || view === "result" || view === "form" || new Date(Date.now() + 2 * 3600e3).getUTCFullYear() > S.year;      // the year ends at midnight in Bulgaria
   all(".y").forEach(n => n.textContent = S.year);

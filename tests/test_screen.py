@@ -44,6 +44,16 @@ def site(tmp_path):
     server.server_close()
 
 
+def test_the_bars_show_the_tax(site):
+    """Both kinds bring in 1000. The interest costs 10% and the dividend 5%, so half as much. A dividend whose tax was paid abroad costs nothing and has no bar."""
+    ask, _ = site
+    bars = lambda page: re.findall(r"<h3>([^<]+)</h3><small>[^<]+</small></span><span class=track><i style='width:(\d+)%'></i></span><b>([\d.]+)<", page)
+    assert bars(ask()[1]) == [("Interest", "100", "100.00"), ("Dividends", "50", "50.00")]
+    paid = Dividend("AAA", "US0000TEST01", "AAA INC", date(2026, 3, 2), D(1000), D(100), "EUR", "s")
+    result = Engine(RULES, Rates()).run(Records(dividends=[paid]))
+    assert bars(screen._came_from(SimpleNamespace(rules=RULES), result)) == [("Dividends", "0", "0.00")]
+
+
 def test_settling_choosing_and_saving(site):
     ask, folder = site
     page = ask()[1]
